@@ -634,6 +634,11 @@ public class Buffs : IBuffs
             if (owner == null)
                 return;
 
+            // Corpse-only effects can have on-start triggers. Reject before any replacement,
+            // subscription or trigger can run. Zone mirrors have already passed native admission.
+            if (!buff.ZoneAuthored && buff.Template.AliveNotApplicable && owner is Unit { IsDead: false })
+                return;
+
             // Distinct members of a nonzero buff group represent exclusive stages.
             // Garden's thirteen reward levels all share group244/rank0: a new
             // level replaces the old member even though their priority is equal.

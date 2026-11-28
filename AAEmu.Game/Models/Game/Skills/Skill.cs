@@ -32,6 +32,7 @@ using AAEmu.Game.Utils;
 
 using Microsoft.Extensions.DependencyInjection;
 using NLog;
+using EscapeEffect = AAEmu.Game.Models.Game.Skills.Effects.SpecialEffects.Escape;
 
 #pragma warning disable IDE0079 // Remove unnecessary suppression
 
@@ -389,6 +390,13 @@ public class Skill
 
         // Cast character for future reference
         var character = caster as Character;
+        if (Template.Id == EscapeEffect.SuccessSkillId)
+        {
+            if (clientRequested || !IsBuffTriggered)
+                return SkillResult.InvalidSkill;
+            if (!EscapeEffect.CanComplete(character))
+                return SkillResult.InvalidLocation;
+        }
 
         // The dismount skill carries no effects of its own: const_skill_types names it "detached_unit"
         // and the rider is expected to come off whatever it is attached to when the skill is used.
@@ -3159,6 +3167,10 @@ public class Skill
         // Combo follow-ups are gated on open windows from accepted casts; note every accept path.
         if (unit is Character character)
             character.Skills.NoteSkillFired(Template.Id);
+
+        // The escape-success effect arms its timer only after landing in an available zone.
+        if (Template.Id == EscapeEffect.SuccessSkillId)
+            return;
 
         var cooldownTime = Template.CooldownTime > 0 ? (uint)Template.CooldownTime : 0u;
         // Charge skills still need ArmCooldowns when CooldownTime is 0 so the spend runs.

@@ -1,9 +1,14 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 
+using AAEmu.Commons.Network;
+using AAEmu.Commons.Network.Core;
 using AAEmu.Game.Core.Managers;
+using AAEmu.Game.Core.Network.Connections;
 using AAEmu.Game.Core.Packets;
+using AAEmu.Game.Core.Packets.C2G;
 using AAEmu.Game.GameData;
+using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Skills;
 using AAEmu.Game.Models.Game.Skills.Buffs;
 using AAEmu.Game.Models.Game.Skills.Effects;
@@ -11,6 +16,7 @@ using AAEmu.Game.Models.Game.Skills.Templates;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.Tasks.Skills;
 
+using Escape = AAEmu.Game.Models.Game.Skills.Effects.SpecialEffects.Escape;
 using GameTask = AAEmu.Game.Models.Tasks.Task;
 
 namespace AAEmu.UnitTests.Game.Models.Game.Skills;
@@ -309,6 +315,57 @@ public class BuffTriggerKindWiringTests
     }
 
     [Test]
+    public async Task EscapeCancellationPacket_RemovesCountdownWithoutRunningItsTimeout()
+    {
+        var owner = new Character(null) { ObjId = 1 };
+        var timeout = new RecordingEffect();
+        var fixture = Setup([Row(BuffEventTriggerKind.Timeout, timeout)], 30_000, owner,
+            Escape.CountdownBuffId, BuffKind.Good);
+        var connection = new GameConnection(Mock.Of<ISession>().Object) { ActiveChar = owner };
+        var request = new PacketStream().WriteBc(owner.ObjId).Write(fixture.Buff.Index).Write((byte)0);
+        request.Rollback();
+
+        new CSRemoveBuffPacket { Connection = connection }.Read(request);
+        fixture.Buff.TimeOut(); // A late expiry must not restore the removed escape trigger.
+
+        await Assert.That(owner.Buffs.CheckBuff(Escape.CountdownBuffId)).IsFalse();
+        await Assert.That(timeout.Applications).IsEmpty();
+        await Assert.That(owner.Cooldowns.CheckCooldown(Escape.StartSkillId)).IsFalse();
+    }
+
+    [Test]
+    [Arguments(100, true)]
+    [Arguments(0, false)]
+    public async Task DefianceDeathHelper_ResetsCooldownOnlyForDeadRecipient(int hp, bool cooldownRemains)
+    {
+        const uint defianceId = 39036;
+        var owner = new Character(null) { ObjId = 1, Hp = hp };
+        var template = new BuffTemplate
+        {
+            Id = 23739, Kind = BuffKind.Hidden, Duration = 100,
+            DeadApplicable = true, AliveNotApplicable = true
+        };
+        SetField(SkillManager.Instance, "_buffs", new Dictionary<uint, BuffTemplate> { [template.Id] = template });
+        SetField(SkillManager.Instance, "_buffTriggers", new Dictionary<uint, List<BuffTriggerTemplate>>
+        {
+            [template.Id] = [new()
+            {
+                Kind = BuffEventTriggerKind.Started,
+                Effect = new SpecialEffect { SpecialEffectTypeId = SpecialType.ResetCooldown, Value1 = (int)defianceId }
+            }]
+        });
+        owner.Cooldowns.AddCooldown(defianceId, 360_000);
+
+        owner.Buffs.AddBuff(new Buff(owner, owner, new SkillCasterUnit(owner.ObjId), template, null, DateTime.UtcNow)
+        {
+            Passive = true
+        });
+
+        await Assert.That(owner.Buffs.CheckBuff(template.Id)).IsEqualTo(!cooldownRemains);
+        await Assert.That(owner.Cooldowns.CheckCooldown(defianceId)).IsEqualTo(cooldownRemains);
+    }
+
+    [Test]
     public async Task RemoveStealthTrigger_FiresWhenTheOwnersStealthIsRemoved()
     {
         var effect = new RecordingEffect();
@@ -467,17 +524,18 @@ public class BuffTriggerKindWiringTests
         new() { Kind = kind, Effect = effect, DelayTime = delayTime };
 
     /// <summary>Applies the buff under test to a fresh owner, with the rows the caller authored.</summary>
-    private static Fixture Setup(BuffTriggerTemplate[] rows, int durationMs = 0)
+    private static Fixture Setup(BuffTriggerTemplate[] rows, int durationMs = 0, Unit owner = null,
+        uint buffId = BuffId, BuffKind kind = default)
     {
-        var owner = new Unit { ObjId = 1 };
+        owner ??= new Unit { ObjId = 1 };
         var caster = new Unit { ObjId = 2 };
         var other = new Unit { ObjId = 3 };
 
         SetField(SkillManager.Instance, "_buffTriggers",
-            new Dictionary<uint, List<BuffTriggerTemplate>> { [BuffId] = [.. rows] });
+            new Dictionary<uint, List<BuffTriggerTemplate>> { [buffId] = [.. rows] });
 
         var buff = new Buff(owner, caster, new SkillCasterUnit(caster.ObjId),
-            new BuffTemplate { Id = BuffId, Duration = durationMs }, null, DateTime.UtcNow)
+            new BuffTemplate { Id = buffId, Duration = durationMs, Kind = kind }, null, DateTime.UtcNow)
         {
             Passive = true, // keeps SCBuffCreated/SCBuffRemoved and the zone relay out of a test
             AbLevel = 1
@@ -509,7 +567,8 @@ public class BuffTriggerKindWiringTests
         SetField(manager, "_buffs", new Dictionary<uint, BuffTemplate>
         {
             [BuffId] = new BuffTemplate { Id = BuffId, Duration = 0 },
-            [RequiredBuffId] = new BuffTemplate { Id = RequiredBuffId, Duration = 0 }
+            [RequiredBuffId] = new BuffTemplate { Id = RequiredBuffId, Duration = 0 },
+            [Escape.CountdownBuffId] = new BuffTemplate { Id = Escape.CountdownBuffId, Kind = BuffKind.Good, Duration = 30_000 }
         });
         SetField(manager, "_taggedBuffs", new Dictionary<uint, List<uint>>());
         return manager;

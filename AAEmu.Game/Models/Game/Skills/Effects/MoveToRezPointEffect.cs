@@ -1,5 +1,6 @@
 using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Packets;
+using AAEmu.Game.Models.Game.Skills.Effects.SpecialEffects;
 using AAEmu.Game.Models.Game.Skills.Templates;
 using AAEmu.Game.Models.Game.Teleport;
 using AAEmu.Game.Models.Game.Units;
@@ -16,6 +17,13 @@ public class MoveToRezPointEffect : EffectTemplate
     {
         if (target is not Char.Character character)
             return;
+
+        if (source?.Skill is { Id: Escape.SuccessSkillId } escape)
+        {
+            if (escape.IsBuffTriggered)
+                Escape.Complete(character, escape);
+            return;
+        }
 
         // The resurrection point is the character's return district; PortalManager resolves it per faction.
         var returnPointId = Core.Managers.PortalManager.Instance.GetDistrictReturnPoint(character.ReturnDistrictId);
