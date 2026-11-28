@@ -10,18 +10,11 @@ public class CSSetOverHeadMarkerPacket() : GamePacket(CSOffsets.CSSetOverHeadMar
 {
     public override void Read(PacketStream stream)
     {
-        var teamId = stream.ReadUInt32();
-        var index = (OverHeadMark)stream.ReadInt32();
+        var (teamId, index, type, targetId) = ReadBody(stream);
+        if (!Enum.IsDefined(index) || type > 2 || targetId > uint.MaxValue)
+            return;
 
-        uint id = 0;
-
-        var type = stream.ReadByte();
-        if (type == 1)
-            id = stream.ReadUInt32();
-        if (type == 2)
-            id = stream.ReadBc();
-
-        // Logger.Warn("SetOverHeadMarker, teamId: {0}, index: {1}, type: {2}, id: {3}", teamId, index, type, id);
+        var id = index == OverHeadMark.ResetAll ? 0u : (uint)targetId;
         var owner = Connection.ActiveChar;
         if (teamId > 0)
         {
@@ -31,5 +24,19 @@ public class CSSetOverHeadMarkerPacket() : GamePacket(CSOffsets.CSSetOverHeadMar
         {
             owner.SendPacket(new SCOverHeadMarkerSetPacket(0, index, type == 2, id));
         }
+    }
+
+    internal static (uint TeamId, OverHeadMark Index, byte Type, ulong TargetId) ReadBody(PacketStream stream)
+    {
+        var teamId = stream.ReadUInt32();
+        var index = (OverHeadMark)stream.ReadInt32();
+        var type = stream.ReadByte();
+        var targetId = type switch
+        {
+            1 => stream.ReadUInt64(),
+            2 => stream.ReadBc(),
+            _ => 0UL
+        };
+        return (teamId, index, type, targetId);
     }
 }

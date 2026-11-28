@@ -12,11 +12,17 @@ public class SCOverHeadMarkerSetPacket(uint teamId, OverHeadMark index, bool isO
         stream.Write(teamId);
         stream.Write((int)index);
 
+        if (id == 0 || index == OverHeadMark.ResetAll)
+        {
+            stream.Write((byte)0);
+            return stream;
+        }
+
         stream.Write((byte)(isObjId ? 2 : 1));
         if (isObjId)
             stream.WriteBc(id);
         else
-            stream.Write(id);
+            stream.Write((ulong)id);
         return stream;
     }
 }

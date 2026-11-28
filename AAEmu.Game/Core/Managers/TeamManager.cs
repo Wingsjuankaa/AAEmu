@@ -898,19 +898,24 @@ public class TeamManager(IWorldManager worldManager, IChatManager chatManager, I
     public void SetOverHeadMarker(Character unit, uint teamId, OverHeadMark index, byte type, uint targetId)
     {
         var activeTeam = GetActiveTeam(teamId);
-        if (activeTeam == null || !activeTeam.IsParty && activeTeam.OwnerId != unit.Id && !activeTeam.IsOfficer(unit.Id)) return;
+        if (activeTeam == null || !activeTeam.IsMember(unit.Id) ||
+            (!activeTeam.IsParty && activeTeam.OwnerId != unit.Id && !activeTeam.IsOfficer(unit.Id)) ||
+            !Enum.IsDefined(index) || type > 2)
+            return;
 
-        if (Enum.IsDefined(typeof(OverHeadMark), index) && index != OverHeadMark.ResetAll && type <= 2)
+        if (index == OverHeadMark.ResetAll)
         {
-            activeTeam.MarksList[(int)index].Item1 = type;
-            activeTeam.MarksList[(int)index].Item2 = type != 0 ? targetId : 0u;
+            activeTeam.ResetMarks();
+            targetId = 0;
+        }
+        else if (type == 0 || targetId == 0)
+        {
+            targetId = 0;
+            activeTeam.MarksList[(int)index] = (0, 0);
         }
         else
         {
-            activeTeam.ResetMarks();
-            index = OverHeadMark.ResetAll;
-            type = 100;
-            targetId = 0;
+            activeTeam.MarksList[(int)index] = (type, targetId);
         }
 
         activeTeam.BroadcastPacket(new SCOverHeadMarkerSetPacket(teamId, index, type == 2, targetId));

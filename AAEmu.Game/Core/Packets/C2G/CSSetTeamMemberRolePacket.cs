@@ -9,11 +9,11 @@ public class CSSetTeamMemberRolePacket() : GamePacket(CSOffsets.CSSetTeamMemberR
 {
     public override void Read(PacketStream stream)
     {
-        var teamId = stream.ReadUInt32();
-        var memberId = stream.ReadUInt32();
-        var role = (MemberRole)stream.ReadByte();
-
-        // Logger.Warn("SetTeamMemberRole, TeamId: {0}, MemberId: {1}, Role: {2}", teamId, memberId, role);
-        TeamManager.Instance.SetTeamMemberRole(Connection.ActiveChar, teamId, memberId, role);
+        var (teamId, memberId, role) = ReadBody(stream);
+        if (memberId <= uint.MaxValue)
+            TeamManager.Instance.SetTeamMemberRole(Connection.ActiveChar, teamId, (uint)memberId, role);
     }
+
+    internal static (uint TeamId, ulong MemberId, MemberRole Role) ReadBody(PacketStream stream) =>
+        (stream.ReadUInt32(), stream.ReadUInt64(), (MemberRole)stream.ReadByte());
 }
