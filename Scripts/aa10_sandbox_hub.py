@@ -66,7 +66,7 @@ def apply(root):
     path = root/'config/Configurations/MechanicsSandbox.json'
     previous = sandbox.read_jsonc(path)
     zone_key = previous['MechanicsSandbox']['ZoneKey']
-    preset = PRESET if zone_key == 379 else PRESET.with_name('aa10_sandbox_training_hub_zone411.json')
+    preset = PRESET if zone_key == 379 else PRESET.with_name(f'aa10_sandbox_training_hub_zone{zone_key}.json')
     candidate = plan(previous, sandbox.read_jsonc(preset))
     # Fail before writing configuration or touching the old scene if this actor cannot be restored.
     preflight = validate(root)

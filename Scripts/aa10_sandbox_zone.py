@@ -190,17 +190,19 @@ def actor_position():
 def set_actor_position(value):
     import math
     names = ('zone_id', 'x', 'y', 'z', 'yaw', 'pitch', 'roll')
-    if int(value['zone_id']) not in (379, 411) or any(not math.isfinite(float(value[name])) for name in names):
+    if int(value['zone_id']) not in (379, 411, 412) or any(not math.isfinite(float(value[name])) for name in names):
         raise ValueError('Invalid bounded sandbox character position')
-    fields = ','.join(f'{name}={value[name]}' for name in names)
+    fields = ','.join(f'{name}={int(value[name]) if name == "zone_id" else float(value[name])}' for name in names)
     text = actor_sql(f"START TRANSACTION; UPDATE aaemu_game.characters SET {fields} WHERE id=1001 AND account_id=1 AND name='Sandbox'; "
                      "SELECT COUNT(*) FROM aaemu_game.characters WHERE id=1001 AND account_id=1 AND name='Sandbox'; COMMIT;")
     if text.splitlines() != ['1']:
         raise RuntimeError('The private character transaction did not confirm exactly one actor')
 
 
-def secure_backup():
-    directory = ROOT/'secrets/zone411-backups'/sandbox.timestamp()
+def secure_backup(zone_key=411):
+    if zone_key not in (411, 412):
+        raise ValueError('Backup must belong to a private sandbox derivative')
+    directory = ROOT/f'secrets/zone{zone_key}-backups'/sandbox.timestamp()
     directory.mkdir(parents=True, exist_ok=False)
     principal = os.environ.get('USERDOMAIN', '')+'\\'+os.environ['USERNAME']
     sandbox.run(['icacls', directory, '/inheritance:r', '/grant:r', principal+':(OI)(CI)F', '*S-1-5-18:(OI)(CI)F'], root=ROOT)

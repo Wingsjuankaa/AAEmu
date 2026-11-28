@@ -9,10 +9,12 @@ using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.MechanicsSandbox;
 using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.Game.Models.Game.Skills;
+using AAEmu.Game.Models.Game.Team;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.Game.Units.Static;
 using AAEmu.Game.Scripts.Commands;
 using NLog;
+using Portal = AAEmu.Game.Models.Game.Portal;
 
 namespace AAEmu.Game.Core.Managers;
 
@@ -35,6 +37,7 @@ public sealed class MechanicsSandboxManager
         public MechanicsSandboxConfig Config { get; set; } = config;
         public MechanicsSandboxExecution.Scope Execution { get; } = new();
         public List<Npc> Dummies { get; } = [];
+        public MechanicsSandboxRaidBot RaidBot { get; set; }
         private List<(Npc Actor, MechanicsSandboxServiceNpc Definition)> _services;
         public List<(Npc Actor, MechanicsSandboxServiceNpc Definition)> Services => _services ??= [];
         public List<MechanicsSandboxBuffSnapshot> BaselineBuffs { get; } = [];
@@ -130,6 +133,10 @@ public sealed class MechanicsSandboxManager
             }
             if (action == "status")
                 return Serialize(Snapshot(character));
+            if (action == "shield-probe")
+                return ProbeProtectiveLens(character);
+            if (action.StartsWith("raid-bot-", StringComparison.Ordinal))
+                return ExecuteRaidBot(character, action);
             if (action == "validate")
             {
                 try
@@ -167,6 +174,7 @@ public sealed class MechanicsSandboxManager
                 if (MechanicsSandboxSessions.IsCurrent(_session.Character, GameConnectionTable.Instance.GetConnections()))
                     return Serialize(new Status(false, "rejected", "Ya hay otra sesión del sandbox activa.",
                         character.Id, character.Name, character.Transform.ZoneId, 0, [], character.Hp, character.Mp));
+                RemoveRaidBot(_session);
                 RemoveDummies(_session);
                 _session.Execution.Dispose();
                 _session = null;
@@ -211,8 +219,92 @@ public sealed class MechanicsSandboxManager
         }
     }
 
+    private string ProbeProtectiveLens(Character character)
+    {
+        const int damage = 500;
+        const uint shieldId = 95;
+        if (_session == null || !ReferenceEquals(_session.Character, character) ||
+            _session.State != "ready" || _operation is { IsCompleted: false } || character.Hp <= damage)
+            return JsonSerializer.Serialize(new { success = false, message = "La arena o el personaje no están listos para el golpe de prueba." });
+
+        var hpBefore = character.Hp;
+        var chargeBefore = character.Buffs.GetEffectFromBuffId(shieldId)?.Charge;
+        // Use the normal absorption path with environmental damage, which has no attacker attributes.
+        character.ReduceCurrentHp(null, damage);
+        return JsonSerializer.Serialize(new
+        {
+            success = true,
+            incoming = damage,
+            hpBefore,
+            hpAfter = character.Hp,
+            chargeBefore,
+            chargeAfter = character.Buffs.GetEffectFromBuffId(shieldId)?.Charge,
+            characterShieldIgnorePermille = character.IgnoreShieldChance
+        });
+    }
+
+    private string ExecuteRaidBot(Character character, string action)
+    {
+        if (_session == null || !ReferenceEquals(_session.Character, character) ||
+            _session.State != "ready" || _operation is { IsCompleted: false })
+            return JsonSerializer.Serialize(new { success = false, state = "unavailable", message = "La arena todavía no está lista." });
+
+        try
+        {
+            switch (action)
+            {
+                case "raid-bot-add":
+                    if (_session.RaidBot == null)
+                    {
+                        _session.RaidBot = MechanicsSandboxRaidBot.Add(character);
+                        character.Events.OnDisconnect += OnRaidBotOwnerDisconnect;
+                    }
+                    break;
+                case "raid-bot-healer":
+                    if (_session.RaidBot?.ChangeRole(MemberRole.Healer) != true)
+                        return JsonSerializer.Serialize(new { success = false, state = "unavailable", message = "El bot no está en la raid de prueba." });
+                    break;
+                case "raid-bot-mark-owner":
+                    if (_session.RaidBot?.MarkOwner(character) != true)
+                        return JsonSerializer.Serialize(new { success = false, state = "unavailable", message = "Se requiere una raid de prueba con Sandbox como líder y el bot como segundo miembro." });
+                    break;
+                case "raid-bot-remove":
+                    RemoveRaidBot(_session);
+                    break;
+                case "raid-bot-status":
+                    break;
+                default:
+                    return JsonSerializer.Serialize(new { success = false, state = "rejected", message = "Acción de bot no válida." });
+            }
+            return JsonSerializer.Serialize(new { success = true, state = "ready", bot = _session.RaidBot?.Snapshot() }, s_json);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return JsonSerializer.Serialize(new { success = false, state = "rejected", message = exception.Message });
+        }
+    }
+
+    private void OnRaidBotOwnerDisconnect(object sender, OnDisconnectArgs args)
+    {
+        lock (_gate)
+            if (_session != null && ReferenceEquals(_session.Character, args.Player))
+                RemoveRaidBot(_session);
+    }
+
+    private void RemoveRaidBot(Session session)
+    {
+        var bot = session.RaidBot;
+        if (bot == null)
+            return;
+
+        session.RaidBot = null;
+        session.Character.Events.OnDisconnect -= OnRaidBotOwnerDisconnect;
+        bot.Remove(session.Character);
+    }
+
     private void StartOperation(Session session, bool clear, MechanicsSandboxConfig adjustment = null)
     {
+        RemoveRaidBot(session);
         var previousConfig = session.Config;
         session.State = clear ? "clearing" : "resetting";
         session.Message = clear ? "Cerrando el escenario." : "Restableciendo el escenario.";
@@ -308,6 +400,26 @@ public sealed class MechanicsSandboxManager
         });
     }
 
+    // The reduced sandbox world has no retail respawn points. Use its known floor for escape tests.
+    internal static Portal GetEscapeTestLanding(Character character)
+    {
+        var config = AppConfiguration.Instance.MechanicsSandbox;
+        var transform = character.Transform;
+        if (config is not { Enabled: true } || !character.WorldEntryCompleted ||
+            MechanicsSandboxPolicy.Validate(config, new MechanicsSandboxIdentity(character.Id, character.AccountId,
+                character.Name, transform.WorldId, transform.InstanceId, transform.ZoneId)) != null ||
+            WorldIntegration.IsZoneLoaded?.Invoke(config.ZoneKey) != true ||
+            character.ParentWorld?.Template is not { } world ||
+            WorldManager.Instance.GetZoneId(world, config.Origin.X, config.Origin.Y) != config.ZoneKey)
+            return null;
+
+        return new Portal
+        {
+            WorldId = transform.WorldId, ZoneId = config.ZoneKey,
+            X = config.Origin.X, Y = config.Origin.Y, Z = config.Origin.Z, ZRot = config.Origin.Rotation
+        };
+    }
+
     private static string Validate(Character character, MechanicsSandboxConfig config)
     {
         var error = MechanicsSandboxPolicy.Validate(config, new MechanicsSandboxIdentity(character.Id,
@@ -378,6 +490,9 @@ public sealed class MechanicsSandboxManager
         actor.IsInBattle = false;
         actor.GlobalCooldown = DateTime.MinValue;
         actor.SkillLastUsed = DateTime.MinValue;
+        // General skills such as Escape have live timers outside the ordinary player-skills tag.
+        foreach (var cooldown in actor.Cooldowns.GetActiveSnapshots(int.MaxValue))
+            actor.ResetSkillCooldown(cooldown.SkillId, false, resetSkillTags: true);
         actor.Cooldowns = new UnitCooldowns();
         actor.ResetAllSkillCooldowns(false);
         actor.Buffs.SetToleranceStep(0, 0);

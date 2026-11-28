@@ -164,7 +164,7 @@ def verify_original_rows(source, output, additions):
     return preserved
 
 
-def _derive_verified(source, output, expected, profile):
+def _derive_verified(source, output, expected, profile, *, plan_rows=plan, patch_id=None):
     """Internal test seam; the public builder only supplies the frozen production contracts."""
     source, output = Path(source).resolve(), output_path(output)
     if source.drive.upper() != 'E:' or not source.is_file():
@@ -177,7 +177,7 @@ def _derive_verified(source, output, expected, profile):
     if identity.st_size != expected['bytes'] or digest(source) != expected['sha256'].upper():
         raise ValueError('Input catalog hash/size differs from the frozen r575 source')
     with readonly(source) as original:
-        additions = plan(original)  # No output is created on rejected occupancy or donor drift.
+        additions = plan_rows(original)  # No output is created on rejected occupancy or donor drift.
         original_schema = schemas(original)
         metadata = {key: original.execute('PRAGMA '+key).fetchone()[0]
                     for key in ('page_size', 'page_count', 'schema_version', 'user_version', 'application_id', 'encoding')}
@@ -241,7 +241,7 @@ def _derive_verified(source, output, expected, profile):
     if output.exists():
         raise FileExistsError('Output appeared during the build; refusing to overwrite it')
     stage.rename(output)
-    manifest = {'patch_id': CONTRACTS['patch_id'], 'profile': profile, 'sqlite_version': sqlite3.sqlite_version,
+    manifest = {'patch_id': patch_id or CONTRACTS['patch_id'], 'profile': profile, 'sqlite_version': sqlite3.sqlite_version,
                 'source': {'path': str(source), 'sha256': expected['sha256'].upper(), 'bytes': identity.st_size},
                 'output': {'path': str(output), 'sha256': digest(output), 'bytes': output.stat().st_size},
                 'quick_check': 'ok', 'integrity_check': 'ok', 'source_unchanged': True,

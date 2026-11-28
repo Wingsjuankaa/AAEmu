@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "SceneName": "Laboratorio AA10 · costa de prácticas",
+  "CombatProfile": true,
+  "WorldId": 0,
+  "InstanceId": 0,
+  "ZoneKey": 412,
+  "Origin": { "X": 15566.0, "Y": 15388.0, "Z": 126.3, "Rotation": 3.141592653589793 },
+  "Dummies": [
+    { "Forward": 10, "Right": 0, "Up": 0.0 },
+    { "Forward": 20, "Right": 0, "Up": 0.0 },
+    { "Forward": 30, "Right": 0, "Up": 0.38 },
+    { "Forward": 45, "Right": 0, "Up": 2.37 }
+  ],
+  "Services": [
+    { "TemplateId": 18870, "Role": "specializations", "Forward": -6, "Right": -6, "Up": 0.0, "Rotation": 0 },
+    { "TemplateId": 1023, "Role": "warehouse", "Forward": -6, "Right": -2, "Up": 0.0, "Rotation": 0 },
+    { "TemplateId": 1497, "Role": "weapons", "Forward": -6, "Right": 2, "Up": 0.0, "Rotation": 0 },
+    { "TemplateId": 1498, "Role": "armor", "Forward": -6, "Right": 6, "Up": 0.37, "Rotation": 0 }
+  ]
+}

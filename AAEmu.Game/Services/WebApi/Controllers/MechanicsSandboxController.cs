@@ -71,6 +71,25 @@ internal sealed class MechanicsSandboxController : BaseController
         if (character.Id != config.CharacterId || character.AccountId != config.AccountId ||
             !string.Equals(character.Name, config.CharacterName, StringComparison.Ordinal) || _access(character) < 100)
             return Rejected(HttpStatusCode.Forbidden, "La identidad o el acceso del personaje no autoriza esta operación.");
+        if (body["shieldProbe"] != null)
+        {
+            if (!IPAddress.TryParse(AppConfiguration.Instance.WebApiNetwork?.Host, out var host) || !IPAddress.IsLoopback(host))
+                return Rejected(HttpStatusCode.Forbidden, "La prueba de escudo requiere la API local del sandbox.");
+            if (action != "status" || body.Properties().Any(property => property.Name is not ("character" or "shieldProbe")) ||
+                body["shieldProbe"].Type != JTokenType.Boolean || !body.Value<bool>("shieldProbe"))
+                return Rejected(HttpStatusCode.BadRequest, "Solicitud de prueba de escudo no válida.");
+            return OkJson(JObject.Parse(_execute(character, "shield-probe")));
+        }
+        if (body["raidBot"] != null)
+        {
+            if (!IPAddress.TryParse(AppConfiguration.Instance.WebApiNetwork?.Host, out var host) || !IPAddress.IsLoopback(host))
+                return Rejected(HttpStatusCode.Forbidden, "Los bots de raid sólo están disponibles en la API local del sandbox.");
+            if (action != "status" || body.Properties().Any(property => property.Name is not ("character" or "raidBot")) ||
+                body["raidBot"].Type != JTokenType.String ||
+                body.Value<string>("raidBot") is not ("add" or "status" or "healer" or "mark-owner" or "remove"))
+                return Rejected(HttpStatusCode.BadRequest, "Acción de bot no válida.");
+            return OkJson(JObject.Parse(_execute(character, "raid-bot-" + body.Value<string>("raidBot"))));
+        }
         if (body["validateOnly"] != null && body["validateOnly"].Type != JTokenType.Boolean)
             return Rejected(HttpStatusCode.BadRequest, "validateOnly debe ser booleano.");
         // Uses an already registered route while the development host is hot-reloading new metadata.

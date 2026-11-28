@@ -2,10 +2,12 @@
 
 Fecha: 2026-10-29 (America/Santiago).
 
-Actualización vigente: el sandbox usa **Zone411 aa10_sandbox_lab**, con terreno
-separado reutilizado de retail406 y cuatro servicios. Ver
-[AA10SandboxSeparateZone_es.md](AA10SandboxSeparateZone_es.md). Hall379 y los
-PIDs de las pruebas V1 inferiores son historia de implementación. El arreglo
+Actualización del 26 de noviembre de 2026. El sandbox arranca en la costa
+**Zone 412 aa10_sandbox_coast** con cuatro dummies y los cuatro servicios.
+La arena 411 queda disponible como respaldo de la instalación. Ver
+[AA10SandboxCoastalZone_es.md](AA10SandboxCoastalZone_es.md). Hall379, la
+[Zone 411](AA10SandboxSeparateZone_es.md) y los PIDs de las pruebas V1
+inferiores son historia de implementación. El arreglo
 de23592 en [AA10PrecisionShotRange_es.md](AA10PrecisionShotRange_es.md) probó
 una edición real de mecánica por Hot Reload, conservando la sesión.
 
@@ -97,6 +99,28 @@ mecánicas. Para otra build de personaje se cambia el clon de prueba, no el orig
 
 La autorización del usuario para la prueba nativa 379 fue recibida en este
 chat el 2026-10-29, limitada al sandbox y a World3240.
+
+### Bot de raid
+
+Entra a la arena con `Sandbox` y abre `Herramienta de desarrollo.cmd`. En
+**Raid de prueba**, pulsa **Añadir bot** para crear una raid con `Sandbox` y
+`Bot de raid`. El bot aparece cerca del personaje y usa el mismo sistema de
+grupos que un jugador. Empieza sin grupo para crear la raid de prueba.
+
+- Marca al bot desde el panel de raid y cambia tu rol con **Mayús+R**.
+- **Asignar sanador** cambia el rol del bot para ver la actualización desde
+  el otro integrante. **Marcar a Sandbox** hace que el bot sea oficial de la
+  raid de prueba y coloque la marca 1 sobre `Sandbox`. **Ver estado** muestra
+  los miembros, sus roles y los últimos 16 paquetes de marcas y roles que
+  recibió el bot.
+- **Retirar bot** cierra la prueba. El reset de escenario y la desconexión
+  también retiran al bot. Su personaje vive en memoria durante la prueba.
+
+El bot sirve para marcas y roles. Su receptor registra el protocolo y la
+única interfaz visible que participa es la del cliente español abierto.
+Desde el repositorio también se pueden ejecutar `python -B Scripts/aa10_sandbox.py`
+con `raid-bot-add`, `raid-bot-healer`, `raid-bot-mark-owner`, `raid-bot-status`
+o `raid-bot-remove`.
 
 ### Almacenamiento
 

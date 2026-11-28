@@ -47,11 +47,11 @@ def _path(value):
     return path
 
 
-def _pak(value):
+def _pak(value, *, require_unshared=True):
     path = _path(value)
     if path not in RUNTIME_PAKS and not any(path.is_relative_to(p) for p in FIXTURE_ROOTS):
         raise ValueError('Only the two private sandbox packages or forensic fixtures are allowed')
-    if not path.is_file() or path.stat().st_nlink != 1:
+    if not path.is_file() or (require_unshared and path.stat().st_nlink != 1):
         raise ValueError('Package must be a physical, unshared file')
     return path
 
@@ -100,7 +100,7 @@ def _copy_payload(source, target):
     return total, sha.hexdigest().upper(), md5.digest()
 
 
-def prepare(pak, contract, output):
+def prepare(pak, contract, output, *, allow_shared_source=False):
     """Freeze a complete suffix and backup; do not open pak writable.
 
     contract schema1: patch_id, package(size,mtime_ns,inode,sha256), entries.
@@ -109,7 +109,7 @@ def prepare(pak, contract, output):
     Existing FILETIMEs are preserved unless explicitly supplied. New records
     use deterministic STAMP by default. No-op entries preserve their raw record.
     """
-    pak, output = _pak(pak), _path(output)
+    pak, output = _pak(pak, require_unshared=not allow_shared_source), _path(output)
     if contract.get('schema') != 1 or not isinstance(contract.get('patch_id'), str) or not contract['patch_id']:
         raise ValueError('Invalid sandbox package contract')
     expected = contract['package']
@@ -249,13 +249,13 @@ def prepare(pak, contract, output):
     return manifest
 
 
-def _load_manifest(path, expected_sha256=None):
+def _load_manifest(path, expected_sha256=None, *, read_only=False):
     path = _path(path)
     if expected_sha256 is not None and sha_file(path) != _digest(expected_sha256):
         raise ValueError('Manifest hash drift')
     m = json.loads(path.read_text(encoding='utf-8'))
     if m.get('schema') != 1: raise ValueError('Unknown package plan')
-    pak = _pak(m['package_path'])
+    pak = _pak(m['package_path'], require_unshared=not read_only)
     for which, basename in (('suffix_before','suffix.before.bin'),('suffix_after','suffix.after.bin')):
         suffix = _path(m[which]['path'])
         if suffix != path.parent/basename or not suffix.is_file() or suffix.stat().st_nlink != 1:

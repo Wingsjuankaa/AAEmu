@@ -62,7 +62,7 @@ socketing ni crafting. La siguiente entrada activa del roadmap es Housing H2/H5-
 
 2. Leer `AGENTS.md` o `agent.md` si aparece en la raíz.
 3. Leer las referencias necesarias:
-   - sandbox aislado, Zone411, pruebas con usuario y Hot Reload C#:
+   - sandbox aislado, Zone 412, pruebas con usuario y Hot Reload C#:
      [mechanics-sandbox.md](references/mechanics-sandbox.md);
    - rutas, cliente, Docker y pruebas: [environment.md](references/environment.md);
    - fuente de ZoneHost, builds, publicación automática y Control Center:
@@ -156,9 +156,11 @@ socketing ni crafting. La siguiente entrada activa del roadmap es Housing H2/H5-
 
 ### Probar mecánicas en el sandbox
 
-Existe un laboratorio aceptado en `E:\AAEmu\rama_10\runtime\sandbox-aa10`:
-Zone411 `aa10_sandbox_lab`, entrada automática al cliente español, personaje
-Sandbox, cuatro dummies y NPCs de especializaciones, banco, armas y armaduras.
+El laboratorio en `E:\AAEmu\rama_10\runtime\sandbox-aa10` usa por
+defecto la Zone 412 `aa10_sandbox_coast`. Su perfil tiene entrada automática
+al cliente español, personaje Sandbox, cuatro dummies y NPCs de
+especializaciones, banco, armas y armaduras. Confirmar el perfil instalado
+en cada tarea. La arena 411 queda como respaldo.
 Preferirlo para reproducir reparaciones de skills sin recorrer login/selección.
 Consultar [mechanics-sandbox.md](references/mechanics-sandbox.md) antes de operarlo
 o editar código con la sesión abierta. El modo SDK `dotnet watch` modifica las

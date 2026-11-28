@@ -73,6 +73,21 @@ class SandboxZonePakTests(unittest.TestCase):
         self.assertEqual(final[:start],self.original[:start])
         self.assertEqual(m['live_after'],3)
 
+    def test_shared_source_can_be_rehearsed_but_not_written(self):
+        alias = self.root/'raid-client.pak'
+        os.link(self.pak, alias)
+        with self.assertRaisesRegex(ValueError, 'unshared'):
+            batch.prepare(self.pak, self.contract(), self.root/'refused')
+        batch.prepare(self.pak, self.contract(), self.root/'plan', allow_shared_source=True)
+        path = self.root/'plan/manifest.json'
+        batch._load_manifest(path, read_only=True)
+        with self.assertRaisesRegex(ValueError, 'unshared'):
+            batch.apply_plan(path)
+        with self.assertRaisesRegex(ValueError, 'unshared'):
+            batch.rollback_plan(path)
+        self.assertEqual(alias.read_bytes(), self.original)
+        self.assertEqual(self.pak.read_bytes(), self.original)
+
     def test_apply_is_idempotent_by_suffix_bytes_and_rollback_restores_exact_original_and_mtime(self):
         m=batch.prepare(self.pak,self.contract(),self.root/'plan');manifest=self.root/'plan/manifest.json'
         self.assertEqual(batch.apply_plan(manifest)['state'],'applied')

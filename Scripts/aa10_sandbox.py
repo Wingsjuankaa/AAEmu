@@ -408,6 +408,13 @@ def command(root, action):
     return result
 
 
+def raid_bot(root, action):
+    result = api(root, '/api/mechanics-sandbox/status', {'character': CHARACTER_NAME, 'raidBot': action})
+    if not result.get('success'):
+        raise RuntimeError(result.get('message', 'Operación de bot rechazada.'))
+    return result
+
+
 def zone_ready(value, zone_key=379):
     now = dt.datetime.now(dt.timezone.utc)
     for zone in value.get('Zones', []):
@@ -458,7 +465,7 @@ def start_zone(root, profile):
     args = [str(helper), str(executable), '+zone', scene['zoneName'],
             '+world_serveraddr', profile['worldHost'], '+world_serverport', '3240',
             '+sv_port', '65479']
-    if scene['zoneKey'] == 411:
+    if scene['zoneKey'] != 379:
         args += ['+db_location', str(root/'zone/game/db/compact.sqlite3')]
     process = subprocess.Popen(args, cwd=executable.parent, env=env, stdin=subprocess.DEVNULL,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -701,7 +708,9 @@ def capture(root, action, value):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['prepare', 'seed', 'build', 'start', 'watch', 'tool', 'status', 'reset', 'clear', 'panel-check', 'hub'])
+    parser.add_argument('action', choices=['prepare', 'seed', 'build', 'start', 'watch', 'tool', 'status', 'reset',
+                                          'clear', 'panel-check', 'hub', 'raid-bot-add', 'raid-bot-status',
+                                          'raid-bot-healer', 'raid-bot-mark-owner', 'raid-bot-remove'])
     parser.add_argument('--root', type=Path, default=DEFAULT_ROOT)
     parser.add_argument('--start-zone', action='store_true', help='Authorize only the installed active sandbox Zone profile')
     parser.add_argument('--no-client', action='store_true')
@@ -739,6 +748,9 @@ def main():
     elif args.action == 'hub':
         from aa10_sandbox_hub import apply
         print(json.dumps(apply(root), ensure_ascii=False, indent=2))
+    elif args.action.startswith('raid-bot-'):
+        result = raid_bot(root, args.action.removeprefix('raid-bot-'))
+        print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
         result = command(root, args.action)
         if args.action == 'reset':

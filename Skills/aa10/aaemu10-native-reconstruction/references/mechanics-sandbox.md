@@ -1,14 +1,15 @@
 # Sandbox AA10 y pruebas en caliente
 
-Estado aceptado el 29 de octubre de 2026. Consultar los scripts/documentos del
+Actualizado el 26 de noviembre de 2026. Consultar los scripts/documentos del
 repositorio y el estado vivo en cada tarea; no fijar PIDs de sesiones antiguas.
 
 ## Entorno y uso
 
 - Código: `E:\AAEmu\rama_10\server\AAEmu`.
 - Runtime: `E:\AAEmu\rama_10\runtime\sandbox-aa10`.
-- Escena actual: Zone411 `aa10_sandbox_lab`, World0/Instance0. Hall379 fue el
-  escenario anterior y sigue siendo el bootstrap histórico, no el mapa actual.
+- Escena predeterminada: Zone 412 `aa10_sandbox_coast`, World0/Instance0.
+  `sandbox.json` y el marcador de instalación indican el perfil efectivo.
+  La arena 411 queda como respaldo, y Hall379 fue el bootstrap.
 - Acceso: `Iniciar sandbox AA10.cmd` dentro del runtime. Pedir al usuario que
   lo abra si no ha autorizado abrirlo tú. El usuario pidió realizar las pruebas
   personalmente: no controlar su escritorio, teclado, ratón ni foco.
@@ -40,7 +41,7 @@ Todo nuevo output, temporal, caché, backup y captura va en E. No imprimir
 .env, Game.json, credenciales, tokens ni la línea de comando del cliente.
 
 No ejecutar prepare/seed ni recrear el stack para diagnosticar una sesión viva.
-Leer sandbox.json, watch-mode.json, zone411-installed.json y captures.
+Leer sandbox.json, watch-mode.json, zone412-installed.json y captures.
 La autorización de una prueba anterior no se extiende a una nueva tarea:
 respetar la política de Zones del SKILL principal y el alcance actual. Cuando
 esté autorizado, usar sólo el launcher/perfil sandbox, validando ownership,
@@ -65,11 +66,12 @@ scenario = s.command(root, 'status')
 World puede conservar un avatar desconectado; el controller tipado resuelve la
 conexión Game activa y valida WorldEntryCompleted. Usar s.capture para guardar
 respuestas y aceptación. Leer logs filtrados: logs/launcher-start.log,
-profile/ArcheAge.log y zone-save/sandbox-411. Evitar dumps con tokens.
+profile/ArcheAge.log y zone-save/sandbox-412. Usar el sufijo de la Zone
+instalada y evitar dumps con tokens.
 
 ## Hot Reload real
 
-1. Confirmar runningUnderWatch, hotReloadSupported, actor conectado y Zone411
+1. Confirmar runningUnderWatch, hotReloadSupported, actor conectado y la Zone activa
    ZoneLoaded con heartbeat. Registrar PID World, updateCount, sesión Native,
    personaje/objeto e identidades de cliente/Native.
 2. Respaldar fuentes en E. Cerrar el contrato AA10 y pruebas focales; editar
@@ -93,13 +95,21 @@ recreó. No presentar un arreglo del sandbox como desplegado al servidor normal.
 
 ## Escena y errores ya resueltos
 
-Zone411 es custom de la herramienta, reutiliza terreno/modelos de la arena
+La Zone 412 reutiliza seis celdas y el mar de Solzreed. El perfil está en
+Scripts/aa10_sandbox_training_hub_zone412.json. Trae dummies a 10, 20, 30
+y 45 m. El banco de pesca 6448 está preparado cerca de la orilla. Confirmar
+su interacción y la navegación en el cliente antes de acreditar las pruebas.
+La instalación y el respaldo de la 411 se documentan en
+Docs/AA10SandboxCoastalZone_es.md.
+
+La Zone 411 es custom de la herramienta, reutiliza terreno/modelos de la arena
 retail406 y no es un hallazgo retail. Sólo main_world privado se redujo a2×2
 celdas; el continente original permanece intacto. Origen575/506/256.25 y
 offsets por actor en Scripts/aa10_sandbox_training_hub_zone411.json. No volver
 aZ260 del spawn donante: dejaba dummies flotando y NPCs saltando.
 
-InitialConfig.LobbyLevel privado debe ser aa10_sandbox_lab. Con w_hanuimaru_1
+InitialConfig.LobbyLevel privado debe coincidir con la Zone instalada
+(`aa10_sandbox_coast` en la 412). Con w_hanuimaru_1
 se detenía en selección de servidor porque falta en el mundo reducido.
 Geometría, catálogos, ALB y Native no son Hot Reload C#: usar builders,
 contratos, manifests y rollback. No forzar marcadores ni omitir hashes.
@@ -108,6 +118,7 @@ contratos, manifests y rollback. No forzar marcadores ni omitir hashes.
 
 - Docs/AA10MechanicsSandbox_es.md y AA10MechanicsSandboxResetContract_es.md.
 - Docs/AA10SandboxHotReload_es.md: montaje SDK y evidencia de sesión.
+- Docs/AA10SandboxCoastalZone_es.md: costa 412, instalación y puestos.
 - Docs/AA10SandboxSeparateZone_es.md: escena411, paquetes, catálogo y rollback.
 - Docs/AA10SandboxTrainingHub_es.md y AA10SandboxProfile_es.md.
 - Docs/AA10PrecisionShotRange_es.md: arreglo real en caliente.

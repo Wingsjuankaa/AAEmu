@@ -596,7 +596,8 @@ public partial class WorldInstance(WorldTemplate template, uint channelId, bool 
         if (obj is Character character)
         {
             // Add to server, should already be added at this point, but add it again anyway
-            WorldManager.Instance.TryAddCharacter(character);
+            if (character is not MechanicsSandbox.MechanicsSandboxRaidBot)
+                WorldManager.Instance.TryAddCharacter(character);
             // Add to instance
             _characters.TryAdd(character.ObjId, character);
         }

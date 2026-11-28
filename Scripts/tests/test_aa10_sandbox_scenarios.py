@@ -12,7 +12,7 @@ import aa10_sandbox_hub as hub
 
 class ScenarioIdentityTests(unittest.TestCase):
     def test_unknown_profiles_and_mismatched_name_are_rejected(self):
-        for zone in (0, 392, 406, 412, 65535):
+        for zone in (0, 392, 406, 413, 65535):
             with self.assertRaises(ValueError):
                 scenes.definition(zone)
         with tempfile.TemporaryDirectory(dir=sandbox.DEFAULT_ROOT/'temp') as directory:
@@ -52,6 +52,16 @@ class ScenarioIdentityTests(unittest.TestCase):
         doc['MechanicsSandbox']['ZoneKey'] = 379
         with self.assertRaises(ValueError):
             hub.plan(doc, preset)
+
+    def test_coast_cannot_accept_an_arena_installation_marker(self):
+        with tempfile.TemporaryDirectory(dir=sandbox.DEFAULT_ROOT/'temp') as directory:
+            root = Path(directory)
+            sandbox.write_json(root/'sandbox.json', scenes.COAST)
+            marker = {'patch_id': 'aa10-sandbox-zone411-v1', 'zoneKey': 411,
+                      'zoneName': scenes.LAB['zoneName'], 'worldId': 0, 'state': 'resources_verified'}
+            sandbox.write_json(root/'zone412-installed.json', marker)
+            with self.assertRaisesRegex(ValueError, 'Zone412'):
+                scenes.verify_installation(root)
 
 
 if __name__ == '__main__':

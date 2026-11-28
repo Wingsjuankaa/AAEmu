@@ -141,7 +141,7 @@ public class Region(WorldInstance worldInstance, int x, int y, uint zoneKey)
             return;
 
         // Show the player all the facilities in the region when he/she is added
-        if (obj is Character objectAsCharacter)
+        if (obj is Character objectAsCharacter && objectAsCharacter is not MechanicsSandbox.MechanicsSandboxRaidBot)
         {
             var objectsInRegion = GetList(new List<GameObject>(), obj.ObjId);
             foreach (var go in objectsInRegion)
@@ -197,7 +197,7 @@ public class Region(WorldInstance worldInstance, int x, int y, uint zoneKey)
             return;
 
         // Special handling for characters (players)
-        if (obj is Character character1)
+        if (obj is Character character1 && character1 is not MechanicsSandbox.MechanicsSandboxRaidBot)
         {
             // Leaving a region batches SCUnitsRemoved for every unit in that cell. Soft AOI cull
             // already skips priority event mirrors; this path did not — so walking one cell away

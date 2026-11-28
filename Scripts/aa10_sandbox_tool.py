@@ -71,8 +71,8 @@ def show(runtime_root):
     origin = sandbox.scenes.selected(runtime_root)['origin']
     window = tk.Tk()
     window.title('AA10 · Laboratorio de mecánicas')
-    window.geometry('790x610')
-    window.minsize(740, 560)
+    window.geometry('790x695')
+    window.minsize(740, 645)
     style = ttk.Style(window)
     if 'vista' in style.theme_names():
         style.theme_use('vista')
@@ -97,14 +97,14 @@ def show(runtime_root):
     latest = {'updateCount': None, 'pid': None, 'scenario': None}
     pending_reset = PendingAutoReset()
 
-    def task(label, operation):
+    def task(label, operation, result_kind='done'):
         if not busy.acquire(blocking=False):
             return False
         state.set(label)
         def execute():
             try:
                 result = operation()
-                messages.put(('done', result))
+                messages.put((result_kind, result))
             except Exception as error:
                 messages.put(('error', str(error)))
             finally:
@@ -135,6 +135,16 @@ def show(runtime_root):
     ttk.Button(controls, text='Aplicar laboratorio', command=apply_hub).pack(side='left')
     ttk.Checkbutton(content, text='Restablecer la prueba después de una recarga C# compatible',
                     variable=auto_reset).pack(anchor='w', pady=(0, 14))
+    raid = ttk.LabelFrame(content, text='Raid de prueba', padding=8)
+    raid.pack(fill='x', pady=(0, 12))
+
+    def run_raid_bot(action):
+        task('Consultando la raid de prueba…', lambda: sandbox.raid_bot(runtime_root, action), 'raid-bot')
+
+    for label, action in [('Añadir bot', 'add'), ('Asignar sanador', 'healer'), ('Marcar a Sandbox', 'mark-owner'),
+                          ('Ver estado', 'status'), ('Retirar bot', 'remove')]:
+        ttk.Button(raid, text=label, command=lambda name=action: run_raid_bot(name)).pack(side='left', padx=4)
+
     editor = ttk.LabelFrame(content, text='Escenario en vivo', padding=12)
     editor.pack(fill='x')
     values = {name: tk.StringVar(value=str(value)) for name, value in
@@ -202,6 +212,15 @@ def show(runtime_root):
                     if isinstance(value, dict):
                         latest['scenario'] = value
                     append('Prueba preparada sin pasos de acceso manuales.')
+                elif kind == 'raid-bot':
+                    bot = value.get('bot')
+                    if bot is None:
+                        state.set('Sin bot de raid activo.')
+                    else:
+                        members = ', '.join(f"{member['name']} ({member['role']})" for member in bot.get('members') or [])
+                        state.set(f"Raid {bot['teamId']} · {members}" if members else 'El bot salió de la raid.')
+                        for receipt in bot['received']:
+                            append(f"Bot · {receipt['sequence']} · {receipt['opcode']} · {receipt['bodyHex']}")
                 elif kind == 'error':
                     state.set('Se requiere atención: '+value)
                     append(value)
