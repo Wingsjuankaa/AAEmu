@@ -8,6 +8,35 @@ namespace AAEmu.UnitTests.Game.Models.Game.Quests;
 public class QuestTalkDoodadRulesTests
 {
     [Test]
+    public async Task TournamentRewardRequiresAnExplicitBoxSelection()
+    {
+        var template = new QuestTemplate { Id = 2387, Selective = false };
+        var reward = new QuestComponentTemplate(template) { Id = 10264, KindId = QuestComponentKind.Reward };
+        reward.ActTemplates.Add(new QuestActSupplySelectiveItem(reward) { ItemId = 47982, ThisSelectiveIndex = 1 });
+        reward.ActTemplates.Add(new QuestActSupplySelectiveItem(reward) { ItemId = 47983, ThisSelectiveIndex = 2 });
+        reward.ActTemplates.Add(new QuestActSupplySelectiveItem(reward) { ItemId = 47984, ThisSelectiveIndex = 3 });
+        template.Components[reward.Id] = reward;
+
+        await Assert.That(template.IsRewardSelectionValid(0)).IsFalse();
+        await Assert.That(template.IsRewardSelectionValid(-1)).IsFalse();
+        await Assert.That(template.IsRewardSelectionValid(1)).IsTrue();
+        await Assert.That(template.IsRewardSelectionValid(2)).IsTrue();
+        await Assert.That(template.IsRewardSelectionValid(3)).IsTrue();
+        await Assert.That(template.IsRewardSelectionValid(4)).IsFalse();
+    }
+
+    [Test]
+    public async Task FixedRewardsKeepAcceptingTurnInWithoutSelection()
+    {
+        var template = new QuestTemplate { Id = 2388 };
+        var reward = new QuestComponentTemplate(template) { Id = 10269, KindId = QuestComponentKind.Reward };
+        reward.ActTemplates.Add(new QuestActSupplyItem(reward) { ItemId = 18792 });
+        template.Components[reward.Id] = reward;
+
+        await Assert.That(template.IsRewardSelectionValid(0)).IsTrue();
+    }
+
+    [Test]
     public async Task AcceptAndReport_AreTalkDoodads()
     {
         var dest = new HashSet<uint>();

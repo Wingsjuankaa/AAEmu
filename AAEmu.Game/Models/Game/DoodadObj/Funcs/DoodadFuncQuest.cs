@@ -67,8 +67,22 @@ public class DoodadFuncQuest : DoodadFuncTemplate
         }
 
         if (QuestKindId == OfferQuestKind)
+        {
             character.SendPacket(new SCDoodadQuestAcceptPacket(owner.ObjId, QuestId));
-        else
+            return;
+        }
+
+        if (!template.GetSelectableRewards().Any())
+        {
             QuestManager.Instance.DoReportEvents(character, QuestId, 0, owner.ObjId, 0);
+            return;
+        }
+
+        if (character.Quests.ActiveQuests.TryGetValue(QuestId, out var quest) &&
+            DoodadQuestFuncRules.ShouldOfferComplete(quest.GetQuestObjectiveStatus(), template.LetItDone, quest.Status, quest.Step))
+        {
+            // The client presents the choices and submits its pick in CSCompleteQuestContext.
+            character.SendPacket(new SCDoodadCompleteQuestPacket(owner.ObjId, QuestId));
+        }
     }
 }

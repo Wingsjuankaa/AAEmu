@@ -5,6 +5,7 @@ using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.Game.Models.Game.Quests.Acts;
 using AAEmu.Game.Models.Game.Quests.Static;
+using AAEmu.Game.Models.Game.Quests.Templates;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.Game.World;
 using AAEmu.Game.Models.Game.World.Transform;
@@ -45,12 +46,21 @@ public partial class QuestManager
     /// <param name="selected">Selected reward (if any)</param>
     public void DoReportEvents(ICharacter owner, uint questContextId, uint npcObjId, uint doodadObjId, int selected)
     {
-        // An exile quest whose faction change cannot be made now stays open instead of being used up.
-        if (owner is Character reportingCharacter && owner.Quests.ActiveQuests.TryGetValue(questContextId, out var reported) &&
-            FactionExileManager.Instance.ExileQuestChangeBlock(reportingCharacter, reported.Template) is { } exileBlock)
+        if (owner.Quests.ActiveQuests.TryGetValue(questContextId, out var reported))
         {
-            reportingCharacter.SendMessage($"You cannot change faction now: {exileBlock}.");
-            return;
+            if (reported.Template is QuestTemplate template && !template.IsRewardSelectionValid(selected))
+            {
+                Logger.Debug("DoReportEvents: quest {0} rejected invalid reward selection {1}", questContextId, selected);
+                return;
+            }
+
+            // An exile quest whose faction change cannot be made now stays open instead of being used up.
+            if (owner is Character reportingCharacter &&
+                FactionExileManager.Instance.ExileQuestChangeBlock(reportingCharacter, reported.Template) is { } exileBlock)
+            {
+                reportingCharacter.SendMessage($"You cannot change faction now: {exileBlock}.");
+                return;
+            }
         }
 
         if (npcObjId > 0)

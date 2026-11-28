@@ -1,4 +1,5 @@
 ﻿using AAEmu.Game.Models.Game.Char;
+using AAEmu.Game.Models.Game.Quests.Acts;
 using AAEmu.Game.Models.Game.Quests.Static;
 
 namespace AAEmu.Game.Models.Game.Quests.Templates;
@@ -73,6 +74,17 @@ public class QuestTemplate : IQuestTemplate
                 .Where(cp => cp.KindId == step)
                 .ToArray();
     }
+    internal IEnumerable<QuestActSupplySelectiveItem> GetSelectableRewards() => Components.Values
+        .Where(component => component.KindId == QuestComponentKind.Reward)
+        .SelectMany(component => component.ActTemplates)
+        .OfType<QuestActSupplySelectiveItem>();
+
+    internal bool IsRewardSelectionValid(int selection)
+    {
+        var choices = GetSelectableRewards().ToArray();
+        return choices.Length == 0 || choices.Any(choice => choice.ThisSelectiveIndex == selection);
+    }
+
     public QuestComponentTemplate[] GetComponents(uint componentId)
     {
         return Components.Values

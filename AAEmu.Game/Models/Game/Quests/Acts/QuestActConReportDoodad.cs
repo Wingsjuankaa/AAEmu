@@ -37,15 +37,13 @@ public class QuestActConReportDoodad(QuestComponentTemplate parentComponent) : Q
 
     public override void OnReportDoodad(QuestAct questAct, object sender, OnReportDoodadArgs args)
     {
-        if (questAct.Id != ActId || args.DoodadId != DoodadId)
+        var quest = questAct.QuestComponent.Parent.Parent;
+        if (questAct.Id != ActId || args.QuestId != quest.TemplateId || args.DoodadId != DoodadId)
             return;
 
-        // This check is needed so that turning in a quest at a Doodad doesn't complete all active quests that
-        // need to be turned in at the same Doodad
-        var minimumProgress = questAct.Template.ParentComponent.ParentQuestTemplate.LetItDone
+        var minimumProgress = quest.Template.LetItDone
             ? QuestObjectiveStatus.CanEarlyComplete
             : QuestObjectiveStatus.QuestComplete;
-        var quest = questAct.QuestComponent.Parent.Parent;
         var isReady = quest.GetQuestObjectiveStatus() >= minimumProgress;
         // TODO: Check doodad range?
 
