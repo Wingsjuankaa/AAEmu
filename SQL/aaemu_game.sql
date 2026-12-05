@@ -1956,3 +1956,72 @@ CREATE TABLE IF NOT EXISTS `faction_power_overrides` (
   `status` tinyint unsigned NOT NULL COMMENT '1 superior, 2 inferior, 3 normal',
   PRIMARY KEY (`faction_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='GM-forced faction power standing';
+
+-- Fresh installs mark historical migrations as installed. Keep the persistent
+-- feature tables below in the initial schema as well as their additive updates.
+-- Sources: 2026-08-20 faction_competition_states; 2026-09-09 zone_scores;
+-- 2026-09-11 bug_reports/private_alpha; 2026-09-15 private_alpha_account_access.
+CREATE TABLE IF NOT EXISTS `faction_competition_states` (
+  `kind` tinyint unsigned NOT NULL COMMENT '0=faction competition, 1=conquest war',
+  `source_id` int unsigned NOT NULL,
+  `zone_group_id` smallint unsigned NOT NULL,
+  `faction_id` int NOT NULL,
+  `points` int unsigned NOT NULL DEFAULT 0,
+  `active` tinyint(1) NOT NULL DEFAULT 0,
+  `started_at` datetime NULL,
+  `ends_at` datetime NULL,
+  PRIMARY KEY (`kind`, `source_id`, `faction_id`),
+  KEY `idx_faction_competition_zone` (`zone_group_id`, `active`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `character_zone_scores` (
+  `owner` int unsigned NOT NULL,
+  `kind` int unsigned NOT NULL,
+  `score` int unsigned NOT NULL DEFAULT 0,
+  PRIMARY KEY (`owner`, `kind`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS bug_reports (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ created_at DATETIME(6) NOT NULL,
+ updated_at DATETIME(6) NOT NULL,
+ account_id INT UNSIGNED NOT NULL,
+ character_id INT UNSIGNED NOT NULL,
+ character_name VARCHAR(128) NOT NULL,
+ request_key VARCHAR(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ category VARCHAR(24) CHARACTER SET ascii NOT NULL,
+ entity_id INT UNSIGNED NOT NULL DEFAULT 0,
+ entity_name VARCHAR(1024) NOT NULL DEFAULT '',
+ detail TEXT NOT NULL,
+ fingerprint CHAR(64) CHARACTER SET ascii NOT NULL,
+ context_json JSON NOT NULL,
+ status VARCHAR(24) CHARACTER SET ascii NOT NULL DEFAULT 'new',
+ developer_notes TEXT NULL,
+ UNIQUE KEY uq_report_request (character_id, request_key),
+ KEY ix_report_queue (status, category, created_at),
+ KEY ix_report_entity (category, entity_id),
+ KEY ix_report_account_time (account_id, created_at),
+ KEY ix_report_fingerprint (fingerprint)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS bug_report_updates (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ report_id BIGINT UNSIGNED NOT NULL,
+ created_at DATETIME(6) NOT NULL,
+ status VARCHAR(24) CHARACTER SET ascii NOT NULL,
+ note TEXT NOT NULL,
+ KEY ix_report_history (report_id, id),
+ CONSTRAINT fk_bug_report_update FOREIGN KEY(report_id) REFERENCES bug_reports(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS private_alpha_access (
+    character_id INT UNSIGNED NOT NULL PRIMARY KEY,
+    granted_by INT UNSIGNED NOT NULL,
+    granted_at DATETIME NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS private_alpha_account_access (
+    account_id INT UNSIGNED NOT NULL PRIMARY KEY,
+    granted_by INT UNSIGNED NOT NULL,
+    granted_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
