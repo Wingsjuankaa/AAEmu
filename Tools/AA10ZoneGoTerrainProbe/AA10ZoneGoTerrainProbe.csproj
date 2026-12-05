@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../AAEmu.Game/Models/ClientData/Hmap.cs" Link="Production/Hmap.cs" />
+    <Compile Include="../../AAEmu.Game/Models/ClientData/NodeCell.cs" Link="Production/NodeCell.cs" />
+    <Compile Include="../../AAEmu.Game/Models/ClientData/AABB.cs" Link="Production/AABB.cs" />
+  </ItemGroup>
+</Project>

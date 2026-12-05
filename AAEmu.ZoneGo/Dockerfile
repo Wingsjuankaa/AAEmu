@@ -6,7 +6,12 @@ WORKDIR /src
 COPY go.mod ./
 COPY internal ./internal
 COPY cmd ./cmd
-RUN go test ./... && go build -trimpath -ldflags="-s -w" -o /out/zoneworker ./cmd/zoneworker && go build -trimpath -ldflags="-s -w" -o /out/zonepack ./cmd/zonepack && go build -trimpath -ldflags="-s -w" -o /out/zonegeometry ./cmd/zonegeometry
+RUN go test ./... && go build -trimpath -ldflags="-s -w" -o /out/zoneworker ./cmd/zoneworker && go build -trimpath -ldflags="-s -w" -o /out/zonepack ./cmd/zonepack && go build -trimpath -ldflags="-s -w" -o /out/zonegeometry ./cmd/zonegeometry && go build -trimpath -ldflags="-s -w" -o /out/zoneterrain ./cmd/zoneterrain
+
+FROM scratch AS terrain-inspector
+COPY --from=build /out/zoneterrain /zoneterrain
+USER 65532:65532
+ENTRYPOINT ["/zoneterrain"]
 
 FROM scratch AS geometry-inspector
 COPY --from=build /out/zonegeometry /zonegeometry

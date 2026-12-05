@@ -4,6 +4,7 @@ param(
     [switch]$SkipImageBuild,
     [switch]$WithRetailCatalog,
     [switch]$WithRetailGeometry,
+    [switch]$WithRetailTerrain,
     [switch]$WithWorldIntegration
 )
 
@@ -37,7 +38,11 @@ function Invoke-DockerChecked {
         if ($_ -is [System.Management.Automation.ErrorRecord]) {
             if ($_.Exception.Message) { $_.Exception.Message }
         } else { $_.ToString() }
-    } | Tee-Object -FilePath $logPath -Append
+    } | ForEach-Object {
+        # Tee-Object in Windows PowerShell 5 appends UTF-16 to the UTF-8 file.
+        Add-Content -LiteralPath $logPath -Value $_ -Encoding utf8
+        $_
+    }
     if ($LASTEXITCODE -ne 0) { throw "Docker stage failed (exit $LASTEXITCODE); inspect $logPath" }
 }
 
@@ -155,6 +160,11 @@ try {
             'python', '/scripts/VerifyAa10ZoneGoGeometry.py', '--go-probe', '/out/go-probe.json', '--csharp-probe', '/out/csharp-probe.json')
         $stages.Add('csharp-go-netmission-complete-projection')
     }
+    if ($WithRetailTerrain) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoTerrainProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Retail terrain proof failed.' }
+        $stages.Add('csharp-go-original-heightmap-samples-and-source-surface')
+    }
     if ($WithWorldIntegration) {
         & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoWorldProof.py')
         if ($LASTEXITCODE -ne 0) { throw 'Private World integration proof failed.' }
@@ -172,6 +182,7 @@ finally {
         profile = 'transport-lab-v1'; native_parity = $false; gameplay_implemented = $false
         with_partial_retail_catalog = [bool]$WithRetailCatalog
         with_retail_geometry = [bool]$WithRetailGeometry
+        with_retail_terrain = [bool]$WithRetailTerrain
         with_private_world_integration = [bool]$WithWorldIntegration
         copied_full_clients_or_databases = 0; changed_existing_service_lifecycle = $false
     }

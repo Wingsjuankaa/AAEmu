@@ -67,6 +67,8 @@ def main():
                 time.sleep(0.5)
             if during is None:
                 raise RuntimeError("No server-side Joined/heartbeat proof within the observation deadline")
+            assert during["PlayerCount"] == 0
+            assert all(z.get("LoadedAtUtc") is None and z["UnitCount"] == 0 for z in during["Zones"])
             code = process.wait(timeout=35)
             if code != 0:
                 raise RuntimeError(f"Worker integration failed, exit={code}; inspect bounded log")

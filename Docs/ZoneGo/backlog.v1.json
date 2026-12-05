@@ -448,6 +448,8 @@
     ],
     "gameplay_ready": false,
     "zone_loaded_emitted": false,
-    "full_input_copies": 0
+    "full_input_copies": 0,
+    "source_terrain_samples_verified": 271968,
+    "terrain_profile": "terrain-source-surface.v1.md"
   }
 }

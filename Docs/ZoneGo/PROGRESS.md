@@ -113,7 +113,18 @@ real contiene 78 nodos y 218 enlaces. La proyección completa C#↔Go coincide:
 `3b1e5b43c945ba964b5ff930f3bd08a111a8bfbbb64ee4d28fb0bf276f5aa758`.
 SHA del input: `5368fe01d67ca96639ccc4ab3e3e5615a36c0238baea7655d54a307afbf1a5cf`.
 
-## Estado real y siguientes pasos
+## Quinto incremento: muestras y consultas de terreno
+
+ZG-006: heightmap v24/node5 leído sin expandir rejillas ni crear matriz de celda
+adicional. Coinciden con el lector C# los 341 nodos y 271.968 muestras originales,
+interceptadas antes de su conversión. Hay consultas bilineales locales analíticas,
+índice de 256 hojas, negativos, cero asignaciones por consulta y fuzzing.
+La prueba de 100.000 consultas comparte un único buffer entre 16 contextos.
+Buffer e índice de registros: 581.581 bytes; no es una medición de Zone funcional.
+Se conserva explícita la diferencia con la cuantización/upscale del C# actual.
+Ver [formato, política y evidencia](terrain-source-surface.v1.md).
+
+## Fronteras de aceptación y siguientes pasos
 
 ZG-001..006 siguen en progreso. El bootstrap C# real está probado; no es aceptación
 de simulación ni equivalencia con el nativo. El heartbeat Go vacío y de 1 segundo
@@ -125,7 +136,7 @@ No hay todavía entidades, AI, colisión, pathfinding ni medición de ahorro de 
 Zone funcional. Faltan capturas nativas y cerrar contratos mutadores y capacidades.
 No se anuncia `ZoneLoaded` para ocultar esos huecos.
 
-Siguiente: convertir los assets reales pequeños de 179 en consultas de terreno y
-tránsito verificadas; integrar spawns y simulación autoritativa por capacidades;
+Siguiente: cerrar coordenadas mundiales y tránsito de 179; integrar spawns y
+simulación autoritativa por capacidades;
 comparar con el nativo sólo con contenido/carga equivalentes. La arquitectura se
 puede rediseñar, preservando fronteras de autoridad y cambios de gameplay explícitos.

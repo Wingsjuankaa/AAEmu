@@ -17,6 +17,11 @@ Se añadió un [lector experimental NetMission v55](../Docs/ZoneGo/geometry-form
 contrastado con C# en todos los registros de un input existente. Todavía no
 resuelve rutas ni colisiones.
 
+Las [consultas experimentales de terreno](../Docs/ZoneGo/terrain-source-surface.v1.md)
+conservan las rejillas originales y comparten un buffer por celda. Se verificaron
+todas las muestras contra C# antes de su rescale/upscale. Son consultas de altura
+locales; todavía no alimentan movimiento ni colisión.
+
 ## Ejecución y pruebas
 
 Todo el código Go y el exportador C# de fixtures se compilan y ejecutan en
@@ -32,6 +37,8 @@ Desde el repositorio, en PowerShell:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithRetailCatalog -WithRetailGeometry
 # Con el World privado ya preparado y arrancado:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithWorldIntegration
+# Incluir terreno real ya extraído de la celda 015_015:
+./Scripts/Test-Aa10ZoneGo.ps1 -WithRetailTerrain -WithWorldIntegration
 ```
 
 El script verifica el inventario, genera fixtures de transporte y ocho de bootstrap usando el encoder
