@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "evidence": "Synthetic sentinels encoded by existing compiled C# packet producers; not native traffic",
+  "game_assembly_sha256": "3e99ca588f3ad29c631d1ff43a84c680cf14b1ae777d2a04cdeb65f77b799f27",
+  "world_assembly_sha256": "c67499ca3008979dcd9e6f956c73409654150dbefb4f39726d35103986398b53",
+  "fixtures": [
+    {
+      "name": "faction-first",
+      "frame_hex": "47001300020000000194000000030000000b004661636369c3b36e20c3b198badcfe000000000b0050726f706965746172696ffe074433221100000000010002887766550000000001"
+    },
+    {
+      "name": "faction-last",
+      "frame_hex": "350013000200000001950000000000000004004f7472610000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "name": "relation",
+      "frame_hex": "4f00140001000000019400000095000000030440e2010000000000f1fb090000000000c3d2e1f0000000000f0041637475616c697a61646f7220c3b178563412000000000b00436f6e6669726d61646f72"
+    },
+    {
+      "name": "spawner-empty-final",
+      "frame_hex": "040005000100"
+    },
+    {
+      "name": "time-of-day",
+      "frame_hex": "060054000000c840"
+    },
+    {
+      "name": "detailed-time",
+      "frame_hex": "120055000000c84052499d3a000000000000c041"
+    },
+    {
+      "name": "world-time",
+      "frame_hex": "06008500f3b10000"
+    },
+    {
+      "name": "world-owned-gimmick-movement",
+      "frame_hex": "4a005c00effffffffeffffff1032547698badcfeefcdab896745230100004841cdcccc3dcdcc4c3e9a99993ecdcccc3e0000803f0000004000004040000080400000a0400000c0400000a03f"
+    }
+  ]
+}

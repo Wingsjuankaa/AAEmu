@@ -436,5 +436,18 @@
         "Ningún hueco obligatorio oculto por heartbeat o feature global apagado"
       ]
     }
-  ]
+  ],
+  "updated": "2026-12-05",
+  "current_evidence": {
+    "progress": "PROGRESS.md",
+    "private_world_profile": "world-bootstrap-lab.v1.md",
+    "real_world_bootstrap_verified": true,
+    "logical_zones": [
+      178,
+      179
+    ],
+    "gameplay_ready": false,
+    "zone_loaded_emitted": false,
+    "full_input_copies": 0
+  }
 }

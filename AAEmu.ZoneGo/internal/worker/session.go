@@ -9,6 +9,7 @@ import (
 	"net"
 	"time"
 
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/bootstrap"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 )
 
@@ -20,12 +21,14 @@ type Options struct {
 	WriteTimeout      time.Duration
 	HeartbeatInterval time.Duration // Lab value, not an inferred native cadence.
 	Observe           func(Event)
+	WorldBootstrap    bool // Explicit laboratory profile; still never emits ZoneLoaded.
 }
 
 type Event struct {
 	Kind       string
 	ZoneID     int32
 	InstanceID uint32
+	Bootstrap  bootstrap.Summary
 }
 
 func (o Options) validate() error {
@@ -50,9 +53,10 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	boot := bootstrap.New()
 	emit := func(kind string) {
 		if opts.Observe != nil {
-			opts.Observe(Event{kind, opts.Join.ZoneID, opts.Join.InstanceID})
+			opts.Observe(Event{Kind: kind, ZoneID: opts.Join.ZoneID, InstanceID: opts.Join.InstanceID, Bootstrap: boot.Summary()})
 		}
 	}
 	write := func(frame wire.Frame) error {
@@ -108,6 +112,7 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 		}
 	}()
 	joined := false
+	bootstrapReported := false
 	for {
 		select {
 		case <-ctx.Done():
@@ -121,7 +126,22 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 				}
 				return fmt.Errorf("receive: %w", next.err)
 			}
-			if next.frame.Opcode != wire.WZJoinResponse || joined {
+			if joined {
+				if !opts.WorldBootstrap {
+					return fmt.Errorf("%w: opcode 0x%04X", ErrUnsupported, next.frame.Opcode)
+				}
+				if err := boot.Apply(next.frame); err != nil {
+					return err
+				}
+				if boot.Complete() && !bootstrapReported {
+					bootstrapReported = true
+					joinTimer.Stop()
+					joinExpired = nil
+					emit("world_bootstrap_complete")
+				}
+				continue
+			}
+			if next.frame.Opcode != wire.WZJoinResponse {
 				return fmt.Errorf("%w: opcode 0x%04X joined=%t", ErrUnsupported, next.frame.Opcode, joined)
 			}
 			response, err := wire.DecodeJoinResponse(next.frame.Body)
@@ -133,7 +153,12 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 			}
 			joined = true
 			joinTimer.Stop()
-			joinExpired = nil
+			if opts.WorldBootstrap {
+				joinTimer.Reset(opts.JoinTimeout)
+				joinExpired = joinTimer.C
+			} else {
+				joinExpired = nil
+			}
 			heartbeat = time.NewTicker(opts.HeartbeatInterval)
 			heartbeatDue = heartbeat.C
 			emit("transport_joined")

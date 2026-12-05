@@ -4,10 +4,11 @@ using System.Text.Json;
 using System.Text;
 using AAEmu.Game.Models.CryEngine.Readers;
 
-if (args.Length != 2)
-    throw new ArgumentException("Pass input NetMission and output JSON paths");
+if (args.Length is not (2 or 3))
+    throw new ArgumentException("Pass input NetMission, output JSON paths and optional zone ID (default 406)");
 using var input = File.OpenRead(args[0]);
-var reader = new NetMissionReader(input, 406);
+var zoneId = args.Length == 3 ? uint.Parse(args[2]) : 406u;
+var reader = new NetMissionReader(input, zoneId);
 reader.ReadFile();
 var nodes = reader.NodeDescriptorList.Values.OrderBy(n => n.Id).ToArray();
 var edges = reader.LinkDescriptorList;
@@ -43,6 +44,7 @@ hashing.FlushFinalBlock();
 var output = new
 {
     profile = "geometry-format-spike-csharp-reference",
+    zone_id = zoneId,
     canonical_sha256 = Convert.ToHexString(hash.Hash!).ToLowerInvariant(),
     input_sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(args[0]))).ToLowerInvariant(),
     reader_assembly_sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(typeof(NetMissionReader).Assembly.Location))).ToLowerInvariant(),

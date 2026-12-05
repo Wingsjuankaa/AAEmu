@@ -3,7 +3,8 @@ param(
     [ValidateRange(1, 60)][int]$FuzzSeconds = 5,
     [switch]$SkipImageBuild,
     [switch]$WithRetailCatalog,
-    [switch]$WithRetailGeometry
+    [switch]$WithRetailGeometry,
+    [switch]$WithWorldIntegration
 )
 
 $ErrorActionPreference = 'Stop'
@@ -58,6 +59,17 @@ try {
         '/out/bin/AA10ZoneGoWireFixtures/release/AA10ZoneGoWireFixtures.dll', '/out/wire-fixtures.json'))
     Copy-Item -LiteralPath (Join-Path $referenceRoot 'wire-fixtures.json') -Destination (Join-Path $moduleRoot 'internal\wire\testdata\wire-fixtures.json')
     $stages.Add('production-csharp-wire-fixtures')
+    $bootstrapRoot = Join-Path $artifactRoot 'bootstrap'
+    New-Item -ItemType Directory -Force -Path $bootstrapRoot | Out-Null
+    $bootstrapSdk = @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '1g',
+        '-e', 'DOTNET_CLI_TELEMETRY_OPTOUT=1', '-v', "${repoRoot}:/src:ro", '-v', "${bootstrapRoot}:/out", '-w', '/src', $sdkImage)
+    Invoke-DockerChecked -DockerArguments ($bootstrapSdk + @('dotnet', 'build',
+        'Tools/AA10ZoneGoBootstrapFixtures/AA10ZoneGoBootstrapFixtures.csproj', '-c', 'Release', '--artifacts-path', '/out',
+        '--configfile', '/src/Tools/AA10ZoneGoWireFixtures/NuGet.Config'))
+    Invoke-DockerChecked -DockerArguments ($bootstrapSdk + @('dotnet',
+        '/out/bin/AA10ZoneGoBootstrapFixtures/release/AA10ZoneGoBootstrapFixtures.dll', '/src', '/out/bootstrap-fixtures.json'))
+    Copy-Item -LiteralPath (Join-Path $bootstrapRoot 'bootstrap-fixtures.json') -Destination (Join-Path $moduleRoot 'internal\bootstrap\testdata\bootstrap-fixtures.json')
+    $stages.Add('production-csharp-bootstrap-fixtures')
     Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '512m',
         '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${repoRoot}:/src:ro", $pythonImage, 'python',
         '-W', 'error::ResourceWarning', '-m', 'unittest', 'discover', '-s', '/src/Scripts/tests', '-p', 'test_aa10_zonego_catalog.py', '-v')
@@ -66,6 +78,10 @@ try {
         '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${PSScriptRoot}:/scripts:ro", '-v', "${fixtureRoot}:/out", $pythonImage,
         'python', '/scripts/tests/generate_zonego_catalog_fixture.py', '--output', '/out/synthetic.zgpack')
     $stages.Add('python-catalog-tests-and-fixture')
+    Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '256m',
+        '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${repoRoot}:/src:ro", $pythonImage, 'python',
+        '-m', 'unittest', 'discover', '-s', '/src/Scripts/tests', '-p', 'test_aa10_initial_game_schema.py', '-v')
+    $stages.Add('fresh-schema-feature-coverage')
     Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '1g',
         '-e', 'GOTOOLCHAIN=local', '-e', 'GOMAXPROCS=2', '-e', 'CGO_ENABLED=0', '-e', 'GOCACHE=/cache',
         '-v', "${moduleRoot}:/src:ro", '-v', "${cacheRoot}:/cache", '-w', '/src', $goImage,
@@ -139,6 +155,11 @@ try {
             'python', '/scripts/VerifyAa10ZoneGoGeometry.py', '--go-probe', '/out/go-probe.json', '--csharp-probe', '/out/csharp-probe.json')
         $stages.Add('csharp-go-netmission-complete-projection')
     }
+    if ($WithWorldIntegration) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoWorldProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Private World integration proof failed.' }
+        $stages.Add('real-private-world-two-zones-bootstrap-heartbeats-clean-disconnect')
+    }
     $succeeded = $true
 }
 finally {
@@ -151,6 +172,7 @@ finally {
         profile = 'transport-lab-v1'; native_parity = $false; gameplay_implemented = $false
         with_partial_retail_catalog = [bool]$WithRetailCatalog
         with_retail_geometry = [bool]$WithRetailGeometry
+        with_private_world_integration = [bool]$WithWorldIntegration
         copied_full_clients_or_databases = 0; changed_existing_service_lifecycle = $false
     }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding utf8

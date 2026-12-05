@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/bootstrap"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 )
 
@@ -122,5 +123,78 @@ func TestGroupRejectsDuplicateBeforeDial(t *testing.T) {
 	})
 	if err == nil || dials != 0 {
 		t.Fatalf("duplicate: %v; dials %d", err, dials)
+	}
+}
+
+func TestWorldBootstrapCompletesOnceAndRejectsUnknownLiveTraffic(t *testing.T) {
+	client, server := net.Pipe()
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	opts := options()
+	opts.WorldBootstrap = true
+	opts.HeartbeatInterval = time.Hour
+	events := make(chan Event, 8)
+	opts.Observe = func(e Event) { events <- e }
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, client, opts) }()
+	if _, err := wire.ReadFrame(server); err != nil {
+		t.Fatal(err)
+	}
+	frames := []wire.Frame{
+		{Opcode: wire.WZJoinResponse, Body: accepted()},
+		{Opcode: bootstrap.FactionList, Body: make([]byte, 5)},
+		{Opcode: bootstrap.RelationList, Body: make([]byte, 5)},
+		{Opcode: bootstrap.SpawnerList, Body: []byte{1, 0}},
+		{Opcode: bootstrap.WorldGameTime, Body: make([]byte, 4)},
+		{Opcode: bootstrap.WorldGameTime, Body: make([]byte, 4)}, // Later clock updates are valid.
+		{Opcode: 0xffff},
+	}
+	for _, frame := range frames {
+		if err := wire.WriteFrame(server, frame); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := <-done; !errors.Is(err, bootstrap.ErrBootstrap) {
+		t.Fatalf("unknown live traffic: %v", err)
+	}
+	close(events)
+	complete := 0
+	for e := range events {
+		switch e.Kind {
+		case "transport_joined":
+		case "world_bootstrap_complete":
+			complete++
+			if !e.Bootstrap.Complete {
+				t.Fatal("incomplete state announced")
+			}
+		default:
+			t.Fatalf("unexpected event %q", e.Kind)
+		}
+	}
+	if complete != 1 {
+		t.Fatalf("bootstrap complete events: %d", complete)
+	}
+}
+
+func TestWorldBootstrapHasDeadlineEvenAfterAcceptedJoin(t *testing.T) {
+	client, server := net.Pipe()
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	opts := options()
+	opts.WorldBootstrap = true
+	opts.JoinTimeout = 20 * time.Millisecond
+	opts.HeartbeatInterval = time.Hour
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, client, opts) }()
+	if _, err := wire.ReadFrame(server); err != nil {
+		t.Fatal(err)
+	}
+	if err := wire.WriteFrame(server, wire.Frame{Opcode: wire.WZJoinResponse, Body: accepted()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err == nil || errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("missing bootstrap was not bounded independently: %v", err)
 	}
 }

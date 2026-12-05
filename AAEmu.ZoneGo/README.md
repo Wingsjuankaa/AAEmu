@@ -3,11 +3,12 @@
 Worker experimental para sustituir la simulación nativa de Zones. Dirección y
 aceptación: [roadmap](../Docs/AA10ZoneGoRoadmap_es.md).
 
-**Estado actual:** codec y sesiones de transporte en laboratorio. No hay AI,
-navegación funcional, NPC, daño ni simulación de mundo. No se emite `ZoneLoaded`, no se admite
-entrada de jugadores y no existe conexión del ejecutable con el World real.
-Las sesiones del smoke test se conectan a un peer sintético dentro del propio
-contenedor. Su memoria no sirve como comparación con una Zone nativa funcional.
+**Estado actual:** transporte y bootstrap contra un World real privado en Docker,
+sin Login ni jugadores. Dos identidades (178/179) comparten un proceso Go y
+reciben facciones, relaciones, spawners persistentes y tiempo. Ver
+[perfil y prueba de integración](../Docs/ZoneGo/world-bootstrap-lab.v1.md).
+No hay todavía AI, navegación funcional, NPC ni combate; no se emite `ZoneLoaded`.
+La memoria de estos prototipos no demuestra ahorro de una Zone funcional.
 
 También hay un [catálogo columnar parcial](../Docs/ZoneGo/catalog-format.v1.md):
 cinco tablas reales compartidas por referencia, con hash obligatorio y sin
@@ -29,9 +30,11 @@ Desde el repositorio, en PowerShell:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithRetailCatalog
 # Incluir el input de navegación ya extraído y la comparación C#↔Go:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithRetailCatalog -WithRetailGeometry
+# Con el World privado ya preparado y arrancado:
+./Scripts/Test-Aa10ZoneGo.ps1 -WithWorldIntegration
 ```
 
-El script verifica el inventario, genera tres fixtures pequeños usando el encoder
+El script verifica el inventario, genera fixtures de transporte y ocho de bootstrap usando el encoder
 y decoder C# de producción enlazados, ejecuta pruebas Go, vet y fuzzing, construye
 la imagen y prueba ocho sesiones TCP en un worker. Los inputs de los fixtures
 son sentinelas sintéticos, **no capturas nativas**. Se registra el hash de la
@@ -59,12 +62,14 @@ versión mínima del módulo con el toolchain efectivo registrado en cada ejecuc
 - Caché Go y resultados: `E:/AAEmu/rama_10/artifacts/zonego`, una ubicación reutilizada.
 - Logs y manifiesto `latest` se reemplazan; no se acumulan snapshots completos.
 - El exportador enlaza unos pocos fuentes y assemblies existentes. Sus salidas
-  pequeñas quedan fuera del repo; los fixtures JSON son menores de 1 KiB.
+  pequeñas quedan fuera del repo; sólo los fixtures sintéticos pequeños se versionan.
 - Los contenedores de prueba usan `--rm`. No se ejecuta limpieza global de Docker
   ni se borran imágenes o volúmenes de otros proyectos.
-- La validación de transporte no completa F0/F1: quedan capturas nativas,
-  followups reales de join, identidad semántica y World aislado real.
+- Bootstrap probado no completa F0/F1: quedan capturas nativas, coordenadas,
+  geometría integrada, entidades y capacidades de simulación verificadas.
 
-El perfil rechaza mensajes que todavía no soporta. El World actual envía facciones,
-spawners y tiempo después del join: por tanto, este prototipo no puede utilizarse
-como sustituto del motor, ni siquiera para anunciar una Zone vacía en producción.
+El perfil rechaza mensajes desconocidos y limita la memoria de sus colecciones.
+Los movimientos World-owned recibidos antes de `ZoneLoaded` se decodifican y
+retienen como poses pendientes; todavía no crean objetos ni colisiones.
+El stack de laboratorio tiene base nueva propia, red interna y ningún puerto
+publicado. No puede sustituir al motor nativo ni anunciar disponibilidad de juego.

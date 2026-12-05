@@ -7,12 +7,18 @@ on:
       - AAEmu.ZoneGo/**
       - Scripts/BuildAa10ZoneGoCatalog.py
       - Scripts/tests/test_aa10_zonego_catalog.py
+      - Scripts/tests/test_aa10_initial_game_schema.py
+      - SQL/aaemu_game.sql
+      - SQL/updates/**
       - .github/workflows/zonego.yml
   pull_request:
     paths:
       - AAEmu.ZoneGo/**
       - Scripts/BuildAa10ZoneGoCatalog.py
       - Scripts/tests/test_aa10_zonego_catalog.py
+      - Scripts/tests/test_aa10_initial_game_schema.py
+      - SQL/aaemu_game.sql
+      - SQL/updates/**
       - .github/workflows/zonego.yml
 
 permissions:
@@ -43,6 +49,11 @@ jobs:
           -e GOTOOLCHAIN=local -e CGO_ENABLED=0 -e GOMAXPROCS=2
           -v "$PWD/AAEmu.ZoneGo:/src:ro" -w /src "$GO_IMAGE"
           sh /src/scripts/test.sh 5
+      - name: Fresh database feature schema coverage
+        run: >-
+          docker run --rm --network none --cpus 2 --memory 256m
+          -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD:/src:ro" "$PYTHON_IMAGE"
+          python -m unittest discover -s /src/Scripts/tests -p test_aa10_initial_game_schema.py -v
       - name: Build Linux static worker
         run: docker build --network=none -t zonego-ci AAEmu.ZoneGo
       - name: Eight sessions in one container

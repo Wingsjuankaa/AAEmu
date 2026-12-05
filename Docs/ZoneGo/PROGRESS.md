@@ -71,38 +71,61 @@ El primer incremento está guardado y subido a `origin/rama_10` como `94705a0a9`
 Los cambios previos ajenos permanecen fuera de ese commit. Las implementaciones
 experimentales no han sustituido servicios existentes.
 
-## Estado real y fronteras pendientes
+## Cuarto incremento: World real privado y bootstrap
 
-ZG-001..004 siguen **en progreso**, no aceptados como reemplazo funcional. Hay
-transporte probado contra el contrato C#, pero faltan el bootstrap real completo,
-capturas nativas de referencia y el World de laboratorio real. El ejecutable actual
-sólo admite un self-test local: no conecta al World del juego ni permite jugadores.
+Todo el runtime nuevo corre en contenedores Linux. `PrepareAa10ZoneGoLab.py`
+genera un perfil privado sin Login, sin puertos publicados y con DB nueva;
+comparte inputs grandes mediante montajes read-only. No clona bases o clientes.
+Ver [contrato y operación](world-bootstrap-lab.v1.md).
 
-El heartbeat nativo tiene semántica/timing aún no cerrados. Su body vacío sólo está
-demostrado como entrada aceptada por el handler C# actual. Los campos `p_from`,
-`p_to`, IP, puerto y cuenta del Join se preservan como datos raw del contrato; sus
-defaults nativos no se adivinan. World actual usa `id` e `iid` para identificar la
-sesión y registra otros campos en logs; cualquier decisión específica de Go sobre
-campos no consumidos debe quedar documentada antes de conectar un World real.
+La prueba real de 30 segundos verificó desde ambos extremos:
 
-Facciones, relaciones, spawners y tiempo llegan inmediatamente después del join.
-El perfil de transporte los rechaza porque todavía no los implementa. No se
-habilitan callbacks de `ZoneLoaded` para aparentar compatibilidad. No hay AI,
-geometría integrada en la simulación, navegación funcional, entidades ni
-medición de ahorro funcional de memoria.
+- Un worker Go, dos sesiones independientes: Zone 178/0 y 179/0.
+- 124 facciones y 2.883 filas de relaciones por sesión, chunks completos,
+  lista persistente de spawners y reloj recibidos.
+- World observa ambas sesiones `Joined`, latidos recientes y `LoadedAtUtc=null`.
+- Al terminar, el registro de sesiones queda vacío; cero jugadores antes/después.
+- Tráfico periódico `WZGimmickMovement` antes de `ZoneLoaded` identificado en
+  productor C# y decodificado con límites, sin crear objetos ficticios.
 
-## Siguiente trabajo
+Ocho fixtures sintéticos invocan los encoders C# existentes por reflexión,
+sin copiar sus assemblies transitivas ni iniciar servicios. Tests, vet y cinco
+fuzzers pasan; validación conjunta con catálogo, geometría y World real:
+`Scripts/Test-Aa10ZoneGo.ps1 -WithRetailCatalog -WithRetailGeometry -WithWorldIntegration`.
+Evidencia privada latest en `artifacts/zonego/bootstrap/world-proof-latest.json`.
 
-1. Completar la matriz de bootstrap con el layout de fuentes C#, fixtures y
-   evidencia nativa disponible, manteniendo incertidumbres explícitas.
-2. Preparar paquetes de catálogo/geometry de alcance acotado a partir de inputs
-   existentes en modo read-only. Reutilizar extracciones y nunca copiar `game_pak`.
-3. Crear World/DB de laboratorio privados cuando el bootstrap esté cerrado, sin
-   compartir estado mutable con producción. Una base mínima nueva es preferible
-   a una copia completa del servidor.
-4. Probar datos compartidos en varias Zones con contenido real antes de comparar
-   coste con el nativo. No usar la memoria del self-test como supuesto ahorro.
+El primer arranque del World descubrió seis tablas persistentes ausentes en el
+SQL inicial. El updater marca migraciones históricas como instaladas en una base
+nueva. Se añadieron exactamente las definiciones ya existentes en las migraciones,
+y se validó el inicializador en MySQL 8.0.36: 156 tablas, incluidas las seis.
+Sólo se modificaron bases privadas propias. Regresión de cobertura en CI.
 
-La arquitectura interna puede mejorarse por mandato del usuario. No se exige
-reproducir el diseño nativo, pero los cambios de gameplay deben ser explícitos y
-las fronteras de protocolo y autoridad necesitan evidencia y pruebas.
+## Geometría real de 179
+
+El lector AAPak nuevo extrae sólo entradas explícitas, con límites por archivo y
+total, montando el paquete de 68.963.258.880 bytes de sólo lectura. Se extrajeron
+cinco assets de navegación/terreno, 664.672 bytes en total; verifica MD5 de cada
+entrada, SHA-256, tamaño/fecha/footer del paquete sin recalcular el hash de 69 GB.
+
+La navegación real está en bloques `paths/061_060`, no en `zone/179`. El consumidor
+C# compone 4x4 bloques por celda; su origen es `pathX*256,pathY*256`. NetMission
+real contiene 78 nodos y 218 enlaces. La proyección completa C#↔Go coincide:
+`3b1e5b43c945ba964b5ff930f3bd08a111a8bfbbb64ee4d28fb0bf276f5aa758`.
+SHA del input: `5368fe01d67ca96639ccc4ab3e3e5615a36c0238baea7655d54a307afbf1a5cf`.
+
+## Estado real y siguientes pasos
+
+ZG-001..006 siguen en progreso. El bootstrap C# real está probado; no es aceptación
+de simulación ni equivalencia con el nativo. El heartbeat Go vacío y de 1 segundo
+es una decisión explícita de laboratorio aceptada por C#, sin afirmar cadencia
+nativa. El Join usa Zone/instancia; los campos restantes no consumidos se fijan
+explícitamente a cero como identidad Go del perfil.
+
+No hay todavía entidades, AI, colisión, pathfinding ni medición de ahorro de una
+Zone funcional. Faltan capturas nativas y cerrar contratos mutadores y capacidades.
+No se anuncia `ZoneLoaded` para ocultar esos huecos.
+
+Siguiente: convertir los assets reales pequeños de 179 en consultas de terreno y
+tránsito verificadas; integrar spawns y simulación autoritativa por capacidades;
+comparar con el nativo sólo con contenido/carga equivalentes. La arquitectura se
+puede rediseñar, preservando fronteras de autoridad y cambios de gameplay explícitos.
