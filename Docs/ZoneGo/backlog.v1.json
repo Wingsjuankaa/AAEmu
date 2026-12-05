@@ -143,7 +143,7 @@
     {
       "id": "ZG-006",
       "phase": "F2",
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "ZG-001",
         "ZG-002"
@@ -158,7 +158,9 @@
         "Altura, obstáculo, pendiente y fronteras reproducibles",
         "Huecos de cobertura documentados antes de AI completa",
         "Sin servicio retail oculto conservando el coste base"
-      ]
+      ],
+      "progress_ref": "PROGRESS.md",
+      "notes": "NetMission v55 leído en Go y contrastado con C# en todos los registros de la extracción existente de 406; faltan terreno, colisión, consultas y escenario 179."
     },
     {
       "id": "ZG-007",

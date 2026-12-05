@@ -54,6 +54,23 @@ Se localizaron extracciones existentes de `netmission0.bai` v55 (180.060 bytes),
 para el siguiente spike de formato sin volver a extraer ni copiar el cliente.
 El benchmark de comparación funcional sigue orientado a la Zone conocida 179.
 
+## Tercer incremento: lector portable de navegación
+
+ZG-006 en progreso. NetMission v55 se decodifica en Go sin un grafo de objetos
+por nodo. Se reutiliza el buffer verificado y un índice compacto; los accesores
+son de sólo lectura. Ver [spike de geometría](geometry-format-spike.v1.md).
+
+La extracción existente de 406 contiene 939 nodos y 2.811 enlaces. El hash de
+la proyección completa leída por Go coincide con C# y con el input observado:
+`d3f4b7870fe1d8ae8b6fd5fe3fcd3a029d1d768f278e94a51b476c589e0d181d`.
+Pruebas de truncados, referencias, versiones, flags y floats, vet y fuzzing
+pasaron. El inspector usa `scratch`, UID 65532, límite 64 MiB y montaje read-only.
+No hay todavía pathfinding, colisión o simulación de NPC.
+
+El primer incremento está guardado y subido a `origin/rama_10` como `94705a0a9`.
+Los cambios previos ajenos permanecen fuera de ese commit. Las implementaciones
+experimentales no han sustituido servicios existentes.
+
 ## Estado real y fronteras pendientes
 
 ZG-001..004 siguen **en progreso**, no aceptados como reemplazo funcional. Hay
@@ -71,7 +88,8 @@ campos no consumidos debe quedar documentada antes de conectar un World real.
 Facciones, relaciones, spawners y tiempo llegan inmediatamente después del join.
 El perfil de transporte los rechaza porque todavía no los implementa. No se
 habilitan callbacks de `ZoneLoaded` para aparentar compatibilidad. No hay AI,
-geometría, navegación, entidades ni medición de ahorro funcional de memoria.
+geometría integrada en la simulación, navegación funcional, entidades ni
+medición de ahorro funcional de memoria.
 
 ## Siguiente trabajo
 

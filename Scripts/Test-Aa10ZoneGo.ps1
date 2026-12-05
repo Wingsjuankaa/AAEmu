@@ -2,7 +2,8 @@
 param(
     [ValidateRange(1, 60)][int]$FuzzSeconds = 5,
     [switch]$SkipImageBuild,
-    [switch]$WithRetailCatalog
+    [switch]$WithRetailCatalog,
+    [switch]$WithRetailGeometry
 )
 
 $ErrorActionPreference = 'Stop'
@@ -113,6 +114,31 @@ try {
             'python', '/scripts/VerifyAa10ZoneGoCatalog.py', '--source', '/input/game_decrypted.sqlite3', '--probe', '/out/probe.json')
         $stages.Add('non-root-shared-catalog-and-sqlite-samples')
     }
+    if ($WithRetailGeometry) {
+        $geometryRoot = Join-Path $artifactRoot 'geometry'
+        $geometrySource = Join-Path $aa10Root 'forensics\output\aa10-client-forensics\sandbox-zone-separate-20261029\assets\donor-ga\worlds\instance_training_camp_1on1_ga\zone\406\netmission0.bai'
+        if (-not (Test-Path -LiteralPath $geometrySource -PathType Leaf)) { throw 'Existing donor geometry extraction missing; no automatic full-client copy.' }
+        New-Item -ItemType Directory -Force -Path $geometryRoot | Out-Null
+        $geometrySdk = @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '1g',
+            '-e', 'DOTNET_CLI_TELEMETRY_OPTOUT=1', '-v', "${repoRoot}:/src:ro", '-v', "${geometryRoot}:/out", '-w', '/src', $sdkImage)
+        Invoke-DockerChecked -DockerArguments ($geometrySdk + @('dotnet', 'build',
+            'Tools/AA10ZoneGoGeometryProbe/AA10ZoneGoGeometryProbe.csproj', '-c', 'Release', '--artifacts-path', '/out',
+            '--configfile', '/src/Tools/AA10ZoneGoWireFixtures/NuGet.Config'))
+        Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '512m',
+            '-v', "${geometryRoot}:/out", '-v', "${geometrySource}:/data/netmission0.bai:ro", $sdkImage, 'dotnet',
+            '/out/bin/AA10ZoneGoGeometryProbe/release/AA10ZoneGoGeometryProbe.dll', '/data/netmission0.bai', '/out/csharp-probe.json')
+        Invoke-DockerChecked -DockerArguments @('build', '--pull=false', '--network=none', '--target', 'geometry-inspector',
+            '-t', 'aaemu10-zonego:geometry-lab', $moduleRoot)
+        & docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges `
+            --pids-limit 64 --cpus 2 --memory 64m -v "${geometrySource}:/data/netmission0.bai:ro" aaemu10-zonego:geometry-lab `
+            --netmission /data/netmission0.bai --sha256 d3f4b7870fe1d8ae8b6fd5fe3fcd3a029d1d768f278e94a51b476c589e0d181d |
+            Set-Content -LiteralPath (Join-Path $geometryRoot 'go-probe.json') -Encoding utf8
+        if ($LASTEXITCODE -ne 0) { throw 'Non-root geometry inspector failed.' }
+        Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '128m',
+            '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${PSScriptRoot}:/scripts:ro", '-v', "${geometryRoot}:/out:ro", $pythonImage,
+            'python', '/scripts/VerifyAa10ZoneGoGeometry.py', '--go-probe', '/out/go-probe.json', '--csharp-probe', '/out/csharp-probe.json')
+        $stages.Add('csharp-go-netmission-complete-projection')
+    }
     $succeeded = $true
 }
 finally {
@@ -124,6 +150,7 @@ finally {
         worker_image = $workerImage; python_image = $pythonImage; free_before_bytes = $freeBefore; free_after_bytes = $freeAfter
         profile = 'transport-lab-v1'; native_parity = $false; gameplay_implemented = $false
         with_partial_retail_catalog = [bool]$WithRetailCatalog
+        with_retail_geometry = [bool]$WithRetailGeometry
         copied_full_clients_or_databases = 0; changed_existing_service_lifecycle = $false
     }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding utf8

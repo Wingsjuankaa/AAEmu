@@ -4,7 +4,7 @@ Worker experimental para sustituir la simulación nativa de Zones. Dirección y
 aceptación: [roadmap](../Docs/AA10ZoneGoRoadmap_es.md).
 
 **Estado actual:** codec y sesiones de transporte en laboratorio. No hay AI,
-geometría, NPC, daño ni simulación de mundo. No se emite `ZoneLoaded`, no se admite
+navegación funcional, NPC, daño ni simulación de mundo. No se emite `ZoneLoaded`, no se admite
 entrada de jugadores y no existe conexión del ejecutable con el World real.
 Las sesiones del smoke test se conectan a un peer sintético dentro del propio
 contenedor. Su memoria no sirve como comparación con una Zone nativa funcional.
@@ -12,6 +12,9 @@ contenedor. Su memoria no sirve como comparación con una Zone nativa funcional.
 También hay un [catálogo columnar parcial](../Docs/ZoneGo/catalog-format.v1.md):
 cinco tablas reales compartidas por referencia, con hash obligatorio y sin
 duplicar la SQLite. Es una prueba de datos; todavía no alimenta una simulación.
+Se añadió un [lector experimental NetMission v55](../Docs/ZoneGo/geometry-format-spike.v1.md),
+contrastado con C# en todos los registros de un input existente. Todavía no
+resuelve rutas ni colisiones.
 
 ## Ejecución y pruebas
 
@@ -24,6 +27,8 @@ Desde el repositorio, en PowerShell:
 ./Scripts/Test-Aa10ZoneGo.ps1
 # Añadir compilación determinista y verificación contra la SQLite original:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithRetailCatalog
+# Incluir el input de navegación ya extraído y la comparación C#↔Go:
+./Scripts/Test-Aa10ZoneGo.ps1 -WithRetailCatalog -WithRetailGeometry
 ```
 
 El script verifica el inventario, genera tres fixtures pequeños usando el encoder

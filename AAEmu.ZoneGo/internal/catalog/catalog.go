@@ -4,16 +4,14 @@ package catalog
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"math"
-	"os"
 	"sort"
 	"unicode/utf8"
+
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/asset"
 )
 
 const MaxBytes = 128 * 1024 * 1024
@@ -53,34 +51,9 @@ type Value struct {
 
 // Load owns its backing bytes and never exposes writable storage to callers.
 func Load(path, expectedSHA256 string) (*Catalog, error) {
-	expected, err := hex.DecodeString(expectedSHA256)
-	if err != nil || len(expected) != sha256.Size {
-		return nil, fmt.Errorf("%w: expected SHA-256 required", ErrCatalog)
-	}
-	f, err := os.Open(path)
+	b, err := asset.Read(path, expectedSHA256, MaxBytes)
 	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if info.Size() > MaxBytes {
-		return nil, fmt.Errorf("%w: file exceeds budget", ErrCatalog)
-	}
-	// One bounded allocation, avoiding ReadAll's growth/copy peak at startup.
-	b := make([]byte, int(info.Size()))
-	if _, err := io.ReadFull(f, b); err != nil {
-		return nil, err
-	}
-	var extra [1]byte
-	if n, err := f.Read(extra[:]); n != 0 || err != io.EOF {
-		return nil, fmt.Errorf("%w: input changed during load", ErrCatalog)
-	}
-	actual := sha256.Sum256(b)
-	if !bytes.Equal(actual[:], expected) {
-		return nil, fmt.Errorf("%w: SHA-256 mismatch", ErrCatalog)
+		return nil, fmt.Errorf("%w: %w", ErrCatalog, err)
 	}
 	return parse(b)
 }

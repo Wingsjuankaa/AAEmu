@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "profile": "geometry-format-spike",
+  "source_sha256": {
+    "AAEmu.Game/Models/CryEngine/Readers/BaiReader.cs": "d2fd86a58bc5990021a1be0c5b2132cfa94f1cb7e05fbd08086762a97d944b09",
+    "AAEmu.Game/Models/CryEngine/Readers/NetMissionReader.cs": "b774c1082d8a4b6f9cf97ff6eea46d2a3aef38a9171d82b86ced6fe52297d0cb",
+    "AAEmu.Game/Models/CryEngine/Entities/BBox.cs": "8ef2ec4e6ef022ea323b1f26cf9561c9fc3ae461f4950c157e6926707099ebaa",
+    "AAEmu.Game/Models/CryEngine/Entities/Navigation.cs": "c6ba910bb528b7da97f08a19f70c5cbaa04c766eaa43146b7cf8b16e13a65276",
+    "AAEmu.Game/Models/CryEngine/Entities/NodeDescriptor.cs": "249fff902c79d70f77605f116eb51638c1fe039acc03f620534d48e142c24ccd",
+    "AAEmu.Game/Models/CryEngine/Entities/LinkDescriptor.cs": "73857ae12243271093ec301759d5e3ec05b20b18aeeab906c474740d0ed610c7"
+  },
+  "asset_sha256": "d3f4b7870fe1d8ae8b6fd5fe3fcd3a029d1d768f278e94a51b476c589e0d181d",
+  "native_physics_semantics": "not_closed",
+  "gameplay_ready": false
+}

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="AAEmu.Commons">
+      <HintPath>../../AAEmu.Commons/bin/Release/net10.0/AAEmu.Commons.dll</HintPath>
+    </Reference>
+    <Reference Include="NLog">
+      <HintPath>../../AAEmu.Game/bin/Release/net10.0/NLog.dll</HintPath>
+    </Reference>
+    <Compile Include="../../AAEmu.Game/Models/CryEngine/Readers/BaiReader.cs" Link="Production/BaiReader.cs" />
+    <Compile Include="../../AAEmu.Game/Models/CryEngine/Readers/NetMissionReader.cs" Link="Production/NetMissionReader.cs" />
+    <Compile Include="../../AAEmu.Game/Models/CryEngine/Entities/BBox.cs" Link="Production/BBox.cs" />
+    <Compile Include="../../AAEmu.Game/Models/CryEngine/Entities/Navigation.cs" Link="Production/Navigation.cs" />
+    <Compile Include="../../AAEmu.Game/Models/CryEngine/Entities/NodeDescriptor.cs" Link="Production/NodeDescriptor.cs" />
+    <Compile Include="../../AAEmu.Game/Models/CryEngine/Entities/LinkDescriptor.cs" Link="Production/LinkDescriptor.cs" />
+  </ItemGroup>
+</Project>

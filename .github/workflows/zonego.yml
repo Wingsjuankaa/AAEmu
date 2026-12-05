@@ -1,0 +1,52 @@
+name: ZoneGo containers
+
+on:
+  push:
+    branches: [rama_10]
+    paths:
+      - AAEmu.ZoneGo/**
+      - Scripts/BuildAa10ZoneGoCatalog.py
+      - Scripts/tests/test_aa10_zonego_catalog.py
+      - .github/workflows/zonego.yml
+  pull_request:
+    paths:
+      - AAEmu.ZoneGo/**
+      - Scripts/BuildAa10ZoneGoCatalog.py
+      - Scripts/tests/test_aa10_zonego_catalog.py
+      - .github/workflows/zonego.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zonego-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GO_IMAGE: golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
+      PYTHON_IMAGE: python:3.13-alpine@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
+    steps:
+      - uses: actions/checkout@v6
+      - name: Compiler tests without retail data
+        run: >-
+          docker run --rm --network none --cpus 2 --memory 512m
+          -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD:/src:ro" "$PYTHON_IMAGE"
+          python -W error::ResourceWarning -m unittest discover
+          -s /src/Scripts/tests -p test_aa10_zonego_catalog.py -v
+      - name: Go tests, vet and bounded fuzzing
+        run: >-
+          docker run --rm --network none --cpus 2 --memory 1g
+          -e GOTOOLCHAIN=local -e CGO_ENABLED=0 -e GOMAXPROCS=2
+          -v "$PWD/AAEmu.ZoneGo:/src:ro" -w /src "$GO_IMAGE"
+          sh /src/scripts/test.sh 5
+      - name: Build Linux static worker
+        run: docker build --network=none -t zonego-ci AAEmu.ZoneGo
+      - name: Eight sessions in one container
+        run: >-
+          docker run --rm --network none --read-only --cap-drop ALL
+          --security-opt no-new-privileges --pids-limit 64 --cpus 2 --memory 128m
+          zonego-ci --lab-self-test --zones 8 --heartbeats 2
