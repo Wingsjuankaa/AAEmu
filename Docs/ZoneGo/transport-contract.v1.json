@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "profile": "transport-lab-v1",
+  "classification": "server-required",
+  "evidence_level": "C# source contract; native byte capture still required for retail parity",
+  "world_connection_allowed": "isolated laboratory only",
+  "production_accepted": false,
+  "readiness": "transport only; never emit ZoneLoaded or allow player entry",
+  "framing": {
+    "byte_order": "little_endian",
+    "prefix": "u16 opcode_plus_body_bytes",
+    "opcode": "u16",
+    "max_body_bytes": 65533,
+    "invalid_lengths": "Go closes the lab session; C# drops invalid prefix and attempts to continue",
+    "transport": "TCP stream; fragmentation and coalescing must be supported",
+    "source_refs": ["../../AAEmu.Commons/Network/PacketStream.cs", "../../AAEmu.Commons/Network/LengthPrefixedFrames.cs", "../../AAEmu.WorldServer/AAEmu.World/Core/Packets/ZonePacket.cs"]
+  },
+  "messages": [
+    {
+      "name": "ZWJoin", "direction": "ZW", "opcode": 0, "body_bytes": 31,
+      "fields": [
+        {"name": "p_from", "type": "u32", "offset": 0},
+        {"name": "p_to", "type": "u32", "offset": 4},
+        {"name": "zone_id", "type": "s32", "offset": 8},
+        {"name": "ip", "type": "u32", "offset": 12},
+        {"name": "port", "type": "u16", "offset": 16},
+        {"name": "account_id", "type": "u64", "offset": 18},
+        {"name": "instance_id", "type": "u32", "offset": 26},
+        {"name": "dev", "type": "u8_bool_nonzero", "offset": 30}
+      ],
+      "unknowns": ["Native meaning/defaults of p_from and p_to", "Native interpretation of ip/port/account fields; no guessed production defaults"],
+      "source_refs": ["../../AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZWJoinPacket.cs"]
+    },
+    {
+      "name": "WZJoinResponse", "direction": "WZ", "opcode": 0,
+      "fields": ["u16 reason", "u16 feature_bytes_length (1..31 in current sender)", "byte[] features", "u8 bf", "u16 type1", "u8 pvp", "u8 duel", "u16 type2", "u32 peaceMin", "u32 filterBufferSize", "byte[] filterBuffer"],
+      "source_refs": ["../../AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZJoinResponsePacket.cs"],
+      "notes": ["Preserve feature bytes; do not turn global physics/ship flags off", "Nonzero reason rejects join; lab worker stops", "No gameplay capability follows from parsing a feature bit"]
+    },
+    {
+      "name": "ZWHeartbeat", "direction": "ZW", "opcode": 60,
+      "lab_body_bytes": 0,
+      "evidence": "Current World handler ignores body and updates timestamp; empty body accepted by C# contract",
+      "unknowns": ["Exact native heartbeat body and timing not closed"],
+      "source_refs": ["../../AAEmu.WorldServer/AAEmu.World/Core/Network/ZoneProtocolHandler.cs", "../../AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZWHeartbeatPacket.cs"]
+    },
+    {
+      "name": "ZWZoneLoaded", "direction": "ZW", "opcode": 31,
+      "lab_emission": "forbidden",
+      "evidence": "World starts downstream readiness callbacks immediately",
+      "source_refs": ["../../AAEmu.WorldServer/AAEmu.World/Core/Network/ZoneProtocolHandler.cs"]
+    }
+  ],
+  "join_followup": ["FactionList", "FactionRelationList", "SpawnerList", "TimeOfDay when authored", "DetailedTimeOfDay when authored", "WorldGameTime"],
+  "unknown_policy": "Reject unsupported messages in transport profile; no silent discard of gameplay state",
+  "deferred_profiles": ["world-bootstrap-v1: decode real factions, relations, spawners and time", "simulation-v1: geometry, units, spawns and movements"],
+  "required_negatives": ["Truncated header/body", "Length 0 or 1", "Maximum frame and overflow", "Partial writes", "Join field signedness and u64 width", "Duplicate/rejected join response", "Unknown or gameplay opcode", "EOF and cancellation cleanup", "Two sessions share process but no mutable state", "No ZoneLoaded in transport profile"]
+}

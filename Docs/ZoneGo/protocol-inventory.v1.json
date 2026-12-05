@@ -1,0 +1,3284 @@
+{
+  "schema_version": 1,
+  "scope": "AA10 C# source inventory, not proof of wire parity",
+  "limitations": [
+    "Text scanner, not a semantic C# parser",
+    "A source reference does not imply an active publisher or complete handler",
+    "Native evidence, field layouts and behavior require separate closure"
+  ],
+  "counts": {
+    "WZ": 133,
+    "ZW": 53
+  },
+  "source_sha256": {
+    "AAEmu.Commons/Network/LengthPrefixedFrames.cs": "83a559982484d64140e7db50213b60d9644efb6385d73d3b02cabeac85de403a",
+    "AAEmu.Commons/Network/PacketStream.cs": "38db79a350e23579e079fb542321fed00649e4f1df263682ad8f4e005894230e",
+    "AAEmu.Game/Core/Managers/World/ZoneCoordBoundary.cs": "35fea6711be6a19abe9fd7e81acce97cb4007587287f9e5763149722615ac26c",
+    "AAEmu.Game/WorldIntegration.cs": "8e97026f33dd2fa9eea868d506c502d31c6b47d3d305104c72438a36bced69a5",
+    "AAEmu.WorldServer/AAEmu.World/Core/Network/ClientNetwork.cs": "52b98088d826a8d65d92c8016c40f354cca230d4d70fc9005617ecfb81da738e",
+    "AAEmu.WorldServer/AAEmu.World/Core/Network/ClientProtocolHandler.cs": "2565b4f8e177d4c45631ec090090532e5d9354f405e1ac95c87f9647b0a76ac7",
+    "AAEmu.WorldServer/AAEmu.World/Core/Network/GameBridgeNetwork.cs": "0e81947d9d016519c92397d9dcaf9c360b3244a1ccb925f125005bf9d60daa1f",
+    "AAEmu.WorldServer/AAEmu.World/Core/Network/GameBridgeProtocolHandler.cs": "e811010b4e927c1d8a9c8317be0a12f9e9df091b1eaec0de8babf57636d38cb8",
+    "AAEmu.WorldServer/AAEmu.World/Core/Network/ZoneConnection.cs": "53368c2416ed7ce9f849dae8ab0e60502a4c3f2e631c77a66bec2d09ab970dc8",
+    "AAEmu.WorldServer/AAEmu.World/Core/Network/ZoneNetwork.cs": "db60128b512d447f8763d46e06c810f7df10d1e3e96e964c4d63c5bda1e659d3",
+    "AAEmu.WorldServer/AAEmu.World/Core/Network/ZoneProtocolHandler.cs": "da603dcf9b99828c690f5f3ad680dc5b96705cfea7316429e78ee1137388dbb3",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZActivateNpcSpawnersInAreaPacket.cs": "fd58c170bd3de3579d8b9a745b3011c7516d3120c195fe96bbd6b4f87c559b05",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs": "7ef4785653514156f2b864e1d4baf193829fb6c46108f9503583a6ede6a9c1ae",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatRelationPackets.cs": "449caf24f48822713156780f53d0e471e1ef364f011c9230b21ed89c0120275f",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCreateDoodadPacket.cs": "6eb035a9311ffd32eb5c0d4ab3f7eaf2571e658b46076e24aed317eed9f232a3",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZDropBackpackPacket.cs": "3cb9546f86e4b79a8ce0411fe0654572a29b6700499a130031aee21254b5cbad",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZFactionListPacket.cs": "d8508fcdaa9866deb6336042f051fd152b27b1da6581e176fb751f11dcdb82d4",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZFactionRelationListPacket.cs": "f684efa6f6a1cb876e20180bc5a975ecb99986da0423c42b918cc99e8525c3d1",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZGimmickAndOpsPackets.cs": "5cbde28a859fb24ea568155886620be14974fa5476ae32d020e0499799137636",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZGmCommandPacket.cs": "f36691325b8ea4d724aee9ca51acdc21abc355dfc3274762c7b6c2a48bfbc3fe",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZHouseStatePacket.cs": "e0ca27e0ab7b843f6a90177d556a2e64c9377a3904a859e3c8b06d165e5297f7",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZImpulseUnitPacket.cs": "b6fcaf296fd5aa085277f5fb2f5ce07d0ab81333fa8e3c331de65b3880f1c706",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZJoinResponsePacket.cs": "c19d7c73ac8d52cefc8d1fb442a32bbb613fe3d52e0b7daf801db394fd5e87fb",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZNpcSpawnFailedPacket.cs": "1e0c81ea46f9d23ce788fb9c21466c78819f34ae529d9b14027c1b7326480aa1",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZNpcSpawnerEventPacket.cs": "e97241109cb978f53ee6eddecebc8efae77154d829da06b0e7cb9a2dfb4ed757",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZNpcStartDespawnPacket.cs": "69dfb948753ac37a2183f7dd1c4b30558a59e48c6b44cd2ec342cde90fad89dd",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZNpcStatePacket.cs": "60b3a4e639d410a7969c9571256589283aa9b7d212a9be116a70364f16e7f0b1",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZPlotEventPacket.cs": "64ff2e608393a45cd902064c0d9a89a204f503cff104bd531e6e1ec69fb284da",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZSkillEndedPacket.cs": "467b0477ef5fa4252f50599d52fabcfba1b2b137aa92e1ec3bc02f854faadeb9",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZSkillFiredPacket.cs": "3b6982eb1214e86d5a912c7f96d3759dcbb35efee56672b153c907d449a6f47c",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZSkillStartedPacket.cs": "bc6cdfcb57a70d673a3313260b6cbaf18b7a5e65f099cb3b3982793862860576",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZSpawnerListPacket.cs": "6e816553f7c72b9b7f20b654ae24138f5e5495e27f10ed2c010fd0e805f57128",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZTimeOfDayPacket.cs": "22e19a99ed19af768285ec9327f885db39e0a50a89939e2f124f293cd93cce83",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitDamagedPacket.cs": "741a51a38ee77975bf4aa6fac04c0177a2152f22c26a7ee9c6c7cbb3f4cdd35e",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitDeathPacket.cs": "c19b4db551fb62ac50c333522118bda9a8928fe3e07be5f1932368a45557b369",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitFlyingStateChangedPacket.cs": "fbb6d6297b1a9791e4bf253639fd65ee9845bbc0d1aad7e5b2048a2a9dbb70ef",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitHealedPacket.cs": "7f100822cf4805b85f517c4b7ee52078a000d740a6cec32af2a32f84481f1d4f",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitLifecyclePackets.cs": "f455f97ea918aa04419a5ee59052b08286510bd0609d4290c677fbe5340aaebf",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitMovementPacket.cs": "38c5703afce6940f565bdbb42177148794ac9ccf5484a01739a50895bbae1679",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitPointsPacket.cs": "467de8b060220cdc42c23cc5c596464b21e0bb7a9187fa6864f40d27eb75a969",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitRemovedPacket.cs": "890cf3159ea600fde1f81f4ef076e69359d61b508c114841649e137a4655ab99",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitStatePacket.cs": "62ef371ccd9c09a723d3fbd886d412bf7eb685e6840ec2a908c18d172f202916",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitSyncPackets.cs": "d2f394cb25380d1f8d516fbbbc64113771bae3e666f0e2e88db085f1d8193d62",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs": "e2f4bbe929e50c7c4ff2bc4a1f9b172eaca5ad4ed0ee479ab5ee0fd2aa5d25cd",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZZoneControlPackets.cs": "c7be45bc2216eed51c2303b2d077b2559d7aeb12ba6523ed86d8e1cec2ae92b9",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs": "e66ad159cf41b1ce8f504678d3d63e1807c20e42e5747e306593c1bd2c32c63e",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/ZonePacket.cs": "e4e639145be3ffd98bc14f3fa87dd7c21e0e4dee64e7bc3d62f9ab361011242c",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZWHeartbeatPacket.cs": "8e66d0a8be7e064678c61fa30d6f749f8c9490479ef692f3e87e1d1fa6386471",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZWJoinPacket.cs": "11dc0fc72f3f62dfedfa59f5dc0bf4f298972a04b6af2c7e8993a923383e41d4",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs": "2afd2b802cca0b1a82cc38c16d557083a180767949a04e2f54aaf3cca854c137",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/CombatRelationRelay.cs": "5bbba71c2988d9c1b407d5d773401775e61b3fa7c935e386c18ff650301e4cbb",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/CombatRelay.cs": "bf31dd5b5ccbf6bc1ec19266bba6092fb83a7fd636d80550a4a8465d4abd21c1",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/ConflictSpawnerGate.cs": "ff01c074237d89ede77129842cc2bc7aaba213a267412aea86af2fd1b8f9cb21",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/ConflictZoneSpawnerRelay.cs": "740bab7e1c34f97f9258807546beaa75c290fc6a8b30a913ebbcdd36b4c0a442",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/GameContentRootResolver.cs": "3b72364af68b69bf0d60b0ae89c355c6135f6b5b44f8052b969b862384aa8103",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/GameScheduleRelay.cs": "ebb32dafb8e80ee60e1d20ab24dba3c135613aef29b18bc45cbf566d6df3b2f8",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/GameSpawnerGate.cs": "a1ed3abd344b19c5cbd622711a31a2ad369c635e2f14b481dc734903137dfb1a",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/HullSpeedMonitor.cs": "e5166d64a5fa60f8a0ae3940df4092c76a06017a57a118bd1a995ccc1483a571",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/MovementRelay.cs": "ff4f262f136dc4b38f04b36c09abd129dc9cbf348852108f7c3184ef03eec68b",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/NpcAiDiagnostics.cs": "dbbc7bb95f96487160191eddb61720dd5f8f5b61d700c539da64929ebb02b9ae",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/NpcScheduleGate.cs": "f9b6bc41c19a0f6d47362d1d9b70097839f6e64bd3484069378311fe67c2c3d0",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/NpcSpawnRelay.cs": "78e6ade058a756f08c0dbd712646bcaeb09af52d8e57c6f34bc767aab5a4c87d",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/PlayerEnterService.cs": "e2fe76a8a34af4a987c234fff4dc64c2cff7e6eab6289f2b23c13d533cdfcd63",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/QuestTalkDoodads.cs": "6bd1e7a5f8015041a2703176f517c9fab69e397ffabcba69d2a9557970a1f1c1",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/StarterChainActorAudit.cs": "a42cc9b0d59ee3308db9d44ce8f34bfea367c9324d702991452ea17bdc1bf07f",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/TowerDefPortalAuthor.cs": "7c7e3407a75c7f31920d18123f878c52151294fe6841301c9900e9f45c83773a",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/TowerDefProgDoodads.cs": "1c889e3e0eb8d1533b94544cc63d44b20bc8031e390a915d0f23020d3d630965",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/TowerDefScheduler.cs": "75980730f713bff697e9b8ef64a34c7a98c3c747317b49e8aab269cd449492b7",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/TowerDefWaveForce.cs": "118d538595caa2df623922265c6635f19e676124c9befe98fbfdb5384119bce2",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneBuffCreateRelay.cs": "ac83c555bbbef523675d7bf84b08a823dd9a51ca5d098dd3aac7e01513e725ba",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneBuffRegistry.cs": "e4790c275ff4eb0d2fc39f6e53bb8b883bcc7a0c114d8f1b22b9dec309bf419a",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneDoodadPlacementCatalog.cs": "db040a1e5748ed0a0ddbf0f9ae136e2fe768d5dcd6cbb2eb05962dfb63b8f649",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneGameDataRootResolver.cs": "e38215e0560179e402d4091ebfa2ece0475d79fb6cd672c3bd799f0270c8fde4",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneMoveOwnershipRules.cs": "3e8785cc3dfa4cc1c62b24125710ddc6fbdf44ceb9e6cd7dac251872fc71efdd",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneNpcSpawnerCatalog.cs": "a9bd3814c32e7d60a908abc05634236ab14a115f495d682e0b1573ca760fa7b2",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs": "23a6610b19e47e82fab761b6f3380ab321538932557c5692e229222626c6a08c",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSpawnerPlacementCatalog.cs": "8db7c85fc48782a7ff2d764b579ee6833d4add346a1f2e566961104e014cd387",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneStaticGimmickAuthority.cs": "d2e498a45a51b9c209955145ecef5aedaf44418fbdf777cffca313c3537f660f",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneTimeOfDayCatalog.cs": "bcf38863a46633eca3cebd4fd8d6adc6492c3dbad7d36afa4ec5dbb9561432cb",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZwRemoveNpcParser.cs": "2fe2613bbe0d5132d28111084807fe6d6999de95b64ff4da6a9db215c5b57d30",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZwSpawnNpcParser.cs": "fd8d3b79d1a05af7ea1f41586f8a7a3294eed3a480351339a04b0971711f3276",
+    "AAEmu.WorldServer/AAEmu.World/Core/Zone/UnitRegistry.cs": "a17f833fa4f9611b6139c5e53588807c9809704fae8d67db1f62d97750a2aa79",
+    "AAEmu.WorldServer/AAEmu.World/Core/Zone/ZoneConnectionRegistry.cs": "939748a6d4884009a0adf396e7fce9602f201875321f5730d0de3260c98f7490",
+    "AAEmu.WorldServer/AAEmu.World/Core/Zone/ZoneConnectionState.cs": "8f8ebe48502b71d229dbd8b88eac51dcd3356584e8588ca1bfdb25390b62972a",
+    "AAEmu.WorldServer/AAEmu.World/Core/Zone/ZoneInstanceKey.cs": "a2c85d339512d54db86c4ef75644326597ea44ad0ca185d1d3d014863e86418c",
+    "AAEmu.WorldServer/AAEmu.World/Core/Zone/ZoneSession.cs": "19a578b520e45e086ae0c98c06295f7193d418861b1e176b97e2db201483298a",
+    "AAEmu.WorldServer/AAEmu.World/Core/ZoneHost/ZoneHostCommandLine.cs": "9760ec54b2f5d369218080d833df4d4217eb5bbea49f90192a2e3a32e4b0424a",
+    "AAEmu.WorldServer/AAEmu.World/Core/ZoneHost/ZoneHostSupervisor.cs": "e372e98ab270e91fb590db43b38e01f3d1dab0b03e1145a143a6b0df275dfe3e",
+    "AAEmu.WorldServer/AAEmu.World/Core/ZoneHost/ZoneHostWarmPool.cs": "cf6d51fed344f93f10a20a07e3d30669516979c8247a78d4d8e7c9000b160cde",
+    "AAEmu.WorldServer/AAEmu.World/Core/ZoneHost/ZoneHostWin32.cs": "2c5113d73478ee39ae101ee808e7bd5fe038f370eb9b3da2bc63360cc42b1f1d"
+  },
+  "opcodes": [
+    {
+      "direction": "WZ",
+      "name": "JoinResponse",
+      "opcode": 0,
+      "opcode_hex": "0x0000",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZJoinResponsePacket.cs",
+          "lines": [
+            41
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "RunCommand",
+      "opcode": 1,
+      "opcode_hex": "0x0001",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitLifecyclePackets.cs",
+          "lines": [
+            12
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "NpcState",
+      "opcode": 2,
+      "opcode_hex": "0x0002",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZNpcStatePacket.cs",
+          "lines": [
+            9
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "NpcSpawnFailed",
+      "opcode": 3,
+      "opcode_hex": "0x0003",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZNpcSpawnFailedPacket.cs",
+          "lines": [
+            7
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "NpcStartDespawn",
+      "opcode": 4,
+      "opcode_hex": "0x0004",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZNpcStartDespawnPacket.cs",
+          "lines": [
+            10
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "SpawnerList",
+      "opcode": 5,
+      "opcode_hex": "0x0005",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZSpawnerListPacket.cs",
+          "lines": [
+            30
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "HouseState",
+      "opcode": 6,
+      "opcode_hex": "0x0006",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZHouseStatePacket.cs",
+          "lines": [
+            6
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitState",
+      "opcode": 7,
+      "opcode_hex": "0x0007",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitStatePacket.cs",
+          "lines": [
+            9
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitRemoved",
+      "opcode": 8,
+      "opcode_hex": "0x0008",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitRemovedPacket.cs",
+          "lines": [
+            6
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitMovement",
+      "opcode": 9,
+      "opcode_hex": "0x0009",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitMovementPacket.cs",
+          "lines": [
+            7
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitAttached",
+      "opcode": 10,
+      "opcode_hex": "0x000A",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitSyncPackets.cs",
+          "lines": [
+            66
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitDetached",
+      "opcode": 11,
+      "opcode_hex": "0x000B",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitSyncPackets.cs",
+          "lines": [
+            80
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitHung",
+      "opcode": 12,
+      "opcode_hex": "0x000C",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitLifecyclePackets.cs",
+          "lines": [
+            22
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitUnhung",
+      "opcode": 13,
+      "opcode_hex": "0x000D",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitLifecyclePackets.cs",
+          "lines": [
+            33
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitBondToDoodad",
+      "opcode": 14,
+      "opcode_hex": "0x000E",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitSyncPackets.cs",
+          "lines": [
+            94
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitUnbondFromDoodad",
+      "opcode": 15,
+      "opcode_hex": "0x000F",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitSyncPackets.cs",
+          "lines": [
+            104
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "SkillControllerState",
+      "opcode": 16,
+      "opcode_hex": "0x0010",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitLifecyclePackets.cs",
+          "lines": [
+            55
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "CreateSkillController",
+      "opcode": 17,
+      "opcode_hex": "0x0011",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitLifecyclePackets.cs",
+          "lines": [
+            44
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitModelPostureChanged",
+      "opcode": 18,
+      "opcode_hex": "0x0012",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "FactionList",
+      "opcode": 19,
+      "opcode_hex": "0x0013",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZFactionListPacket.cs",
+          "lines": [
+            23
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "FactionRelationList",
+      "opcode": 20,
+      "opcode_hex": "0x0014",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZFactionRelationListPacket.cs",
+          "lines": [
+            25
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "FactionCreated",
+      "opcode": 21,
+      "opcode_hex": "0x0015",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitLifecyclePackets.cs",
+          "lines": [
+            71
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "FactionSponsorChanged",
+      "opcode": 22,
+      "opcode_hex": "0x0016",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitLifecyclePackets.cs",
+          "lines": [
+            92
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "FactionDismissed",
+      "opcode": 23,
+      "opcode_hex": "0x0017",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitLifecyclePackets.cs",
+          "lines": [
+            113
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "FactionSetRelationState",
+      "opcode": 24,
+      "opcode_hex": "0x0018",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitLifecyclePackets.cs",
+          "lines": [
+            122
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitFactionChanged",
+      "opcode": 25,
+      "opcode_hex": "0x0019",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitLifecyclePackets.cs",
+          "lines": [
+            136
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitExpeditionChanged",
+      "opcode": 26,
+      "opcode_hex": "0x001A",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitLifecyclePackets.cs",
+          "lines": [
+            148
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "ExpeditionWarState",
+      "opcode": 27,
+      "opcode_hex": "0x001B",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitLifecyclePackets.cs",
+          "lines": [
+            159
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "FactionIndependence",
+      "opcode": 28,
+      "opcode_hex": "0x001C",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitLifecyclePackets.cs",
+          "lines": [
+            170
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitEquipmentChanged",
+      "opcode": 30,
+      "opcode_hex": "0x001E",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitSyncPackets.cs",
+          "lines": [
+            7
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitEquipmentsRndAttrUnitModifierAvtivateChanged",
+      "opcode": 31,
+      "opcode_hex": "0x001F",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitLifecyclePackets.cs",
+          "lines": [
+            182
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitPoints",
+      "opcode": 32,
+      "opcode_hex": "0x0020",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitPointsPacket.cs",
+          "lines": [
+            8
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitDeath",
+      "opcode": 33,
+      "opcode_hex": "0x0021",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitDeathPacket.cs",
+          "lines": [
+            9
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitResurrection",
+      "opcode": 34,
+      "opcode_hex": "0x0022",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            11
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "OnUnitBlinked",
+      "opcode": 35,
+      "opcode_hex": "0x0023",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            24
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "ForceAttackSet",
+      "opcode": 36,
+      "opcode_hex": "0x0024",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            34
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "CombatEngaged",
+      "opcode": 37,
+      "opcode_hex": "0x0025",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            44
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "CombatCleared",
+      "opcode": 38,
+      "opcode_hex": "0x0026",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            53
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "CvFCombatRelationship",
+      "opcode": 39,
+      "opcode_hex": "0x0027",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatRelationPackets.cs",
+          "lines": [
+            90
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "FvFCombatRelationship",
+      "opcode": 40,
+      "opcode_hex": "0x0028",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatRelationPackets.cs",
+          "lines": [
+            104
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitDuelState",
+      "opcode": 41,
+      "opcode_hex": "0x0029",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            62
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "TargetChanged",
+      "opcode": 42,
+      "opcode_hex": "0x002A",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            73
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "SkillStarted",
+      "opcode": 43,
+      "opcode_hex": "0x002B",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZSkillStartedPacket.cs",
+          "lines": [
+            16
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "SkillFired",
+      "opcode": 44,
+      "opcode_hex": "0x002C",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZSkillFiredPacket.cs",
+          "lines": [
+            17
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "SkillEnded",
+      "opcode": 45,
+      "opcode_hex": "0x002D",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZSkillEndedPacket.cs",
+          "lines": [
+            10
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "SkillStopped",
+      "opcode": 46,
+      "opcode_hex": "0x002E",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            84
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "CastingStopped",
+      "opcode": 47,
+      "opcode_hex": "0x002F",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            94
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitDamaged",
+      "opcode": 48,
+      "opcode_hex": "0x0030",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitDamagedPacket.cs",
+          "lines": [
+            20
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitHealed",
+      "opcode": 49,
+      "opcode_hex": "0x0031",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitHealedPacket.cs",
+          "lines": [
+            19
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "BlinkUnit",
+      "opcode": 50,
+      "opcode_hex": "0x0032",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            106
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "KnockBackUnit",
+      "opcode": 51,
+      "opcode_hex": "0x0033",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            121
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "ImpulseUnit",
+      "opcode": 52,
+      "opcode_hex": "0x0034",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZImpulseUnitPacket.cs",
+          "lines": [
+            18
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitInvisible",
+      "opcode": 53,
+      "opcode_hex": "0x0035",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            133
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UnitFlyingStateChanged",
+      "opcode": 54,
+      "opcode_hex": "0x0036",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitFlyingStateChangedPacket.cs",
+          "lines": [
+            10
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "RequestUnitFlyingState",
+      "opcode": 55,
+      "opcode_hex": "0x0037",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            143
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "SkillCooldownReset",
+      "opcode": 57,
+      "opcode_hex": "0x0039",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            153
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "PlotEvent",
+      "opcode": 58,
+      "opcode_hex": "0x003A",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZPlotEventPacket.cs",
+          "lines": [
+            21
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "PlotEnded",
+      "opcode": 59,
+      "opcode_hex": "0x003B",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            168
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "PlotCastingStopped",
+      "opcode": 60,
+      "opcode_hex": "0x003C",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            177
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "PlotChannelingStopped",
+      "opcode": 61,
+      "opcode_hex": "0x003D",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            188
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "BuffCreated",
+      "opcode": 62,
+      "opcode_hex": "0x003E",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitSyncPackets.cs",
+          "lines": [
+            17
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "BuffRemoved",
+      "opcode": 63,
+      "opcode_hex": "0x003F",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitSyncPackets.cs",
+          "lines": [
+            22
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "BuffUpdated",
+      "opcode": 64,
+      "opcode_hex": "0x0040",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            199
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "ActivateNpcSpawnersInArea",
+      "opcode": 66,
+      "opcode_hex": "0x0042",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZActivateNpcSpawnersInAreaPacket.cs",
+          "lines": [
+            18
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "UpdateAggro",
+      "opcode": 68,
+      "opcode_hex": "0x0044",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            230
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "AggroReset",
+      "opcode": 69,
+      "opcode_hex": "0x0045",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            254
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "FakeDeath",
+      "opcode": 70,
+      "opcode_hex": "0x0046",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            270
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "AggroCopy",
+      "opcode": 71,
+      "opcode_hex": "0x0047",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            281
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "InteractNpc",
+      "opcode": 72,
+      "opcode_hex": "0x0048",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitSyncPackets.cs",
+          "lines": [
+            31
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "InteractNpcEnd",
+      "opcode": 73,
+      "opcode_hex": "0x0049",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitSyncPackets.cs",
+          "lines": [
+            40
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "SlaveMasterChanged",
+      "opcode": 74,
+      "opcode_hex": "0x004A",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZUnitSyncPackets.cs",
+          "lines": [
+            52
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "ShipControlChange",
+      "opcode": 75,
+      "opcode_hex": "0x004B",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            291
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "EscapeSlave",
+      "opcode": 76,
+      "opcode_hex": "0x004C",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCombatPackets.cs",
+          "lines": [
+            301
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "HouseBuildDone",
+      "opcode": 77,
+      "opcode_hex": "0x004D",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZHouseStatePacket.cs",
+          "lines": [
+            11
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "HouseBuildProgress",
+      "opcode": 78,
+      "opcode_hex": "0x004E",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZHouseStatePacket.cs",
+          "lines": [
+            17
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "GmCommand",
+      "opcode": 79,
+      "opcode_hex": "0x004F",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZGmCommandPacket.cs",
+          "lines": [
+            9
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "AttackOnQuest",
+      "opcode": 80,
+      "opcode_hex": "0x0050",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            11
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "FollowUnitOnQuest",
+      "opcode": 81,
+      "opcode_hex": "0x0051",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            21
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "FollowPathOnQuest",
+      "opcode": 82,
+      "opcode_hex": "0x0052",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            31
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "RunCommandSetOnQuest",
+      "opcode": 83,
+      "opcode_hex": "0x0053",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            43
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "TimeOfDay",
+      "opcode": 84,
+      "opcode_hex": "0x0054",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZTimeOfDayPacket.cs",
+          "lines": [
+            6
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "DetailedTimeOfDay",
+      "opcode": 85,
+      "opcode_hex": "0x0055",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZGimmickAndOpsPackets.cs",
+          "lines": [
+            30
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "SandboxOnlineHeightmapAction",
+      "opcode": 86,
+      "opcode_hex": "0x0056",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            54
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "SandboxOnlineUndo",
+      "opcode": 87,
+      "opcode_hex": "0x0057",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            76
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "SandboxOnlinePlayerPos",
+      "opcode": 88,
+      "opcode_hex": "0x0058",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            86
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "GimmickReloadStatics",
+      "opcode": 89,
+      "opcode_hex": "0x0059",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            106
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "GimmickCreated",
+      "opcode": 90,
+      "opcode_hex": "0x005A",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZGimmickAndOpsPackets.cs",
+          "lines": [
+            10
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "GimmickRemoved",
+      "opcode": 91,
+      "opcode_hex": "0x005B",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZGimmickAndOpsPackets.cs",
+          "lines": [
+            19
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "GimmickMovement",
+      "opcode": 92,
+      "opcode_hex": "0x005C",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            112
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "GimmickGrasped",
+      "opcode": 93,
+      "opcode_hex": "0x005D",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            136
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "GimmickSetMovement",
+      "opcode": 94,
+      "opcode_hex": "0x005E",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "PhysicalExplosion",
+      "opcode": 95,
+      "opcode_hex": "0x005F",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "DominionData",
+      "opcode": 96,
+      "opcode_hex": "0x0060",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            151
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "DominionDeleted",
+      "opcode": 97,
+      "opcode_hex": "0x0061",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            204
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "SiegeState",
+      "opcode": 98,
+      "opcode_hex": "0x0062",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZGimmickAndOpsPackets.cs",
+          "lines": [
+            41
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "SiegeMember",
+      "opcode": 99,
+      "opcode_hex": "0x0063",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            213
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "SiegeSecondHalf",
+      "opcode": 100,
+      "opcode_hex": "0x0064",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            224
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "TowerDefReload",
+      "opcode": 101,
+      "opcode_hex": "0x0065",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            233
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "TowerDefQueryPlayability",
+      "opcode": 102,
+      "opcode_hex": "0x0066",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            239
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "TowerDefStart",
+      "opcode": 103,
+      "opcode_hex": "0x0067",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            249
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "TowerDefEnd",
+      "opcode": 104,
+      "opcode_hex": "0x0068",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            260
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "TowerDefWaveStart",
+      "opcode": 105,
+      "opcode_hex": "0x0069",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            271
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "GameScheduleStart",
+      "opcode": 106,
+      "opcode_hex": "0x006A",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            292
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "GameScheduleContinue",
+      "opcode": 107,
+      "opcode_hex": "0x006B",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            302
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "GameScheduleEnd",
+      "opcode": 108,
+      "opcode_hex": "0x006C",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            312
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "GameActivityStart",
+      "opcode": 109,
+      "opcode_hex": "0x006D",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            321
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "GameActivityEnd",
+      "opcode": 110,
+      "opcode_hex": "0x006E",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            331
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "NpcControl",
+      "opcode": 111,
+      "opcode_hex": "0x006F",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZWorldStatePackets.cs",
+          "lines": [
+            341
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "NpcSpawnerEvent",
+      "opcode": 112,
+      "opcode_hex": "0x0070",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZNpcSpawnerEventPacket.cs",
+          "lines": [
+            17
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "RequestCombatUnits",
+      "opcode": 113,
+      "opcode_hex": "0x0071",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZZoneControlPackets.cs",
+          "lines": [
+            9
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "NpcBanned",
+      "opcode": 114,
+      "opcode_hex": "0x0072",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZZoneControlPackets.cs",
+          "lines": [
+            19
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "CreateDoodad",
+      "opcode": 115,
+      "opcode_hex": "0x0073",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCreateDoodadPacket.cs",
+          "lines": [
+            22,
+            28
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "RemoveDoodad",
+      "opcode": 116,
+      "opcode_hex": "0x0074",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCreateDoodadPacket.cs",
+          "lines": [
+            91
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "DoodadChangePhase",
+      "opcode": 117,
+      "opcode_hex": "0x0075",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZCreateDoodadPacket.cs",
+          "lines": [
+            96
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "VegetationCutdown",
+      "opcode": 118,
+      "opcode_hex": "0x0076",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZZoneControlPackets.cs",
+          "lines": [
+            29
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "RequestZoneStatus",
+      "opcode": 119,
+      "opcode_hex": "0x0077",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZZoneControlPackets.cs",
+          "lines": [
+            38
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "PhysicsCPU",
+      "opcode": 120,
+      "opcode_hex": "0x0078",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZZoneControlPackets.cs",
+          "lines": [
+            44
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "RayCasting",
+      "opcode": 122,
+      "opcode_hex": "0x007A",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZZoneControlPackets.cs",
+          "lines": [
+            56
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "AiDebug",
+      "opcode": 123,
+      "opcode_hex": "0x007B",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZZoneControlPackets.cs",
+          "lines": [
+            74
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "BuffLearned",
+      "opcode": 124,
+      "opcode_hex": "0x007C",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZZoneControlPackets.cs",
+          "lines": [
+            85
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "SkillsReset",
+      "opcode": 125,
+      "opcode_hex": "0x007D",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZZoneControlPackets.cs",
+          "lines": [
+            95
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "LevelChanged",
+      "opcode": 126,
+      "opcode_hex": "0x007E",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZZoneControlPackets.cs",
+          "lines": [
+            105
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "DropBackpack",
+      "opcode": 127,
+      "opcode_hex": "0x007F",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZDropBackpackPacket.cs",
+          "lines": [
+            22
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "CheckMoleMiner",
+      "opcode": 128,
+      "opcode_hex": "0x0080",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZGimmickAndOpsPackets.cs",
+          "lines": [
+            46
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "CheckMoleTrader",
+      "opcode": 129,
+      "opcode_hex": "0x0081",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZGimmickAndOpsPackets.cs",
+          "lines": [
+            51
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "ZombieCharacter",
+      "opcode": 130,
+      "opcode_hex": "0x0082",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZZoneControlPackets.cs",
+          "lines": [
+            115
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "ConflictZoneState",
+      "opcode": 132,
+      "opcode_hex": "0x0084",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZZoneControlPackets.cs",
+          "lines": [
+            124
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "WorldGameTime",
+      "opcode": 133,
+      "opcode_hex": "0x0085",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZGimmickAndOpsPackets.cs",
+          "lines": [
+            24
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "SkillCooldownReduce",
+      "opcode": 134,
+      "opcode_hex": "0x0086",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZZoneControlPackets.cs",
+          "lines": [
+            134
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "AddSwapPassiveBuffs",
+      "opcode": 135,
+      "opcode_hex": "0x0087",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZZoneControlPackets.cs",
+          "lines": [
+            151
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "ChangeChargeSkillCooldown",
+      "opcode": 136,
+      "opcode_hex": "0x0088",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZZoneControlPackets.cs",
+          "lines": [
+            161
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "AttackFaction",
+      "opcode": 137,
+      "opcode_hex": "0x0089",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZZoneControlPackets.cs",
+          "lines": [
+            174
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "WZ",
+      "name": "FactionImmigrateNpcSpawnerCondition",
+      "opcode": 138,
+      "opcode_hex": "0x008A",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs",
+      "source_references": [],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "Join",
+      "opcode": 0,
+      "opcode_hex": "0x0000",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Network/ZoneProtocolHandler.cs",
+          "lines": [
+            122
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "CommandResponse",
+      "opcode": 1,
+      "opcode_hex": "0x0001",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            40
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "SpawnNpc",
+      "opcode": 2,
+      "opcode_hex": "0x0002",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Network/ZoneProtocolHandler.cs",
+          "lines": [
+            164
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "RemoveNpc",
+      "opcode": 3,
+      "opcode_hex": "0x0003",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Network/ZoneProtocolHandler.cs",
+          "lines": [
+            167
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "NpcSaid",
+      "opcode": 6,
+      "opcode_hex": "0x0006",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            43
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "RemoveHouse",
+      "opcode": 7,
+      "opcode_hex": "0x0007",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            57
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "UnitMovements",
+      "opcode": 8,
+      "opcode_hex": "0x0008",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Network/ZoneProtocolHandler.cs",
+          "lines": [
+            127
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "ZWSkillControllerState",
+      "opcode": 9,
+      "opcode_hex": "0x0009",
+      "declaration": null,
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/CombatRelay.cs",
+          "lines": [
+            29,
+            67,
+            104
+          ]
+        }
+      ],
+      "discovery": "literal in CombatOpcodes; label from source comment",
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "ZWCreateBuff",
+      "opcode": 10,
+      "opcode_hex": "0x000A",
+      "declaration": null,
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/CombatRelay.cs",
+          "lines": [
+            30,
+            68,
+            107
+          ]
+        }
+      ],
+      "discovery": "literal in CombatOpcodes; label from source comment",
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "ZWRemoveBuff",
+      "opcode": 11,
+      "opcode_hex": "0x000B",
+      "declaration": null,
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/CombatRelay.cs",
+          "lines": [
+            31,
+            68,
+            74,
+            108
+          ]
+        }
+      ],
+      "discovery": "literal in CombatOpcodes; label from source comment",
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "ZWClearCombat",
+      "opcode": 12,
+      "opcode_hex": "0x000C",
+      "declaration": null,
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/CombatRelay.cs",
+          "lines": [
+            32,
+            68,
+            111
+          ]
+        }
+      ],
+      "discovery": "literal in CombatOpcodes; label from source comment",
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "ZWMakeAggroTargetHostile",
+      "opcode": 13,
+      "opcode_hex": "0x000D",
+      "declaration": null,
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/CombatRelay.cs",
+          "lines": [
+            33,
+            68,
+            105
+          ]
+        }
+      ],
+      "discovery": "literal in CombatOpcodes; label from source comment",
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "UnitModelPostureChanged",
+      "opcode": 15,
+      "opcode_hex": "0x000F",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            44
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "UnitFell",
+      "opcode": 16,
+      "opcode_hex": "0x0010",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            45
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "UnitCollision",
+      "opcode": 17,
+      "opcode_hex": "0x0011",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            46
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "UnitCollisionResult",
+      "opcode": 18,
+      "opcode_hex": "0x0012",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            47
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "ErrorMsgToPlayer",
+      "opcode": 19,
+      "opcode_hex": "0x0013",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            48
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "NpcInteractionEnded",
+      "opcode": 20,
+      "opcode_hex": "0x0014",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            49
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "ChangeTarget",
+      "opcode": 23,
+      "opcode_hex": "0x0017",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            50
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "ZWStartSkill",
+      "opcode": 24,
+      "opcode_hex": "0x0018",
+      "declaration": null,
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/CombatRelay.cs",
+          "lines": [
+            34,
+            67,
+            101
+          ]
+        }
+      ],
+      "discovery": "literal in CombatOpcodes; label from source comment",
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "ZWStopSkill",
+      "opcode": 25,
+      "opcode_hex": "0x0019",
+      "declaration": null,
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/CombatRelay.cs",
+          "lines": [
+            35,
+            67,
+            102
+          ]
+        }
+      ],
+      "discovery": "literal in CombatOpcodes; label from source comment",
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "ZWStopCasting",
+      "opcode": 26,
+      "opcode_hex": "0x001A",
+      "declaration": null,
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/CombatRelay.cs",
+          "lines": [
+            36,
+            67,
+            103
+          ]
+        }
+      ],
+      "discovery": "literal in CombatOpcodes; label from source comment",
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "ChangeUnitFlyState",
+      "opcode": 28,
+      "opcode_hex": "0x001C",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            51
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "TimeOfDay",
+      "opcode": 29,
+      "opcode_hex": "0x001D",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Network/ZoneProtocolHandler.cs",
+          "lines": [
+            170
+          ]
+        },
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            75
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "DetailedTimeOfDay",
+      "opcode": 30,
+      "opcode_hex": "0x001E",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Network/ZoneProtocolHandler.cs",
+          "lines": [
+            171
+          ]
+        },
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            76
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "ZoneLoaded",
+      "opcode": 31,
+      "opcode_hex": "0x001F",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Network/ZoneProtocolHandler.cs",
+          "lines": [
+            137
+          ]
+        },
+        {
+          "path": "AAEmu.Game/WorldIntegration.cs",
+          "lines": [
+            551
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "EnterArea",
+      "opcode": 35,
+      "opcode_hex": "0x0023",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            41
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "LeaveArea",
+      "opcode": 36,
+      "opcode_hex": "0x0024",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            42
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "GimmickMovement",
+      "opcode": 37,
+      "opcode_hex": "0x0025",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            58
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "RequestSpawnStaticGimmick",
+      "opcode": 38,
+      "opcode_hex": "0x0026",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            59
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "GimmickJointBroken",
+      "opcode": 39,
+      "opcode_hex": "0x0027",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            60
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "GimmickResetJoints",
+      "opcode": 40,
+      "opcode_hex": "0x0028",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            61
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "GimmickRemoveParts",
+      "opcode": 41,
+      "opcode_hex": "0x0029",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            62
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "GimmickCollided",
+      "opcode": 42,
+      "opcode_hex": "0x002A",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            63
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "NpcInteractionStatusChanged",
+      "opcode": 44,
+      "opcode_hex": "0x002C",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            53
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "ResponseCombatUnits",
+      "opcode": 45,
+      "opcode_hex": "0x002D",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            74
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "AggroTargetChanged",
+      "opcode": 46,
+      "opcode_hex": "0x002E",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            55
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "RayCastingResult",
+      "opcode": 48,
+      "opcode_hex": "0x0030",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            56
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "ZWKillNpc",
+      "opcode": 49,
+      "opcode_hex": "0x0031",
+      "declaration": null,
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/CombatRelay.cs",
+          "lines": [
+            38,
+            68,
+            109
+          ]
+        }
+      ],
+      "discovery": "literal in CombatOpcodes; label from source comment",
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "TowerDefReportPlayability",
+      "opcode": 50,
+      "opcode_hex": "0x0032",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            73
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "AiAggro",
+      "opcode": 52,
+      "opcode_hex": "0x0034",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/CombatRelay.cs",
+          "lines": [
+            39,
+            106
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "UnitLocation",
+      "opcode": 53,
+      "opcode_hex": "0x0035",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "BackpackDropped",
+      "opcode": 54,
+      "opcode_hex": "0x0036",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            65
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "ReportMoleMiner",
+      "opcode": 55,
+      "opcode_hex": "0x0037",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            66
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "ReportMoleTrader",
+      "opcode": 56,
+      "opcode_hex": "0x0038",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            67
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "ReportMoveHack",
+      "opcode": 57,
+      "opcode_hex": "0x0039",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            68
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "ReportDoodadSurfaceHack",
+      "opcode": 58,
+      "opcode_hex": "0x003A",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            69
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "DoodadCollideUnit",
+      "opcode": 59,
+      "opcode_hex": "0x003B",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            64
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "Heartbeat",
+      "opcode": 60,
+      "opcode_hex": "0x003C",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Network/ZoneProtocolHandler.cs",
+          "lines": [
+            131
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "RegisterNpcAbuser",
+      "opcode": 61,
+      "opcode_hex": "0x003D",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            70
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "UnregisterNpcAbusers",
+      "opcode": 62,
+      "opcode_hex": "0x003E",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            71
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "ClearNpcAbusers",
+      "opcode": 63,
+      "opcode_hex": "0x003F",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs",
+          "lines": [
+            72
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    },
+    {
+      "direction": "ZW",
+      "name": "AggroRemove",
+      "opcode": 65,
+      "opcode_hex": "0x0041",
+      "declaration": "AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs",
+      "source_references": [
+        {
+          "path": "AAEmu.WorldServer/AAEmu.World/Core/Relay/CombatRelay.cs",
+          "lines": [
+            40,
+            68,
+            110
+          ]
+        }
+      ],
+      "native_validation": "not_established_by_this_inventory",
+      "go_status": "not_assessed_by_source_inventory"
+    }
+  ]
+}

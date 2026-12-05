@@ -1,0 +1,438 @@
+{
+  "schema_version": 1,
+  "created": "2026-12-05",
+  "project": "AA10 ZoneGo",
+  "branch": "rama_10",
+  "roadmap": "../AA10ZoneGoRoadmap_es.md",
+  "state": "in_progress",
+  "implementation_started": true,
+  "purpose": "Reconstruir la simulación de Zones con libertad de rediseño, mundo abierto completo y menor coste medido.",
+  "policy": {
+    "preserve": [
+      "compatibilidad externa necesaria",
+      "mecánicas deseadas",
+      "arreglos propios aceptados",
+      "autoridad duradera World/Game"
+    ],
+    "redesign_allowed": [
+      "algoritmos",
+      "estructuras de datos",
+      "planificación de simulación",
+      "agrupación de Zones",
+      "ciclo de vida"
+    ],
+    "visible_gameplay_changes": "Registrar decisión y aceptación explícita de la regla elegida; no copiar bugs por fidelidad interna.",
+    "benchmark": "Comparar capacidades y carga equivalentes; conservar fallos, dispersión y coste del host completo.",
+    "deployment": "Workers y pruebas en contenedores Linux. Laboratorio aislado y capacidades por perfil antes de canary; no exponer prototipos incompletos a jugadores."
+  },
+  "tasks": [
+    {
+      "id": "ZG-001",
+      "phase": "F0",
+      "status": "in_progress",
+      "depends_on": [],
+      "title": "Cerrar contratos y alcance del primer perfil",
+      "deliverables": [
+        "Matriz WZ/ZW con productores, consumidores, tipos, coordenadas y evidencia",
+        "Matriz de autoridad y contratos desconocidos",
+        "Manifiesto de escena y capacidades iniciales",
+        "Especificación de fixtures y negativos"
+      ],
+      "acceptance": [
+        "Join, carga, spawns, movimientos, heartbeat y desconexión definidos",
+        "No confundir constantes con cobertura",
+        "Contratos críticos del primer perfil sin incógnitas abiertas"
+      ],
+      "source_refs": [
+        "source-inventory-20261205.json",
+        "../../AAEmu.Game/WorldIntegration.cs",
+        "../../AAEmu.WorldServer/AAEmu.World/Core/Network/ZoneProtocolHandler.cs",
+        "../../AAEmu.Game/Core/Managers/World/ZoneCoordBoundary.cs"
+      ],
+      "progress_ref": "PROGRESS.md"
+    },
+    {
+      "id": "ZG-002",
+      "phase": "F0",
+      "status": "in_progress",
+      "depends_on": [
+        "ZG-001"
+      ],
+      "title": "Fijar baseline y fixtures nativos reproducibles",
+      "deliverables": [
+        "Capturas aisladas versionadas y corpus de replay",
+        "Benchmark con contenido y población equivalentes",
+        "Tolerancias de comportamiento, CPU y latencia fijadas antes del A/B"
+      ],
+      "acceptance": [
+        "Protocolo, datos, binarios y host identificados por versión/hash",
+        "Al menos tres ejecuciones para decisiones de memoria",
+        "Picos, privado y residente separados; no iniciar todo el mundo por extrapolación"
+      ],
+      "source_refs": [
+        "../AA10ZoneMemoryExperiments20261205_es.md",
+        "../../Scripts/MeasureAa10ZoneMemory.py"
+      ],
+      "progress_ref": "PROGRESS.md"
+    },
+    {
+      "id": "ZG-003",
+      "phase": "F1",
+      "status": "in_progress",
+      "depends_on": [
+        "ZG-001",
+        "ZG-002"
+      ],
+      "title": "Implementar codec WZ/ZW y pruebas de contrato",
+      "deliverables": [
+        "Módulo Go y codec del perfil",
+        "Golden fixtures, fragmentación, truncados y fuzzing"
+      ],
+      "acceptance": [
+        "Endianness, signos y límites verificados",
+        "No se aplican mensajes mutadores desconocidos",
+        "Pruebas cruzadas con serializer/parser C#"
+      ],
+      "source_refs": [
+        "../../AAEmu.Commons/Network/LengthPrefixedFrames.cs"
+      ],
+      "progress_ref": "PROGRESS.md"
+    },
+    {
+      "id": "ZG-004",
+      "phase": "F1",
+      "status": "in_progress",
+      "depends_on": [
+        "ZG-003"
+      ],
+      "title": "Levantar worker portable en laboratorio separado",
+      "deliverables": [
+        "Worker Linux y Docker",
+        "Perfil zonego aislado con puertos y datos propios",
+        "Join, heartbeat, readiness y cierre"
+      ],
+      "acceptance": [
+        "Sin PE, Wine ni DLL retail",
+        "Una sesión WZ/ZW por Zone lógica",
+        "Perfil vacío no se anuncia como simulación completa",
+        "Sin cambios de lifecycle en el entorno actual"
+      ],
+      "progress_ref": "PROGRESS.md"
+    },
+    {
+      "id": "ZG-005",
+      "phase": "F2",
+      "status": "in_progress",
+      "depends_on": [
+        "ZG-001",
+        "ZG-002"
+      ],
+      "title": "Construir compilador de catálogos portables",
+      "deliverables": [
+        "Paquetes inmutables con hashes y cobertura",
+        "Índices compactos y cierre de dependencias de contenido"
+      ],
+      "acceptance": [
+        "Dos builds equivalentes producen hashes idénticos",
+        "Campos desconocidos permanecen explícitos",
+        "No limitar dependencias a NPC inicialmente colocados"
+      ],
+      "progress_ref": "PROGRESS.md",
+      "notes": "Proyección de cinco tablas y loader compartido validados; no cierra dependencias ni equivalencia funcional."
+    },
+    {
+      "id": "ZG-006",
+      "phase": "F2",
+      "status": "planned",
+      "depends_on": [
+        "ZG-001",
+        "ZG-002"
+      ],
+      "title": "Resolver terreno, navegación y colisión portables",
+      "deliverables": [
+        "Spike de geometría real y formatos",
+        "Matriz de consultas físicas necesarias",
+        "Decisión Go puro o biblioteca portable basada en resultados"
+      ],
+      "acceptance": [
+        "Altura, obstáculo, pendiente y fronteras reproducibles",
+        "Huecos de cobertura documentados antes de AI completa",
+        "Sin servicio retail oculto conservando el coste base"
+      ]
+    },
+    {
+      "id": "ZG-007",
+      "phase": "F2",
+      "status": "planned",
+      "depends_on": [
+        "ZG-004",
+        "ZG-005",
+        "ZG-006"
+      ],
+      "title": "Simular entidades en varias Zones con datos compartidos",
+      "deliverables": [
+        "Estado mutable por Zone e instancia",
+        "Spawn/despawn y movimiento mínimo",
+        "Dos o más Zones por worker con catálogo compartido"
+      ],
+      "acceptance": [
+        "Una copia compartida de cada catálogo requerido por worker",
+        "Sin referencias mutables cruzadas entre instancias",
+        "Población y activación equivalentes al escenario nativo"
+      ]
+    },
+    {
+      "id": "ZG-008",
+      "phase": "F2",
+      "status": "planned",
+      "depends_on": [
+        "ZG-007"
+      ],
+      "title": "Superar primera puerta de coste real",
+      "deliverables": [
+        "Informe A/B con 1 y al menos 2 Zones reales",
+        "Perfiles de CPU/heap y coste total del host",
+        "Decisión de avanzar o corregir"
+      ],
+      "acceptance": [
+        "Objetivo: compromiso privado de Zones al menos 50 % menor",
+        "Sin aumento residente ni incumplimiento de tolerancias CPU/latencia del perfil",
+        "No considerar una demo vacía como prueba de ahorro"
+      ]
+    },
+    {
+      "id": "ZG-009",
+      "phase": "F3",
+      "status": "planned",
+      "depends_on": [
+        "ZG-008"
+      ],
+      "title": "Implementar scheduler y simulación reproducible",
+      "deliverables": [
+        "Reloj/semillas de replay",
+        "Colas acotadas y presupuesto por paso",
+        "Métricas y política de saturación"
+      ],
+      "acceptance": [
+        "Orden de eventos definido",
+        "Sin ticker/goroutine por NPC como diseño base",
+        "Frecuencias justificadas por contrato y coste"
+      ]
+    },
+    {
+      "id": "ZG-010",
+      "phase": "F3",
+      "status": "planned",
+      "depends_on": [
+        "ZG-009"
+      ],
+      "title": "Reconstruir navegación, AI y aggro",
+      "deliverables": [
+        "Patrulla, persecución, leash, retorno y respawn",
+        "Escenas de obstáculos, bordes y desnivel"
+      ],
+      "acceptance": [
+        "Comportamiento deseado validado con replay y retail",
+        "Sin atravesar obstáculos ni contaminar otra instancia",
+        "Divergencias intencionales documentadas"
+      ]
+    },
+    {
+      "id": "ZG-011",
+      "phase": "F3",
+      "status": "planned",
+      "depends_on": [
+        "ZG-010"
+      ],
+      "title": "Integrar casts y combate con autoridad C#",
+      "deliverables": [
+        "Timeline de skills y eventos de AI",
+        "Contrato de cancelación, muerte y efectos"
+      ],
+      "acceptance": [
+        "Cálculo de daño en World/Game sin segunda implementación",
+        "Repetición/desconexión no duplica efectos",
+        "Casos de jugador y NPC cubiertos"
+      ]
+    },
+    {
+      "id": "ZG-012",
+      "phase": "F4",
+      "status": "planned",
+      "depends_on": [
+        "ZG-011"
+      ],
+      "title": "Completar consultas espaciales y controllers de combate",
+      "deliverables": [
+        "Alcance, LOS, colisiones y controllers",
+        "Regresiones de disparo de precisión y buffs con movimiento"
+      ],
+      "acceptance": [
+        "Distancias, desnivel y obstáculos comprobados",
+        "Sin cambiar reglas por ahorrar CPU",
+        "Física requerida cubierta o perfil excluido explícitamente"
+      ]
+    },
+    {
+      "id": "ZG-013",
+      "phase": "F4",
+      "status": "planned",
+      "depends_on": [
+        "ZG-012"
+      ],
+      "title": "Integrar objetos e interacciones persistentes",
+      "deliverables": [
+        "Doodads, housing, mascotas y contratos de quests",
+        "Matriz de cobertura por dominio"
+      ],
+      "acceptance": [
+        "Regresiones de vivienda, impuestos y comercio preservadas en las fronteras afectadas",
+        "World conserva autoridad persistente",
+        "Perfiles no exponen dominios incompletos"
+      ]
+    },
+    {
+      "id": "ZG-014",
+      "phase": "F4",
+      "status": "planned",
+      "depends_on": [
+        "ZG-012"
+      ],
+      "title": "Reconstruir vehículos, barcos y pasajeros",
+      "deliverables": [
+        "Física y attachments necesarios",
+        "Movimiento, embarque y casts de vehículo"
+      ],
+      "acceptance": [
+        "Trayectos en agua y transiciones de pasajeros validados",
+        "Sin duplicación de movimiento/efectos",
+        "No apagar globalmente ship/physics features para declarar éxito"
+      ]
+    },
+    {
+      "id": "ZG-015",
+      "phase": "F5",
+      "status": "planned",
+      "depends_on": [
+        "ZG-004",
+        "ZG-001"
+      ],
+      "title": "Introducir propiedad de backend y generación en World",
+      "deliverables": [
+        "Asignaciones native/go-prototype/go-accepted",
+        "Readiness por capacidades y protección de ingreso",
+        "Fencing de sesiones antiguas"
+      ],
+      "acceptance": [
+        "Un propietario por clave lógica",
+        "Mensajes de generación anterior rechazados",
+        "No probar dos peers de la misma Zone en el World activo"
+      ],
+      "source_refs": [
+        "../../AAEmu.WorldServer/AAEmu.World/Core/Zone/ZoneConnectionRegistry.cs"
+      ]
+    },
+    {
+      "id": "ZG-016",
+      "phase": "F5",
+      "status": "planned",
+      "depends_on": [
+        "ZG-013",
+        "ZG-014",
+        "ZG-015"
+      ],
+      "title": "Validar fronteras e instancias entre backends",
+      "deliverables": [
+        "Transferencia nativo-Go y Go-Go",
+        "IDs, coordenadas y propiedad durante cruce",
+        "Casos con mascotas, vehículos y pasajeros"
+      ],
+      "acceptance": [
+        "Sin dos propietarios ni pérdida de entidad",
+        "Casos de llegada tardía, desconexión y reintento pasan",
+        "Instancias de misma plantilla aisladas"
+      ]
+    },
+    {
+      "id": "ZG-017",
+      "phase": "F5",
+      "status": "planned",
+      "depends_on": [
+        "ZG-016"
+      ],
+      "title": "Cerrar eventos, schedules y recuperación de estado",
+      "deliverables": [
+        "Matriz de eventos/dominios/instancias del manifiesto",
+        "Contrato de caída, reset y estado efímero",
+        "Pruebas de persistencia e idempotencia"
+      ],
+      "acceptance": [
+        "No asumir checkpoint de mundo abierto por existir spawners de instancias",
+        "Sin pérdida/duplicación de objetos o saldos",
+        "Cualquier limitación de reanudación visible y acotada"
+      ]
+    },
+    {
+      "id": "ZG-018",
+      "phase": "F5",
+      "status": "planned",
+      "depends_on": [
+        "ZG-015",
+        "ZG-008"
+      ],
+      "title": "Unificar ciclo de vida y Control Center",
+      "deliverables": [
+        "Inventario backend de workers/Zones/instancias",
+        "Arranque escalonado, drenaje, cierre y métricas",
+        "Control Center como cliente del lifecycle"
+      ],
+      "acceptance": [
+        "Sin acumulación de consolas ni gestores de propiedad contradictorios",
+        "Límites Docker basados en medición",
+        "Caída de worker con varias Zones ensayada",
+        "Supervisión de instancias y mundo abierto comparten identidad"
+      ]
+    },
+    {
+      "id": "ZG-019",
+      "phase": "F6",
+      "status": "planned",
+      "depends_on": [
+        "ZG-017",
+        "ZG-018"
+      ],
+      "title": "Cerrar manifiesto completo y escalar con carga",
+      "deliverables": [
+        "Manifiesto de mundo abierto soportado",
+        "Curva 1/2/8/16 y mundo completo",
+        "Presupuesto RAM/CPU y capacidad alpha medidos"
+      ],
+      "acceptance": [
+        "Todas las Zones del manifiesto disponibles simultáneamente",
+        "Objetivo: al menos 50 % menos memoria residente de Zones con carga equivalente",
+        "Coste total no trasladado a World u otro servicio",
+        "No presentar 94/164 extrapoladas como cobertura demostrada"
+      ]
+    },
+    {
+      "id": "ZG-020",
+      "phase": "F6",
+      "status": "planned",
+      "depends_on": [
+        "ZG-019"
+      ],
+      "title": "Canary, soak y adopción progresiva",
+      "deliverables": [
+        "Resultados de soak 2/8/24 horas por etapa",
+        "Canary retail y prueba con pocos jugadores",
+        "Runbook de reversión y decisión por grupo de Zones"
+      ],
+      "acceptance": [
+        "Mecánicas y coste del perfil aceptados antes de ampliar",
+        "Reversión operativa ensayada sin dos propietarios",
+        "Artefactos nativos conservados durante transición",
+        "Ningún hueco obligatorio oculto por heartbeat o feature global apagado"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,204 @@
+# Zones en Go: arquitectura y plan de sustitución
+
+Fecha: 2026-12-05, America/Santiago. Estado: **dirección aprobada; desarrollo experimental en curso, sin sustitución funcional desplegada**.
+Repositorio: `Wingsjuankaa/AAEmu`, rama `rama_10`; padre de referencia: `AAEmu/AAEmu:client_version/zone-10.0.2_r575`.
+
+## 1. Decisión y objetivo
+
+Reconstruiremos la simulación de Zones como un servicio Go portable a Linux y Docker, manteniendo World/Game en C# y la compatibilidad con el cliente AA10. El objetivo es alojar **todo el mundo abierto soportado simultáneamente**, con un coste razonable para una primera alpha técnica de pocos jugadores. Apagar mapas vacíos no será el mecanismo principal de ahorro.
+
+**Mandato del usuario:** podemos rediseñar el funcionamiento cuando encontremos una solución mejor. No se requiere traducir las DLL ni copiar su organización, algoritmos, estructuras de datos o defectos. Conservaremos los contratos necesarios y el comportamiento de juego deseado; cualquier cambio visible de reglas tendrá una decisión y una prueba explícitas. Una optimización interna equivalente puede avanzar sin otra aprobación de arquitectura.
+
+La elección de Go está tomada. El ahorro todavía es una hipótesis: vendrá de compartir datos, reducir duplicaciones y representar/simular el estado con menos coste. Docker aporta distribución y límites de recursos; no reduce por sí solo la memoria de una simulación.
+
+Este documento autoriza la dirección del desarrollo, no declara Go desplegado ni sustituye la aceptación de cada fase. No se cambian servicios, DLL, puertos ni datos del entorno actual durante esta planificación.
+
+## 2. Lo que sabemos y lo que falta demostrar
+
+| Evidencia actual | Implicación para el plan |
+|---|---|
+| El bootstrap Rust carga `xlcommon` y `x2game-dev_dedicate`; no disponemos del motor completo en fuente | Es una reconstrucción con pruebas de contratos, no una conversión mecánica Rust/C# → Go |
+| World/Game calcula valores de skills; la Zone nativa controla AI, movimiento y aggro | Mantener una sola autoridad de combate y economía en C#; portar la simulación espacial y sus contratos |
+| Una Zone 179 normal con 511 unidades comprometía aproximadamente 1.319 MiB privados y residía en unos 136–149 MiB después de cargar | Separar compromiso, memoria residente, pico de arranque y carga real; no confundir compromiso con RAM física |
+| El catálogo nativo informa millones de descriptores y enlaces antes de cargar el mapa | Investigar y eliminar la repetición de catálogos por partición; no atribuirle todo el heap sin medición |
+| Los ensayos de allocator/heap/configuración no dieron una reducción física útil | No basar el proyecto en ajustar el allocator del proceso retail |
+| Inventario inicial: 133 constantes WZ y 44 ZW; la auditoría ampliada encuentra otros 9 ZW literales de combate, 53 ZW en total | Inventariar registro, dispatch, consumidores y evidencia de cada mensaje: contar constantes o casos no demuestra cobertura |
+| El manifiesto de mundo abierto aún no está cerrado | Las proyecciones de 94/164 Zones no equivalen a un despliegue completo validado |
+
+Fuentes: [investigación de arquitectura](AA10ZoneArchitectureResearch20261205_es.md), [experimentos de memoria](AA10ZoneMemoryExperiments20261205_es.md), [inventario de protocolo con hashes](ZoneGo/source-inventory-20261205.json).
+
+No tenemos todavía una cifra defendible de RAM final, capacidad de jugadores ni plazo de sustitución completa. El servidor de 92 GB considerado por el usuario será un candidato de despliegue, no una capacidad garantizada sin conocer CPU, disco y resultados de carga.
+
+## 3. Arquitectura propuesta
+
+```mermaid
+flowchart LR
+    C[Cliente AA10] --> W[World / Game C#]
+    W --> N[Zones nativas durante la transición]
+    W --> G[Worker Go: varias Zones lógicas]
+    A[Compilador offline de datos y geometría] --> D[Paquetes versionados e inmutables]
+    D --> G
+    G --> Z1[Estado mutable Zone A]
+    G --> Z2[Estado mutable Zone B]
+    G --> Z3[Estado mutable de instancia]
+    CC[Control Center] --> O[Control de ciclo de vida]
+    O --> G
+    O --> N
+```
+
+### Unidad de despliegue y memoria compartida
+
+- Un worker Go aloja varias Zones lógicas. Comparte una copia de los catálogos inmutables que necesiten; cada Zone conserva su estado mutable y sus colas.
+- Agrupar por presupuesto de memoria, CPU y riesgo de fallo, no asumir un único proceso gigante ni un contenedor por mapa. El número de workers se determina con la curva de escalado y el aislamiento requerido.
+- Los heaps no se comparten entre contenedores. Levantar muchos contenedores con el catálogo completo repetiría el problema. Los archivos mapeados podrían compartir páginas inmutables en Linux si una medición lo justifica; no se presupone ese beneficio.
+- Geometría base compartida por plantilla y tiles con presupuesto explícito. Las copias de una mazmorra no deben duplicar todos los datos de su plantilla.
+- Mantener cargado el mundo abierto del manifiesto. En instancias privadas sí puede aplicarse creación y retirada según demanda, con políticas independientes.
+
+### Compatibilidad inicial
+
+Cada Zone lógica abre su propia sesión TCP WZ/ZW existente hacia World. Un worker puede tener varias sesiones; así evitamos introducir primero un protocolo multiplexado nuevo. El cliente continúa comunicándose con World mediante CS/SC.
+
+El framing observado es `[u16 longitud][u16 opcode][cuerpo]`, con longitud que incluye opcode y cuerpo. Antes de escribir el codec se fijarán endianness, anchuras, signos, límites, fragmentación y coordenadas mediante fixtures. No extrapolar coordenadas de spawners a movimientos: [ZoneCoordBoundary](../AAEmu.Game/Core/Managers/World/ZoneCoordBoundary.cs) distingue estas rutas.
+
+No se usará un segundo peer de la misma Zone en el World activo como prueba en sombra: el registro actual puede reemplazar la sesión indexada. La comparación se hará mediante replay o Worlds aislados hasta disponer de control de propiedad.
+
+### Autoridad y protección frente a duplicados
+
+| Dominio | Autoridad prevista | Obligación de integración |
+|---|---|---|
+| Personajes, inventario, economía, persistencia, housing | World/Game C# | Go no escribe saldos ni objetos directamente |
+| Valores de skills, efectos y reglas ya implementadas | World/Game C# | Go entrega eventos espaciales y de AI; no duplica el cálculo |
+| AI, rutas, aggro, movimiento de NPC y simulación espacial | Go para la Zone asignada | Orden estable, IDs, coordenadas y eventos compatibles |
+| Colisión, navegación y consultas de espacio | Go o biblioteca portable validada | Cobertura de terreno, objetos dinámicos y física necesaria |
+| Timeline de cast, controllers, vehículos y cambios de Zone | Contrato coordinado | Una autoridad por fase; evitar aplicar efectos o movimientos dos veces |
+| Asignación, readiness, drenaje y reinicio | Control de ciclo de vida + World | Propiedad única y recuperación definida |
+
+La clave de asignación incluirá mundo/canal, Zone, instancia, backend, worker y generación. La semántica exacta de esos identificadores se cerrará en F0. World rechazará mensajes de propietarios antiguos antes de habilitar coexistencia para una misma clave. El `ZoneConnectionRegistry` actual no sustituye este control.
+
+Un fallo no dispara una sustitución nativa automática en mitad del combate. Primero se bloquean nuevos ingresos, se retira al propietario y se recupera según un contrato explícito. La persistencia duradera permanece en World. Reanudar HP, rutas, temporizadores o pasajeros exige snapshots y reglas de recuperación; el canal actual de spawners de instancias no demuestra que eso exista para mundo abierto.
+
+### Diseño interno con libertad de mejora
+
+Propuesta de ubicación futura: `AAEmu.ZoneGo/`, con ejecutables `cmd/zoneworker` y `cmd/zonepack`; paquetes internos para wire, catálogo, geometría, simulación, control y observabilidad. C# conserva sus adaptadores dentro de sus proyectos actuales. No crear un repositorio separado antes de justificarlo.
+
+- Catálogos compactos con IDs, arrays y tablas de cadenas cuando reduzcan coste medido; evitar reproducir millones de objetos enlazados por inercia.
+- Estado de cada Zone con propietario claro. Comenzar con procesamiento ordenado de eventos y pasos de simulación; evaluar paralelismo entre Zones antes que escrituras concurrentes dentro de una entidad.
+- Colas acotadas, presupuestos por paso, prioridades y métricas de retraso. Evitar una goroutine/ticker por NPC. La frecuencia y tolerancias se fijan por comportamiento observado, no por un número arbitrario.
+- Reloj y semillas controlables para replay. Los eventos que cruzan World/Zone necesitan identidad y reglas de repetición; no asumir entrega exactamente una vez porque se use TCP.
+- Compilación offline reproducible desde fuentes autorizadas: SQLite, XML, navegación, terreno y colisión. Manifiestos con hashes, versión, procedencia y cobertura; un dato desconocido no se convierte silenciosamente en cero o vacío.
+- Cargar dependencias completas del contenido: skills, buffs, summons, transformaciones, quests y objetos creados durante la sesión. Una lista de NPC iniciales no define por sí sola el catálogo necesario.
+- No exigir Go puro si una biblioteca portable de navegación/física mejora el resultado. Probar primero la necesidad y el coste de cgo. Quedan fuera como solución final Wine, las DLL retail Windows y un servicio nativo oculto que conserve el mismo coste base.
+
+El GC y `GOMEMLIMIT` se ajustarán con perfiles. El límite de Go es blando y no cubre toda memoria externa al runtime; no equivale al límite del contenedor. Referencias: [guía oficial de GC](https://go.dev/doc/gc-guide), [diagnóstico Go](https://go.dev/doc/diagnostics) y [límites de Docker](https://docs.docker.com/engine/containers/resource_constraints/).
+
+## 4. Laboratorio y preservación de lo existente
+
+Preparar un perfil separado, propuesto `runtime/zonego-aa10` y proyecto Compose `aaemu10-zonego-lab`, con puertos libres verificados, World y base de prueba aislados. No reutilizar a ciegas puertos, procesos ni personajes del entorno actual.
+
+El sandbox 413 existente contiene muchas mecánicas y tiene un bloqueo conocido de carga de comercio; no es una escena mínima. Podremos reutilizar sus assets en un perfil independiente. No corregir ese bloqueo borrando persistencia para conseguir un arranque de Go.
+
+Escenas de aceptación progresivas:
+
+1. Escena vacía para handshake y ciclo de vida, sin declararla sustituto funcional.
+2. Contenido fijo reproducible y geometría real: NPC estático, ruta, obstáculo y bordes.
+3. Zone 179 como referencia conocida, con población y activación de spawners equivalentes a la captura nativa.
+4. Dos Zones vecinas y varias instancias para probar compartición, aislamiento y transferencias.
+5. Manifiesto completo de mundo abierto soportado y carga de una alpha pequeña.
+
+Cada asignación tendrá backend `native`, `go-prototype` o `go-accepted` y una matriz de capacidades por perfil. Un heartbeat no significa que la Zone soporte combate o barcos. `ZoneLoaded` sólo se emitirá cuando cumpla la readiness del perfil; World impedirá entrar a escenarios no cubiertos. No apagar globalmente features de física, barcos o mecánicas aceptadas para ocultar huecos del prototipo.
+
+Preservar como regresiones los arreglos propios, incluidos coordenadas, disparo de precisión/rango y desnivel, vivienda, impuestos, comercio y casts de vehículos cuando se toque su frontera. Mantener separados los casos ya aceptados de las hipótesis o pruebas todavía pendientes.
+
+## 5. Fases, entregables y puertas de aceptación
+
+| Fase | Trabajo y resultado revisable | Condición para avanzar |
+|---|---|---|
+| F0 — Contratos y coste base | Matriz WZ/ZW por consumidor; propiedad de estado; manifiesto de contenido; fixtures y benchmark nativo reproducible | Primer perfil acotado sin contratos críticos desconocidos; métricas y tolerancias fijadas antes de comparar |
+| F1 — Conexión portable | Worker Go Linux/Docker, codec, join, carga, heartbeat, desconexión y perfil vacío aislado | Framing y negativos pasan; no hay dependencia de DLL Windows; no anuncia capacidades que no tiene |
+| F2 — Datos y varias Zones | Compilador de catálogos, geometría mínima real, spawns/unidades; dos o más Zones en un worker | Primera comparación útil de memoria/CPU con contenido equivalente; se demuestra compartición del catálogo |
+| F3 — Simulación básica | Navegación, movimiento, patrulla, aggro, AI y timeline de casts integrado con C# | Escenas de terreno/obstáculos/desnivel y replay pasan; no se duplica autoridad ni cálculo de daño |
+| F4 — Mecánicas espaciales | Controllers, alcance/LOS/colisiones, buffs con movimiento, mascotas, doodads, housing, barcos/vehículos/pasajeros | Matriz por dominio y regresiones propias pasan; los dominios no cubiertos siguen fuera de perfiles aceptados |
+| F5 — Mundo y operación | Fronteras e instancias, propiedad por generación, drenaje, recuperación, eventos/schedules y Control Center | Cruces nativo↔Go y Go↔Go consistentes; reinicios y fallos sin dos propietarios ni duplicación económica |
+| F6 — Escala y alpha | Todas las Zones del manifiesto, carga representativa, soak y canary progresivo | Beneficio de coste demostrado, compatibilidad aceptada y reversión ensayada antes de ampliar |
+
+Las fases delimitan aceptación; algunos trabajos de datos, física y operación podrán adelantarse si desbloquean riesgos. No se promete una fecha de reemplazo total antes de resolver los formatos de geometría, física y contratos desconocidos. El [backlog ejecutable](ZoneGo/backlog.v1.json) fija dependencias de trabajo, no fechas inventadas.
+
+## 6. Cómo mediremos si sirve
+
+### Matriz de medición
+
+Medir 1, 2, 8 y 16 Zones cuando existan perfiles equivalentes, y después todo el manifiesto. Comparar el mismo contenido, número de entidades, activación de spawners, jugadores, rutas y duración. El número de Zones por worker será una variable del experimento.
+
+Registrar versión/hash de datos y binarios, host/CPU/SO, límites, PID/contenedor, pasos de arranque, readiness, calentamiento, carga y reposo. Repetir como mínimo tres ejecuciones de las comparaciones de memoria que decidan arquitectura y conservar dispersión, no sólo el mejor caso.
+
+| Aspecto | Medición |
+|---|---|
+| Windows, comparación nativa↔Go en el mismo host | Private bytes/commit, working set, pico residente, CPU, tiempo de carga y errores |
+| Linux/Docker, destino del worker | RSS/PSS, `memory.current`, pico y eventos de cgroup; CPU, límites, cache de archivos y memoria externa al heap Go |
+| Runtime Go | Heap vivo/reservado, allocations, goroutines, GC, perfiles CPU/heap, tiempos y colas por Zone |
+| Experiencia y corrección | Retraso de eventos, p95/p99 de simulación, errores de movimiento, resultados de skills, pérdidas/duplicados y desconexiones |
+| Coste total | Delta del host completo: World, workers, base, observabilidad y virtualización/WSL si aplica |
+
+El working set de Windows no se compara directamente con `memory.current` de Linux como si fueran la misma métrica. Se hará A/B en Windows cuando sea viable para aislar lenguaje/estructura, y aceptación Linux en el destino real para valorar despliegue. Separar memoria residente, compromiso, cache recuperable y pico. Medir que el ahorro no se traslada a World o a otro servicio.
+
+Modelo a contrastar: `memoria = catálogos compartidos por worker + geometría compartida + estado por Zone/instancia + colas y runtime`. La pendiente al añadir Zones importa tanto como el primer proceso. No extrapolar una escena vacía ni la proyección anterior como prueba de capacidad.
+
+### Objetivos provisionales y decisiones
+
+- **F2:** con al menos dos Zones de contenido real equivalente, objetivo de reducir al menos un 50 % el compromiso privado total atribuible a Zones frente al nativo, sin aumentar su memoria residente ni incumplir las tolerancias de CPU/latencia fijadas en F0. Es una meta, no un resultado conseguido. La corrección y las capacidades deben ser equivalentes dentro del perfil medido.
+- **F6:** objetivo de reducir al menos un 50 % la memoria residente atribuible a Zones bajo el escenario de juego acordado, con el mundo soportado completo disponible y sin degradar la experiencia. El presupuesto final en GiB se fija después de medir el coste base y la población representativa; hoy no se promete una cifra.
+- Mantener margen de CPU por paso: propuesta inicial p99 de procesamiento ≤70 % del intervalo de simulación de cada clase de tarea. Calibrar frecuencias y tolerancias en F0; no bajar frecuencia de AI para aparentar una mejora sin registrar el efecto visible.
+- Soak propuesto: 2 h del prototipo funcional, 8 h del canary y 24 h antes de ampliar la alpha, con memoria estable tras calentamiento y ausencia de crecimiento inexplicado. Esto no demuestra ausencia absoluta de fugas.
+- Si una puerta falla, perfilar y corregir antes de ampliar. No relajar objetivos retrospectivamente para declarar éxito; cualquier cambio de meta queda motivado con resultados y coste.
+
+## 7. Pruebas que no pueden faltar
+
+- Wire: fixtures nativos/C#, campos firmados, límites, frames fragmentados/agrupados/truncados, mensajes inválidos y fuzzing. Opcode desconocido que pueda cambiar estado no se ignora silenciosamente para aparentar compatibilidad.
+- Estado: IDs reutilizados, referencias retiradas, reloj/orden de eventos, reconexión, propietario antiguo, colas saturadas y desconexión durante una skill.
+- Espacio: posiciones de continente/Zone/instancia, bordes, desnivel, obstáculos, LOS, water/sea, navegación y objetos dinámicos. Conservar el caso de disparo de precisión a diferentes distancias como regresión del contrato compartido.
+- Juego: spawn/despawn, patrulla/aggro/leash, daño autoritativo C#, muerte/respawn, buffs/controllers, mascotas y vehículos con pasajeros. Ampliar por perfiles hasta cubrir todas las mecánicas necesarias del manifiesto.
+- Persistencia: caída/reinicio con personaje, vivienda o interacción económica en curso; ninguna pérdida o duplicación de objetos/saldos. La Zone no inventa una segunda base de autoridad.
+- Operación: readiness por capacidad, cierre ordenado, drenaje, fallo de worker con varias Zones, recuperación y reversión con clientes retail.
+
+La comparación nativa sirve para descubrir contratos. Si el comportamiento nativo es defectuoso o indeseado, se registra la divergencia intencional y se prueba la regla elegida; no se replica un bug por obtener un replay idéntico.
+
+## 8. Operación y despliegue gradual
+
+Control Center pasará a consumir un inventario de estado y operaciones del backend de ciclo de vida, en lugar de ser el único dueño de procesos por consola. Compartir identidad y políticas entre mundo abierto y supervisor de instancias. El alcance inicial puede ser local; no introducir un orquestador distribuido complejo sin necesidad medida.
+
+Se contará con arranque escalonado por presupuesto, readiness real, logs estructurados, métricas, señales de apagado y drenaje. El cierre esperará operaciones en curso según contrato y descartará nuevas asignaciones; los límites Docker protegerán el host, pero se fijarán con margen medido para evitar OOM durante cargas.
+
+Orden de adopción: laboratorio aislado → perfil funcional aceptado → una Zone canary → grupo pequeño → todo el manifiesto. Cada ampliación exige resultados guardados. Durante transición conservar el backend nativo y sus artefactos; no eliminarlo por conseguir el primer join.
+
+La reversión inicial será operativa: cerrar ingresos, evacuar/desconectar de forma controlada, persistir en World, parar al propietario y reasignar tras reinicio seguro. La transferencia en caliente sólo se añadirá si existe un contrato de estado y fencing validado. No arrancar dos backends de la misma clave para intentar recuperarla.
+
+## 9. Riesgos y cómo cerrarlos pronto
+
+| Riesgo | Trabajo temprano y criterio de resolución |
+|---|---|
+| Formatos de colisión/nav/terreno o física incompletos | Spike de geometría real en F2; documentar cobertura y zonas imposibles antes de invertir en AI completa |
+| Semántica WZ/ZW parcialmente desconocida | Matriz por opcode/consumidor y fixtures; investigación nativa dirigida sólo donde bloquee un contrato |
+| Compartir worker aumenta el impacto de una caída | Presupuesto por Zone, colas acotadas, distribución entre workers y prueba de fallo de grupo |
+| Ahorrar RAM empeora CPU/latencia | Perfiles y objetivos conjuntos; medir cache, GC, frecuencia y presión de colas |
+| Compartir demasiado crea carreras o estado cruzado | Catálogos inmutables, propiedad mutable por Zone/instancia y negativos de aislamiento |
+| Una demo parece completa por tener heartbeat | Capacidades por perfil y puertas de readiness/ingreso en World |
+| World/C# domina el coste restante | Medición del host completo y backlog separado de costes C#; no esconder el traslado de memoria |
+| Alcance infinito de reconstrucción | Perfil mínimo útil primero, matriz visible de cobertura y releases por grupos de capacidades |
+
+## 10. Primer trabajo y continuidad
+
+**Siguiente unidad: ZG-001, cerrar el contrato del primer perfil y sus pruebas.** Entregar matriz con dirección, campos, unidades/coordenadas, autoridad, orden, productor/consumidor, evidencia y negativos de join → carga → spawns/unidades → movimiento → heartbeat → desconexión. Marcar explícitamente los campos y mensajes todavía desconocidos. Fijar una escena reproducible y su manifiesto; preparar capturas aisladas cuando corresponda.
+
+Después, ZG-002 establece la línea base reproducible; ZG-003/004 implementan codec y worker en laboratorio. No empezar por portar toda la AI ni declarar un presupuesto por Zone sin haber probado datos y geometría compartidos.
+
+El plan inicial se creó con todo el backlog en `planned`. El objetivo autónomo posterior inició ZG-001..004: ver [continuidad y límites del incremento](ZoneGo/PROGRESS.md). Hay fixtures C# y un prototipo de transporte en contenedor; todavía no hay sustituto funcional ni ahorro de memoria demostrado. Cada entrega debe incluir qué capacidad cubre, medición comparable, regresiones y decisión de avanzar/corregir. La implementación de mejoras conserva la política de despliegue vigente, una vez completada y validada dentro del perfil autorizado.
+
+### Referencias locales de implementación
+
+- [WorldIntegration](../AAEmu.Game/WorldIntegration.cs): reparto World/Zone.
+- [ZoneConnectionRegistry](../AAEmu.WorldServer/AAEmu.World/Core/Zone/ZoneConnectionRegistry.cs): sesiones y claves actuales.
+- [ZoneProtocolHandler](../AAEmu.WorldServer/AAEmu.World/Core/Network/ZoneProtocolHandler.cs): join, heartbeat, carga, desconexión y dispatch.
+- [LengthPrefixedFrames](../AAEmu.Commons/Network/LengthPrefixedFrames.cs): framing existente.
+- [WzOpcodes](../AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs) y [ZwOpcodes](../AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs): inventario inicial de protocolo.
+- [WorldTemplate](../AAEmu.Game/Models/Game/World/WorldTemplate.cs): navegación/terreno en C#, útil como evidencia y posible fuente de exportación.
+- [Bootstrap ZoneHost](../Tools/AAEmu.ZoneHost/README.md): alcance del fuente disponible.

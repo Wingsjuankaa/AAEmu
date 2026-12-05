@@ -1,0 +1,131 @@
+[CmdletBinding()]
+param(
+    [ValidateRange(1, 60)][int]$FuzzSeconds = 5,
+    [switch]$SkipImageBuild,
+    [switch]$WithRetailCatalog
+)
+
+$ErrorActionPreference = 'Stop'
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$aa10Root = Split-Path -Parent (Split-Path -Parent $repoRoot)
+$moduleRoot = Join-Path $repoRoot 'AAEmu.ZoneGo'
+$artifactRoot = Join-Path $aa10Root 'artifacts\zonego'
+$referenceRoot = Join-Path $artifactRoot 'wire-reference'
+$cacheRoot = Join-Path $artifactRoot 'go-cache'
+$goImage = 'golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280'
+$sdkImage = 'sha256:7dc8b4e3c693398da8c3a63b1258ada26a6b2dd0f8e388ebe3720ed719491458'
+$pythonImage = 'sha256:67fd5f7b4b120eaa3308775fe87aff98a2492287576bd6656ef785d54a1b5605'
+$workerImage = 'aaemu10-zonego:lab'
+$taskDrive = (Get-Item -LiteralPath $repoRoot).PSDrive.Name
+$freeBefore = (Get-PSDrive -Name $taskDrive).Free
+if ($freeBefore -lt 10GB) { throw 'Less than 10 GiB free on the project drive; stop before writing build artifacts.' }
+New-Item -ItemType Directory -Force -Path $referenceRoot, $cacheRoot | Out-Null
+$logPath = Join-Path $artifactRoot 'validation-latest.log'
+$manifestPath = Join-Path $artifactRoot 'validation-latest.json'
+Set-Content -LiteralPath $logPath -Value 'ZoneGo validation: container-only; no existing service lifecycle changes.' -Encoding utf8
+$startedAt = [DateTime]::UtcNow.ToString('o')
+$stages = [System.Collections.Generic.List[string]]::new()
+
+function Invoke-DockerChecked {
+    param([Parameter(Mandatory)][string[]]$DockerArguments)
+    # Windows PowerShell 5 treats Docker's ordinary stderr progress as errors.
+    # Check the native exit code explicitly instead of failing on progress text.
+    $ErrorActionPreference = 'Continue'
+    & docker @DockerArguments 2>&1 | ForEach-Object {
+        if ($_ -is [System.Management.Automation.ErrorRecord]) {
+            if ($_.Exception.Message) { $_.Exception.Message }
+        } else { $_.ToString() }
+    } | Tee-Object -FilePath $logPath -Append
+    if ($LASTEXITCODE -ne 0) { throw "Docker stage failed (exit $LASTEXITCODE); inspect $logPath" }
+}
+
+$succeeded = $false
+Push-Location $repoRoot
+try {
+    & python (Join-Path $PSScriptRoot 'AuditAa10ZoneGoContracts.py') --check
+    if ($LASTEXITCODE -ne 0) { throw 'Source inventory differs; inspect before regenerating.' }
+    $stages.Add('source-inventory')
+    Invoke-DockerChecked -DockerArguments @('image', 'inspect', $goImage, '--format', '{{.Id}}')
+    Invoke-DockerChecked -DockerArguments @('image', 'inspect', $sdkImage, '--format', '{{.Id}}')
+    $sdkCommon = @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '1g',
+        '-e', 'DOTNET_CLI_TELEMETRY_OPTOUT=1', '-e', 'DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1',
+        '-v', "${repoRoot}:/src:ro", '-v', "${referenceRoot}:/out", '-w', '/src', $sdkImage)
+    Invoke-DockerChecked -DockerArguments ($sdkCommon + @('dotnet', 'build',
+        'Tools/AA10ZoneGoWireFixtures/AA10ZoneGoWireFixtures.csproj', '-c', 'Release',
+        '--artifacts-path', '/out', '--configfile', '/src/Tools/AA10ZoneGoWireFixtures/NuGet.Config'))
+    Invoke-DockerChecked -DockerArguments ($sdkCommon + @('dotnet',
+        '/out/bin/AA10ZoneGoWireFixtures/release/AA10ZoneGoWireFixtures.dll', '/out/wire-fixtures.json'))
+    Copy-Item -LiteralPath (Join-Path $referenceRoot 'wire-fixtures.json') -Destination (Join-Path $moduleRoot 'internal\wire\testdata\wire-fixtures.json')
+    $stages.Add('production-csharp-wire-fixtures')
+    Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '512m',
+        '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${repoRoot}:/src:ro", $pythonImage, 'python',
+        '-W', 'error::ResourceWarning', '-m', 'unittest', 'discover', '-s', '/src/Scripts/tests', '-p', 'test_aa10_zonego_catalog.py', '-v')
+    $fixtureRoot = Join-Path $moduleRoot 'internal\catalog\testdata'
+    Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '512m',
+        '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${PSScriptRoot}:/scripts:ro", '-v', "${fixtureRoot}:/out", $pythonImage,
+        'python', '/scripts/tests/generate_zonego_catalog_fixture.py', '--output', '/out/synthetic.zgpack')
+    $stages.Add('python-catalog-tests-and-fixture')
+    Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '1g',
+        '-e', 'GOTOOLCHAIN=local', '-e', 'GOMAXPROCS=2', '-e', 'CGO_ENABLED=0', '-e', 'GOCACHE=/cache',
+        '-v', "${moduleRoot}:/src:ro", '-v', "${cacheRoot}:/cache", '-w', '/src', $goImage,
+        'sh', '/src/scripts/test.sh', "$FuzzSeconds")
+    $stages.Add('go-tests-vet-fuzz')
+    if (-not $SkipImageBuild) {
+        Invoke-DockerChecked -DockerArguments @('build', '--pull=false', '--network=none',
+            '-t', $workerImage, $moduleRoot)
+        $stages.Add('static-worker-image')
+    }
+    Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none',
+        '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--pids-limit', '64',
+        '--cpus', '2', '--memory', '128m', $workerImage, '--lab-self-test', '--zones', '8', '--heartbeats', '2')
+    $stages.Add('eight-session-container-smoke')
+    if ($WithRetailCatalog) {
+        $catalogRoot = Join-Path $artifactRoot 'catalog'
+        $retailSource = Join-Path $aa10Root 'data\sqlite\authoritative\game_decrypted.sqlite3'
+        if (-not (Test-Path -LiteralPath $retailSource -PathType Leaf)) { throw 'Authoritative SQLite missing.' }
+        New-Item -ItemType Directory -Force -Path $catalogRoot | Out-Null
+        $compilerArgs = @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '1g',
+            '--label', 'aaemu.task=zonego', '-e', 'PYTHONDONTWRITEBYTECODE=1',
+            '-v', "${PSScriptRoot}:/scripts:ro", '-v', "${retailSource}:/input/game_decrypted.sqlite3:ro",
+            '-v', "${catalogRoot}:/out", $pythonImage, 'python', '/scripts/BuildAa10ZoneGoCatalog.py',
+            '--source', '/input/game_decrypted.sqlite3', '--output', '/out/catalog.zgpack', '--manifest', '/out/catalog.manifest.json')
+        Invoke-DockerChecked -DockerArguments $compilerArgs
+        $firstCatalog = Get-Content -Raw -LiteralPath (Join-Path $catalogRoot 'catalog.manifest.json') | ConvertFrom-Json
+        Invoke-DockerChecked -DockerArguments $compilerArgs
+        $secondCatalog = Get-Content -Raw -LiteralPath (Join-Path $catalogRoot 'catalog.manifest.json') | ConvertFrom-Json
+        if ($firstCatalog.output.sha256 -ne $secondCatalog.output.sha256 -or $firstCatalog.source.sha256 -ne $secondCatalog.source.sha256) {
+            throw 'Non-deterministic catalog or source changed.'
+        }
+        if ($secondCatalog.source.sha256 -ne '87531f4bf066904b4b82d0324c6a9c741de38df4fbf9fc95d0ba211287e3702f') {
+            throw 'Retail source identity changed; review before accepting the projection.'
+        }
+        $stages.Add('partial-retail-catalog-two-identical-builds')
+        Invoke-DockerChecked -DockerArguments @('build', '--pull=false', '--network=none', '--target', 'catalog-inspector',
+            '-t', 'aaemu10-zonego:catalog-lab', $moduleRoot)
+        & docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges `
+            --pids-limit 64 --cpus 2 --memory 128m -v "${catalogRoot}:/data:ro" aaemu10-zonego:catalog-lab `
+            --inspect /data/catalog.zgpack --sha256 $secondCatalog.output.sha256 --logical-contexts 16 |
+            Set-Content -LiteralPath (Join-Path $catalogRoot 'probe.json') -Encoding utf8
+        if ($LASTEXITCODE -ne 0) { throw 'Non-root catalog inspector failed.' }
+        Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '512m',
+            '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${PSScriptRoot}:/scripts:ro",
+            '-v', "${retailSource}:/input/game_decrypted.sqlite3:ro", '-v', "${catalogRoot}:/out:ro", $pythonImage,
+            'python', '/scripts/VerifyAa10ZoneGoCatalog.py', '--source', '/input/game_decrypted.sqlite3', '--probe', '/out/probe.json')
+        $stages.Add('non-root-shared-catalog-and-sqlite-samples')
+    }
+    $succeeded = $true
+}
+finally {
+    Pop-Location
+    $freeAfter = (Get-PSDrive -Name $taskDrive).Free
+    $manifest = [ordered]@{
+        schema_version = 1; started_at_utc = $startedAt; finished_at_utc = [DateTime]::UtcNow.ToString('o')
+        succeeded = $succeeded; stages_passed = @($stages.ToArray()); go_image = $goImage; sdk_image = $sdkImage
+        worker_image = $workerImage; python_image = $pythonImage; free_before_bytes = $freeBefore; free_after_bytes = $freeAfter
+        profile = 'transport-lab-v1'; native_parity = $false; gameplay_implemented = $false
+        with_partial_retail_catalog = [bool]$WithRetailCatalog
+        copied_full_clients_or_databases = 0; changed_existing_service_lifecycle = $false
+    }
+    $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding utf8
+    Write-Host "Validation manifest: $manifestPath"
+}

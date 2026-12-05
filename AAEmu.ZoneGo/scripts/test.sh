@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+fuzz_seconds=${1:-5}
+case "$fuzz_seconds" in *[!0-9]*|'') exit 2 ;; esac
+if [ -n "$(gofmt -l internal cmd)" ]; then
+    printf '%s\n' 'Go source needs gofmt.' >&2
+    exit 1
+fi
+go version
+go test -count=1 -timeout=30s ./...
+go vet ./...
+go test '-run=^$' -fuzz=FuzzReadFrame -fuzztime="${fuzz_seconds}s" ./internal/wire
+go test '-run=^$' -fuzz=FuzzDecodeJoinResponse -fuzztime="${fuzz_seconds}s" ./internal/wire
+go test '-run=^$' -fuzz=FuzzCatalog -fuzztime="${fuzz_seconds}s" ./internal/catalog

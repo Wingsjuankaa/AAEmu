@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <!-- Reuse existing small assemblies read-only; never rebuild/copy the runtime. -->
+  <ItemGroup>
+    <Reference Include="AAEmu.Commons">
+      <HintPath>../../AAEmu.Commons/bin/Release/net10.0/AAEmu.Commons.dll</HintPath>
+    </Reference>
+    <Reference Include="NLog">
+      <HintPath>../../AAEmu.Game/bin/Release/net10.0/NLog.dll</HintPath>
+    </Reference>
+    <Compile Include="../../AAEmu.WorldServer/AAEmu.World/Core/Packets/ZonePacket.cs" Link="Production/ZonePacket.cs" />
+    <Compile Include="../../AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZWJoinPacket.cs" Link="Production/ZWJoinPacket.cs" />
+    <Compile Include="../../AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZJoinResponsePacket.cs" Link="Production/WZJoinResponsePacket.cs" />
+    <Compile Include="../../AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs" Link="Production/WzOpcodes.cs" />
+  </ItemGroup>
+</Project>

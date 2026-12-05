@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "evidence": "Synthetic sentinels encoded by production C# ZonePacket/JoinResponse and decoded by ZWJoinPacket; not native traffic",
+  "commons_assembly_sha256": "9e79ab7e00ab1dd85145685f3dcdf2c62c9958fcec3e542f56a5ac3f53deafda",
+  "fixtures": [
+    {
+      "name": "join-signed-and-wide",
+      "direction": "ZW",
+      "frame_hex": "210000004433221188776655efffffff0403020134121032547698badcfeefcdab8901"
+    },
+    {
+      "name": "join-response-production",
+      "direction": "WZ",
+      "frame_hex": "3400000000001f0031000000000000100000000000000000000000000000020000000000000000000000000000000000000000000000"
+    },
+    {
+      "name": "heartbeat-empty-csharp-envelope",
+      "direction": "ZW",
+      "frame_hex": "02003c00"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+# Official Go release verified against go.dev/dl on 2026-12-05.
+ARG GO_IMAGE=golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280
+FROM ${GO_IMAGE} AS build
+ENV GOTOOLCHAIN=local CGO_ENABLED=0 GOMAXPROCS=2
+WORKDIR /src
+COPY go.mod ./
+COPY internal ./internal
+COPY cmd ./cmd
+RUN go test ./... && go build -trimpath -ldflags="-s -w" -o /out/zoneworker ./cmd/zoneworker && go build -trimpath -ldflags="-s -w" -o /out/zonepack ./cmd/zonepack
+
+FROM scratch AS catalog-inspector
+COPY --from=build /out/zonepack /zonepack
+USER 65532:65532
+ENTRYPOINT ["/zonepack"]
+
+FROM scratch AS worker
+COPY --from=build /out/zoneworker /zoneworker
+USER 65532:65532
+ENTRYPOINT ["/zoneworker"]
