@@ -66,11 +66,15 @@ func (o Options) validate() error {
 	if o.LabSpawnContext != nil && (!o.WorldBootstrap || o.EntityContent == nil || len(o.AmbientSpawns) == 0 || o.LabRetireAfter <= 0 || o.LabMotion != nil || o.LabRearm != nil || o.DynamicPopulation != nil || o.Population != nil || o.LabUnitRetirement != nil) {
 		return errors.New("spawn context proof requires a static bounded batch without other simulation capabilities")
 	}
-	scheduledProfile := o.Profile == "world-scheduled-lifecycle-lab-v1"
+	controlledProfile := o.Profile == "world-controlled-source-lifecycle-lab-v1"
+	scheduledProfile := o.Profile == "world-scheduled-lifecycle-lab-v1" || controlledProfile
 	if (o.Profile == "world-source-lifecycle-lab-v1" || scheduledProfile) != (o.DynamicPopulation != nil) {
 		return errors.New("source lifecycle requires its explicit lab profile")
 	}
 	if o.DynamicPopulation != nil {
+		if o.DynamicPopulation.Controlled() != controlledProfile {
+			return errors.New("source bindings require their exact controlled profile")
+		}
 		if o.DynamicPopulation.Scheduled() != scheduledProfile {
 			return errors.New("scheduled population requires its exact clock profile")
 		}
@@ -159,7 +163,7 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 	var clockSample *gametime.Snapshot
 	var clockUpdate *gametime.Update
 	clockOrigin := time.Now()
-	if opts.Profile == "world-clock-lab-v1" || opts.Profile == "world-scheduled-lifecycle-lab-v1" {
+	if opts.Profile == "world-clock-lab-v1" || opts.DynamicPopulation != nil && opts.DynamicPopulation.Scheduled() {
 		clock = &gametime.Clock{}
 	}
 	sampleClock := func() error {

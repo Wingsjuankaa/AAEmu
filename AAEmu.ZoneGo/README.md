@@ -123,6 +123,13 @@ La suite incluye un probe del registro TCP de producción y, con
 La [regresión de concurrencia encontrada y corregida](../Docs/ZoneGo/network-session-regression.v1.md)
 documenta la caída original, el alcance del fix y su imagen privada.
 
+El [control compartido de spawners](../Docs/ZoneGo/source-control-shared.v1.md)
+proyecta sólo asociaciones de torres/calendarios. `-WithSourceControl` compara
+las 115 escenas main_world con un modelo independiente y mide su heap adicional
+en tres contenedores. `-WithControlledSource` aplica ese arranque en World,
+retiene los 32 placements de calendario de la Zone 179 y verifica la población
+observada y su retirada. No acepta todavía eventos vivos ni calendarios abiertos.
+
 El wrapper está pensado para este checkout de desarrollo: requiere las assemblies
 Release existentes de Commons/NLog y las imágenes indicadas por hash. El inventario
 es un snapshot del árbol local, incluidos cambios C# pendientes. Si cambia, auditar

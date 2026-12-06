@@ -17,6 +17,8 @@ param(
     [switch]$WithTemporalLifecycle,
     [switch]$WithSignalContracts,
     [switch]$WithNpcContext,
+    [switch]$WithSourceControl,
+    [switch]$WithControlledSource,
     [switch]$WithSpawnerTime,
     [switch]$WithWorldClock,
     [switch]$WithWorldIntegration
@@ -133,6 +135,12 @@ try {
         '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${PSScriptRoot}:/scripts:ro", '-v', "${entityFixtureRoot}:/out", $pythonImage,
         'python', '/scripts/tests/generate_zonego_birth_fixture.py', '--output', '/out/birth.zgpack')
     $stages.Add('synthetic-groups-weighted-birth-and-area-fixture')
+    $controlFixtureRoot = Join-Path $moduleRoot 'internal\control\testdata'
+    New-Item -ItemType Directory -Force -Path $controlFixtureRoot | Out-Null
+    Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '256m',
+        '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${PSScriptRoot}:/scripts:ro", '-v', "${controlFixtureRoot}:/out", $pythonImage,
+        'python', '/scripts/MakeAa10ZoneGoControlFixture.py', '/out')
+    $stages.Add('synthetic-source-control-graph-orphans-seed-absence-and-gates')
     Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '128m',
         '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${PSScriptRoot}:/scripts:ro", '-v', "${entityFixtureRoot}:/out", $pythonImage,
         'python', '/scripts/tests/generate_zonego_motion_fixture.py', '--output', '/out')
@@ -291,6 +299,16 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Native spawner signal decode and offline planning proof failed.' }
         $stages.Add('native-signal-envelope-reasons-nine-branch-offline-plans-and-current-csharp-writer')
     }
+    if ($WithSourceControl -or $WithControlledSource) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoControlProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Shared source-control projection/all-scene proof failed.' }
+        $stages.Add('all-main-world-scenes-independent-source-control-flags-and-three-heap-measurements')
+    }
+    if ($WithControlledSource) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoControlledWorldProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Private World source-controlled cold population failed.' }
+        $stages.Add('live-source-controlled-cold-population-clock-withholding-and-drain')
+    }
     if ($WithNpcContext) {
         & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoContextProof.py')
         if ($LASTEXITCODE -ne 0) { throw 'Private World spawn context transport proof failed.' }
@@ -345,6 +363,8 @@ finally {
         with_controlled_temporal_lifecycle = [bool]$WithTemporalLifecycle
         with_offline_signal_contracts = [bool]$WithSignalContracts
         with_spawn_context_roundtrips = [bool]$WithNpcContext
+        with_shared_source_control = [bool]($WithSourceControl -or $WithControlledSource)
+        with_controlled_source_cold_population = [bool]$WithControlledSource
         with_offline_spawner_time_predicates = [bool]$WithSpawnerTime
         with_world_clock_and_independent_capture = [bool]$WithWorldClock
         copied_full_clients_or_databases = 0; changed_existing_service_lifecycle = $false

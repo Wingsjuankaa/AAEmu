@@ -533,6 +533,51 @@ Faltan ejecutor vivo de señales/calendarios, excepción de retirada por estado,
 grupos parciales y ejecución de lifetime/creator-death/aggro. No se afirma aún
 disponibilidad de juego ni ahorro de una Zone funcional.
 
+## Vigésimo segundo incremento: asociaciones compartidas y arranque controlado
+
+Se proyectaron las cinco tablas de torres/calendarios a un pack de 73.713 bytes,
+sin copiar la SQLite ni cargar nombres/fechas/mensajes innecesarios por Zone.
+Los bindings son inmutables y compartidos; cada escena conserva un byte por
+placement y reutiliza su índice existente. Un bitmap compartido detecta listas
+de miembros vacías sin duplicar todo el índice de miembros.
+
+El modelo Python y el inspector Go coinciden en los 30.716 placements de las
+115 escenas main_world: 529 de torre, 1.398 de calendario, 20 sin descripción y
+cuatro sin miembros. Se conservan 85 enlaces de calendario sin padre. Tres
+contenedores midieron unos 153.280 bytes de heap adicional para bindings y
+planes de las 115 escenas, excluyendo catálogo/escenas ya residentes. Es una
+medición del subsistema de control, sin AI, física ni actores; no estima todavía
+el ahorro final de una Zone funcional.
+
+El corpus completo requirió admitir la indentación de un espacio de la Zone
+293 y retener la única referencia combatArea de la 214. Se usa almacenamiento
+disperso para esa referencia, sin agrandar cada placement. Las escenas anteriores
+conservan su identidad canónica; la variante con combatArea usa ZGSCENE2.
+
+El perfil separado `world-controlled-source-lifecycle-lab-v1` aplica las marcas
+antes del primer anuncio, comparte la misma generación de catálogo y sigue el
+reloj real. La prueba inicial de Zone 179 creó/observó/retiró 511 NPCs sin
+rechazos; mantuvo dormidos 32 placements de calendario y dejó libres los 544
+slots, sin huérfanos. No se habilitan aún mensajes vivos de calendario/señales
+ni ZoneLoaded. Los perfiles previos mantienen su política de arranque.
+Véase [evidencia, medición, reproducción y límites](source-control-shared.v1.md).
+
+La validación consolidada pasó las 25 etapas, veinte fuzzers y 37 tests Python
+de ZoneGo en Linux Docker. Las tres mediciones finales fueron exactamente
+153.280 bytes. El arranque controlado creó/observó/retiró 511 NPCs; la regresión
+prolongada conservó sus 819 solicitudes, 515 creaciones/retiradas, 775 unidades
+cerradas y 527 slots libres. Pasaron la reposición selectiva, los 23.024 casos
+de señales, 128 conexiones TCP y el reloj 178/179 con captura independiente.
+Las pruebas usan las 56 fuentes actuales del worker y el mismo World privado.
+El worker aceptado quedó en
+`sha256:caf839e244ea0fd6e96265dc95c528f9fb938baae453056fabb7762f69ed92bb`.
+Checkpoint: `artifacts/zonego/control/acceptance-checkpoint-latest.json`.
+
+El CI remoto permanece suspendido. El objetivo completo sigue activo: faltan
+el ejecutor vivo, retirada protegida por estado 2, grupos parciales, AI/colisión
+y carga equivalente. Este incremento no acepta juego completo ni ahorro total
+de RAM de una Zone funcional.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

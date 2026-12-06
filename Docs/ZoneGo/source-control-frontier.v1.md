@@ -93,7 +93,7 @@ El bloque de targets de los programas está dentro de la condición que exige
 placements semilla en la Zone. Sin seed local no se marcan esos targets como
 tower por esta ruta, aunque existan sus plantillas en el resto de las tablas.
 
-Conteos de la SQLite fijada, sin incorporarlos todavía al pack Go:
+Conteos de la SQLite fijada, incorporados a la proyección compartida de control:
 
 | Tabla | Filas |
 | --- | ---: |
@@ -113,7 +113,8 @@ debe registrar esa cobertura negativa y reproducir el filtro; rechazar todo
 el catálogo por esos enlaces tampoco reproduce el comportamiento observado.
 La causa histórica de los padres ausentes no se ha determinado.
 
-El catálogo actual de cinco tablas no contiene estas asociaciones. Las ventanas
+El catálogo ambiental de cinco tablas no contiene estas asociaciones; la nueva
+proyección de control las conserva en un pack separado y compartido. Las ventanas
 horarias float de `npc_spawners` y los calendarios completos con fecha/día de
 semana son contratos distintos; conectar el reloj horario no acepta por sí
 solo la semántica de `game_schedules`.
@@ -151,16 +152,20 @@ inspección.
 
 ## Trabajo antes del ejecutor
 
-- Proyectar inicialmente sólo IDs/asociaciones: schedule IDs; enlaces
-  schedule/spawner; tower IDs/seed; program IDs/tower; target IDs/program,
-  discriminador, referencia y despawn_on_next_step. Nombres, mensajes y campos
-  horarios no son necesarios para clasificar el control por placement. Medir
-  el pack resultante y compartir una instancia entre Zones; no cargar otra
-  SQLite completa por Zone para obtener estas relaciones.
-- Incorporar las asociaciones ya cerradas a una prueba independiente de
-  reconstrucción por Zone, con casos de seed ausente y tipos de target distintos.
-- Definir una proyección compartida pequeña con validación de FK/tipos, y una
-  política por placement separada de su ocupación mutable.
+La inspección adicional de la retirada protegida aún no cierra el significado
+del estado virtual 2. `0x258710` obtiene un objeto desde Unit+0x8548 y su slot
+virtual +0x3E0; el caller de retirada sigue la cadena virtual +0x1C8/+0x40/+0x80.
+No basta para llamarlo estado de combate. Los exports verificados
+`native-population/decompile-615cdf5487.json` y
+`native-population/symbols-aba4305e94.json` conservan getter y símbolos RTTI
+como punto de continuación, sin activar esa excepción en Go.
+
+La proyección, clasificación de todas las escenas y aplicación del arranque
+controlado ya tienen implementación y pruebas en
+[control compartido v1](source-control-shared.v1.md). La cobertura negativa
+también retiene 20 placements sin plantilla y cuatro sin miembros. Los puntos
+siguientes conservan el trabajo de conexión/aceptación pendiente.
+
 - Aplicar los nueve planes sin perder reservas pendientes, contexto de lote,
   barreras de generaciones y propiedad de World.
 - Cerrar la excepción de retirada por estado virtual 2/buff 10, grupos parciales,

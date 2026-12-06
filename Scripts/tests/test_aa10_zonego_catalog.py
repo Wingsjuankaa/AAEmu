@@ -71,6 +71,28 @@ class CatalogCompilerTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         catalog.compile_catalog(source, folder / "numeric.zgpack", ("npcs",))
 
+    def test_projection_drops_unused_data_without_changing_selected_values(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = pathlib.Path(tmp)
+            source = make_fixture(folder)
+            with closing(sqlite3.connect(source)) as db:
+                db.execute("ALTER TABLE npcs ADD COLUMN asset BLOB")
+                db.execute("UPDATE npcs SET asset=?", (b"unused" * 10000,))
+                db.commit()
+            before = catalog.sha256(source)
+            projection = {"npcs": ("id", "optional", "aggression")}
+            result = catalog.compile_catalog(source, folder / "projection.zgpack", ("npcs",), projection)
+            self.assertEqual([c["name"] for c in result["tables"][0]["columns"]], list(projection["npcs"]))
+            self.assertEqual(result["tables"][0]["source_column_count"], 6)
+            self.assertEqual(result["tables"][0]["columns"][1]["null_count"], 1)
+            self.assertEqual(result["interned_strings"], 2)
+            self.assertLess(result["output"]["bytes"], 512)
+            self.assertEqual(catalog.sha256(source), before)
+            for columns in ({}, {"npcs": ()}, {"npcs": ("optional", "id")},
+                            {"npcs": ("id", "id")}, {"npcs": ("id", "missing")}):
+                with self.assertRaises(ValueError):
+                    catalog.compile_catalog(source, folder / "bad.zgpack", ("npcs",), columns)
+
 
 if __name__ == "__main__":
     unittest.main()

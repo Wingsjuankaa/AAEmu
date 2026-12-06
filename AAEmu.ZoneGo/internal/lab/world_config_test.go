@@ -55,3 +55,18 @@ func TestContextCannotEscapeItsExplicitTransportProfile(t *testing.T) {
 		}
 	}
 }
+
+func TestSourceBindingsCannotEscapeTheirExactColdControlProfile(t *testing.T) {
+	for _, input := range []string{
+		`{"profile":"world-controlled-source-lifecycle-lab-v1","world_endpoint":"world:1240","zones":[{"zone_id":179}]}`,
+		`{"profile":"world-scheduled-lifecycle-lab-v1","world_endpoint":"world:1240","zones":[{"zone_id":179}],"source_control":{}}`,
+	} {
+		path := filepath.Join(t.TempDir(), "profile.json")
+		if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := ConnectWorld(context.Background(), path, 30*time.Second, nil); err == nil || !strings.Contains(err.Error(), "source bindings require their exact controlled profile") {
+			t.Fatal(err)
+		}
+	}
+}

@@ -18,6 +18,13 @@ from pathlib import Path
 
 TABLES = ("npcs", "npc_spawners", "npc_spawner_npcs", "npc_groups", "npc_group_members")
 MOVEMENT_TABLES = ("models", "actor_models", "game_stances")
+CONTROL_COLUMNS = {
+    "game_schedules": ("id",),
+    "game_schedule_spawners": ("id", "game_schedule_id", "spawner_id"),
+    "tower_defs": ("id", "target_npc_spawner_id"),
+    "tower_def_progs": ("id", "tower_def_id"),
+    "tower_def_prog_spawn_targets": ("id", "tower_def_prog_id", "spawn_target_type", "spawn_target_id", "despawn_on_next_step"),
+}
 MAGIC = b"ZGCAT001"
 MAX_PACK = 128 * 1024 * 1024
 
@@ -34,11 +41,13 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def compile_catalog(source: Path, output: Path, tables=TABLES) -> dict:
+def compile_catalog(source: Path, output: Path, tables=TABLES, projected_columns=None) -> dict:
     source = source.resolve(strict=True)
     output = output.resolve()
     if source == output:
         raise ValueError("Output cannot replace input")
+    if projected_columns is not None and set(projected_columns) != set(tables):
+        raise ValueError("Projection must specify every selected table exactly")
     connection = sqlite3.connect(source.as_uri() + "?mode=ro&immutable=1", uri=True)
     connection.execute("PRAGMA query_only=ON")
     pool = bytearray()
@@ -58,6 +67,13 @@ def compile_catalog(source: Path, output: Path, tables=TABLES) -> dict:
             schema = list(connection.execute(f"PRAGMA table_info({quoted(table)})"))
             if not schema or schema[0][1] != "id":
                 raise ValueError(f"Expected first column id: {table}")
+            source_column_count = len(schema)
+            if projected_columns is not None:
+                names = projected_columns[table]
+                available = {r[1]: r for r in schema}
+                if not names or names[0] != "id" or len(set(names)) != len(names) or set(names) - set(available):
+                    raise ValueError(f"Invalid projected columns: {table}")
+                schema = [available[name] for name in names]
             rows = connection.execute(f"SELECT COUNT(*) FROM {quoted(table)}").fetchone()[0]
             if rows * len(schema) * 8 + len(body) > MAX_PACK:
                 raise ValueError("Table exceeds prototype data budget")
@@ -70,7 +86,8 @@ def compile_catalog(source: Path, output: Path, tables=TABLES) -> dict:
             count, previous_id = 0, -1
             # One sequential pass: rescanning a wide table per column is very
             # expensive through Docker Desktop's read-only Windows bind mount.
-            for count, record in enumerate(connection.execute(f"SELECT * FROM {quoted(table)} ORDER BY id"), 1):
+            fields = ",".join(quoted(r[1]) for r in schema)
+            for count, record in enumerate(connection.execute(f"SELECT {fields} FROM {quoted(table)} ORDER BY id"), 1):
                 identity = record[0]
                 if not isinstance(identity, int) or identity <= previous_id or identity < 0:
                     raise ValueError(f"Invalid or duplicate identity: {table}")
@@ -140,7 +157,8 @@ def compile_catalog(source: Path, output: Path, tables=TABLES) -> dict:
                                         "null_count": column["null_count"]})
                 if len(body) + len(pool) > MAX_PACK:
                     raise ValueError("Catalog exceeds 128 MiB prototype budget")
-            manifest_tables.append({"name": table, "rows": rows, "columns": column_manifest})
+            manifest_tables.append({"name": table, "rows": rows, "columns": column_manifest,
+                                    "source_column_count": source_column_count})
     finally:
         connection.close()
     body.extend(struct.pack("<Q", len(pool)))
@@ -164,6 +182,7 @@ def compile_catalog(source: Path, output: Path, tables=TABLES) -> dict:
             "decoder_sha256": sha256(Path(__file__)),
             "output": {"file_name": output.name, "bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()},
             "string_pool_bytes": len(pool), "interned_strings": len(interned), "tables": manifest_tables,
+            "column_projection": projected_columns is not None,
             "excluded": ["all other source tables", "assets and geometry", "AI behavior", "skill/effect/buff dependency closure", "Zone placements and activation rules"],
             "meaning": "Exact values/nulls from selected tables; no inference of runtime defaults or native mechanics"}
 
@@ -173,11 +192,13 @@ def main() -> None:
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--manifest", type=Path, required=True)
-    parser.add_argument("--profile", choices=("ambient-v1", "movement-v1"), default="ambient-v1")
+    parser.add_argument("--profile", choices=("ambient-v1", "movement-v1", "source-control-v1"), default="ambient-v1")
     args = parser.parse_args()
     if args.source.resolve() == args.manifest.resolve() or args.output.resolve() == args.manifest.resolve():
         parser.error("Source, pack and manifest paths must differ")
-    result = compile_catalog(args.source, args.output, TABLES if args.profile == "ambient-v1" else MOVEMENT_TABLES)
+    columns = CONTROL_COLUMNS if args.profile == "source-control-v1" else None
+    tables = tuple(columns) if columns is not None else TABLES if args.profile == "ambient-v1" else MOVEMENT_TABLES
+    result = compile_catalog(args.source, args.output, tables, columns)
     result["projection_profile"] = args.profile
     args.manifest.parent.mkdir(parents=True, exist_ok=True)
     args.manifest.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")

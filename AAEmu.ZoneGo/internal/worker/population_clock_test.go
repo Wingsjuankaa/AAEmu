@@ -81,3 +81,11 @@ func TestScheduledPopulationCannotRunUnderStaticProfile(t *testing.T) {
 		t.Fatal("time gates leaked into static profile")
 	}
 }
+
+func TestControlledProfileCannotReuseAnUncontrolledRuntime(t *testing.T) {
+	o := populationOptions(t, true)
+	o.Profile = "world-controlled-source-lifecycle-lab-v1"
+	if o.validate() == nil {
+		t.Fatal("control profile accepted a runtime without source bindings")
+	}
+}

@@ -40,12 +40,17 @@ type Placement struct {
 	Area, HasRoamingArea                                                       bool
 }
 type reference struct{ id, row uint32 }
+type combatReference struct {
+	row  uint32
+	name string
+}
 type Scene struct {
-	placements []Placement
-	points     []Point
-	triangles  []Triangle
-	paths      []Path
-	index      []reference
+	placements  []Placement
+	points      []Point
+	triangles   []Triangle
+	paths       []Path
+	index       []reference
+	combatAreas []combatReference // Rare metadata; no new string field on every placement.
 }
 
 func Load(path, sha string) (*Scene, error) {
@@ -60,7 +65,15 @@ func (s *Scene) PointCount() int    { return len(s.points) }
 func (s *Scene) TriangleCount() int { return len(s.triangles) }
 func (s *Scene) PathCount() int     { return len(s.paths) }
 func (s *Scene) LogicalBytes() int {
-	return len(s.placements)*56 + len(s.points)*16 + len(s.triangles)*40 + len(s.index)*8 + len(s.paths)*24
+	return len(s.placements)*56 + len(s.points)*16 + len(s.triangles)*40 + len(s.index)*8 + len(s.paths)*24 + len(s.combatAreas)*24
+}
+func (s *Scene) CombatAreaCount() int { return len(s.combatAreas) }
+func (s *Scene) CombatArea(row int) (string, bool) {
+	i := sort.Search(len(s.combatAreas), func(i int) bool { return int(s.combatAreas[i].row) >= row })
+	if row < 0 || i == len(s.combatAreas) || int(s.combatAreas[i].row) != row {
+		return "", false
+	}
+	return s.combatAreas[i].name, true
 }
 func (s *Scene) Placement(row int) (Placement, bool) {
 	if row < 0 || row >= len(s.placements) {
@@ -87,11 +100,20 @@ func (s *Scene) Path(row int) (Path, bool) {
 	return s.paths[row], true
 }
 func (s *Scene) Find(id uint32) (Placement, bool) {
-	i := sort.Search(len(s.index), func(i int) bool { return s.index[i].id >= id })
-	if i == len(s.index) || s.index[i].id != id {
+	row, ok := s.FindRow(id)
+	if !ok {
 		return Placement{}, false
 	}
-	return s.Placement(int(s.index[i].row))
+	return s.Placement(row)
+}
+
+// FindRow reuses the scene's immutable ID index; consumers need not duplicate it.
+func (s *Scene) FindRow(id uint32) (int, bool) {
+	i := sort.Search(len(s.index), func(i int) bool { return s.index[i].id >= id })
+	if i == len(s.index) || s.index[i].id != id {
+		return 0, false
+	}
+	return int(s.index[i].row), true
 }
 func number(text string) (float32, error) {
 	f, err := strconv.ParseFloat(text, 32)
@@ -129,6 +151,7 @@ func parse(raw []byte) (*Scene, error) {
 	}
 	s := &Scene{}
 	var current Placement
+	var combatArea string
 	fields := uint16(0)
 	section, record := "", ""
 	recordFields := byte(0)
@@ -171,12 +194,16 @@ func parse(raw []byte) (*Scene, error) {
 		if current.PointCount == 0 || (!current.Area && current.TriangleCount != 0) || current.Area && current.TriangleCount == 0 {
 			return ErrScene
 		}
+		if fields&128 != 0 {
+			s.combatAreas = append(s.combatAreas, combatReference{uint32(len(s.placements)), combatArea})
+		}
 		s.placements = append(s.placements, current)
 		return nil
 	}
 	scanner := bufio.NewScanner(bytes.NewReader(raw))
 	scanner.Buffer(make([]byte, 4096), 4096)
 	lineNo := 0
+	indentUnit := 0 // Shipped scenes use either one or four spaces per level.
 	for scanner.Scan() {
 		lineNo++
 		line := scanner.Text()
@@ -188,6 +215,18 @@ func parse(raw []byte) (*Scene, error) {
 			continue
 		}
 		indent := len(line) - len(strings.TrimLeft(line, " "))
+		if indent > 0 {
+			if indentUnit == 0 {
+				if indent != 1 && indent != 4 {
+					return nil, fmt.Errorf("%w: line %d", ErrScene, lineNo)
+				}
+				indentUnit = indent
+			}
+			if indent%indentUnit != 0 {
+				return nil, fmt.Errorf("%w: line %d", ErrScene, lineNo)
+			}
+			indent = indent / indentUnit * 4
+		}
 		tokens := strings.Fields(trim)
 		fail := func() (*Scene, error) { return nil, fmt.Errorf("%w: line %d", ErrScene, lineNo) }
 		if indent <= 8 {
@@ -204,6 +243,7 @@ func parse(raw []byte) (*Scene, error) {
 			}
 			current = Placement{PointStart: uint32(len(s.points)), TriangleStart: uint32(len(s.triangles)), PathStart: uint32(len(s.paths))}
 			fields = 0
+			combatArea = ""
 			section = ""
 			started = true
 			continue
@@ -256,6 +296,12 @@ func parse(raw []byte) (*Scene, error) {
 				}
 				current.RoamingArea = tokens[1]
 				current.HasRoamingArea = true
+			case "combatArea":
+				bit = 128
+				if len(tokens[1]) > 255 {
+					return fail()
+				}
+				combatArea = tokens[1]
 			default:
 				return fail()
 			}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/catalog"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/control"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/placement"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
@@ -30,7 +31,11 @@ type WorldConfig struct {
 	Rearm              *entity.LabRearm          `json:"lab_rearm,omitempty"`
 	UnitRetirement     *entity.LabUnitRetirement `json:"lab_unit_retirement,omitempty"`
 	SpawnContext       *entity.SpawnContext      `json:"spawn_context,omitempty"`
-	Zones              []struct {
+	SourceControl      *struct {
+		Path   string `json:"path"`
+		SHA256 string `json:"sha256"`
+	} `json:"source_control,omitempty"`
+	Zones []struct {
 		ZoneID     int32          `json:"zone_id"`
 		InstanceID uint32         `json:"instance_id"`
 		Spawns     []entity.Spawn `json:"ambient_spawns,omitempty"`
@@ -71,7 +76,11 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 	}
 	pathProfile := config.Profile == "world-npc-path-lab-v1"
 	rearmProfile := config.Profile == "world-npc-rearm-lab-v1"
-	scheduledProfile := config.Profile == "world-scheduled-lifecycle-lab-v1"
+	controlledProfile := config.Profile == "world-controlled-source-lifecycle-lab-v1"
+	if controlledProfile != (config.SourceControl != nil) {
+		return errors.New("source bindings require their exact controlled profile")
+	}
+	scheduledProfile := config.Profile == "world-scheduled-lifecycle-lab-v1" || controlledProfile
 	dynamicProfile := config.Profile == "world-source-lifecycle-lab-v1" || scheduledProfile
 	birthProfile := config.Profile == "world-npc-birth-lab-v1" || rearmProfile
 	populationProfile := config.Profile == "world-npc-population-lab-v1" || birthProfile || dynamicProfile
@@ -86,6 +95,7 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 		return errors.New("only isolated World lab profiles with world:1240 are supported")
 	}
 	var content *entity.Content
+	var bindings *control.Bindings
 	if !dynamicProfile && config.UnitRetirement != nil {
 		return errors.New("unit retirement requires source lifecycle profile")
 	}
@@ -109,6 +119,19 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 		content, err = entity.NewContent(shared)
 		if err != nil {
 			return err
+		}
+		if controlledProfile {
+			if config.SourceControl.Path != "/data/control.zgpack" {
+				return errors.New("controlled lab requires the exact source-control pack path")
+			}
+			pack, err := catalog.Load(config.SourceControl.Path, config.SourceControl.SHA256)
+			if err != nil {
+				return err
+			}
+			bindings, err = control.New(pack, shared)
+			if err != nil {
+				return err
+			}
 		}
 		if config.Motion != nil {
 			if err := config.Motion.Validate(time.Duration(config.RetireAfterSeconds) * time.Second); err != nil {
@@ -168,7 +191,9 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 			var plan entity.PopulationPlan
 			if dynamicProfile {
 				var err error
-				if scheduledProfile {
+				if controlledProfile {
+					dynamic, err = entity.NewControlledPopulationRuntime(content, scene, bindings, zone.Scene.Seed)
+				} else if scheduledProfile {
 					dynamic, err = entity.NewScheduledPopulationRuntime(content, scene, zone.Scene.Seed)
 				} else {
 					dynamic, err = entity.NewPopulationRuntime(content, scene, zone.Scene.Seed)

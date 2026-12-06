@@ -2,6 +2,7 @@ package entity
 
 import (
 	"fmt"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/control"
 	"math"
 	"math/rand/v2"
 
@@ -35,6 +36,8 @@ type RuntimePopulationSummary struct {
 	Scheduled, ClockSeeded                                                    bool
 	Hour                                                                      float32
 	TimedPlacements, InitiallyInactive                                        int
+	SourceControlled                                                          bool
+	ControlWithheldPlacements                                                 int
 }
 type runtimeUnit struct {
 	lease  SampleLease
@@ -52,6 +55,7 @@ type runtimePlacement struct {
 	previousHour         float32
 	windowOpen, retiring bool
 	deferUntilMS         int64
+	coldActive           bool
 }
 type slotOwner struct {
 	placement, key int
@@ -76,20 +80,35 @@ type PopulationRuntime struct {
 	scheduled, clockSeeded bool
 	hour                   float32
 	temporal               []int
+	controlPlan            *control.Plan
 }
 
 func NewPopulationRuntime(c *Content, scene *placement.Scene, seed uint64) (*PopulationRuntime, error) {
-	return newPopulationRuntime(c, scene, seed, false)
+	return newPopulationRuntime(c, scene, seed, false, nil)
 }
 func NewScheduledPopulationRuntime(c *Content, scene *placement.Scene, seed uint64) (*PopulationRuntime, error) {
-	return newPopulationRuntime(c, scene, seed, true)
+	return newPopulationRuntime(c, scene, seed, true, nil)
 }
-func newPopulationRuntime(c *Content, scene *placement.Scene, seed uint64, scheduled bool) (*PopulationRuntime, error) {
+
+// NewControlledPopulationRuntime adds the native cold-load tower/calendar
+// withholding phase. It does not accept live signals or open calendar periods.
+func NewControlledPopulationRuntime(c *Content, scene *placement.Scene, bindings *control.Bindings, seed uint64) (*PopulationRuntime, error) {
+	if c == nil || !bindings.MatchesAmbient(c.catalog) {
+		return nil, wire.ErrBody
+	}
+	plan, err := bindings.Classify(scene)
+	if err != nil {
+		return nil, err
+	}
+	return newPopulationRuntime(c, scene, seed, true, plan)
+}
+func newPopulationRuntime(c *Content, scene *placement.Scene, seed uint64, scheduled bool, controls *control.Plan) (*PopulationRuntime, error) {
 	if c == nil || scene == nil {
 		return nil, wire.ErrBody
 	}
 	p := &PopulationRuntime{nextGroup: 1, coverage: PopulationSummary{Placements: scene.Count(), SourcePoints: scene.PointCount(), SourceTriangles: scene.TriangleCount(), SourcePaths: scene.PathCount(), Seed: seed, Reasons: map[string]int{}}}
 	p.scheduled = scheduled
+	p.controlPlan = controls
 	capacity := 0
 	for row := 0; row < scene.Count(); row++ {
 		var s *PlacementSampler
@@ -131,12 +150,21 @@ func newPopulationRuntime(c *Content, scene *placement.Scene, seed uint64, sched
 			return nil, err
 		}
 		r := runtimePlacement{sampler: s, controller: controller, units: make([]runtimeUnit, rules.Max), delay: rand.New(rand.NewPCG(seed^0xb7e151628aed2a6b, uint64(place.ID))), rules: rules}
+		r.coldActive = true
 		r.windowOpen = !scheduled
 		if scheduled {
 			r.time, err = c.SpawnerTime(place.SpawnerType)
 			if err != nil {
 				return nil, err
 			}
+			r.coldActive = r.time.InitiallyActive
+		}
+		if controls != nil {
+			policy, ok := controls.At(row)
+			if !ok || policy.SpawnerID != place.ID || !policy.Initializable {
+				return nil, wire.ErrBody
+			}
+			r.coldActive = policy.Active
 		}
 		for i := range r.units {
 			r.units[i].slots = make([]int, 0, s.MaxChildren())
@@ -164,8 +192,12 @@ func newPopulationRuntime(c *Content, scene *placement.Scene, seed uint64, sched
 	}
 	p.summary = RuntimePopulationSummary{Placements: len(p.placements), Units: p.coverage.PopulationUnits, ActorCapacity: capacity}
 	p.summary.Scheduled = scheduled
+	p.summary.SourceControlled = controls != nil
 	for i := range p.placements {
 		r := &p.placements[i]
+		if controls != nil && r.time.InitiallyActive && !r.coldActive {
+			p.summary.ControlWithheldPlacements++
+		}
 		if scheduled {
 			if !r.time.InitiallyActive {
 				p.summary.InitiallyInactive++
@@ -223,7 +255,7 @@ func (p *PopulationRuntime) Start(now int64) error {
 		return err
 	}
 	for i := range p.placements {
-		if p.scheduled && !p.placements[i].time.InitiallyActive {
+		if !p.placements[i].coldActive {
 			continue
 		}
 		if err := p.placements[i].controller.Activate(now, 1000); err != nil {
@@ -518,8 +550,15 @@ func (p *PopulationRuntime) Clean() bool {
 	return p.summary.Stopping && p.summary.ReservedUnits == 0 && s.Pending == 0 && s.Live == 0 && p.registry.FreeSlotCount() == p.registry.Capacity()
 }
 
-func (p *PopulationRuntime) Fresh() bool               { return !p.started }
-func (p *PopulationRuntime) Scheduled() bool           { return p.scheduled }
+func (p *PopulationRuntime) Fresh() bool      { return !p.started }
+func (p *PopulationRuntime) Scheduled() bool  { return p.scheduled }
+func (p *PopulationRuntime) Controlled() bool { return p.controlPlan != nil }
+func (p *PopulationRuntime) ControlPolicy(id uint32) (control.Policy, bool) {
+	if p.controlPlan == nil {
+		return control.Policy{}, false
+	}
+	return p.controlPlan.Find(id)
+}
 func (p *PopulationRuntime) NextWakeMS() (int64, bool) { j, ok := p.wakes.Peek(); return j.DueMS, ok }
 
 type LabUnitRetirement struct {
