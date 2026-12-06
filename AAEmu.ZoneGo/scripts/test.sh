@@ -23,3 +23,5 @@ go test '-run=^$' -fuzz=FuzzSpawnerTime -fuzztime="${fuzz_seconds}s" ./internal/
 go test '-run=^$' -fuzz=FuzzClockDecode -fuzztime="${fuzz_seconds}s" ./internal/gametime
 go test '-run=^$' -fuzz=FuzzClockState -fuzztime="${fuzz_seconds}s" ./internal/gametime
 go test '-run=^$' -fuzz=FuzzRearmLifecycle -fuzztime="${fuzz_seconds}s" ./internal/entity
+go test '-run=^$' -fuzz=FuzzIndexedQueue -fuzztime="${fuzz_seconds}s" ./internal/spawn
+go test '-run=^$' -fuzz=FuzzPopulationController -fuzztime="${fuzz_seconds}s" ./internal/spawn

@@ -12,6 +12,7 @@ param(
     [switch]$WithNpcPopulation,
     [switch]$WithNpcBirth,
     [switch]$WithNpcRearm,
+    [switch]$WithSpawnSchedule,
     [switch]$WithSpawnerTime,
     [switch]$WithWorldClock,
     [switch]$WithWorldIntegration
@@ -262,6 +263,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Selected-slot generation and World observation proof failed.' }
         $stages.Add('selected-slot-generations-fresh-groups-unselected-world-ids-and-cleanup')
     }
+    if ($WithSpawnSchedule) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoSpawnScheduleProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Source spawner scheduling offline proof failed.' }
+        $stages.Add('all-source-spawner-delays-and-independent-bounded-scheduling-replay')
+    }
     if ($WithSpawnerTime) {
         & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoTimeProof.py')
         if ($LASTEXITCODE -ne 0) { throw 'Source spawner time predicate proof failed.' }
@@ -293,6 +299,7 @@ finally {
         with_source_npc_population = [bool]$WithNpcPopulation
         with_source_initial_birth = [bool]$WithNpcBirth
         with_selected_slot_rearm = [bool]$WithNpcRearm
+        with_offline_spawn_scheduling = [bool]$WithSpawnSchedule
         with_offline_spawner_time_predicates = [bool]$WithSpawnerTime
         with_world_clock_and_independent_capture = [bool]$WithWorldClock
         copied_full_clients_or_databases = 0; changed_existing_service_lifecycle = $false

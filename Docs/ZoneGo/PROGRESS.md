@@ -347,6 +347,34 @@ El verificador de generaciones añade cinco negativos/positivos Python, también
 verificados en Linux después de completar la correlación de fase observada.
 No se tocaron los servicios normales ni se hicieron copias completas.
 
+## Decimoséptimo incremento: cola y controlador de población offline
+
+Se implementó heap indexado acotado y controlador de reservas por unidad, con
+delays float32 de fuente, gates separados de mínimo/deadline/throttle/activación,
+backoff de 1/60/600 segundos, reactivación sin duplicados y tokens de intento.
+No se acumulan nodos obsoletos ni se asigna memoria por ciclo estable. Se usan
+milisegundos monotónicos de 64 bits con overflow/retrocesos explícitos.
+
+Contraste completo: 22.982 spawners, 984 formas de regla, 160.874 retrasos y
+20.664 pasos frente a un modelo Python independiente. Dos fuzzers nuevos y
+negativos de cola, ownership, límites y replay. Evidencias y fronteras en
+[contrato del núcleo](spawn-schedule-core.v1.md).
+
+La nueva librería aún no dirige los NPCs del worker. Falta conectarla con el pool
+de slots, muestreo/ocupación mutable, reloj, señales y política de grupos/cadáveres.
+El análisis adicional de retirada confirma que sólo se libera la unidad cuando
+el grupo queda cerrado, sin cerrar aún el respawn individual habilitado por flag.
+No se afirma respawn jugable ni ahorro de una Zone funcional.
+
+Suite final: 19 etapas y dieciséis fuzzers verdes en Linux Docker, incluyendo
+replay nuevo, bootstrap privado 178/179, regresión de 511 NPC/16 rechazos,
+reposición independiente de cuatro slots conservando 507 IDs y captura TCP del
+reloj. Cero huérfanos. Imagen de laboratorio contrastada
+`sha256:8cb8cd3d26fca648770edfc340961e74e54b45b2b9377584c571416dd115e902`.
+La capacidad de scheduling sigue offline; los perfiles anteriores pasan con la
+imagen reconstruida y World conserva su proceso/imagen. Fuentes estables en el
+replay; no se tocó el stack normal ni se copiaron bases/clientes completos.
+
 ## Fronteras pendientes de aceptación
 
 ZG-001..006 siguen en progreso. El bootstrap C# real está probado; no es aceptación
@@ -360,7 +388,7 @@ faltan AI, colisión, navegación completa y medición de ahorro de una Zone fun
 nativas y cerrar el resto de contratos mutadores y capacidades.
 No se anuncia `ZoneLoaded` para ocultar esos huecos.
 
-Siguiente: cerrar el reloj virtual nativo, sus handlers WZ, las colas/señales y
+Siguiente: cerrar el reloj virtual nativo, sus handlers WZ, integrar las colas/señales y
 su integración en ciclos temporales con recuperación de spawners;
 completar navegación/collision, aggro y simulación autoritativa por capacidades;
 comparar con el nativo sólo con contenido/carga equivalentes. La arquitectura se
