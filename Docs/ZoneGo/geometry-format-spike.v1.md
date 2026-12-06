@@ -6,6 +6,11 @@ Este documento describe el primer lector. El incremento posterior incorpora
 [vértices y consultas triangulares acotadas](triangle-navigation-lab.v1.md), todavía
 sin equivalencia de física ni AI nativa.
 
+El cierre del 2026-12-06 corrige el tipo de nodo a uint16 y añade el lector
+compacto de áreas. Ver [integración y límites](native-navigation-acceptance.v1.md)
+y [reglas originales](native-navigation-rules.v1.md). La coincidencia inicial
+con la proyección C# no probaba por sí sola todos los anchos nativos.
+
 Se reutilizó la extracción existente de la escena retail donante 406:
 `sandbox-zone-separate-20261029/assets/donor-ga/worlds/instance_training_camp_1on1_ga/zone/406/netmission0.bai`,
 bajo el output forense AA10. No se duplicó ni se volvió a extraer el cliente.
@@ -23,7 +28,9 @@ Little-endian: versión s32, bounds min/max (dos vec3 f32), nodeCount s32,
 nodos de 60 bytes, linkCount s32 y enlaces de 44 bytes.
 
 - Nodo: s32 ID; vec3 dirección, up y posición; s32 índice; tres s32 obstáculos;
-  cuatro bytes de tipo/unknown/flags. No se atribuye significado nuevo a flags.
+  tipo u16 y dos bytes crudos de flags. La anchura nativa se confirmó el
+  2026-12-06; el primer lector separaba erróneamente el byte alto como unknown.
+  No se atribuye significado nuevo a los flags restantes.
 - Enlace: u32 source/target; vec3 center; cinco f32 (radio, exposición, longitud,
   profundidad máxima/mínima); cuatro bytes de índices y flags.
 

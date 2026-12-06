@@ -25,6 +25,13 @@ contrastado con C# en todos los registros de un input existente. Las
 [consultas triangulares 2D](../Docs/ZoneGo/triangle-navigation-lab.v1.md) añaden rutas
 acotadas con vértices retail, sin aceptar aún colisión física ni movimiento con AI.
 
+El [cierre nativo de formatos](../Docs/ZoneGo/native-navigation-acceptance.v1.md)
+conserva NavigationType de 16 bits y corrige el encabezado del modifier en C#.
+El [lector AreaBlock](../Docs/ZoneGo/portable-area-block.v1.md) comparte un buffer
+verificado sin objetos por punto. El inspector `zoneareas` compara su proyección
+íntegra con Python y C#; el perfil Prefix conserva cualquier resto como UNKNOWN.
+Esto decodifica datos y no habilita aún consultas espaciales ni waypoints.
+
 Las [consultas experimentales de terreno](../Docs/ZoneGo/terrain-source-surface.v1.md)
 conservan las rejillas originales y comparten un buffer por celda. Se verificaron
 todas las muestras contra C# antes de su rescale/upscale. Son consultas de altura
@@ -49,6 +56,8 @@ Desde el repositorio, en PowerShell:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithRetailTerrain -WithWorldIntegration
 # Navegación triangular retail, sin iniciar servicios:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithRetailNavigation
+# Áreas: tres lectores, todos los registros y prefijo opaco, sin iniciar servicios:
+./Scripts/Test-Aa10ZoneGo.ps1 -WithRetailAreas
 # Añadir creación/retirada de NPC reales en las dos sesiones privadas:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithWorldIntegration -WithNpcIntegration
 # Con la imagen privada de World con observación ya construida/desplegada:

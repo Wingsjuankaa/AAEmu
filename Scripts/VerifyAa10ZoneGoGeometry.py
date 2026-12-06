@@ -35,7 +35,8 @@ for expected in cs["node_samples"]:
     assert vector(actual["Pos"]) == expected["pos"]
     assert actual["Index"] == expected["index"]
     assert actual["Obstacles"] == expected["obstacles"]
-    assert [actual[k] for k in ("Type", "Unknown", "Flags0", "Flags1")] == expected["flags"]
+    # C# projects the two raw type bytes separately; Go retains the native word.
+    assert [actual["Type"] & 255, actual["Type"] >> 8, actual["Flags0"], actual["Flags1"]] == expected["flags"]
 for expected in cs["link_samples"]:
     actual = go["link_samples"][str(expected["row"])]
     assert actual["Source"] == expected["source"] and actual["Target"] == expected["target"]

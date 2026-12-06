@@ -24,6 +24,7 @@ OVERLAYS = ["AAEmu.Commons/Network/Core/Server.cs", "AAEmu.Game/WorldIntegration
             "AAEmu.Game/Core/Managers/GimmickManager.cs", "AAEmu.Game/Core/Managers/World/SphereQuestManager.cs",
             "AAEmu.Game/Core/Managers/SlaveManager.cs", "AAEmu.Game/Models/Tasks/Slave/SendMySlaveTask.cs",
             "AAEmu.Game/Core/Managers/Id/SkillTlIdManager.cs",
+            "AAEmu.Game/Models/CryEngine/Readers/AreasMissionReader.cs",
             "AAEmu.Game/WorldZoneGoLabRetiredSnapshot.cs", "AAEmu.Game/Services/WebApi/Controllers/ZoneGoLabMemoryController.cs",
             "AAEmu.Game/Services/WebApi/Controllers/WorldController.cs", "AAEmu.WorldServer/AAEmu.World/Program.cs",
             "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneUnitDiagnostics.cs",

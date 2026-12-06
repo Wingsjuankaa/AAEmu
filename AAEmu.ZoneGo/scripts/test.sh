@@ -18,6 +18,7 @@ go test '-run=^$' -fuzz=FuzzWorldBootstrap -fuzztime="${fuzz_seconds}s" ./intern
 go test '-run=^$' -fuzz=FuzzPersistentChunkSequence -fuzztime="${fuzz_seconds}s" ./internal/bootstrap
 go test '-run=^$' -fuzz=FuzzWorldDefinition -fuzztime="${fuzz_seconds}s" ./internal/worlddef
 go test '-run=^$' -fuzz=FuzzHeightmap -fuzztime="${fuzz_seconds}s" ./internal/geometry
+go test '-run=^$' -fuzz=FuzzAreaBlock -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' -fuzz=FuzzNPCSnapshot -fuzztime="${fuzz_seconds}s" ./internal/entity
 go test '-run=^$' -fuzz=FuzzUnitMoves -fuzztime="${fuzz_seconds}s" ./internal/wire
 go test '-run=^$' -fuzz=FuzzScene -fuzztime="${fuzz_seconds}s" ./internal/placement

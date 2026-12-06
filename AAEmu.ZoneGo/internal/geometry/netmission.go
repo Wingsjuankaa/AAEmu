@@ -24,11 +24,12 @@ var ErrGeometry = errors.New("invalid or unsupported NetMission geometry")
 type Vec3 struct{ X, Y, Z float32 }
 type Bounds struct{ Min, Max Vec3 }
 type Node struct {
-	ID                            int32
-	Dir, Up, Pos                  Vec3
-	Index                         int32
-	Obstacles                     [3]int32
-	Type, Unknown, Flags0, Flags1 byte
+	ID             int32
+	Dir, Up, Pos   Vec3
+	Index          int32
+	Obstacles      [3]int32
+	Type           uint16
+	Flags0, Flags1 byte
 }
 type Link struct {
 	Source, Target                                                uint32
@@ -126,7 +127,7 @@ func (g *NetMission) Node(row int) (Node, error) {
 	return Node{int32(binary.LittleEndian.Uint32(b)), vector(b, 4), vector(b, 16), vector(b, 28),
 		int32(binary.LittleEndian.Uint32(b[40:])),
 		[3]int32{int32(binary.LittleEndian.Uint32(b[44:])), int32(binary.LittleEndian.Uint32(b[48:])), int32(binary.LittleEndian.Uint32(b[52:]))},
-		b[56], b[57], b[58], b[59]}, nil
+		binary.LittleEndian.Uint16(b[56:]), b[58], b[59]}, nil
 }
 
 func (g *NetMission) FindNode(id int32) (int, bool) {

@@ -6,6 +6,7 @@ param(
     [switch]$WithRetailGeometry,
     [switch]$WithRetailTerrain,
     [switch]$WithRetailNavigation,
+    [switch]$WithRetailAreas,
     [switch]$WithNpcIntegration,
     [switch]$WithNpcMotion,
     [switch]$WithNpcPath,
@@ -281,6 +282,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Retail navigation proof failed.' }
         $stages.Add('csharp-go-vertices-and-bounded-retail-triangle-routes')
     }
+    if ($WithRetailAreas) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoAreaProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Retail area projection proof failed' }
+        $stages.Add('native-layout-python-csharp-go-complete-four-section-area-projection')
+    }
     if ($WithWorldIntegration) {
         & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoSessionProof.py')
         if ($LASTEXITCODE -ne 0) { throw 'Private World concurrent transport sessions proof failed.' }
@@ -401,6 +407,7 @@ finally {
         with_retail_geometry = [bool]$WithRetailGeometry
         with_retail_terrain = [bool]$WithRetailTerrain
         with_retail_navigation = [bool]$WithRetailNavigation
+        with_retail_areas = [bool]$WithRetailAreas
         with_private_world_integration = [bool]$WithWorldIntegration
         with_persistent_world_bootstrap = [bool]$WithPersistentBootstrap
         with_persistent_actor_lifecycle = [bool]$WithPersistentLifecycle

@@ -12,6 +12,12 @@ RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sh
 RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zonenavigation ./cmd/zonenavigation
 RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zonepopulation ./cmd/zonepopulation
 RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zonecontrol ./cmd/zonecontrol
+RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zoneareas ./cmd/zoneareas
+
+FROM scratch AS areas-inspector
+COPY --from=build /out/zoneareas /zoneareas
+USER 65532:65532
+ENTRYPOINT ["/zoneareas"]
 
 FROM scratch AS control-inspector
 COPY --from=build /out/zonecontrol /zonecontrol

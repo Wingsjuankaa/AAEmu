@@ -23,21 +23,24 @@ public class ZoneGoSpawnerFrontier extends GhidraScript {
         if (args.length < 2) throw new IllegalArgumentException("output.json phase [addresses]");
         boolean engineImport = args[1].equals("engine");
         boolean engine = engineImport || args[1].equals("engine-view");
-        DefaultProjectData view = engineImport ? null : new DefaultProjectData(new ProjectLocator("/project", engine ? "ZoneGoEngineClock" : "AA10ZoneServer"), false, false);
+        boolean ai = args[1].startsWith("ai-");
+        boolean aiImport = args[1].equals("ai-import") || args[1].equals("ai-import-symbols");
+        String moduleName = ai ? "cryaisystem_dedicate.dll" : engine ? "cry3dengine_dedicate.dll" : "x2game-dev_dedicate.dll";
+        DefaultProjectData view = engineImport || aiImport ? null : new DefaultProjectData(new ProjectLocator("/project", ai ? "ZoneGoNavigationAI" : engine ? "ZoneGoEngineClock" : "AA10ZoneServer"), false, false);
         Program program = null;
         try {
-            if (engineImport) {
+            if (engineImport || aiImport) {
                 program = currentProgram;
-                if (program == null || !program.getName().equals("cry3dengine_dedicate.dll")) throw new IllegalStateException("Expected ephemeral engine import");
+                if (program == null || !program.getName().equals(moduleName)) throw new IllegalStateException("Expected bounded module import");
             } else {
                 List<DomainFile> all = new ArrayList<>();
                 files(view.getRootFolder(), all);
                 for (DomainFile file : all) println("ZONEGO_PROJECT_FILE " + file.getPathname());
-                DomainFile target = all.stream().filter(f -> f.getName().equals(engine ? "cry3dengine_dedicate.dll" : "x2game-dev_dedicate.dll")).findFirst()
+                DomainFile target = all.stream().filter(f -> f.getName().equals(moduleName)).findFirst()
                     .orElseThrow(() -> new IllegalStateException("Expected dedicate program missing"));
                 program = (Program) target.getReadOnlyDomainObject(this, DomainFile.DEFAULT_VERSION, monitor);
             }
-            String expected = engine ? "5e22f8338d6e146939f4f22fc0531d78c7c2313547a1863cadb2cb5e3b8d3caf" : "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a";
+            String expected = ai ? "a740d58c6a3c851d84967e9513125c48b9326cbb70462ad1f57e6e60aadfe921" : engine ? "5e22f8338d6e146939f4f22fc0531d78c7c2313547a1863cadb2cb5e3b8d3caf" : "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a";
             if (!expected.equalsIgnoreCase(program.getExecutableSHA256()))
                 throw new IllegalStateException("Unexpected analyzed binary SHA256: " + program.getExecutableSHA256());
             Map<String,Object> result = new LinkedHashMap<>();
@@ -46,10 +49,11 @@ public class ZoneGoSpawnerFrontier extends GhidraScript {
             result.put("language", program.getLanguageID().toString());
             result.put("base", program.getImageBase().toString());
             result.put("function_count", program.getFunctionManager().getFunctionCount());
-            result.put("project_read_only", !engineImport);
+            result.put("project_read_only", !engineImport && !aiImport);
             result.put("engine_import", engineImport);
             result.put("owned_engine_project", engine);
-            if (args[1].equals("symbols")) {
+            if (ai) { result.put("owned_ai_project", true); result.put("ai_import", aiImport); }
+            if (args[1].equals("symbols") || ai && args[1].endsWith("-symbols")) {
                 List<Object> matches = new ArrayList<>();
                 SymbolIterator symbols = program.getSymbolTable().getAllSymbols(true);
                 while (symbols.hasNext()) {
@@ -79,13 +83,15 @@ public class ZoneGoSpawnerFrontier extends GhidraScript {
                             edge.put("type", reference.getReferenceType().toString());
                             edge.put("function_entry", f == null ? null : f.getEntryPoint().toString());
                             refs.add(edge);
+                            if (ai && refs.size() > 4096) throw new IllegalStateException("AI symbol reference budget exceeded");
                         }
                         match.put("references", refs);
                         matches.add(match);
+                        if (ai && matches.size() > 4096) throw new IllegalStateException("AI symbol match budget exceeded");
                     }
                 }
                 result.put("symbols", matches);
-            } else if (args[1].equals("decompile") || engine) {
+            } else if (args[1].equals("decompile") || engine || ai) {
                 List<Object> functions = new ArrayList<>();
                 DecompInterface decompiler = new DecompInterface();
                 try {

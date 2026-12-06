@@ -838,6 +838,57 @@ completos. Checkpoint: `persistent-lifecycle/acceptance-checkpoint-latest.json`.
 La imagen queda en el laboratorio privado; no se habilita gameplay ni se afirma
 equivalencia funcional o ahorro de RAM de una Zone completa.
 
+## Incremento 28: cierre nativo de formatos y lector compacto de áreas
+
+Se aplicó la ejecución paralela autorizada: tres auxiliares con ownership de
+archivos y herramientas; integración, build, despliegue y publicación seriales
+por el coordinador. [Política](parallel-execution.v1.md).
+
+La lectura original confirma NavigationType uint16 en offset 56 de NetMission.
+Go conserva ambos bytes y rechaza aliases por truncamiento del tipo. El pase
+inicial de esta corrección terminó en 20 etapas, con los 25 fuzzers anteriores,
+geometría completa, tres ejecuciones de 6.084 consultas triangulares y movimiento
+de NPC observado por World. Los hashes retail de proyección y rutas se conservan.
+Ese pase no sustituye las 32 etapas del incremento 27: sus perfiles difieren.
+
+Se cerraron los tipos safe/triangular/waypoint, las cuatro secciones de los
+bloques de áreas, el layout del modifier y los offsets desde loader y writer
+originales. No se interpreta Node.Index como buildingID runtime. El cierre
+físico llega a las consultas originales de suelo y caja de passability; backend,
+geometría, filtros y propiedades del actor siguen pendientes para Go.
+
+El encabezado C# del modifier estaba desplazado: Connections y Altered se leían
+desde campos distintos, aunque el offset de Height quedaba correcto. Se corrigió
+a 8 + 8 + 1 bytes conforme al original. El probe de producción pasa 30 casos;
+con el lector anterior falla en 26, incluidos ambos paths retail.
+
+Go añade AreaBlock, un buffer verificado e índice de 16 bytes por registro,
+compartible sin objetos por punto. Python, C# y Go coinciden en 349 registros,
+9.404 puntos y 13 modifiers. El donor 406 queda explícitamente en 20/40 bytes;
+no se presenta como un decoder de Zone global. La revisión independiente corrigió
+los casos de -0 JSON, signos de cero en bounds derivados, Prefix sin resto y
+digestión independiente del prefijo en las herramientas de verificación.
+
+El World privado corregido está desplegado como `46ceadb8...`, sin tocar los
+servicios normales ni incorporar los 58 archivos ajenos. La suite consolidada
+terminó verde el 2026-12-06 a las 23:06:40 UTC: 36 etapas, 26 fuzzers, 85 tests
+Python más el test de esquema, y el nuevo pase completo de áreas. Se repitieron
+el movimiento con geometría real, nacimiento de 511 NPC, señales ordinarias e
+inmediatas, ciclo largo de 150 segundos, reloj con captura TCP independiente
+y restauración de 243 NPC en dos copias reales; ambas copias fueron recolectadas.
+El worker construido es `0bfe2bfe...`; el inspector de áreas es `dc9fde85...`.
+Terminaron cero jugadores, peers, mirrors y copias propias. De 37 archivos JSON
+privados comparados con el baseline anterior, 33 coinciden; Compose/preparación
+y los dos controles generados por la prueba de rutas son cambios propios
+identificados, sin restaurar configuraciones ajenas. Las 12 evidencias principales
+quedaron archivadas en `artifacts/zonego/accepted-increment-28` (1,06 MiB), separadas
+de las salidas latest. Checkpoint: `native-navigation/acceptance-checkpoint-latest.json`.
+[Detalles, evidencias y límites de memoria](native-navigation-acceptance.v1.md).
+
+Los dos bloques reales asignan 77.464 y 60.696 B/op al cargarse en Go. Son
+asignaciones del lector, no RSS ni RAM por Zone; la medición C# usa otro alcance
+y no autoriza calcular un ahorro porcentual. Sigue pendiente el A/B funcional.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

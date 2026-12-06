@@ -23,7 +23,14 @@
     ],
     "visible_gameplay_changes": "Registrar decisión y aceptación explícita de la regla elegida; no copiar bugs por fidelidad interna.",
     "benchmark": "Comparar capacidades y carga equivalentes; conservar fallos, dispersión y coste del host completo.",
-    "deployment": "Workers y pruebas en contenedores Linux. Laboratorio aislado y capacidades por perfil antes de canary; no exponer prototipos incompletos a jugadores."
+    "deployment": "Workers y pruebas en contenedores Linux. Laboratorio aislado y capacidades por perfil antes de canary; no exponer prototipos incompletos a jugadores.",
+    "parallel_execution": {
+      "authorized_at": "2026-12-06",
+      "coordinator": 1,
+      "maximum_auxiliary_agents": 3,
+      "coordination_ref": "parallel-execution.v1.md",
+      "review": "Informe único tras una hora; medir resultados y no asumir una aceleración porcentual."
+    }
   },
   "tasks": [
     {
@@ -160,7 +167,7 @@
         "Sin servicio retail oculto conservando el coste base"
       ],
       "progress_ref": "PROGRESS.md",
-      "notes": "NetMission/vértices/heightmap de bloques reales 179 contrastados con C#; consultas y coordenadas integradas con movimiento World. Proyección triangular de grafo mixto explícita. Pendientes nodos tipo 4, unión de bloques, colisión física y paridad nativa."
+      "notes": "NetMission/vértices/heightmap de bloques reales 179 contrastados con C#; consultas y coordenadas integradas con movimiento World. Tipo NetMission uint16 confirmado y corregido; lector compacto AreaBlock y encabezado C# 8+8+1 contrastados con layout original, 349 registros/9404 puntos/13 modifiers. Reglas y consultas físicas nativas documentadas; proyección triangular sigue siendo política de laboratorio. Pendientes tránsito tipo4, backend/geometría física, unión de bloques y paridad nativa. Ver native-navigation-acceptance.v1.md."
     },
     {
       "id": "ZG-007",

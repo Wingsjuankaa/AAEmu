@@ -130,12 +130,10 @@ public class AreasMissionReader(System.IO.Stream rawStream, uint zoneId) : BaiRe
             return;
 
         specialArea.Name = ReadName();
-        specialArea.MissionType = (MissionType)Reader.ReadInt32();
-        specialArea.WaypointConnections = (WaypointConnections)Reader.ReadInt32();
+        // Native v21/v22 reads two int64 fields and retains each low int32.
+        specialArea.MissionType = unchecked((MissionType)(int)Reader.ReadInt64());
+        specialArea.WaypointConnections = unchecked((WaypointConnections)(int)Reader.ReadInt64());
         specialArea.Altered = Reader.ReadByte() != 0;
-
-        _ = Reader.ReadSingle(); // junk?
-        _ = Reader.ReadSingle(); // junk?
 
         specialArea.Height = Reader.ReadSingle();
         if (BaiAreasFileVersion <= 0x10)

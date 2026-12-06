@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../AAEmu.Game/Models/CryEngine/Readers/BaiReader.cs" Link="Production/BaiReader.cs" />
+    <Compile Include="../../AAEmu.Game/Models/CryEngine/Readers/AreasMissionReader.cs" Link="Production/AreasMissionReader.cs" />
+    <Compile Include="../../AAEmu.Game/Models/CryEngine/Mission/Mission.cs" Link="Production/Mission.cs" />
+    <Compile Include="../../AAEmu.Game/Models/CryEngine/Mission/AiShape.cs" Link="Production/AiShape.cs" />
+    <Compile Include="../../AAEmu.Game/Models/CryEngine/Mission/SpecialArea.cs" Link="Production/SpecialArea.cs" />
+    <Compile Include="../../AAEmu.Game/Models/CryEngine/Mission/PolygonArea.cs" Link="Production/PolygonArea.cs" />
+    <Compile Include="../../AAEmu.Game/Models/CryEngine/Mission/MissionType.cs" Link="Production/MissionType.cs" />
+    <Compile Include="../../AAEmu.Game/Models/CryEngine/Mission/WaypointConnections.cs" Link="Production/WaypointConnections.cs" />
+    <Compile Include="../../AAEmu.Game/Models/CryEngine/Mission/AiLightLevel.cs" Link="Production/AiLightLevel.cs" />
+    <Compile Include="../../AAEmu.Game/Models/CryEngine/Mission/NavigationType.cs" Link="Production/NavigationType.cs" />
+    <Compile Include="../../AAEmu.Game/Models/CryEngine/Mission/ForbiddenAreasType.cs" Link="Production/ForbiddenAreasType.cs" />
+  </ItemGroup>
+</Project>

@@ -11,6 +11,8 @@ Reconstruiremos la simulación de Zones como un servicio Go portable a Linux y D
 
 La elección de Go está tomada. El ahorro todavía es una hipótesis: vendrá de compartir datos, reducir duplicaciones y representar/simular el estado con menos coste. Docker aporta distribución y límites de recursos; no reduce por sí solo la memoria de una simulación.
 
+**Ejecución paralela autorizada por el usuario, 2026-12-06:** avanzar con un coordinador y hasta tres agentes auxiliares en tareas independientes de investigación nativa, datos/geometría y pruebas. Repartir propiedad de archivos y herramientas con estado; serializar las dependencias, la integración, el despliegue y la publicación. Respetar los presupuestos de RAM/CPU/disco y las fuentes originales. Comparar el avance con una línea base explícita y entregar la revisión solicitada tras una hora; el paralelismo no reduce los criterios de aceptación ni el alcance del objetivo. Véase [coordinación de la ejecución autónoma](ZoneGo/parallel-execution.v1.md).
+
 Este documento autoriza la dirección del desarrollo, no declara Go desplegado ni sustituye la aceptación de cada fase. No se cambian servicios, DLL, puertos ni datos del entorno actual durante esta planificación.
 
 ## 2. Lo que sabemos y lo que falta demostrar

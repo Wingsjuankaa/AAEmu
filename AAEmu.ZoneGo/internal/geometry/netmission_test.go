@@ -63,7 +63,7 @@ func TestTemplateNodesAndLinksAreValuesWithRawFlags(t *testing.T) {
 	}
 	n, err := g.Node(0)
 	if err != nil || n.ID != 1 || n.Pos != (Vec3{16, 32, 128}) || n.Up.Z != 1 ||
-		n.Index != 42 || n.Obstacles != [3]int32{-1, -2, -3} || n.Flags0 != 255 || n.Flags1 != 254 {
+		n.Index != 42 || n.Obstacles != [3]int32{-1, -2, -3} || uint16(n.Type) != 0x0702 || n.Flags0 != 255 || n.Flags1 != 254 {
 		t.Fatalf("node: %+v %v", n, err)
 	}
 	// Native file bbox Z=0 is metadata, not proof all node heights are zero.
