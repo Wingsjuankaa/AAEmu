@@ -22,7 +22,7 @@ namespace AAEmu.Game.GameData
 }
 namespace AAEmu.Game.Core.Managers.World
 {
-    public sealed record XmlWorld(int IsInstance);
+    public sealed record XmlWorld(uint IsInstance);
     public sealed record WorldTemplate(string Name, XmlWorld XmlWorld);
     public sealed class WorldManager
     {

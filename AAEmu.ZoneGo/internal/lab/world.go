@@ -17,6 +17,7 @@ import (
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/placement"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/worker"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/worlddef"
 )
 
 type WorldConfig struct {
@@ -36,10 +37,14 @@ type WorldConfig struct {
 		SHA256 string `json:"sha256"`
 	} `json:"source_control,omitempty"`
 	Zones []struct {
-		ZoneID     int32          `json:"zone_id"`
-		InstanceID uint32         `json:"instance_id"`
-		Spawns     []entity.Spawn `json:"ambient_spawns,omitempty"`
-		Scene      *struct {
+		ZoneID          int32          `json:"zone_id"`
+		InstanceID      uint32         `json:"instance_id"`
+		Spawns          []entity.Spawn `json:"ambient_spawns,omitempty"`
+		WorldDefinition *struct {
+			Path   string `json:"path"`
+			SHA256 string `json:"sha256"`
+		} `json:"world_definition,omitempty"`
+		Scene *struct {
 			Path   string `json:"path"`
 			SHA256 string `json:"sha256"`
 			Seed   uint64 `json:"seed"`
@@ -87,11 +92,12 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 	motionProfile := config.Profile == "world-npc-motion-lab-v1" || pathProfile
 	npcProfile := config.Profile == "world-npc-lab-v1" || motionProfile || populationProfile
 	contextProfile := config.Profile == "world-npc-context-lab-v1"
+	persistentProfile := config.Profile == "world-persistent-bootstrap-lab-v1"
 	npcProfile = npcProfile || contextProfile
 	if contextProfile != (config.SpawnContext != nil) {
 		return errors.New("spawn context requires its exact lab profile")
 	}
-	if (!npcProfile && config.Profile != "world-bootstrap-lab-v1" && config.Profile != "world-clock-lab-v1") || config.Endpoint != "world:1240" || len(config.Zones) < 1 || len(config.Zones) > 32 {
+	if (!npcProfile && !persistentProfile && config.Profile != "world-bootstrap-lab-v1" && config.Profile != "world-clock-lab-v1") || config.Endpoint != "world:1240" || len(config.Zones) < 1 || len(config.Zones) > 32 {
 		return errors.New("only isolated World lab profiles with world:1240 are supported")
 	}
 	var content *entity.Content
@@ -171,7 +177,24 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 		}
 	}
 	scenes := map[string]*placement.Scene{}
+	worldDefinitions := map[string]*worlddef.Definition{}
 	for i, zone := range config.Zones {
+		if persistentProfile != (zone.WorldDefinition != nil) {
+			return errors.New("source world definition requires the exact persistent-bootstrap profile")
+		}
+		var sourceWorld *worlddef.Definition
+		if zone.WorldDefinition != nil {
+			key := zone.WorldDefinition.Path + "\x00" + zone.WorldDefinition.SHA256
+			sourceWorld = worldDefinitions[key]
+			if sourceWorld == nil {
+				var err error
+				sourceWorld, err = worlddef.Load(zone.WorldDefinition.Path, zone.WorldDefinition.SHA256)
+				if err != nil {
+					return err
+				}
+				worldDefinitions[key] = sourceWorld
+			}
+		}
 		var population *entity.PopulationSummary
 		var dynamic *entity.PopulationRuntime
 		if populationProfile {
@@ -229,7 +252,8 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 			Join:        wire.Join{ZoneID: zone.ZoneID, InstanceID: zone.InstanceID},
 			JoinTimeout: 10 * time.Second, WriteTimeout: 3 * time.Second, HeartbeatInterval: time.Second,
 			WorldBootstrap: true, Observe: observer,
-			Profile: config.Profile, EntityContent: content, AmbientSpawns: zone.Spawns, LabRetireAfter: time.Duration(config.RetireAfterSeconds) * time.Second,
+			WorldDefinition: sourceWorld,
+			Profile:         config.Profile, EntityContent: content, AmbientSpawns: zone.Spawns, LabRetireAfter: time.Duration(config.RetireAfterSeconds) * time.Second,
 			LabMotion:         config.Motion,
 			Population:        population,
 			LabRearm:          config.Rearm,

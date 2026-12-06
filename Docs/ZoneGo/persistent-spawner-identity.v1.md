@@ -21,18 +21,29 @@ copiar el proyecto completo. Las direcciones de la tabla son RVA.
 | `decompile-4fced4ebcb.json` | `0x349DC0`: exige compatibilidad +0x158; inactivo envía evento 4; activo copia type a +0x15C y envía evento 3 |
 | `decompile-f3c2a56ebf.json` | `0x348AF0`: busca un miembro de tipo NPC cuyo descriptor ID coincida con +0x15C; si no hay coincidencia continúa con la selección habitual |
 | `decompile-62895a54f7.json` | `0x33ED40`: campo `ZoneClient+0x8C == 2`, save_indun, máximo 1 y ningún miembro grupo |
+| `decompile-2ea0fe8aa9.json` | Init `0x3654B0`: modo 1 fuera de dedicate; en dedicate compara el nombre real del mundo con `main_world`, asignando 3 al principal y 2 a los restantes |
 
 `InspectAa10ZoneGoPacketVtables.py 39fe6188 39fe76b0` enlaza las dos tablas
 tipadas con los serializadores/functors. El inspector informa sólo el prefijo
 ejecutable de una ventana acotada; no presenta RTTI adyacente como métodos.
 Esto complementa las llamadas/bytes verificados, no prueba gameplay por sí solo.
 
-La investigación adicional de `0x36EDC0` y su constructor `0x36E720` identifica
-el objeto del primer gate como **ZoneClient**, no como un objeto World.
-El callback de Join `0x3648D0` no escribe directamente ese campo. El nombre y
-el productor de ese modo deben cerrarse antes de derivarlo de un campo de Join
-o del simple `instance_id != 0`; la clasificación XML actual de World no es
-prueba suficiente de ese flujo nativo.
+La investigación de `0x36EDC0` y su constructor `0x36E720` identifica el objeto
+como **ZoneClient**. El inicializador `0x3654B0`, llamado desde `0x332A70`,
+cierra su productor: consulta `sv_map`, resuelve el mundo y compara su nombre
+real con el literal `main_world`. Fuera de dedicate escribe 1; en dedicate
+escribe 3 para el principal y 2 para los demás. Los casos 1/3 abren por sí mismos
+el bit 2 del gate de arranque; el caso 2 espera el último WZSpawnerList.
+El XML `isInstance`, el ID de instancia y la presencia de una fila IndunZone
+no seleccionan ese campo. IndunZone sigue siendo contexto de contenido.
+
+El export verifica 122 instrucciones/528 bytes, cuatro rangos de datos y cuatro
+referencias a strings, incluido `main_world`, contra el PE. El descubrimiento
+acotado de stores revisó 3.784.077 instrucciones de 84.880 funciones y produjo
+242 candidatos; cada candidato requiere comprobar su receptor. Las coincidencias
+de un offset por sí solas no prueban que pertenezca a ZoneClient. Herramienta:
+`InspectAa10ZoneGoNativeField.py ... --global-stores`, con proyecto existente
+read-only, presupuesto de instrucciones/salida y sin análisis automático.
 
 ## Corrección World y almacenamiento Go
 
@@ -47,6 +58,13 @@ Las claves siguen siendo instancia/Zone/placement. Destruir una instancia
 elimina su estado antes de reciclar su ID; invalidar una Zone elimina su caché
 y estados. Este almacén continúa siendo **memoria de World**, sin persistencia
 nueva en base de datos ni recuperación tras reiniciar World.
+
+World clasifica ahora el catálogo por el nombre resuelto del mundo, dentro de
+su rol de servidor dedicado: `main_world` envía vacío y los restantes mundos
+pueden incluir los descriptors save_indun/máximo 1/sin grupos. No se usan prefijos
+de carpeta ni se deduce el modo del flag XML. Los nombres canónicos r575 que
+acepta el parser Go son ASCII minúsculo; las variantes de mayúsculas no forman
+parte de esta aceptación.
 
 Go conserva el orden de llegada de chunks/filas en un slice. Durante la carga
 mantiene un índice de IDs para rechazar duplicados atómicamente; al recibir
@@ -80,15 +98,18 @@ stdout/stderr de futuros fallos antes de limpiar sus contenedores.
 
 La lectura dispersa de los XML retail de Hadir normal/difícil (16.106 bytes en
 total, PAK de sólo lectura sin cambios) confirma `isInstance="0"` en ambos.
-El filtro actual de World excluye por tanto estos mapas. No se alteró por
-nombre de carpeta ni se convirtió este caso en una aceptación positiva.
+El filtro XML anterior de World excluía por tanto estos mapas. Su prueba negativa
+se conserva en `before-instance-classification`; la corrección usa el nombre de
+la definición resuelta, según el inicializador nativo, no el de una carpeta.
 
-`python -B Scripts/RunAa10ZoneGoPersistenceWorldProof.py --expect-empty` verifica
-**ese gate negativo**: un lector TCP Python contrasta el XML, los candidatos
-retail y la lista vacía real; después dos sesiones Go completan bootstrap con
-cero filas en IDs de instancia independientes. El informe marca
-`positive_persistent_bootstrap_accepted=false`. Sin argumentos exige la prueba
-positiva, que continúa pendiente de corregir/cerrar la clasificación.
+`python -B Scripts/RunAa10ZoneGoPersistenceWorldProof.py` exige la prueba positiva:
+un lector TCP Python contrasta cada fila con SQLite/placements; dos sesiones Go
+usan `world-persistent-bootstrap-lab-v1`, validan el XML por SHA/Zone y publican
+una única copia separada de la lista completa para cotejar identidad, orden y
+modo. El reader comparte una definición inmutable entre las sesiones y sólo
+retiene nombre/flag XML/IDs de Zone, sin copiar el árbol de celdas/sectores.
+El flag `--expect-empty` queda para reproducir exclusivamente el gate XML viejo;
+debe fallar contra el World corregido, sin convertir ese caso en aceptación.
 No crea NPCs, no envía ZoneLoaded, no expone puertos y verifica el drenaje.
 Evidencia: `artifacts/zonego/persistence-world/proof-latest.json`,
 `independent-wire.json` y `source/manifest.json`.
@@ -96,11 +117,32 @@ Evidencia: `artifacts/zonego/persistence-world/proof-latest.json`,
 ## Fronteras conservadas
 
 La rama 3 sigue deshabilitada en el runtime Go. Falta aplicar esta lista antes
-del primer tick de población usando la clasificación real del mundo (el filtro
-XML actual no habilita Hadir), seleccionar
+del primer tick de población usando la clasificación ya cerrada, seleccionar
 el miembro guardado y cerrar ownership/reservas, reintentos y aceptación de la
 restauración completa. El SpawnOne nativo no equivale a rellenar un déficit de
 uno mediante SpawnAllOnce. Tampoco se habilitan evento 9, AI o colisión.
 
 La liberación del índice y el compartir miembros son mejoras de estructura;
 todavía no constituyen una medición de ahorro de RAM de una Zone funcional.
+
+## Siguiente implementación de restauración
+
+Aplicar la lista una sola vez tras preparar el runtime y antes de su primer
+tick/anuncio. Validar primero definición de mundo/Zone, modo 2, fase y
+compatibilidad de cada placement; conservar el orden y contar entradas que el
+nativo descartaría como incompatibles. Estado distinto de 1 envía la semántica
+de evento 4; estado 1 fija el NPC guardado y ejecuta un SpawnOne con contexto
+vacío. El sampler debe poder seleccionar ese miembro antes de sortear pesos,
+con fallback habitual cuando no exista, sin duplicar el catálogo por placement.
+
+La capacidad uno/vacante debe ser una precondición de esta fase, no una
+sustitución silenciosa del SpawnOne forzado por SpawnAllOnce. Mantener cerrado
+el evento 3 arbitrario cuando ya hay población y las clasificaciones de fallo
+de geometría aún no aceptadas. Compartir leases, reservas, generaciones y
+retirada con el ejecutor actual.
+
+La aceptación posterior debe distinguir desconexión de retirada: el productor
+World actual limpia mirrors al desconectar sin llamar a SetState(false), pero
+CompleteRemove sí guarda la baja. Probar reentrada conservando NPC elegido,
+segunda instancia independiente, baja persistida y drenaje final; no inferir
+recuperación tras reiniciar World desde su caché actual en memoria.

@@ -25,6 +25,21 @@ func TestNavigationRequiresItsExplicitWorldProfile(t *testing.T) {
 	}
 }
 
+func TestWorldDefinitionCannotEscapeItsExplicitBootstrapProfile(t *testing.T) {
+	for _, input := range []string{
+		`{"profile":"world-persistent-bootstrap-lab-v1","world_endpoint":"world:1240","zones":[{"zone_id":241}]}`,
+		`{"profile":"world-bootstrap-lab-v1","world_endpoint":"world:1240","zones":[{"zone_id":241,"world_definition":{"path":"must-not-read","sha256":"bad"}}]}`,
+	} {
+		path := filepath.Join(t.TempDir(), "profile.json")
+		if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := ConnectWorld(context.Background(), path, 30*time.Second, nil); err == nil || !strings.Contains(err.Error(), "source world definition requires") {
+			t.Fatal("definition/profile guard did not reject before reading/dialing", err)
+		}
+	}
+}
+
 func TestRearmRequiresItsExplicitWorldProfile(t *testing.T) {
 	for _, input := range []string{
 		`{"profile":"world-npc-birth-lab-v1","world_endpoint":"world:1240","zones":[{"zone_id":179}],"lab_rearm":{}}`,

@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "scope": "linked production catalog/parser/packet; synthetic data and connection stubs; no live instance restoration",
-  "checks": 233,
+  "checks": 237,
   "production_source_sha256": {
-    "Tools/AA10ZoneGoPersistenceProbe/Program.cs": "92ada465b9a540bf9457f42748b6b8c410e860ebcee25297102ac193c3938f3d",
-    "Tools/AA10ZoneGoPersistenceProbe/Stubs.cs": "31c1e808ddd4f17519ca1bcdc1befe3248695f0121a31f8e90212276dd9515d9",
+    "Tools/AA10ZoneGoPersistenceProbe/Program.cs": "37ba7e282ee2a701e610d26c367b7407bb4d670684d326e9f21986b46f7d7072",
+    "Tools/AA10ZoneGoPersistenceProbe/Stubs.cs": "6028ab6264bc12e5b66126157a9b6bf68deddf57a3c132460f428f2d8defb63e",
     "Tools/AA10ZoneGoPersistenceProbe/AA10ZoneGoPersistenceProbe.csproj": "de516ba2dd14deefe95a006ea456f4093bf3d6df3ac062679bb252064fbc0521",
-    "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneNpcSpawnerCatalog.cs": "e84c9e32f41c9e19557ee40b06d83d9f329cb60f200eed644955db4933b56312",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneNpcSpawnerCatalog.cs": "300fd91589d6dd43205a13c072e7302f38c8392db76e3921893c4e90ce8b3868",
     "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZwSpawnNpcParser.cs": "fd8d3b79d1a05af7ea1f41586f8a7a3294eed3a480351339a04b0971711f3276",
     "AAEmu.WorldServer/AAEmu.World/Core/Packets/ZonePacket.cs": "e4e639145be3ffd98bc14f3fa87dd7c21e0e4dee64e7bc3d62f9ab361011242c",
     "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs": "e66ad159cf41b1ce8f504678d3d63e1807c20e42e5747e306593c1bd2c32c63e",

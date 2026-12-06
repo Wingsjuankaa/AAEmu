@@ -23,6 +23,7 @@ param(
     [switch]$WithImmediateSignals,
     [switch]$WithSpawnerTime,
     [switch]$WithWorldClock,
+    [switch]$WithPersistentBootstrap,
     [switch]$WithWorldIntegration
 )
 
@@ -298,6 +299,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Initial population, groups and World observation proof failed.' }
         $stages.Add('source-initial-population-areas-weighted-members-groups-and-world-ids')
     }
+    if ($WithPersistentBootstrap) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoPersistenceWorldProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Source-bound local-world persistent bootstrap proof failed.' }
+        $stages.Add('native-local-world-mode-source-xml-binding-and-exact-persistent-world-rows-in-two-go-sessions')
+    }
     if ($WithNpcRearm) {
         & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoRearmProof.py')
         if ($LASTEXITCODE -ne 0) { throw 'Selected-slot generation and World observation proof failed.' }
@@ -376,6 +382,7 @@ finally {
         with_retail_terrain = [bool]$WithRetailTerrain
         with_retail_navigation = [bool]$WithRetailNavigation
         with_private_world_integration = [bool]$WithWorldIntegration
+        with_persistent_world_bootstrap = [bool]$WithPersistentBootstrap
         with_real_npc_integration = [bool]$WithNpcIntegration
         with_observed_npc_motion = [bool]$WithNpcMotion
         with_observed_npc_path = [bool]$WithNpcPath

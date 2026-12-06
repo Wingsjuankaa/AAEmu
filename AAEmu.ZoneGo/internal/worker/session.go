@@ -14,6 +14,7 @@ import (
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/gametime"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/worlddef"
 )
 
 var ErrUnsupported = errors.New("unsupported message in transport-lab-v1")
@@ -24,7 +25,8 @@ type Options struct {
 	WriteTimeout      time.Duration
 	HeartbeatInterval time.Duration // Lab value, not an inferred native cadence.
 	Observe           func(Event)
-	WorldBootstrap    bool // Explicit laboratory profile; still never emits ZoneLoaded.
+	WorldBootstrap    bool                 // Explicit laboratory profile; still never emits ZoneLoaded.
+	WorldDefinition   *worlddef.Definition // Shared source identity; exact persistent-bootstrap profile only.
 	Profile           string
 	EntityContent     *entity.Content // Shared immutable catalog, never a shared mutable registry.
 	AmbientSpawns     []entity.Spawn
@@ -37,27 +39,33 @@ type Options struct {
 	LabSpawnContext   *entity.SpawnContext // Context transport only, never enables event execution.
 }
 
+type PersistentBootstrapEvidence struct {
+	World worlddef.Summary
+	Rows  []bootstrap.Spawner
+}
+
 type Event struct {
-	Kind              string
-	ZoneID            int32
-	InstanceID        uint32
-	Bootstrap         bootstrap.Summary
-	Entities          entity.Summary
-	Profile           string
-	Paths             []entity.PathEvidence            `json:",omitempty"`
-	Navigation        *entity.NavigationEvidence       `json:",omitempty"`
-	Population        *entity.PopulationSummary        `json:",omitempty"`
-	RejectedSpawn     *entity.Spawn                    `json:",omitempty"`
-	CreatedSpawn      *entity.Spawn                    `json:",omitempty"`
-	RequestSlot       *int                             `json:",omitempty"`
-	Clock             *gametime.Snapshot               `json:",omitempty"`
-	ClockUpdate       *gametime.Update                 `json:",omitempty"`
-	RequestGeneration *uint64                          `json:",omitempty"`
-	Rearm             *entity.RearmEvidence            `json:",omitempty"`
-	RuntimePopulation *entity.RuntimePopulationSummary `json:",omitempty"`
-	PopulationNotice  *entity.PopulationNotice         `json:",omitempty"`
-	SpawnerClock      *entity.SpawnerClockNotice       `json:",omitempty"`
-	SpawnerSignal     *entity.SpawnerSignalNotice      `json:",omitempty"`
+	Kind                string
+	ZoneID              int32
+	InstanceID          uint32
+	Bootstrap           bootstrap.Summary
+	Entities            entity.Summary
+	Profile             string
+	Paths               []entity.PathEvidence            `json:",omitempty"`
+	Navigation          *entity.NavigationEvidence       `json:",omitempty"`
+	Population          *entity.PopulationSummary        `json:",omitempty"`
+	RejectedSpawn       *entity.Spawn                    `json:",omitempty"`
+	CreatedSpawn        *entity.Spawn                    `json:",omitempty"`
+	RequestSlot         *int                             `json:",omitempty"`
+	Clock               *gametime.Snapshot               `json:",omitempty"`
+	ClockUpdate         *gametime.Update                 `json:",omitempty"`
+	RequestGeneration   *uint64                          `json:",omitempty"`
+	Rearm               *entity.RearmEvidence            `json:",omitempty"`
+	RuntimePopulation   *entity.RuntimePopulationSummary `json:",omitempty"`
+	PopulationNotice    *entity.PopulationNotice         `json:",omitempty"`
+	SpawnerClock        *entity.SpawnerClockNotice       `json:",omitempty"`
+	SpawnerSignal       *entity.SpawnerSignalNotice      `json:",omitempty"`
+	PersistentBootstrap *PersistentBootstrapEvidence     `json:",omitempty"`
 }
 
 func (o Options) validate() error {
@@ -109,6 +117,15 @@ func (o Options) validate() error {
 	}
 	if o.Join.ZoneID <= 0 || o.JoinTimeout <= 0 || o.WriteTimeout <= 0 || o.HeartbeatInterval <= 0 {
 		return errors.New("positive Zone ID and explicit laboratory timeouts required")
+	}
+	if (o.Profile == "world-persistent-bootstrap-lab-v1") != (o.WorldDefinition != nil) {
+		return errors.New("world definition requires its exact persistent-bootstrap profile")
+	}
+	if o.WorldDefinition != nil && (!o.WorldBootstrap || !o.WorldDefinition.ContainsZone(uint32(o.Join.ZoneID)) ||
+		o.WorldDefinition.Mode(true) != worlddef.DedicatedLocal || o.EntityContent != nil || len(o.AmbientSpawns) != 0 ||
+		o.DynamicPopulation != nil || o.LabRetireAfter != 0 || o.LabMotion != nil || o.LabRearm != nil || o.Population != nil ||
+		o.LabUnitRetirement != nil || o.LabSpawnContext != nil) {
+		return errors.New("persistent bootstrap requires source-bound local world without actor simulation")
 	}
 	if len(o.AmbientSpawns) > 0 {
 		if !o.WorldBootstrap || o.EntityContent == nil || o.LabRetireAfter <= 0 {
@@ -206,6 +223,12 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 	emit := func(kind string) {
 		if opts.Observe != nil {
 			e := Event{Kind: kind, ZoneID: opts.Join.ZoneID, InstanceID: opts.Join.InstanceID, Bootstrap: boot.Summary(), Profile: opts.Profile}
+			if kind == "world_bootstrap_complete" && opts.WorldDefinition != nil {
+				rows, ready := boot.PersistentSpawners()
+				if ready {
+					e.PersistentBootstrap = &PersistentBootstrapEvidence{opts.WorldDefinition.Summary(true), rows}
+				}
+			}
 			if currentSignal != nil {
 				n := *currentSignal
 				e.SpawnerSignal = &n

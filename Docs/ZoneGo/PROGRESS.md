@@ -718,6 +718,50 @@ cerrada en Go, y el estado guardado de World sigue siendo una caché en memoria,
 sin recuperación nueva desde base de datos. Véase
 [evidencia, pruebas y fronteras](persistent-spawner-identity.v1.md).
 
+## Vigésimo sexto incremento: modo nativo del mundo y bootstrap persistente positivo
+
+Se encontró el productor del campo de ZoneClient: Init `0x3654B0` consulta
+`sv_map`, resuelve el mundo y compara su nombre con `main_world`. En dedicate
+asigna modo 3 al principal y modo 2 a los demás; fuera de dedicate asigna 1.
+El flag XML y el catálogo IndunZone no seleccionan ese modo. La rama local
+espera el último WZSpawnerList; las otras abren ese bit del gate por sí mismas.
+El export, sus instrucciones y el literal están contrastados con el PE r575.
+
+World sustituyó el filtro XML por esa clasificación del mundo resuelto. El
+probe pasó 237 comprobaciones, incluidas XML=0 en un mundo local, XML=1 que
+no sobreescribe main_world y un mundo local sin entrada IndunZone.
+Se conserva la identidad NPC/descriptor separada y el estado por instancia.
+
+Go carga una definición mínima inmutable del mundo, compartida por sesiones:
+nombre, flag XML independiente e IDs de Zone, sin conservar celdas/sectores.
+El perfil `world-persistent-bootstrap-lab-v1` exige modo dedicado local y
+pertenencia de la Zone antes de conectar, y entrega una única copia separada
+de las filas al completar bootstrap. No habilita actores ni ZoneLoaded.
+Hay negativos de perfil, mundo principal, Zone ajena, XML malformado/duplicado,
+límites y snapshot repetido. El nuevo fuzzer de XML pasó 66.923 casos en el pase.
+
+La prueba World real positiva pasó: 172 filas de Hadir, en dos IDs de instancia,
+comparadas campo por campo y en orden entre SQLite/placements, TCP Python y Go.
+La definición retail tiene XML isInstance=0 y modo nativo 2. El bootstrap real
+178/179 mantuvo cero filas persistentes. El fallo y gate XML anteriores se
+conservan como evidencia, no como la aceptación vigente.
+
+El World privado desplegado es
+`sha256:8cca01f7b87f5a1daa2bd767c4090d8834696834745a3ebd770d52cc49c8fa47`;
+el worker de este pase es
+`sha256:9459143b6390ab5e12969fc09886b21408246f578a562989a3dadba378a6dacf`.
+El consolidado pasó 29 etapas, 24 fuzzers y 46 tests Python en Linux Docker.
+Repitió nacimiento/reposición, 23.024 casos de señales, 514/515
+creaciones-retiradas en señales ordinarias/inmediatas, 128 conexiones TCP,
+reloj 178/179 con captura independiente y la regresión de 819 solicitudes.
+La limpieza cerró 775 unidades y dejó 527 slots libres, sin huérfanos.
+Los 58 archivos ajenos y las 37 configuraciones conservaron sus hashes.
+Se retiró una imagen propia intermedia descartada; no hubo limpieza global.
+Checkpoint: `artifacts/zonego/world-mode/acceptance-checkpoint-latest.json`.
+La restauración de actores y el evento 3 vivo siguen pendientes; la siguiente
+fase aplicará la lista antes del primer tick usando este modo ya cerrado.
+Véase [evidencia y siguiente implementación](persistent-spawner-identity.v1.md).
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

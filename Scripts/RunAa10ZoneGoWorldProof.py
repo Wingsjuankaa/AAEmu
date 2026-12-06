@@ -85,9 +85,11 @@ def main():
     complete = {r["event"]["ZoneID"]: r["event"]["Bootstrap"] for r in events if r["event"]["Kind"] == "world_bootstrap_complete"}
     assert set(complete) == {178, 179}
     assert all(s["factions"] == 124 and s["relations"] == 2883 and s["complete"] for s in complete.values())
+    assert all(s["persistent_spawners"] == 0 for s in complete.values()), "Open-world zones acquired instance persistence"
     assert all(not row["gameplay_ready"] for row in events)
     result = {"schema_version": 1, "profile": "world-bootstrap-lab-v1", "completed_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
               "zones": [178, 179], "factions_per_zone": 124, "relations_per_zone": 2883,
+              "persistent_spawners_per_zone": 0,
               "server_side_joined_and_heartbeats": True, "clean_disconnect": True,
               "world_has_no_players": True, "gameplay_ready": False, "emitted_zone_loaded": False,
               "full_client_or_db_copies": 0, "production_lifecycle_changed": False}

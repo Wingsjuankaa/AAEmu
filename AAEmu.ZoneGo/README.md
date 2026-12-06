@@ -181,3 +181,8 @@ La lista persistente conserva orden y ownership, libera su índice al terminar
 y distingue el NPC guardado del descriptor del spawner. La restauración de
 actores aún está cerrada; véase
 [identidad, evidencia y pruebas](../Docs/ZoneGo/persistent-spawner-identity.v1.md).
+
+`world-persistent-bootstrap-lab-v1` comparte una definición mínima del mundo y
+valida su modo dedicado y pertenencia de Zone antes de conectar. El pase real
+de Hadir contrasta 172 filas completas con un lector TCP independiente; todavía
+no restaura actores. Se incluye con `Test-Aa10ZoneGo.ps1 -WithPersistentBootstrap`.

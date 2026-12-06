@@ -41,6 +41,13 @@ def source_reference():
     rows = []
     placements = 0
     with sqlite3.connect("file:/source.sqlite3?mode=ro&immutable=1", uri=True) as db:
+        groups = {r[0] for r in db.execute("SELECT group_id FROM zones WHERE zone_key=?", (ZONE,))}
+        require(len(groups) == 1, "Ambiguous or missing authoritative zone group")
+        group = next(iter(groups))
+        indun = db.execute("SELECT client_driven FROM indun_zones WHERE zone_group_id=?", (group,)).fetchone()
+        require(indun is not None and not str(indun[0]).lower().startswith(("t", "1")), "Expected catalog server dungeon")
+        instances = [r[0] for r in db.execute("SELECT id FROM instances WHERE target_type='IndunZone' AND target_id=? ORDER BY id", (group,))]
+        require(instances, "Missing instance-catalog identity")
         for block in re.split(r"(?m)^spawner\r?\n", scene.decode("utf-8"))[1:]:
             sid = int(re.search(r"spawnerId\s+(\d+)", block)[1])
             tpl = int(re.search(r"spawnerType\s+(\d+)", block)[1])
@@ -53,7 +60,9 @@ def source_reference():
                 rows.append([sid, 0, int(str(row[2]).lower().startswith(("t", "1")))])
     require(rows and len({row[0] for row in rows}) == len(rows), "No eligible or duplicate retail placements")
     return {"scene_sha256": hashlib.sha256(scene).hexdigest(), "sqlite_sha256": SQLITE_SHA,
-            "placements": placements, "expected_rows": rows}
+            "placements": placements, "expected_rows": rows,
+            "server_instance_source": {"zone_key": ZONE, "zone_group_id": group, "instance_catalog_ids": instances,
+                                       "client_driven": False, "classification": "zones.group_id -> indun_zones"}}
 
 
 def parse_chunk(body):
@@ -65,6 +74,14 @@ def parse_chunk(body):
 
 def verify_rows(actual, expected):
     require(actual == expected, "Persistent rows differ in identity, NPC type, state or source order")
+
+
+def verify_go_source(events, reference):
+    for event in events:
+        evidence = event.get("PersistentBootstrap")
+        require(evidence and evidence["World"] == reference["world_definition"], "Go source-world identity/mode differs")
+        actual = [[r["ID"], r["Type"], r["State"]] for r in evidence["Rows"]]
+        verify_rows(actual, reference["expected_rows"])
 
 
 def read_exact(stream, count, deadline):
@@ -81,11 +98,14 @@ def read_exact(stream, count, deadline):
 
 def wire_probe(expect_empty=False):
     reference = source_reference()
+    xml = Path("/world.xml").read_bytes()
+    world = ET.fromstring(xml)
+    zones = [int(z.get("id")) for z in world.findall("ZoneList/Zone")]
+    require(world.tag == "World" and world.get("name") == "instance_hadir_farm" and ZONE in zones, "Source world does not own the proof Zone")
+    reference.update(world_xml_sha256=hashlib.sha256(xml).hexdigest(),
+                     world_definition={"Name": world.get("name"), "Mode": 2, "XMLInstance": int(world.get("isInstance", "0")), "Zones": len(zones)})
     if expect_empty:
-        xml = Path("/world.xml").read_bytes()
-        world = ET.fromstring(xml)
-        require(world.tag == "World" and world.get("name") == "instance_hadir_farm"
-                and world.get("isInstance") == "0", "Expected exact authored XML exclusion gate")
+        require(world.get("isInstance") == "0", "Expected exact authored XML exclusion gate")
         reference.update(eligible_rows_without_world_gate=reference["expected_rows"],
                          expected_rows=[], world_xml_sha256=hashlib.sha256(xml).hexdigest(),
                          world_xml_is_instance=0, proof_kind="current-world-xml-exclusion-gate")
@@ -165,12 +185,11 @@ def main(expect_empty=False):
                           "--read-only", "--cap-drop", "ALL", "--user", "65532", "--memory", "128m", "--cpus", "2",
                           "-v", str(script)+":/proof.py:ro", "-v", str(scene)+":/scene.g:ro",
                           "-v", str(npc.ROOT / "data/sqlite/authoritative/game_decrypted.sqlite3")+":/source.sqlite3:ro"]
-        if expect_empty:
-            xml = out / "source/extracted/game/worlds/instance_hadir_farm/world.xml"
-            manifest = json.loads((out / "source/manifest.json").read_text())
-            entry = next(e for e in manifest["records"] if e["entry"] == "game/worlds/instance_hadir_farm/world.xml")
-            require(manifest["source_read_only"] and digest(xml) == entry["sha256"], "Sparse XML provenance differs")
-            arguments += ["-v", str(xml)+":/world.xml:ro"]
+        xml = out / "source/extracted/game/worlds/instance_hadir_farm/world.xml"
+        manifest = json.loads((out / "source/manifest.json").read_text())
+        entry = next(e for e in manifest["records"] if e["entry"] == "game/worlds/instance_hadir_farm/world.xml")
+        require(manifest["source_read_only"] and digest(xml) == entry["sha256"], "Sparse XML provenance differs")
+        arguments += ["-v", str(xml)+":/world.xml:ro"]
         result = npc.command(arguments + [PYTHON, "python", "-B", "/proof.py", "--wire-empty" if expect_empty else "--wire"], timeout=60)
     except subprocess.CalledProcessError as exc:
         (out / "independent-wire-failed.log").write_bytes(exc.stdout + exc.stderr)
@@ -181,8 +200,12 @@ def main(expect_empty=False):
     npc.write(out / "independent-wire.json", reference)
     drained()
     config = out / "bootstrap.json"
-    npc.write(config, {"profile": "world-bootstrap-lab-v1", "world_endpoint": "world:1240",
-                       "zones": [{"zone_id": ZONE, "instance_id": i} for i in INSTANCES]})
+    zones = [{"zone_id": ZONE, "instance_id": i} for i in INSTANCES]
+    if not expect_empty:
+        for zone in zones:
+            zone["world_definition"] = {"path": "/data/world.xml", "sha256": reference["world_xml_sha256"]}
+    npc.write(config, {"profile": "world-bootstrap-lab-v1" if expect_empty else "world-persistent-bootstrap-lab-v1",
+                       "world_endpoint": "world:1240", "zones": zones})
     name = "aaemu10-zonego-persistence-world"
     require(not npc.command(["docker", "ps", "-aq", "--filter", "name=^/"+name+"$"]).stdout.strip(), "Proof already active")
     worker = npc.command(["docker", "image", "inspect", "aaemu10-zonego:lab", "--format", "{{.Id}}"]).stdout.decode().strip()
@@ -192,7 +215,7 @@ def main(expect_empty=False):
         result = npc.command(["docker", "run", "--rm", "--pull", "never", "--name", name, "--label", "aaemu.task=zonego",
                               "--network", "aaemu10-zonego-lab_default", "--read-only", "--cap-drop", "ALL",
                               "--user", "65532", "--memory", "128m", "--cpus", "2",
-                              "-v", str(config)+":/config/bootstrap.json:ro", worker,
+                              "-v", str(config)+":/config/bootstrap.json:ro", "-v", str(xml)+":/data/world.xml:ro", worker,
                               "--lab-world-config", "/config/bootstrap.json", "--run-seconds", "8"], timeout=30)
         (out / "worker.jsonl").write_bytes(result.stdout)
     except subprocess.CalledProcessError as exc:
@@ -205,6 +228,8 @@ def main(expect_empty=False):
     complete = [row["event"] for row in events if row["event"]["Kind"] == "world_bootstrap_complete"]
     require({(e["ZoneID"], e["InstanceID"]) for e in complete} == {(ZONE, i) for i in INSTANCES} and len(complete) == 2, "Missing Go instance bootstrap")
     require(all(e["Bootstrap"]["complete"] and e["Bootstrap"]["persistent_spawners"] == reference["wire_rows_verified"] for e in complete), "Go persistent row count differs")
+    if not expect_empty:
+        verify_go_source(complete, reference)
     require(all(not e["gameplay_ready"] for e in events), "Unexpected gameplay capability")
     require(digest(script) == source_sha and digest(scene) == reference["scene_sha256"], "Proof sources changed")
     current = json.loads(npc.command(["docker", "inspect", world["Id"]]).stdout)[0]
@@ -213,6 +238,9 @@ def main(expect_empty=False):
               "worker_image": worker, "script_sha256": source_sha, "scene_sha256": reference["scene_sha256"], "sqlite_sha256": SQLITE_SHA,
               "zone_id": ZONE, "instance_ids": INSTANCES, "persistent_rows_per_instance": reference["wire_rows_verified"],
               "proof_kind": reference["proof_kind"], "eligible_rows_without_world_gate": len(reference.get("eligible_rows_without_world_gate", reference["expected_rows"])),
+              "server_instance_source": reference["server_instance_source"],
+              "world_definition": reference["world_definition"], "world_xml_sha256": reference["world_xml_sha256"],
+              "go_exact_rows_and_native_mode_verified": not expect_empty,
               "positive_persistent_bootstrap_accepted": not expect_empty,
               "independent_wire_verified": True, "go_bootstrap_verified": True, "actor_restoration_accepted": False,
               "zones_after": 0, "mirrors_after": 0, "players": 0, "production_lifecycle_changed": False, "full_copies": 0}

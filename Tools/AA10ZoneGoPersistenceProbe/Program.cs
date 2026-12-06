@@ -23,16 +23,20 @@ try
     ZoneGameDataRootResolver.Root = temp;
     WorldManager.Instance.Worlds[900] = new("probe", new(1));
     WorldManager.Instance.Worlds[901] = new("probe", new(1));
-    WorldManager.Instance.Worlds[179] = new("probe", new(0));
+    WorldManager.Instance.Worlds[179] = new("main_world", new(0));
+    WorldManager.Instance.Worlds[902] = new("local_without_indun_catalog", new(0));
+    WorldManager.Instance.Worlds[903] = new("main_world", new(1));
+    WorldManager.Instance.Worlds[904] = new("another_local_world", new(0));
     var templates = NpcGameData.Instance.Templates;
     templates[400] = new() { Npcs = [new(101, "Npc"), new(202, "Npc")] };
     templates[401] = new() { SaveIndun = false, Npcs = [new(101, "Npc")] };
     templates[402] = new() { MaxPopulation = 2, Npcs = [new(101, "Npc")] };
     templates[403] = new() { Npcs = [new(101, "NpcGroup")] };
     templates[404] = new() { ActivationState = false, Npcs = [new(202, "Npc")] };
-    foreach (var zone in new[] { 900, 901, 179 })
+    foreach (var zone in new[] { 900, 901, 902, 903, 904, 179 })
     {
-        var path = Path.Combine(temp, $"worlds/probe/level_design/zone/{zone}/zone_server");
+        var name = WorldManager.Instance.Worlds[(uint)zone].Name;
+        var path = Path.Combine(temp, $"worlds/{name}/level_design/zone/{zone}/zone_server");
         Directory.CreateDirectory(path);
         File.WriteAllText(Path.Combine(path, "npc_spawners.g"),
             string.Join("", Enumerable.Range(0, 6).Select(i => $"spawner\nspawnerId {70+i}\nspawnerType {400+i}\n")));
@@ -45,6 +49,10 @@ try
     ZwSpawnNpcParsed Spawn(uint npc, uint type = 400, uint id = 70) =>
         new() { SpawnerId = id, SpawnerType = type, TemplateId = npc };
     Check(ZoneNpcSpawnerCatalog.GetPersistentSpawners(900, 7).Count == 2, "eligibility gates changed");
+    Check(ZoneNpcSpawnerCatalog.GetPersistentSpawners(902, 7).Count == 2, "dedicated local world with XML=0 excluded");
+    Check(ZoneNpcSpawnerCatalog.GetPersistentSpawners(903, 7).Count == 0, "XML=1 or nonzero instance ID overrode main-world mode");
+    Check(ZoneNpcSpawnerCatalog.GetPersistentSpawners(904, 7).Count == 2, "dedicated local mode incorrectly required an IndunZone catalog row");
+    Check(ZoneNpcSpawnerCatalog.GetPersistentSpawners(999, 7).Count == 0, "unresolved world acquired persistence");
     Check(Row(a) == new Entry(70, 0, 1), "initial type must not force the spawner descriptor as an NPC");
     Check(Row(a, 74) == new Entry(74, 0, 0), "inactive seed changed");
     Check(ZoneNpcSpawnerCatalog.SetState(a, Spawn(202), true), "weighted NPC member rejected");

@@ -19,9 +19,9 @@ namespace AAEmu.World.Core.Relay;
 /// <c>NpcSpawner+0x158</c> is written in exactly one place —
 /// <c>CanSaveInstanceSpawner</c> requires <c>ZoneClient+0x8C == 2</c>, a desc carrying
 /// <c>save_indun</c>, maximum population 1 and no npc group. World currently supplies
-/// catalogs only for authored instance worlds and an empty <c>last=1</c> chunk for
-/// seamless zones. The producer of that native ZoneClient field remains a separate
-/// contract; do not infer it solely from a nonzero instance ID or a populated list.
+/// catalogs for dedicated non-main worlds. Native Init (r575 RVA 0x3654B0) assigns
+/// mode 2 to those worlds, mode 3 to main_world, and mode 1 outside dedicated mode.
+/// XML isInstance and the numeric instance ID do not select this mode.
 ///
 /// This channel is unrelated to arming autoCreated/quest NPCs; those come up through
 /// <c>WZActivateNpcSpawnersInArea</c> (0x042).
@@ -166,10 +166,11 @@ public static partial class ZoneNpcSpawnerCatalog
     private static IReadOnlyList<PersistentSpawnerDefinition> LoadPersistentSpawners(uint zoneId)
     {
         var world = WorldManager.Instance.GetWorldTemplateByZoneKey(zoneId);
-        if (world is not { XmlWorld.IsInstance: > 0 })
+        if (world == null || string.IsNullOrWhiteSpace(world.Name)
+            || string.Equals(world.Name, "main_world", StringComparison.Ordinal))
         {
             Logger.Info(
-                "WZSpawnerList zoneId={0} world={1} is not an indun — sending the empty last=1 gate",
+                "WZSpawnerList zoneId={0} world={1} has no dedicated local-world persistence — sending the empty last=1 gate",
                 zoneId, world?.Name ?? "<unresolved>");
             return [];
         }
