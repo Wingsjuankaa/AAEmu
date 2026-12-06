@@ -57,6 +57,7 @@ type Event struct {
 	RuntimePopulation *entity.RuntimePopulationSummary `json:",omitempty"`
 	PopulationNotice  *entity.PopulationNotice         `json:",omitempty"`
 	SpawnerClock      *entity.SpawnerClockNotice       `json:",omitempty"`
+	SpawnerSignal     *entity.SpawnerSignalNotice      `json:",omitempty"`
 }
 
 func (o Options) validate() error {
@@ -66,7 +67,7 @@ func (o Options) validate() error {
 	if o.LabSpawnContext != nil && (!o.WorldBootstrap || o.EntityContent == nil || len(o.AmbientSpawns) == 0 || o.LabRetireAfter <= 0 || o.LabMotion != nil || o.LabRearm != nil || o.DynamicPopulation != nil || o.Population != nil || o.LabUnitRetirement != nil) {
 		return errors.New("spawn context proof requires a static bounded batch without other simulation capabilities")
 	}
-	controlledProfile := o.Profile == "world-controlled-source-lifecycle-lab-v1"
+	controlledProfile := o.Profile == "world-controlled-source-lifecycle-lab-v1" || o.Profile == "world-spawner-signal-lab-v1"
 	scheduledProfile := o.Profile == "world-scheduled-lifecycle-lab-v1" || controlledProfile
 	if (o.Profile == "world-source-lifecycle-lab-v1" || scheduledProfile) != (o.DynamicPopulation != nil) {
 		return errors.New("source lifecycle requires its explicit lab profile")
@@ -201,9 +202,14 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 			}
 		}
 	}
+	var currentSignal *entity.SpawnerSignalNotice
 	emit := func(kind string) {
 		if opts.Observe != nil {
 			e := Event{Kind: kind, ZoneID: opts.Join.ZoneID, InstanceID: opts.Join.InstanceID, Bootstrap: boot.Summary(), Profile: opts.Profile}
+			if currentSignal != nil {
+				n := *currentSignal
+				e.SpawnerSignal = &n
+			}
 			if currentSpawnerClock != nil {
 				n := *currentSpawnerClock
 				e.SpawnerClock = &n
@@ -488,6 +494,28 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 			if joined {
 				if !opts.WorldBootstrap {
 					return fmt.Errorf("%w: opcode 0x%04X", ErrUnsupported, next.frame.Opcode)
+				}
+				if next.frame.Opcode == entity.WZNpcSpawnerEvent && opts.Profile == "world-spawner-signal-lab-v1" {
+					if !bootstrapReported || dynamic == nil || npcStarted.IsZero() {
+						return errors.New("spawner signal before owned population bootstrap")
+					}
+					frames, notices, signal, err := dynamic.ApplySpawnerSignal(next.frame, time.Since(npcStarted).Milliseconds())
+					if err != nil {
+						return fmt.Errorf("apply spawner signal: %w", err)
+					}
+					for _, f := range frames {
+						if err := write(f); err != nil {
+							return err
+						}
+					}
+					populationNotices(notices)
+					currentSignal = &signal
+					emit("spawner_signal_applied")
+					currentSignal = nil
+					if err := armPopulation(); err != nil {
+						return err
+					}
+					continue
 				}
 				if actors != nil && entity.IsEntityOpcode(next.frame.Opcode) {
 					if !bootstrapReported {

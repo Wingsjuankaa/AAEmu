@@ -76,7 +76,7 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 	}
 	pathProfile := config.Profile == "world-npc-path-lab-v1"
 	rearmProfile := config.Profile == "world-npc-rearm-lab-v1"
-	controlledProfile := config.Profile == "world-controlled-source-lifecycle-lab-v1"
+	controlledProfile := config.Profile == "world-controlled-source-lifecycle-lab-v1" || config.Profile == "world-spawner-signal-lab-v1"
 	if controlledProfile != (config.SourceControl != nil) {
 		return errors.New("source bindings require their exact controlled profile")
 	}

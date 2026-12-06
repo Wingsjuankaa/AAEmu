@@ -56,6 +56,7 @@ type runtimePlacement struct {
 	windowOpen, retiring bool
 	deferUntilMS         int64
 	coldActive           bool
+	eventsEnabled        bool
 }
 type slotOwner struct {
 	placement, key int
@@ -165,6 +166,7 @@ func newPopulationRuntime(c *Content, scene *placement.Scene, seed uint64, sched
 				return nil, wire.ErrBody
 			}
 			r.coldActive = policy.Active
+			r.eventsEnabled = policy.Enabled
 		}
 		for i := range r.units {
 			r.units[i].slots = make([]int, 0, s.MaxChildren())
@@ -557,7 +559,17 @@ func (p *PopulationRuntime) ControlPolicy(id uint32) (control.Policy, bool) {
 	if p.controlPlan == nil {
 		return control.Policy{}, false
 	}
-	return p.controlPlan.Find(id)
+	policy, ok := p.controlPlan.Find(id)
+	if ok {
+		if index := p.signalPlacement(id); index >= 0 {
+			r := &p.placements[index]
+			policy.Enabled = r.eventsEnabled
+			if p.started {
+				policy.Active = r.controller.State().Active
+			}
+		}
+	}
+	return policy, ok
 }
 func (p *PopulationRuntime) NextWakeMS() (int64, bool) { j, ok := p.wakes.Peek(); return j.DueMS, ok }
 

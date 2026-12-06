@@ -1,7 +1,7 @@
 # Frontera de control de spawners: flags, torres y calendarios
 
-Investigación nativa; todavía no es un ejecutor aceptado ni una proyección nueva
-del catálogo Go. Continúa desde el [contrato de señales](spawner-signal-contract.v1.md)
+Investigación nativa que alimenta la proyección compartida y la conexión gradual
+del ejecutor Go. Continúa desde el [contrato de señales](spawner-signal-contract.v1.md)
 y el [contexto de creación](spawn-context-lab.v1.md).
 
 ## Identidad de evidencia
@@ -159,6 +159,10 @@ No basta para llamarlo estado de combate. Los exports verificados
 `native-population/decompile-615cdf5487.json` y
 `native-population/symbols-aba4305e94.json` conservan getter y símbolos RTTI
 como punto de continuación, sin activar esa excepción en Go.
+`native-population/decompile-ffc23677be.json` confirma además que el constructor
+de Unit `0x261E30` pone ese puntero a cero; `0x261F80` es su destructor.
+Los constructores ServerUnit no cierran la asignación posterior de la interfaz.
+Ese valor inicial no demuestra el estado de un NPC ya conectado al motor.
 
 La proyección, clasificación de todas las escenas y aplicación del arranque
 controlado ya tienen implementación y pruebas en
@@ -168,6 +172,8 @@ siguientes conservan el trabajo de conexión/aceptación pendiente.
 
 - Aplicar los nueve planes sin perder reservas pendientes, contexto de lote,
   barreras de generaciones y propiedad de World.
+  El [primer ejecutor conectado](spawner-signal-execution.v1.md) implementa
+  1/2/4 y retirada ordinaria 6; las ramas restantes conservan su aceptación pendiente.
 - Cerrar la excepción de retirada por estado virtual 2/buff 10, grupos parciales,
   autoridad del calendario, expiración y efectos del creador.
 - Probar el ejecutor con World aislado antes de aceptar waves/skills. Las

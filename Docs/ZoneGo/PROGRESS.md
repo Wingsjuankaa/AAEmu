@@ -578,6 +578,50 @@ el ejecutor vivo, retirada protegida por estado 2, grupos parciales, AI/colisió
 y carga equivalente. Este incremento no acepta juego completo ni ahorro total
 de RAM de una Zone funcional.
 
+## Vigésimo tercer incremento: control vivo de colas y propiedad
+
+El nuevo perfil `world-spawner-signal-lab-v1` conecta WZ 0x70 con la población
+controlada: activación/desactivación (1/2), cierre de handler sin retirada (4)
+y retirada ordinaria (6). Las flags mutables permanecen en cada runtime;
+catálogo y plan frío siguen compartidos e inmutables. Una activación reevalúa
+la ventana horaria con la muestra World ya recibida y rearma el timer existente.
+
+La retirada mantiene pendientes sus generaciones y elimina creaciones tardías;
+no libera parcialmente un grupo. Los códigos 3/5/7/8/9 y retirada razón 2 con
+unidades propias se rechazan antes de mutar, hasta cerrar sus capacidades.
+El camino encolado no hereda el contexto del evento. Los perfiles anteriores
+conservan su despacho cerrado, sin habilitar WZ 0x70 ni ZoneLoaded.
+
+El primer pase con World real inyectó diez fixtures C# por un puente TCP Linux
+que conserva límites de trama; son entradas explícitas de laboratorio, no
+mensajes atribuidos al productor World. El placement inactivo 113075 creó el
+NPC 13012 en tres generaciones con IDs distintos, observadas por la API de
+World. Desactivar/cerrar handler conservó sus actores; dos retiradas los
+eliminaron; señales posteriores al cierre se ignoraron. El drenaje final cerró
+514 creaciones/retiradas sin rechazo ni huérfanos.
+
+El pase consolidado pasó las 27 etapas, 21 fuzzers y 39 tests Python en Linux
+Docker. Repitió las diez señales (514 creaciones/retiradas), arranque controlado
+(511), treinta contextos (60 actores), nacimiento/reposición selectiva y las
+819 solicitudes de la regresión prolongada, con 515 creaciones/retiradas y
+527 slots libres. Pasaron las 128 conexiones TCP y el reloj 178/179 con captura
+independiente. No quedaron sesiones, mirrors ni contenedores de prueba.
+La nueva regresión de sesión comprueba el rearme de timer tras la señal; el
+fuzzer valida propiedad, reservas, slots y ocupación de grupos. Los 58 archivos
+ajenos conservan hashes exactos. CI remoto suspendido, sin copias completas.
+El worker aceptado es
+`sha256:e0c21dccbe7041c7ed9173cac98df79c40e9e446b945fc9e7343ca0adce86e90`;
+World conserva imagen y proceso. Checkpoint:
+`artifacts/zonego/signal-world/acceptance-checkpoint-latest.json`.
+Véase [ejecución, evidencia y fronteras](spawner-signal-execution.v1.md).
+
+Se trazó además la [frontera de reposición parcial de grupos](partial-group-frontier.v1.md):
+el supporter anuncia con razón 5 y marca cada hijo antes de su respuesta;
+usa la pose de una referencia viva y registros cacheados, no el ancla inicial
+sin condiciones. Quedan por cerrar referencia/índice, limpieza de mask, rechazo
+y ajuste de geometría antes de conectar evento 9. El layout nativo de registros
+con buffers de nombres no se replicará como memoria mutable por grupo Go.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se
@@ -603,7 +647,7 @@ faltan AI, colisión, navegación completa y medición de ahorro de una Zone fun
 nativas y cerrar el resto de contratos mutadores y capacidades.
 No se anuncia `ZoneLoaded` para ocultar esos huecos.
 
-Siguiente: conectar el ejecutor de señales con flags de fuente y ownership,
+Siguiente: completar las ramas pendientes del ejecutor de señales con ownership,
 cerrar su integración con calendarios/autoridad World,
 la excepción de retirada y recuperación parcial de spawners;
 completar navegación/collision, aggro y simulación autoritativa por capacidades;

@@ -29,3 +29,4 @@ go test '-run=^$' -fuzz=FuzzLivePopulationOwnership -fuzztime="${fuzz_seconds}s"
 go test '-run=^$' -fuzz=FuzzScheduledPopulationClock -fuzztime="${fuzz_seconds}s" ./internal/entity
 go test '-run=^$' -fuzz=FuzzSpawnerEvent -fuzztime="${fuzz_seconds}s" ./internal/entity
 go test '-run=^$' -fuzz=FuzzSignalPlan -fuzztime="${fuzz_seconds}s" ./internal/spawn
+go test '-run=^$' -fuzz=FuzzPopulationSignalOwnership -fuzztime="${fuzz_seconds}s" ./internal/entity

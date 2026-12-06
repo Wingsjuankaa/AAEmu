@@ -1,7 +1,9 @@
 # Señales de spawner: cuerpo y plan de control
 
-Estado: contrato y replay **offline**; todavía sin ejecutor de señales conectado
-a la población viva. Rama `rama_10`, padre exacto `78533663…`.
+Estado de este dossier: contrato y replay **offline** de las nueve ramas.
+El [ejecutor vivo posterior](spawner-signal-execution.v1.md) conecta control de
+cola/handler y retirada ordinaria, con las capacidades restantes pendientes.
+Rama `rama_10`, padre exacto `78533663…`.
 El objetivo de sustitución funcional de Zones sigue abierto.
 
 ## Evidencia nativa
@@ -99,14 +101,15 @@ habilitó su opción de wave force para obtener un pase.
 SpawnAllOnce calcula máximo menos reservas y puede intentar hasta diez veces
 por unidad si falla la preparación/anuncio síncrono. La respuesta World no es
 ese resultado síncrono. Vaciar la cola y desactivar no liberan NPCs pendientes;
-el futuro ejecutor debe conservar la barrera de generaciones del registro Go.
+cualquier ejecutor debe conservar la barrera de generaciones del registro Go.
 El nombre C# histórico `DeactivateAndRetire` del valor 4 no sustituye este flujo.
 
 `spawn.PlanSignal` produce hasta cinco instrucciones por valor, sin heap ni
 estado creciente. Planificar no anuncia ni retira NPCs. La resolución de actores,
 las flags de fuente, persistencia, creator/lifetime/aggro, la excepción de retirada
 y la reposición parcial de grupos se conectarán en el ejecutor posterior.
-No se han añadido casos WZ al worker ni se anuncia `ZoneLoaded`.
+El perfil offline de este dossier no despacha señales ni anuncia `ZoneLoaded`.
+El perfil de ejecución posterior tiene su capacidad y prueba separadas.
 
 ## Reproducción y aceptación
 
@@ -138,5 +141,5 @@ regresiones de nacimiento completo, bootstrap privado 178/179 y captura TCP
 independiente del reloj. Imagen de laboratorio contrastada
 `sha256:5913d2ed10ea91aaea1cdea022a453229d966e2471d7c9f13831a040f0f21fd6`.
 World mantuvo imagen/proceso, sin reinicios ni cambios de configuración;
-se verificaron cero sesiones/huérfanos al terminar. Las nuevas señales siguen
-sin ejecutarse en el worker: estos resultados no promueven waves o skills.
+se verificaron cero sesiones/huérfanos al terminar. En ese pase las señales aún
+no se ejecutaban en el worker: esos resultados no promueven waves o skills.

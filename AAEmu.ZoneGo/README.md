@@ -130,6 +130,12 @@ en tres contenedores. `-WithControlledSource` aplica ese arranque en World,
 retiene los 32 placements de calendario de la Zone 179 y verifica la población
 observada y su retirada. No acepta todavía eventos vivos ni calendarios abiertos.
 
+El [ejecutor de señales conectado](../Docs/ZoneGo/spawner-signal-execution.v1.md)
+añade activación/desactivación de colas, cierre de handler y retirada ordinaria
+en un perfil separado. `-WithSpawnerSignals` inyecta fixtures C# por un puente
+TCP Linux y observa el resultado en World. Las nueve ramas completas, retirada
+protegida y calendarios siguen pendientes; el perfil frío anterior conserva sus gates.
+
 El wrapper está pensado para este checkout de desarrollo: requiere las assemblies
 Release existentes de Commons/NLog y las imágenes indicadas por hash. El inventario
 es un snapshot del árbol local, incluidos cambios C# pendientes. Si cambia, auditar
