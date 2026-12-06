@@ -55,6 +55,8 @@ Desde el repositorio, en PowerShell:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithWorldIntegration -WithNpcIntegration -WithNpcMotion
 # Rutas, modelos y terreno real en el World privado:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithNpcPath
+# Escena completa y solicitudes ordinarias derivadas de fuente, con rechazos World:
+./Scripts/Test-Aa10ZoneGo.ps1 -WithNpcPopulation -WithNpcPath -WithWorldIntegration
 ```
 
 El script verifica el inventario, genera fixtures de transporte y ocho de bootstrap usando el encoder
@@ -62,6 +64,11 @@ y decoder C# de producción enlazados, ejecuta pruebas Go, vet y fuzzing, constr
 la imagen y prueba ocho sesiones TCP en un worker. Los inputs de los fixtures
 son sentinelas sintéticos, **no capturas nativas**. Se registra el hash de la
 pequeña assembly Commons existente utilizada por `PacketStream`.
+
+La [prueba de población](../Docs/ZoneGo/npc-population-lab.v1.md) conserva todos los
+placements de la escena 179 y solicita el subconjunto ordinario cerrado, con ledger
+de exclusiones y rechazos. Añade fixtures de equipo completo y una regresión de
+limpieza concurrente/reentrante de NPC en World. No acepta aún AI ni áreas/grupos.
 
 El wrapper está pensado para este checkout de desarrollo: requiere las assemblies
 Release existentes de Commons/NLog y las imágenes indicadas por hash. El inventario

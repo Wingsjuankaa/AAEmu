@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"math"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -37,7 +38,7 @@ func fixtures(t testing.TB) map[string][]byte {
 }
 func TestProductionNPCSnapshots(t *testing.T) {
 	for name, b := range fixtures(t) {
-		if name == "ambient-spawn-production-parser-accepted" {
+		if !strings.HasPrefix(name, "npc-appearance-") {
 			continue
 		}
 		n, err := DecodeNPC(b)

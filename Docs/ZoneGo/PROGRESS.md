@@ -202,6 +202,28 @@ La integración ya usa esta ruta en el worker. No son 500 NPC simulados ni una
 medición de RAM de Zone funcional: ZG-008 sigue pendiente. Ver
 [método, cifras, límites y reproducción](navigation-query-cost.v1.md).
 
+## Undécimo incremento: escena y población ordinaria real
+
+Se conservan los 329 placements, 950 puntos, 571 triángulos y 23 paths de la
+escena 179 y se comparan todos sus campos con una proyección independiente.
+El plan deriva 260 solicitudes ordinarias desde escena y catálogo compartidos,
+con ledger explícito de los otros 69 placements. No convierte candidatos o
+vértices en actores adicionales ni afirma soporte de áreas/grupos.
+
+La primera carga encontró equipo completo en slot 27 y una carrera en el cierre
+World que dejaba 78 mirrors huérfanos. Se amplía el codec con fixtures reales del
+serializador C# para cuatro slots y tres variantes. Una vida útil por conexión
+serializa la creación con la limpieza y cubre el cierre reentrante. La regresión
+con la imagen defectuosa vuelve a fallar a mitad de ráfaga y deja cero huérfanos.
+
+La carga corregida creó y retiró 244 NPC y contabilizó 16 rechazos World, con
+identidades de rechazo y poses enlazadas a la fuente; las ventanas World pueden
+variar el reparto. El harness distingue dueño de sesión de Zone espacial y
+contrasta todas las poses con los sectores XML; conserva el placement 27083 en
+origen local cero, espacialmente 221 y propiedad de la sesión 179. Sólo se actualizó el World Docker privado, excluyendo cambios
+ajenos. No se ha medido todavía ahorro con simulación funcional equivalente.
+Ver [contrato, fallos conservados y reproducción](npc-population-lab.v1.md).
+
 ## Fronteras pendientes de aceptación
 
 ZG-001..006 siguen en progreso. El bootstrap C# real está probado; no es aceptación

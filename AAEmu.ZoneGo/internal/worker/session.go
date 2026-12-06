@@ -29,26 +29,35 @@ type Options struct {
 	AmbientSpawns     []entity.Spawn
 	LabRetireAfter    time.Duration // Explicit bounded proof cleanup, not a gameplay policy.
 	LabMotion         *entity.LabMotion
+	Population        *entity.PopulationSummary
 }
 
 type Event struct {
-	Kind       string
-	ZoneID     int32
-	InstanceID uint32
-	Bootstrap  bootstrap.Summary
-	Entities   entity.Summary
-	Profile    string
-	Paths      []entity.PathEvidence      `json:",omitempty"`
-	Navigation *entity.NavigationEvidence `json:",omitempty"`
+	Kind          string
+	ZoneID        int32
+	InstanceID    uint32
+	Bootstrap     bootstrap.Summary
+	Entities      entity.Summary
+	Profile       string
+	Paths         []entity.PathEvidence      `json:",omitempty"`
+	Navigation    *entity.NavigationEvidence `json:",omitempty"`
+	Population    *entity.PopulationSummary  `json:",omitempty"`
+	RejectedSpawn *entity.Spawn              `json:",omitempty"`
 }
 
 func (o Options) validate() error {
+	if o.Population != nil && o.Profile != "world-npc-population-lab-v1" {
+		return errors.New("population planning requires its explicit lab profile")
+	}
 	if o.Join.ZoneID <= 0 || o.JoinTimeout <= 0 || o.WriteTimeout <= 0 || o.HeartbeatInterval <= 0 {
 		return errors.New("positive Zone ID and explicit laboratory timeouts required")
 	}
 	if len(o.AmbientSpawns) > 0 {
 		if !o.WorldBootstrap || o.EntityContent == nil || o.LabRetireAfter <= 0 {
 			return errors.New("NPC proof requires shared content, World bootstrap and explicit cleanup deadline")
+		}
+		if len(o.AmbientSpawns) > 512 {
+			return errors.New("NPC lab registry is bounded to 512 actors")
 		}
 		for _, spawn := range o.AmbientSpawns {
 			if err := o.EntityContent.ValidateSpawn(spawn); err != nil {
@@ -101,6 +110,18 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 			e := Event{Kind: kind, ZoneID: opts.Join.ZoneID, InstanceID: opts.Join.InstanceID, Bootstrap: boot.Summary(), Profile: opts.Profile}
 			if actors != nil {
 				e.Entities = actors.Summary()
+				if kind == "npc_spawn_rejected" {
+					rejected := actors.LastRejected()
+					e.RejectedSpawn = &rejected
+				}
+				if kind == "npc_spawn_requests_sent" && opts.Population != nil {
+					copy := *opts.Population
+					copy.Reasons = make(map[string]int, len(opts.Population.Reasons))
+					for key, n := range opts.Population.Reasons {
+						copy.Reasons[key] = n
+					}
+					e.Population = &copy
+				}
 				if kind == "npc_lab_paths_planned" {
 					e.Paths = actors.PathEvidence()
 					e.Navigation = opts.LabMotion.Navigation.Evidence()

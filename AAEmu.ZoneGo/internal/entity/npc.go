@@ -84,6 +84,7 @@ type Equipment struct {
 	TemplateID uint32
 	ID         uint64
 	Grade      byte
+	Full       *FullItem
 }
 type Appearance struct {
 	Type, Race, Gender       byte
@@ -300,7 +301,14 @@ func DecodeNPC(body []byte) (NPC, error) {
 		}
 		e := Equipment{Slot: slot}
 		if slot == 27 || slot >= 31 {
-			return NPC{}, fmt.Errorf("%w: full item in NPC slot %d", wire.ErrBody, slot)
+			full, err := readFullItem(d)
+			if err != nil {
+				return NPC{}, err
+			}
+			e.Full = full
+			e.TemplateID, e.ID, e.Grade = full.TemplateID, full.ID, full.Grade
+			n.Equipment = append(n.Equipment, e)
+			continue
 		}
 		e.TemplateID = d.U32()
 		if slot < 19 || slot > 25 {

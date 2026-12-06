@@ -171,6 +171,12 @@ public class NpcSpawnRelay
         if (connection == null)
             return;
 
+        connection.NpcLifetime.Close(() => RemoveMirrorsForConnectionCore(connection, reason));
+    }
+
+    private static void RemoveMirrorsForConnectionCore(ZoneConnection connection, string reason)
+    {
+
         var snap = connection.Units.Snapshot();
         var removed = 0;
         var skippedPlayer = 0;
@@ -207,7 +213,10 @@ public class NpcSpawnRelay
             connection.ZoneId, connection.Ip, removed, skippedPlayer, reason);
     }
 
-    public uint OnSpawn(ZoneConnection connection, byte[] raw)
+    public uint OnSpawn(ZoneConnection connection, byte[] raw) =>
+        connection.NpcLifetime.Run(() => OnSpawnCore(connection, raw), 0u);
+
+    private uint OnSpawnCore(ZoneConnection connection, byte[] raw)
     {
         var parsed = ZwSpawnNpcParser.TryParse(raw);
 
@@ -401,7 +410,10 @@ public class NpcSpawnRelay
         }
     }
 
-    private bool TryMirror(ZoneConnection connection, uint bcId, ZwSpawnNpcParsed parsed)
+    private bool TryMirror(ZoneConnection connection, uint bcId, ZwSpawnNpcParsed parsed) =>
+        connection.NpcLifetime.Run(() => TryMirrorCore(connection, bcId, parsed), false);
+
+    private bool TryMirrorCore(ZoneConnection connection, uint bcId, ZwSpawnNpcParsed parsed)
     {
         try
         {
@@ -423,7 +435,10 @@ public class NpcSpawnRelay
         }
     }
 
-    private bool TrySendNpcState(ZoneConnection connection, uint bcId, ZwSpawnNpcParsed parsed)
+    private bool TrySendNpcState(ZoneConnection connection, uint bcId, ZwSpawnNpcParsed parsed) =>
+        connection.NpcLifetime.Run(() => TrySendNpcStateCore(connection, bcId, parsed), false);
+
+    private bool TrySendNpcStateCore(ZoneConnection connection, uint bcId, ZwSpawnNpcParsed parsed)
     {
         var key = MarkerKey(connection.ZoneId, connection.InstanceId, bcId);
         if (!NpcStateSent.TryAdd(key, 0))

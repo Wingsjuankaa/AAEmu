@@ -22,6 +22,7 @@ public class ZoneConnection
     /// <summary>ZWJoin.iid — 0 = main-world default; non-zero reserved for instances.</summary>
     public uint InstanceId { get; set; }
     public UnitRegistry Units { get; } = new();
+    public ZoneNpcLifetime NpcLifetime { get; } = new();
 
     public ZoneConnection(ISession session)
     {

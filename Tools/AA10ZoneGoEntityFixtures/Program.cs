@@ -45,6 +45,39 @@ for (byte ext = 0; ext <= 3; ext++)
     stream.Write(0.75f); stream.Write(3u); stream.Write(0xabcdef12u); stream.Write((byte)4);
     fixtures.Add(new { name = "npc-appearance-" + ext, opcode = 2, body_hex = Convert.ToHexString(stream.GetBytes()).ToLowerInvariant() });
 }
+var equipment = npc.GetType().GetProperty("Equipment")!.GetValue(npc)!;
+var equipmentItems = (System.Collections.IList)equipment.GetType().GetProperty("Items")!.GetValue(equipment)!;
+foreach (var slot in new[] {27,31,32,33})
+foreach (var variant in new[] {"equipment","base","empty"})
+{
+    equipmentItems.Clear();
+    var item = New("AAEmu.Game.Models.Game.Items." + (variant == "equipment" ? "EquipItem" : "Item"));
+    Set(item,"Slot",slot); Set(item,"TemplateId",variant == "empty" ? 0u : 0x55667788u);
+    Set(item,"Id",0xfedcba9876543210ul); Set(item,"Grade",(byte)13); Set(item,"Count",3);
+    Set(item,"WorldId",(byte)7); Set(item,"LifespanMins",-17); Set(item,"MadeUnitId",0xf0e1d2c3u);
+    Set(item,"CreateTime",new DateTime(2024,1,2,3,4,5,DateTimeKind.Utc));
+    Set(item,"UnsecureTime",DateTime.MinValue); Set(item,"UnpackTime",DateTime.UnixEpoch);
+    Set(item,"ChargeUseSkillTime",new DateTime(2024,1,3,3,4,5,DateTimeKind.Utc));
+    if (variant == "equipment")
+    {
+        Set(item,"Durability",(byte)127); Set(item,"ChargeCount",0xbeef);
+        Set(item,"ChargeStartTime",new DateTime(2023,1,2,3,4,5,DateTimeKind.Utc));
+        Set(item,"ScaledA",(ushort)0x1234); Set(item,"EvolveChance",(ushort)0xabcd);
+        Set(item,"ChargeProcTime",new DateTime(2023,2,2,3,4,5,DateTimeKind.Utc));
+        Set(item,"MappingFailBonus",(byte)201); Set(item,"ElementLevel",(byte)202);
+        Set(item,"ImageItemTemplateId",0x10203040u);
+        Set(item,"GemData",Enumerable.Range(0,18).Select(i=> (i%4) switch {0=>0x11u,1=>0x2233u,2=>0x445566u,_=>0x89abcdefu}).ToArray());
+    }
+    equipmentItems.Add(item);
+    var stream = new PacketStream();
+    stream.Write(100200u); stream.Write((byte)2); stream.Write((byte)3); stream.Write((ushort)0x4567);
+    stream.Write((byte)0); stream.Write(0xfedcba9876543210ul); stream.Write(0x0123456789abcdeful);
+    stream.Write(true); stream.Write(false); stream.Write(4.5f); stream.Write((sbyte)0);
+    packet.GetType().GetMethod("WriteWzUnitStateAndBuffs")!.Invoke(packet,[stream,new Vector3(-123.25f,456.5f,78.125f),null]);
+    stream.Write(0.75f); stream.Write(3u); stream.Write(0xabcdef12u); stream.Write((byte)4);
+    fixtures.Add(new {name=$"npc-full-{variant}-{slot}",opcode=2,body_hex=Convert.ToHexString(stream.GetBytes()).ToLowerInvariant()});
+}
+equipmentItems.Clear();
 var ambient = new PacketStream();
 ambient.Write(100200u); ambient.Write(9075u); ambient.Write((byte)0); ambient.Write((byte)0); ambient.Write((ushort)0);
 ambient.Write(8172u); ambient.Write(0u); ambient.Write(0u); ambient.Write((byte)0);

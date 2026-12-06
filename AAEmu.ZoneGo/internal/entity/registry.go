@@ -55,6 +55,7 @@ type Registry struct {
 	labMotionStep    int
 	paths            []*actorPath
 	stats            Summary
+	lastRejected     Spawn
 	started, retired bool
 }
 
@@ -143,6 +144,7 @@ func (r *Registry) Apply(frame wire.Frame) ([]wire.Frame, string, error) {
 			if bytes.Equal(request.body, frame.Body) {
 				delete(r.pending, key)
 				r.stats.Rejected++
+				r.lastRejected = request.spawn
 				return nil, "npc_spawn_rejected", nil
 			}
 		}
@@ -185,6 +187,10 @@ func (r *Registry) Apply(frame wire.Frame) ([]wire.Frame, string, error) {
 	}
 	return nil, "", wire.ErrBody
 }
+
+// LastRejected returns the exact acknowledged request, without exposing mutable
+// registry state. WZNpcSpawnFailed carries no reason code; none is invented here.
+func (r *Registry) LastRejected() Spawn { return r.lastRejected }
 
 // RetireLabActors explicitly ends this bounded lifecycle proof. It is not a
 // gameplay respawn policy. Frames use the actual seven-byte ZWRemoveNpc body.

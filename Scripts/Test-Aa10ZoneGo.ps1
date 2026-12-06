@@ -9,6 +9,7 @@ param(
     [switch]$WithNpcIntegration,
     [switch]$WithNpcMotion,
     [switch]$WithNpcPath,
+    [switch]$WithNpcPopulation,
     [switch]$WithWorldIntegration
 )
 
@@ -79,6 +80,16 @@ try {
         '/out/bin/AA10ZoneGoBootstrapFixtures/release/AA10ZoneGoBootstrapFixtures.dll', '/src', '/out/bootstrap-fixtures.json'))
     Copy-Item -LiteralPath (Join-Path $bootstrapRoot 'bootstrap-fixtures.json') -Destination (Join-Path $moduleRoot 'internal\bootstrap\testdata\bootstrap-fixtures.json')
     $stages.Add('production-csharp-bootstrap-fixtures')
+    $lifecycleRoot = Join-Path $artifactRoot 'lifecycle'
+    New-Item -ItemType Directory -Force -Path $lifecycleRoot | Out-Null
+    $lifecycleSdk = @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '512m',
+        '-e', 'DOTNET_CLI_TELEMETRY_OPTOUT=1', '-v', "${repoRoot}:/src:ro", '-v', "${lifecycleRoot}:/out", '-w', '/src', $sdkImage)
+    Invoke-DockerChecked -DockerArguments ($lifecycleSdk + @('dotnet', 'build',
+        'Tools/AA10ZoneGoLifecycleProbe/AA10ZoneGoLifecycleProbe.csproj', '-c', 'Release', '--artifacts-path', '/out',
+        '--configfile', '/src/Tools/AA10ZoneGoWireFixtures/NuGet.Config'))
+    Invoke-DockerChecked -DockerArguments ($lifecycleSdk + @('dotnet',
+        '/out/bin/AA10ZoneGoLifecycleProbe/release/AA10ZoneGoLifecycleProbe.dll'))
+    $stages.Add('production-csharp-concurrent-and-reentrant-npc-disconnect')
     $entityRoot = Join-Path $artifactRoot 'entities'
     New-Item -ItemType Directory -Force -Path $entityRoot | Out-Null
     $entitySdk = @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '1g',
@@ -94,6 +105,10 @@ try {
         '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${PSScriptRoot}:/scripts:ro", '-v', "${entityFixtureRoot}:/out", $pythonImage,
         'python', '/scripts/tests/generate_zonego_entity_catalog_fixture.py', '--output', '/out/content.zgpack')
     $stages.Add('production-csharp-npc-fixtures-and-synthetic-content')
+    Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '256m',
+        '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${PSScriptRoot}:/scripts:ro", '-v', "${entityFixtureRoot}:/out", $pythonImage,
+        'python', '/scripts/tests/generate_zonego_population_fixture.py', '--output', '/out/population.zgpack')
+    $stages.Add('synthetic-population-activation-fixture')
     Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '128m',
         '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${PSScriptRoot}:/scripts:ro", '-v', "${entityFixtureRoot}:/out", $pythonImage,
         'python', '/scripts/tests/generate_zonego_motion_fixture.py', '--output', '/out')
@@ -224,6 +239,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Retail path, terrain and World observation proof failed.' }
         $stages.Add('retail-geometry-model-closure-terrain-and-world-observed-npc-paths')
     }
+    if ($WithNpcPopulation) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoPopulationProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Retail population and World observation proof failed.' }
+        $stages.Add('all-source-placements-ordinary-population-world-poses-rejections-and-cleanup')
+    }
     $succeeded = $true
 }
 finally {
@@ -242,6 +262,7 @@ finally {
         with_real_npc_integration = [bool]$WithNpcIntegration
         with_observed_npc_motion = [bool]$WithNpcMotion
         with_observed_npc_path = [bool]$WithNpcPath
+        with_source_npc_population = [bool]$WithNpcPopulation
         copied_full_clients_or_databases = 0; changed_existing_service_lifecycle = $false
     }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding utf8

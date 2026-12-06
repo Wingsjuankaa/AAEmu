@@ -121,6 +121,9 @@ func TestRegistryRejectsUnsolicitedStatesAndAccountsForWorldRejections(t *testin
 	if s := r.Summary(); s.Pending != 0 || s.Rejected != 1 || s.Created != 0 {
 		t.Fatal("rejection accounting")
 	}
+	if r.LastRejected() != s {
+		t.Fatal("rejection identity was lost")
+	}
 	if _, _, err := r.Apply(wire.Frame{Opcode: 3, Body: frames[0].Body}); err == nil {
 		t.Fatal("unmatched duplicate rejection")
 	}

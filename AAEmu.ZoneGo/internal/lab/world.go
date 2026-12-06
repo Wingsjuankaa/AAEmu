@@ -13,6 +13,7 @@ import (
 
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/catalog"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/placement"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/worker"
 )
@@ -30,6 +31,11 @@ type WorldConfig struct {
 		ZoneID     int32          `json:"zone_id"`
 		InstanceID uint32         `json:"instance_id"`
 		Spawns     []entity.Spawn `json:"ambient_spawns,omitempty"`
+		Scene      *struct {
+			Path   string `json:"path"`
+			SHA256 string `json:"sha256"`
+			Seed   uint64 `json:"seed"`
+		} `json:"placement_scene,omitempty"`
 	} `json:"zones"`
 }
 
@@ -61,8 +67,9 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 		return errors.New("surplus config JSON")
 	}
 	pathProfile := config.Profile == "world-npc-path-lab-v1"
+	populationProfile := config.Profile == "world-npc-population-lab-v1"
 	motionProfile := config.Profile == "world-npc-motion-lab-v1" || pathProfile
-	npcProfile := config.Profile == "world-npc-lab-v1" || motionProfile
+	npcProfile := config.Profile == "world-npc-lab-v1" || motionProfile || populationProfile
 	if (!npcProfile && config.Profile != "world-bootstrap-lab-v1") || config.Endpoint != "world:1240" || len(config.Zones) < 1 || len(config.Zones) > 32 {
 		return errors.New("only isolated World lab profiles with world:1240 are supported")
 	}
@@ -118,9 +125,34 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 			observe(event)
 		}
 	}
+	scenes := map[string]*placement.Scene{}
 	for i, zone := range config.Zones {
+		var population *entity.PopulationSummary
+		if populationProfile {
+			if zone.Scene == nil || len(zone.Spawns) != 0 {
+				return errors.New("population profile requires a source scene instead of hand-picked spawns")
+			}
+			key := zone.Scene.Path + "\x00" + zone.Scene.SHA256
+			scene := scenes[key]
+			if scene == nil {
+				var err error
+				scene, err = placement.Load(zone.Scene.Path, zone.Scene.SHA256)
+				if err != nil {
+					return err
+				}
+				scenes[key] = scene
+			}
+			plan := content.PlanOrdinaryPopulation(scene, zone.Scene.Seed)
+			zone.Spawns = plan.Spawns
+			population = &plan.Summary
+		} else if zone.Scene != nil {
+			return errors.New("placement scenes require the explicit population profile")
+		}
 		if npcProfile && len(zone.Spawns) == 0 || !npcProfile && len(zone.Spawns) != 0 {
 			return errors.New("ambient spawns must match the explicit NPC profile")
+		}
+		if len(zone.Spawns) > 512 {
+			return errors.New("lab population exceeds the bounded registry capacity of 512 actors")
 		}
 		options[i] = worker.Options{
 			// These fields are unused by the current C# receiver. Zero is an
@@ -129,7 +161,8 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 			JoinTimeout: 10 * time.Second, WriteTimeout: 3 * time.Second, HeartbeatInterval: time.Second,
 			WorldBootstrap: true, Observe: observer,
 			Profile: config.Profile, EntityContent: content, AmbientSpawns: zone.Spawns, LabRetireAfter: time.Duration(config.RetireAfterSeconds) * time.Second,
-			LabMotion: config.Motion,
+			LabMotion:  config.Motion,
+			Population: population,
 		}
 	}
 	deadline, cancel := context.WithTimeout(ctx, runFor)
@@ -149,7 +182,7 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 			}
 			if npcProfile {
 				s, exists := retired[key]
-				if !exists || s.Created != s.Requested || s.Rejected != 0 || s.Removed != s.Created || s.Live != 0 || s.Pending != 0 {
+				if !exists || s.Created+s.Rejected != s.Requested || (!populationProfile && s.Rejected != 0) || s.Removed != s.Created || s.Live != 0 || s.Pending != 0 {
 					return errors.New("NPC lifecycle proof incomplete at deadline")
 				}
 				if motionProfile && (!s.MotionComplete || (!pathProfile && s.MovementSamples != s.Requested*config.Motion.Steps) || s.MovementSamples < s.Requested || s.StopSamples != s.Requested) {

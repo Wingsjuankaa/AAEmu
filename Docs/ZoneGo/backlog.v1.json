@@ -471,6 +471,20 @@
     "navigation_query_cost_profile": "navigation-query-cost.v1.md",
     "synthetic_planning_batch_jobs": 500,
     "planning_batch_geometry_signatures_equal": true,
-    "functional_zone_cost_gate_accepted": false
+    "functional_zone_cost_gate_accepted": false,
+    "population_profile": "npc-population-lab.v1.md",
+    "source_scene_placements_verified": 329,
+    "source_scene_points_verified": 950,
+    "source_scene_triangles_verified": 571,
+    "source_scene_path_references_verified": 23,
+    "ordinary_population_requests": 260,
+    "ordinary_population_world_created_first_run": 244,
+    "ordinary_population_world_rejected_first_run": 16,
+    "native_population_equivalence": false,
+    "partial_burst_disconnect_cleanup_verified": true,
+    "production_csharp_full_item_npc_fixtures": 12,
+    "world_population_poses_joined_to_source": true,
+    "world_population_spatial_sectors_verified": true,
+    "source_zero_origin_placement_spatial_outliers": 1
   }
 }
