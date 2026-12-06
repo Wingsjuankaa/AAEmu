@@ -6,6 +6,8 @@ public class SendMySlaveTask(WorldInstance world) : Task
 {
     public override void Execute()
     {
+        if (world.IsDisposed)
+            return;
         world.SlaveManager.SendMySlavePacketToAllOwners();
     }
 }

@@ -2,7 +2,7 @@
 
 La lista WZ 0x005 guarda el NPC seleccionado dentro de un spawner de instancia.
 El campo wire `type` no es el descriptor `spawnerType` del placement. Esta
-distinción debe conservarse antes de conectar la restauración de actores Go.
+distinción se conserva en el perfil de restauración de actores Go.
 
 ## Clausura nativa
 
@@ -70,7 +70,7 @@ Go conserva el orden de llegada de chunks/filas en un slice. Durante la carga
 mantiene un índice de IDs para rechazar duplicados atómicamente; al recibir
 last=1 libera ese índice. `PersistentSpawners` sólo entrega un snapshot separado
 cuando la lista es final. Nunca expone el buffer retenido ni una lista parcial.
-Se conservan los bytes state recibidos; la futura aplicación debe tratar sólo
+Se conservan los bytes state recibidos; la aplicación debe tratar sólo
 el valor 1 como activo, conforme al consumidor nativo.
 
 ## Pruebas reproducibles
@@ -116,19 +116,20 @@ Evidencia: `artifacts/zonego/persistence-world/proof-latest.json`,
 
 ## Fronteras conservadas
 
-La rama 3 sigue deshabilitada en el runtime Go. Falta aplicar esta lista antes
-del primer tick de población usando la clasificación ya cerrada, seleccionar
-el miembro guardado y cerrar ownership/reservas, reintentos y aceptación de la
-restauración completa. El SpawnOne nativo no equivale a rellenar un déficit de
-uno mediante SpawnAllOnce. Tampoco se habilitan evento 9, AI o colisión.
+El evento 3 arbitrario durante la simulación sigue deshabilitado. La aplicación
+de la lista tiene una fase de arranque vacante/capacidad uno, separada y probada,
+sin convertir SpawnOne en un relleno de déficit mediante SpawnAllOnce. Quedan
+los fallos de preparación física y sus reintentos nativos; el perfil termina
+sin transmitir un batch parcial si una preparación inesperada falla.
+Tampoco se habilitan evento 9, AI o colisión.
 
 La liberación del índice y el compartir miembros son mejoras de estructura;
 todavía no constituyen una medición de ahorro de RAM de una Zone funcional.
 
-## Siguiente implementación de restauración
+## Restauración de actores en el arranque
 
-Aplicar la lista una sola vez tras preparar el runtime y antes de su primer
-tick/anuncio. Validar primero definición de mundo/Zone, modo 2, fase y
+Se aplica la lista una sola vez tras preparar el runtime y antes de su primer
+tick/anuncio. Se validan primero definición de mundo/Zone, modo 2, fase y
 compatibilidad de cada placement; conservar el orden y contar entradas que el
 nativo descartaría como incompatibles. Estado distinto de 1 envía la semántica
 de evento 4; estado 1 fija el NPC guardado y ejecuta un SpawnOne con contexto
@@ -141,8 +142,58 @@ el evento 3 arbitrario cuando ya hay población y las clasificaciones de fallo
 de geometría aún no aceptadas. Compartir leases, reservas, generaciones y
 retirada con el ejecutor actual.
 
-La aceptación posterior debe distinguir desconexión de retirada: el productor
-World actual limpia mirrors al desconectar sin llamar a SetState(false), pero
-CompleteRemove sí guarda la baja. Probar reentrada conservando NPC elegido,
-segunda instancia independiente, baja persistida y drenaje final; no inferir
-recuperación tras reiniciar World desde su caché actual en memoria.
+El perfil `world-persistent-lifecycle-lab-v1` comparte el sampler y ejecutor de
+anuncios/leases/slots con los otros perfiles, conservando la selección ordinaria
+si el NPC guardado no es miembro. El override se escribe antes del gate de
+eventos sólo para estado 1; los demás estados pasan por clear/disable, sin copiar
+ese override. Hay preflight sin mutación para duplicados/capacidades no
+implementadas, rechazo de aplicación tardía/repetida y cierre de respuestas
+pendientes después de Stop. Un fuzzer adicional verifica ownership y drenaje.
+
+`RunAa10ZoneGoPersistentLifecycleProof.py` distingue desconexión de retirada:
+World limpia mirrors al desconectar sin llamar a SetState(false), mientras
+CompleteRemove sí guarda la baja. En dos **WorldInstance reales** de Hadir
+(IDs devueltos por el factory, no IDs arbitrarios de sesión), se comprobaron
+172 filas: 81 activas y 91 inactivas. La fase inicial crea 81 NPC; una muerte
+intencional del proceso conserva sus identidades en la caché de World. La
+reentrada usa otra semilla y conserva cada template NPC elegido; otra copia simultánea
+recibe sus filas iniciales independientes. La observación API de World contrasta
+cada NPC, ID, OwnerInstanceId y TransformInstanceId. La retirada explícita de
+ambas copias deja su siguiente reentrada sin actores. Son 243 creaciones entre
+las fases, con drenaje final de conexiones, mirrors, slots y copias propias.
+
+El auxiliar C# de laboratorio está deshabilitado por defecto y acotado a dos
+copias de la definición Hadir retail; exige ausencia de jugadores, peers y
+mirrors para crear/borrar. Sólo elimina referencias creadas por él, no ejecuta
+SpawnAll ni inicia ZoneHost. RemoveWorld invalida la caché persistente y Dispose
+libera la copia/ID. Dispose cancela los ticks de TransferManager, GimmickManager
+y SphereQuestManager y la tarea periódica de SlaveManager. El probe
+enlaza el gate real con asignación/peers/jugadores sustituidos y comprueba 22
+condiciones, incluida concurrencia. La integración separada usa World real.
+
+Evidencia: `artifacts/zonego/persistent-lifecycle/proof-latest.json`, snapshots y
+logs de las tres fases. Es recuperación desde la memoria de World, no desde
+base de datos ni después de reiniciar ese proceso. La población ordinaria queda
+suspendida en este perfil; no se inventa un reloj local para Hadir ni se afirma
+equivalencia funcional de la mazmorra o ahorro de RAM.
+
+La aceptación incluye recolección real mediante referencias débiles después de
+retirar las copias. La primera versión dejó dos copias con NPC retenidas, aunque
+ya no figuraban en WorldManager. El grafo GC identificó dos rutas fuertes desde
+`SkillTlIdManager.AssignedUnit` hasta NPC y su ParentWorld: ReleaseId liberaba el
+bit de ocupación y conservaba el actor. Ahora limpia esa referencia bajo el
+mismo lock. El probe del asignador usa el código de producción con actores
+sustituidos: conserva dueños activos y recolecta los liberados, también después
+de recorrer todo el rango de IDs; el código previo falla en esa misma prueba.
+La prueba de integración en World real pasó 243 creaciones y recolección de
+ambas copias con `a55ddc5b...`; la imagen final `940d9610...`, sin el diagnóstico
+temporal, repitió el resultado con cero copias retenidas. El checkpoint del
+incremento registra la validación consolidada y sus límites.
+
+El primer grafo estaba truncado en diez millones de nodos y no servía para
+descartar referencias. El análisis positivo usó dotnet-gcdump 10.0.750501 en Linux,
+con copia del recolector modificada sólo para permitir veinte millones de nodos
+y un búfer EventPipe de 2 GiB. Contuvo 19.885.515 nodos y ocupó 396.884.444 bytes;
+no fue un dump completo del proceso. Las rutas positivas se guardan en
+`artifacts/zonego/managed-memory/retention-cause.json`. La ausencia en un grafo
+no demuestra recolección: el gate final usa referencias débiles en World.

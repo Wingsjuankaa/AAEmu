@@ -25,6 +25,7 @@ func (p *PopulationRuntime) ApplyHour(hour float32, now int64) ([]wire.Frame, []
 	all := !p.clockSeeded || (p.hour == 24) != (hour == 24)
 	p.hour = hour
 	p.clockSeeded = true
+	p.bootstrapOpen = false
 	p.now = now
 	if p.summary.Stopping {
 		return nil, nil, nil, nil

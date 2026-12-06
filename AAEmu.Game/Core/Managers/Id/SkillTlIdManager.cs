@@ -81,7 +81,9 @@ public static class SkillTlIdManager
             }
 
             AssignedTl[tlId] = false;
-            // AssignedUnit[tlId] = null;
+            // A released timeline must not keep its former actor (and that
+            // actor's entire WorldInstance) alive until the id wraps around.
+            AssignedUnit[tlId] = null;
         }
     }
 

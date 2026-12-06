@@ -58,6 +58,7 @@ type runtimePlacement struct {
 	deferUntilMS         int64
 	coldActive           bool
 	eventsEnabled        bool
+	persistentNPC        uint32 // Native saved-member override; catalog/choices remain shared.
 }
 type slotOwner struct {
 	placement, key int
@@ -78,6 +79,7 @@ type PopulationRuntime struct {
 	decisions              []PlacementDecision
 	nextGroup              uint32
 	started                bool
+	bootstrapOpen          bool // Closes before the first external runtime transition.
 	now                    int64
 	scheduled, clockSeeded bool
 	hour                   float32
@@ -269,6 +271,7 @@ func (p *PopulationRuntime) Start(now int64) error {
 		}
 	}
 	p.started = true
+	p.bootstrapOpen = true
 	p.now = now
 	return nil
 }
@@ -293,6 +296,7 @@ func (p *PopulationRuntime) Step(now int64) ([]wire.Frame, []PopulationNotice, e
 	if !p.started || !p.validNow(now) {
 		return nil, nil, wire.ErrBody
 	}
+	p.bootstrapOpen = false
 	p.now = now
 	if p.summary.Stopping {
 		return nil, nil, nil
@@ -384,6 +388,7 @@ func (p *PopulationRuntime) Observe(kind string, now int64) ([]PopulationNotice,
 	if !p.started || !p.validNow(now) {
 		return nil, wire.ErrBody
 	}
+	p.bootstrapOpen = false
 	p.now = now
 	slot := -1
 	switch kind {
@@ -445,6 +450,7 @@ func (p *PopulationRuntime) RetireUnits(refs []RuntimeUnitRef, now int64) ([]wir
 	if err != nil {
 		return nil, nil, err
 	}
+	p.bootstrapOpen = false
 	p.now = now
 	var notices []PopulationNotice
 	for _, at := range indices {
@@ -474,6 +480,7 @@ func (p *PopulationRuntime) Stop(now int64) ([]wire.Frame, []PopulationNotice, e
 	if !p.started || p.summary.Stopping || !p.validNow(now) {
 		return nil, nil, wire.ErrBody
 	}
+	p.bootstrapOpen = false
 	p.now = now
 	p.summary.Stopping = true
 	p.wakes.Clear()

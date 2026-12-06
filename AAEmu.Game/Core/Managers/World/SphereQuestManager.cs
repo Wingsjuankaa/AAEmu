@@ -60,10 +60,29 @@ public class SphereQuestManager(WorldInstance parent) : ISphereQuestManager
     private readonly object _addLock = new();
     private readonly object _remLock = new();
     private readonly object _questStartingSpheresLock = new();
+    private readonly object _tickGate = new();
+    private bool _tickInitialized;
 
     public void Initialize()
     {
-        TickManager.Instance.OnTick.Subscribe(Tick, TimeSpan.FromMilliseconds(500), true);
+        lock (_tickGate)
+        {
+            if (_tickInitialized || parent.IsDisposed)
+                return;
+            TickManager.Instance.OnTick.Subscribe(Tick, TimeSpan.FromMilliseconds(500), true);
+            _tickInitialized = true;
+        }
+    }
+
+    public void Stop()
+    {
+        lock (_tickGate)
+        {
+            if (!_tickInitialized)
+                return;
+            TickManager.Instance.OnTick.UnSubscribe(Tick);
+            _tickInitialized = false;
+        }
     }
 
     public void Load()
@@ -165,6 +184,8 @@ public class SphereQuestManager(WorldInstance parent) : ISphereQuestManager
 
     private void Tick(TimeSpan delta)
     {
+        if (parent.IsDisposed)
+            return;
         try
         {
             try

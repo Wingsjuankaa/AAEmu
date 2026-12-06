@@ -50,6 +50,10 @@ with tempfile.TemporaryDirectory() as temp:
         ALTER TABLE npc_spawners ADD COLUMN spawn_delay_max REAL NOT NULL DEFAULT 20;
         INSERT INTO npc_spawners VALUES(14,'t',22,7,8,1,0,10,10),(15,'t',0,0,12,2,1,10,10);
         INSERT INTO npc_spawner_npcs VALUES(14,14,700,'Npc',1),(15,15,700,'Npc',1);
+        ALTER TABLE npc_spawners ADD COLUMN save_indun TEXT NOT NULL DEFAULT 't';
+        INSERT INTO npc_spawners(id,activation_state,startTime,endTime,destroyTime,maxPopulation,save_indun)
+          VALUES(16,'t',0,0,0,1,'t'),(17,'t',0,0,0,1,'f'),(18,'t',0,0,0,1,'t'),(19,'t',0,0,0,1,'t');
+        INSERT INTO npc_spawner_npcs VALUES(16,16,700,'Npc',1),(116,16,701,'Npc',0.4),(17,17,700,'Npc',1),(18,18,90,'NpcGroup',1);
         """)
         db.commit()
     result=catalog.compile_catalog(source,args.output,("npcs","npc_spawners","npc_spawner_npcs","npc_groups","npc_group_members"))

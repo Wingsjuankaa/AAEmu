@@ -24,6 +24,7 @@ param(
     [switch]$WithSpawnerTime,
     [switch]$WithWorldClock,
     [switch]$WithPersistentBootstrap,
+    [switch]$WithPersistentLifecycle,
     [switch]$WithWorldIntegration
 )
 
@@ -127,6 +128,20 @@ try {
         '/out/bin/AA10ZoneGoPersistenceProbe/release/AA10ZoneGoPersistenceProbe.dll', '/src', '/out/persistence-fixtures.json'))
     Copy-Item -LiteralPath (Join-Path $persistenceRoot 'persistence-fixtures.json') -Destination (Join-Path $moduleRoot 'internal\bootstrap\testdata\persistence-fixtures.json')
     $stages.Add('production-csharp-persistent-npc-identity-death-instance-isolation-and-201-row-wire-chunks')
+    if ($WithPersistentLifecycle) {
+        Invoke-DockerChecked -DockerArguments ($persistenceSdk + @('dotnet', 'build',
+            'Tools/AA10ZoneGoLabInstancesProbe/AA10ZoneGoLabInstancesProbe.csproj', '-c', 'Release', '--artifacts-path', '/out',
+            '--configfile', '/src/Tools/AA10ZoneGoWireFixtures/NuGet.Config'))
+        Invoke-DockerChecked -DockerArguments ($persistenceSdk + @('dotnet',
+            '/out/bin/AA10ZoneGoLabInstancesProbe/release/AA10ZoneGoLabInstancesProbe.dll'))
+        $stages.Add('private-world-copy-ownership-disabled-profile-concurrent-capacity-and-drained-delete-gates')
+        Invoke-DockerChecked -DockerArguments ($persistenceSdk + @('dotnet', 'build',
+            'Tools/AA10SkillTimelineLifetimeProbe/AA10SkillTimelineLifetimeProbe.csproj', '-c', 'Release', '--artifacts-path', '/out',
+            '--configfile', '/src/Tools/AA10ZoneGoWireFixtures/NuGet.Config'))
+        Invoke-DockerChecked -DockerArguments ($persistenceSdk + @('dotnet',
+            '/out/bin/AA10SkillTimelineLifetimeProbe/release/AA10SkillTimelineLifetimeProbe.dll'))
+        $stages.Add('production-timeline-owner-retention-active-release-and-id-wraparound-collection')
+    }
     $entityRoot = Join-Path $artifactRoot 'entities'
     New-Item -ItemType Directory -Force -Path $entityRoot | Out-Null
     $entitySdk = @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '1g',
@@ -304,6 +319,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Source-bound local-world persistent bootstrap proof failed.' }
         $stages.Add('native-local-world-mode-source-xml-binding-and-exact-persistent-world-rows-in-two-go-sessions')
     }
+    if ($WithPersistentLifecycle) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoPersistentLifecycleProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Real World copies, persistent actor reentry, isolation or retirement proof failed.' }
+        $stages.Add('persistent-actors-real-world-copies-abrupt-disconnect-saved-identity-isolation-inactive-reentry-and-drain')
+    }
     if ($WithNpcRearm) {
         & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoRearmProof.py')
         if ($LASTEXITCODE -ne 0) { throw 'Selected-slot generation and World observation proof failed.' }
@@ -383,6 +403,7 @@ finally {
         with_retail_navigation = [bool]$WithRetailNavigation
         with_private_world_integration = [bool]$WithWorldIntegration
         with_persistent_world_bootstrap = [bool]$WithPersistentBootstrap
+        with_persistent_actor_lifecycle = [bool]$WithPersistentLifecycle
         with_real_npc_integration = [bool]$WithNpcIntegration
         with_observed_npc_motion = [bool]$WithNpcMotion
         with_observed_npc_path = [bool]$WithNpcPath

@@ -193,6 +193,10 @@ public partial class WorldInstance(WorldTemplate template, uint channelId, bool 
             return;
 
         TemporaryEziAreas.Clear();
+        TransferManager?.Stop();
+        GimmickManager?.Stop();
+        SphereQuestManager?.Stop();
+        SlaveManager?.Stop();
         CleanupInstance();
         if (!IsFixedInstanceId)
             WorldIdManager.Instance.ReleaseId(Id);

@@ -99,4 +99,29 @@ internal class WorldController : BaseController
         var limit = int.TryParse(query.Get("limit"), out var requestedLimit) ? requestedLimit : 200;
         return OkJson(ChatEventJournal.ReadAfter(Math.Max(0, afterId), limit));
     }
+
+    [WebApiGet("^/api/world/zonego-lab-instances$")]
+    public HttpResponse GetZoneGoLabInstances(HttpRequest request) => ZoneGoLabInstances("list", 0);
+
+    [WebApiPost("^/api/world/zonego-lab-instances(?:\\?.*)?$")]
+    public HttpResponse ChangeZoneGoLabInstances(HttpRequest request)
+    {
+        var query = ParseQueryString(request.Url);
+        var action = query.Get("action");
+        var id = query.Get("instance_id");
+        if (action != "create" && action != "delete" ||
+            action == "delete" && (!uint.TryParse(id, out _) || id == "0") ||
+            action == "create" && id != null)
+            return BadRequestJson(new { Error = "Require create, or delete with an owned instance_id." });
+        return ZoneGoLabInstances(action, id == null ? 0 : uint.Parse(id));
+    }
+
+    private static HttpResponse ZoneGoLabInstances(string action, uint instanceId)
+    {
+        if (Environment.GetEnvironmentVariable("AAEMU_ZONEGO_LAB_INSTANCES") != "1" ||
+            WorldIntegration.ManageZoneGoLabInstances == null)
+            return JsonResponse(System.Net.HttpStatusCode.Forbidden, new { Error = "Private ZoneGo instance lab is disabled." });
+        var result = WorldIntegration.ManageZoneGoLabInstances(action, instanceId);
+        return result.Success ? OkJson(result) : BadRequestJson(result);
+    }
 }

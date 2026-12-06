@@ -104,18 +104,20 @@ El nuevo export verificado `native-population/decompile-62895a54f7.json`, RVA
 `0x33ED40`/CanSaveInstanceSpawner, cierra el predicado que marca +0x158 durante
 Init: valor global de modo en +0x8C igual a 2, bit 0x2 del descriptor+0x60,
 máximo 1 y ausencia de miembros grupo. No se deduce el modo del Join Go por
-coincidencia numérica. Faltan su vínculo con autoridad/restauración World y la
-reserva adicional que preserve ese camino sin duplicar innecesariamente todos
-los buffers por placement. Evento 9 y retirada protegida por estado 2 también
-permanecen pendientes, al igual que AI, colisión y benchmark funcional completo.
+coincidencia numérica. La investigación posterior cerró su productor en Init:
+modo dedicado 3 para `main_world` y 2 para los otros mundos resueltos.
+El perfil persistente ahora restaura en la fase vacante de capacidad uno,
+compartiendo buffers/leases, sin habilitar el evento 3 arbitrario con población
+existente. Evento 9 y retirada protegida por estado 2 permanecen pendientes,
+al igual que AI, colisión y benchmark funcional completo.
 
 La ruta de restauración `0x349DC0` (`decompile-4fced4ebcb.json`) recorre registros
 nativos de 12 bytes: ID en +0, estado leído en +4 y un u32 en +8 que copia al
 spawner+0x15C antes del evento 3. Spawn compara ese override con IDs de miembros
 NPC, antes del muestreo ponderado. No debe sustituirse automáticamente por el
-template del spawner. El catálogo C# actual construye `PersistentSpawnerEntry.Type`
-con ese template, y el bootstrap Go retiene `Type` como u32 opaco. Es una
-discrepancia candidata de significado: falta cerrar el lector nativo que forma
-el registro y el productor de estado guardado antes de corregir el canal World.
-El orden wire C# confirmado sigue siendo `id u32, type u32, state u8`; no se
-confunde con el padding/orden del registro en memoria nativa.
+template del spawner. La discrepancia observada en el catálogo C# anterior quedó
+cerrada siguiendo el lector/normalizador nativo y el productor de estado World:
+`PersistentSpawnerEntry.Type` conserva el template NPC elegido, con cero como
+valor inicial. El orden wire confirmado sigue siendo `id u32, type u32, state u8`;
+no se confunde con el padding/orden del registro en memoria nativa. Véase
+[contrato e integración actuales](persistent-spawner-identity.v1.md).

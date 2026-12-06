@@ -20,7 +20,7 @@ func (p *PopulationRuntime) announceUnit(index int, a spawn.Attempt, now int64, 
 	if u.owned || p.nextGroup == math.MaxUint32 {
 		return nil, PopulationNotice{}, wire.ErrBody
 	}
-	batch, lease, err := r.sampler.Sample(a.Key, p.nextGroup, u.spawns)
+	batch, lease, err := r.sampler.sample(a.Key, p.nextGroup, u.spawns, r.persistentNPC)
 	if err != nil {
 		return nil, PopulationNotice{}, err
 	}

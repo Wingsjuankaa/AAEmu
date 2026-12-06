@@ -97,6 +97,7 @@ func (p *PopulationRuntime) ApplySpawnerSignal(frame wire.Frame, now int64) ([]w
 		}
 		window = d.SpawnWindowOpen
 	}
+	p.bootstrapOpen = false
 	p.now = now
 	var frames []wire.Frame
 	var notices []PopulationNotice

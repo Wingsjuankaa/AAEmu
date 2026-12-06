@@ -81,7 +81,8 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 	}
 	pathProfile := config.Profile == "world-npc-path-lab-v1"
 	rearmProfile := config.Profile == "world-npc-rearm-lab-v1"
-	controlledProfile := config.Profile == "world-controlled-source-lifecycle-lab-v1" || config.Profile == "world-spawner-signal-lab-v1"
+	persistentActors := config.Profile == "world-persistent-lifecycle-lab-v1"
+	controlledProfile := config.Profile == "world-controlled-source-lifecycle-lab-v1" || config.Profile == "world-spawner-signal-lab-v1" || persistentActors
 	if controlledProfile != (config.SourceControl != nil) {
 		return errors.New("source bindings require their exact controlled profile")
 	}
@@ -92,7 +93,7 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 	motionProfile := config.Profile == "world-npc-motion-lab-v1" || pathProfile
 	npcProfile := config.Profile == "world-npc-lab-v1" || motionProfile || populationProfile
 	contextProfile := config.Profile == "world-npc-context-lab-v1"
-	persistentProfile := config.Profile == "world-persistent-bootstrap-lab-v1"
+	persistentProfile := config.Profile == "world-persistent-bootstrap-lab-v1" || persistentActors
 	npcProfile = npcProfile || contextProfile
 	if contextProfile != (config.SpawnContext != nil) {
 		return errors.New("spawn context requires its exact lab profile")
@@ -273,7 +274,7 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 			return errors.New("World bootstrap incomplete at test deadline")
 		}
 		for key := range complete {
-			if (config.Profile == "world-clock-lab-v1" || scheduledProfile) && !clockReady[key] {
+			if (config.Profile == "world-clock-lab-v1" || scheduledProfile && !persistentActors) && !clockReady[key] {
 				return errors.New("World game clock was not fully seeded and sampled")
 			}
 			if beats[key] < 1 {

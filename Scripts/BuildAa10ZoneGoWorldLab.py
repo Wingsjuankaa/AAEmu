@@ -20,8 +20,14 @@ BASE_TAG = "aaemu10-zonego:world-base-28822577"
 IMAGE = "aaemu10-zonego:world-lab"
 SOURCE_PATHS = ["Directory.Build.props", "Directory.Packages.props", "AAEmu.Commons", "AAEmu.Game", "AAEmu.WorldServer"]
 OVERLAYS = ["AAEmu.Commons/Network/Core/Server.cs", "AAEmu.Game/WorldIntegration.cs", "AAEmu.Game/WorldZoneUnitSnapshot.cs",
+            "AAEmu.Game/Core/Managers/TransferManager.cs", "AAEmu.Game/Models/Game/World/WorldInstance.cs",
+            "AAEmu.Game/Core/Managers/GimmickManager.cs", "AAEmu.Game/Core/Managers/World/SphereQuestManager.cs",
+            "AAEmu.Game/Core/Managers/SlaveManager.cs", "AAEmu.Game/Models/Tasks/Slave/SendMySlaveTask.cs",
+            "AAEmu.Game/Core/Managers/Id/SkillTlIdManager.cs",
+            "AAEmu.Game/WorldZoneGoLabRetiredSnapshot.cs", "AAEmu.Game/Services/WebApi/Controllers/ZoneGoLabMemoryController.cs",
             "AAEmu.Game/Services/WebApi/Controllers/WorldController.cs", "AAEmu.WorldServer/AAEmu.World/Program.cs",
             "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneUnitDiagnostics.cs",
+            "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneGoLabInstances.cs",
             "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneNpcSpawnerCatalog.cs",
             "AAEmu.WorldServer/AAEmu.World/Core/Network/ZoneConnection.cs",
             "AAEmu.WorldServer/AAEmu.World/Core/Zone/ZoneNpcLifetime.cs",

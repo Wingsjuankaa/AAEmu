@@ -26,7 +26,7 @@ type Options struct {
 	HeartbeatInterval time.Duration // Lab value, not an inferred native cadence.
 	Observe           func(Event)
 	WorldBootstrap    bool                 // Explicit laboratory profile; still never emits ZoneLoaded.
-	WorldDefinition   *worlddef.Definition // Shared source identity; exact persistent-bootstrap profile only.
+	WorldDefinition   *worlddef.Definition // Shared source identity; exact persistent lab profiles only.
 	Profile           string
 	EntityContent     *entity.Content // Shared immutable catalog, never a shared mutable registry.
 	AmbientSpawns     []entity.Spawn
@@ -66,6 +66,7 @@ type Event struct {
 	SpawnerClock        *entity.SpawnerClockNotice       `json:",omitempty"`
 	SpawnerSignal       *entity.SpawnerSignalNotice      `json:",omitempty"`
 	PersistentBootstrap *PersistentBootstrapEvidence     `json:",omitempty"`
+	PersistentRestore   *entity.PersistentRestoreSummary `json:",omitempty"`
 }
 
 func (o Options) validate() error {
@@ -75,7 +76,8 @@ func (o Options) validate() error {
 	if o.LabSpawnContext != nil && (!o.WorldBootstrap || o.EntityContent == nil || len(o.AmbientSpawns) == 0 || o.LabRetireAfter <= 0 || o.LabMotion != nil || o.LabRearm != nil || o.DynamicPopulation != nil || o.Population != nil || o.LabUnitRetirement != nil) {
 		return errors.New("spawn context proof requires a static bounded batch without other simulation capabilities")
 	}
-	controlledProfile := o.Profile == "world-controlled-source-lifecycle-lab-v1" || o.Profile == "world-spawner-signal-lab-v1"
+	persistentActors := o.Profile == "world-persistent-lifecycle-lab-v1"
+	controlledProfile := o.Profile == "world-controlled-source-lifecycle-lab-v1" || o.Profile == "world-spawner-signal-lab-v1" || persistentActors
 	scheduledProfile := o.Profile == "world-scheduled-lifecycle-lab-v1" || controlledProfile
 	if (o.Profile == "world-source-lifecycle-lab-v1" || scheduledProfile) != (o.DynamicPopulation != nil) {
 		return errors.New("source lifecycle requires its explicit lab profile")
@@ -118,11 +120,14 @@ func (o Options) validate() error {
 	if o.Join.ZoneID <= 0 || o.JoinTimeout <= 0 || o.WriteTimeout <= 0 || o.HeartbeatInterval <= 0 {
 		return errors.New("positive Zone ID and explicit laboratory timeouts required")
 	}
-	if (o.Profile == "world-persistent-bootstrap-lab-v1") != (o.WorldDefinition != nil) {
-		return errors.New("world definition requires its exact persistent-bootstrap profile")
+	if (o.Profile == "world-persistent-bootstrap-lab-v1" || persistentActors) != (o.WorldDefinition != nil) {
+		return errors.New("world definition requires its exact persistent lab profile")
 	}
 	if o.WorldDefinition != nil && (!o.WorldBootstrap || !o.WorldDefinition.ContainsZone(uint32(o.Join.ZoneID)) ||
-		o.WorldDefinition.Mode(true) != worlddef.DedicatedLocal || o.EntityContent != nil || len(o.AmbientSpawns) != 0 ||
+		o.WorldDefinition.Mode(true) != worlddef.DedicatedLocal) {
+		return errors.New("persistent lab requires a source-bound dedicated local world")
+	}
+	if o.Profile == "world-persistent-bootstrap-lab-v1" && (o.EntityContent != nil || len(o.AmbientSpawns) != 0 ||
 		o.DynamicPopulation != nil || o.LabRetireAfter != 0 || o.LabMotion != nil || o.LabRearm != nil || o.Population != nil ||
 		o.LabUnitRetirement != nil || o.LabSpawnContext != nil) {
 		return errors.New("persistent bootstrap requires source-bound local world without actor simulation")
@@ -200,6 +205,7 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 	dynamic := opts.DynamicPopulation
 	var currentNotice *entity.PopulationNotice
 	var currentSpawnerClock *entity.SpawnerClockNotice
+	var currentPersistentRestore *entity.PersistentRestoreSummary
 	if dynamic != nil {
 		actors = dynamic.Registry()
 	} else if len(opts.AmbientSpawns) > 0 {
@@ -223,6 +229,10 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 	emit := func(kind string) {
 		if opts.Observe != nil {
 			e := Event{Kind: kind, ZoneID: opts.Join.ZoneID, InstanceID: opts.Join.InstanceID, Bootstrap: boot.Summary(), Profile: opts.Profile}
+			if currentPersistentRestore != nil {
+				s := *currentPersistentRestore
+				e.PersistentRestore = &s
+			}
 			if kind == "world_bootstrap_complete" && opts.WorldDefinition != nil {
 				rows, ready := boot.PersistentSpawners()
 				if ready {
@@ -400,6 +410,12 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 		currentNotice = nil
 	}
 	applyPopulationClock := func() error {
+		// This proof restores only saved actors. Ordinary population and its
+		// clock-driven activations are a separate capability, even if World
+		// supplies a complete clock during the connection.
+		if opts.Profile == "world-persistent-lifecycle-lab-v1" {
+			return nil
+		}
 		if dynamic == nil || !dynamic.Scheduled() || npcStarted.IsZero() {
 			return nil
 		}
@@ -601,6 +617,26 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 								return err
 							}
 							emit("population_scheduling_started")
+							if opts.Profile == "world-persistent-lifecycle-lab-v1" {
+								rows, ready := boot.PersistentSpawners()
+								if !ready {
+									return errors.New("persistent list incomplete at bootstrap")
+								}
+								frames, notices, summary, err := dynamic.RestorePersistent(opts.WorldDefinition, uint32(opts.Join.ZoneID), rows)
+								if err != nil {
+									return fmt.Errorf("persistent actor restoration: %w", err)
+								}
+								currentPersistentRestore = &summary
+								emit("persistent_population_restored")
+								currentPersistentRestore = nil
+								populationNotices(notices)
+								for _, frame := range frames {
+									if err := write(frame); err != nil {
+										return err
+									}
+								}
+								emit("persistent_spawn_requests_sent")
+							}
 							if err := applyPopulationClock(); err != nil {
 								return err
 							}

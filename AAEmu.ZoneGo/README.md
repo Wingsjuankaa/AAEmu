@@ -179,10 +179,21 @@ publicado. No puede sustituir al motor nativo ni anunciar disponibilidad de jueg
 
 La lista persistente conserva orden y ownership, libera su índice al terminar
 y distingue el NPC guardado del descriptor del spawner. La restauración de
-actores aún está cerrada; véase
+actores tiene un perfil de laboratorio separado; véase
 [identidad, evidencia y pruebas](../Docs/ZoneGo/persistent-spawner-identity.v1.md).
 
 `world-persistent-bootstrap-lab-v1` comparte una definición mínima del mundo y
 valida su modo dedicado y pertenencia de Zone antes de conectar. El pase real
 de Hadir contrasta 172 filas completas con un lector TCP independiente; todavía
 no restaura actores. Se incluye con `Test-Aa10ZoneGo.ps1 -WithPersistentBootstrap`.
+
+`world-persistent-lifecycle-lab-v1` aplica esa lista una sola vez en la fase
+vacante de arranque. Restaura el miembro NPC guardado, comparte el lifecycle de
+leases/slots y deja suspendida la población ordinaria. Requiere catálogo,
+bindings de control, placements, definición del mundo y retirada acotada.
+`Test-Aa10ZoneGo.ps1 -WithPersistentLifecycle` prueba la reentrada en dos copias
+reales de Hadir, desconexión abrupta, identidad, aislamiento y baja explícita.
+El auxiliar de copias sólo se habilita con `AAEMU_ZONEGO_LAB_INSTANCES=1` en el
+World privado: máximo dos, sin jugadores/peers durante cambios de lifecycle,
+sin SpawnAll/ZoneHost y sin poder borrar instancias ajenas. No habilita
+ZoneLoaded, AI, colisión, persistencia en base de datos ni el evento 3 arbitrario.

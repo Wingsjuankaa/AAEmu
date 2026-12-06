@@ -40,6 +40,8 @@ public class SlaveManager(WorldInstance parentWorldInstance)
 
     // ReSharper disable once ChangeFieldTypeToSystemThreadingLock
     private readonly object _slaveListLock = new();
+    private readonly object _ownerTaskGate = new();
+    private SendMySlaveTask _sendMySlaveTask;
 
     /// <summary>Headings tried when looking for water to summon a boat onto, centred on the caster's own.</summary>
     private const int HeadingSweepSteps = 25;
@@ -3315,8 +3317,23 @@ public class SlaveManager(WorldInstance parentWorldInstance)
     /// </summary>
     public void Initialize()
     {
-        var sendMySlaveTask = new SendMySlaveTask(World);
-        TaskManager.Instance.Schedule(sendMySlaveTask, TimeSpan.Zero, TimeSpan.FromSeconds(5));
+        lock (_ownerTaskGate)
+        {
+            if (_sendMySlaveTask != null || World.IsDisposed)
+                return;
+            var task = new SendMySlaveTask(World);
+            if (TaskManager.Instance.Schedule(task, TimeSpan.Zero, TimeSpan.FromSeconds(5)))
+                _sendMySlaveTask = task;
+        }
+    }
+
+    public void Stop()
+    {
+        lock (_ownerTaskGate)
+        {
+            _sendMySlaveTask?.Cancel();
+            _sendMySlaveTask = null;
+        }
     }
 
     /// <summary>

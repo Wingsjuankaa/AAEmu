@@ -21,7 +21,7 @@ import (
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 )
 
-func signalOptions(t *testing.T) Options {
+func signalOptions(t *testing.T, sceneText ...string) Options {
 	t.Helper()
 	load := func(path string) *catalog.Catalog {
 		raw, err := os.ReadFile(path)
@@ -45,6 +45,9 @@ func signalOptions(t *testing.T) Options {
 		t.Fatal(err)
 	}
 	raw := []byte("spawner\n    spawnerId 30\n    spawnAreaType point\n    spawnerType 3\n    points\n        point\n            pos ( x 1, y 2, z 3 )\n            zRot 0\n")
+	if len(sceneText) != 0 {
+		raw = []byte(sceneText[0])
+	}
 	path := filepath.Join(t.TempDir(), "scene.g")
 	if err := os.WriteFile(path, raw, 0600); err != nil {
 		t.Fatal(err)

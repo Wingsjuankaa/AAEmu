@@ -14,7 +14,7 @@
     "AAEmu.Commons/Network/LengthPrefixedFrames.cs": "83a559982484d64140e7db50213b60d9644efb6385d73d3b02cabeac85de403a",
     "AAEmu.Commons/Network/PacketStream.cs": "38db79a350e23579e079fb542321fed00649e4f1df263682ad8f4e005894230e",
     "AAEmu.Game/Core/Managers/World/ZoneCoordBoundary.cs": "35fea6711be6a19abe9fd7e81acce97cb4007587287f9e5763149722615ac26c",
-    "AAEmu.Game/WorldIntegration.cs": "b852584233391040f2406ce268a546a2a3cdb50f3ceb0dde85a93714e8736339",
+    "AAEmu.Game/WorldIntegration.cs": "966b9b85868b8c69eb6dffc3473389cc1ee10d72b66037d48e9c558056f3be2b",
     "AAEmu.WorldServer/AAEmu.World/Core/Network/ClientNetwork.cs": "52b98088d826a8d65d92c8016c40f354cca230d4d70fc9005617ecfb81da738e",
     "AAEmu.WorldServer/AAEmu.World/Core/Network/ClientProtocolHandler.cs": "2565b4f8e177d4c45631ec090090532e5d9354f405e1ac95c87f9647b0a76ac7",
     "AAEmu.WorldServer/AAEmu.World/Core/Network/GameBridgeNetwork.cs": "0e81947d9d016519c92397d9dcaf9c360b3244a1ccb925f125005bf9d60daa1f",
@@ -84,6 +84,7 @@
     "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneBuffRegistry.cs": "e4790c275ff4eb0d2fc39f6e53bb8b883bcc7a0c114d8f1b22b9dec309bf419a",
     "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneDoodadPlacementCatalog.cs": "db040a1e5748ed0a0ddbf0f9ae136e2fe768d5dcd6cbb2eb05962dfb63b8f649",
     "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneGameDataRootResolver.cs": "e38215e0560179e402d4091ebfa2ece0475d79fb6cd672c3bd799f0270c8fde4",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneGoLabInstances.cs": "4172d9bed2ca1ef716faf728f2a35a7d8c100d5878cfa7c7f415b111d59c6767",
     "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneMoveOwnershipRules.cs": "3e8785cc3dfa4cc1c62b24125710ddc6fbdf44ceb9e6cd7dac251872fc71efdd",
     "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneNpcSpawnerCatalog.cs": "300fd91589d6dd43205a13c072e7302f38c8392db76e3921893c4e90ce8b3868",
     "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs": "23a6610b19e47e82fab761b6f3380ab321538932557c5692e229222626c6a08c",
@@ -2817,7 +2818,7 @@
         {
           "path": "AAEmu.Game/WorldIntegration.cs",
           "lines": [
-            554
+            562
           ]
         }
       ],

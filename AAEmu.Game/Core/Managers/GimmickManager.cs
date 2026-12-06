@@ -24,6 +24,8 @@ public class GimmickManager(WorldInstance parentWorld)
     //private const double DelayInit = 1;
     private Task GimmickTickTask { get; set; }
     private DateTime LastCheck { get; set; } = DateTime.MinValue;
+    private readonly object _tickGate = new();
+    private bool _tickInitialized;
 
     private const uint NoObjectId = 0;
 
@@ -236,8 +238,25 @@ public class GimmickManager(WorldInstance parentWorld)
 
     public void Initialize()
     {
-        Logger.Info("GimmickTickTask: Started");
-        TickManager.Instance.OnTick.Subscribe(GimmickTick, TimeSpan.FromMilliseconds(Delay), true);
+        lock (_tickGate)
+        {
+            if (_tickInitialized || ParentWorld.IsDisposed)
+                return;
+            TickManager.Instance.OnTick.Subscribe(GimmickTick, TimeSpan.FromMilliseconds(Delay), true);
+            _tickInitialized = true;
+            Logger.Info("GimmickTickTask: Started");
+        }
+    }
+
+    public void Stop()
+    {
+        lock (_tickGate)
+        {
+            if (!_tickInitialized)
+                return;
+            TickManager.Instance.OnTick.UnSubscribe(GimmickTick);
+            _tickInitialized = false;
+        }
     }
 
     /// <summary>
@@ -246,6 +265,8 @@ public class GimmickManager(WorldInstance parentWorld)
     /// <param name="delta"></param>
     private void GimmickTick(TimeSpan delta)
     {
+        if (ParentWorld.IsDisposed)
+            return;
         var activeGimmicks = GetActiveGimmicks();
         foreach (var gimmick in activeGimmicks)
         {

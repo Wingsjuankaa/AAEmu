@@ -72,13 +72,28 @@ func (s *PlacementSampler) Occupancy() int                 { return s.total }
 // encoding/geometry failure. dst is caller-owned scratch, at least MaxChildren.
 // A successful lease is a value token; stale/double releases cannot alter counts.
 func (s *PlacementSampler) Sample(key int, groupID uint32, dst []Spawn) ([]Spawn, SampleLease, error) {
+	return s.sample(key, groupID, dst, 0)
+}
+
+func (s *PlacementSampler) sample(key int, groupID uint32, dst []Spawn, preferredNPC uint32) ([]Spawn, SampleLease, error) {
 	if key < 0 || key >= len(s.leases) || s.leases[key].occupied || s.leases[key].lease.Generation == math.MaxUint64 || cap(dst) < s.maxChildren || s.hasGroups && groupID == 0 {
 		return nil, SampleLease{}, wire.ErrBody
 	}
 	before := s.pcg
 	fail := func(err error) ([]Spawn, SampleLease, error) { s.pcg = before; return nil, SampleLease{}, err }
 	p := s.placement
-	at := selectBirthMember(s.weights, s.memberCounts, s.total, s.random)
+	at := -1
+	if preferredNPC != 0 {
+		for i, choice := range s.choices {
+			if !choice.group && choice.id == preferredNPC {
+				at = i
+				break
+			}
+		}
+	}
+	if at < 0 {
+		at = selectBirthMember(s.weights, s.memberCounts, s.total, s.random)
+	}
 	choice := s.choices[at]
 	u := BirthUnit{SpawnerID: p.ID, Member: choice.index, Area: p.Area}
 	if p.Area {

@@ -52,6 +52,15 @@ public class TransferManager
         //TaskManager.Instance.Schedule(TransferTickTask, TimeSpan.FromMilliseconds(Delay));
     }
 
+    public void Stop()
+    {
+        if (!_initialized)
+            return;
+
+        TickManager.Instance.OnTick.UnSubscribe(TransferTick);
+        _initialized = false;
+    }
+
     public void SpawnAll()
     {
         lock (ActiveTransfersLock)

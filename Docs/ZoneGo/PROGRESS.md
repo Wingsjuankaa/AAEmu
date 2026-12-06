@@ -762,6 +762,82 @@ La restauración de actores y el evento 3 vivo siguen pendientes; la siguiente
 fase aplicará la lista antes del primer tick usando este modo ya cerrado.
 Véase [evidencia y siguiente implementación](persistent-spawner-identity.v1.md).
 
+## Vigésimo séptimo incremento: restauración persistente en copias World reales
+
+Go aplica la lista completa una sola vez antes de cualquier tick/anuncio en una
+fase vacante de capacidad uno. Prevalida duplicados, pertenencia Zone/mundo,
+modo nativo y capacidades; una capacidad sin implementar no se oculta como un
+placement incompatible. El sampler usa el template NPC guardado antes del sorteo
+ponderado, con fallback normal y sin duplicar miembros del catálogo. Conserva
+leases, reservas, slots y generaciones del ejecutor común; estado distinto de
+1 limpia/desactiva y el anuncio activo exitoso cierra el handler de una vez.
+
+El nuevo perfil `world-persistent-lifecycle-lab-v1` restaura sólo los registros
+guardados. La población ordinaria permanece suspendida aunque llegue un reloj
+completo; Hadir no recibe un reloj inventado. El evento 3 arbitrario durante
+simulación, evento 9, recuperación física parcial y gameplay siguen cerrados.
+Hay negativos de fase tardía/repetida, catálogo/capacidades, batch mixto,
+duplicados, gate de eventos y torre, respuesta tardía después de Stop, y un
+fuzzer nuevo de ownership/drenaje.
+
+La prueba real usa dos WorldInstance creados por el factory de World, con IDs
+devueltos por él. Los IDs arbitrarios 7001/7002 del pase anterior sólo demostraban
+bootstrap, no actores en mundos independientes. Hadir tiene 172 filas: 81 activas
+y 91 inactivas. Se crearon 81 NPC, se mató intencionalmente el worker sin enviar
+retiradas y se comprobó la limpieza de mirrors. La reentrada con otra semilla
+conservó cada template NPC elegido; otra copia simultánea mantuvo su lista
+inicial independiente. La API World comprobó IDs, templates y el InstanceId real
+de Transform, además del ownership del peer. La retirada explícita de ambas
+copias persistió la baja; la siguiente reentrada no creó actores. Las fases
+sumaron 243 creaciones y terminaron sin peers, mirrors ni copias propias.
+Es caché de World en memoria, no recuperación tras reiniciar World ni desde DB.
+
+El auxiliar C# de copias está deshabilitado por defecto y sólo lo habilita el
+Compose privado sin puertos. Se limita a dos Hadir retail, no llama a SpawnAll
+ni a ZoneHost, exige drenaje y no elimina instancias ajenas. El probe enlazado
+pasó 22 condiciones con asignación/peers/jugadores sustituidos, incluida
+concurrencia; la prueba de actores usa World real. Dispose ahora cancela la
+suscripción de tick de TransferManager que antes sobrevivía a la copia.
+
+El World privado se desplegó como
+`sha256:940d9610bf1742a2afa2f6a3712b9e6a4ce460fcb6a230e0f5db8f516353b34f`;
+el worker construido es
+`sha256:384c2ef2ce69b26d38f1c33c596dee367a90cf41c3a28da0dc1b595c5f5f2f3f`.
+Se conservan los anteriores como rollback. Evidencia de actores:
+`artifacts/zonego/persistent-lifecycle/proof-latest.json`, snapshots y logs.
+Todavía no se afirma ahorro de RAM ni equivalencia funcional del mapa.
+
+La comprobación adicional de colección encontró dos copias todavía retenidas
+después de RemoveWorld/Dispose y GC. Se ampliaron los cierres a GimmickManager,
+SphereQuestManager y la tarea periódica de SlaveManager, además de TransferManager.
+El grafo GC localizó dos rutas fuertes desde SkillTlIdManager.AssignedUnit:
+ReleaseId dejaba referencias a los NPC después de liberar sus identificadores.
+Ahora las limpia dentro del mismo lock. El probe enlazado del asignador verificó
+66.003 asignaciones y recolección real de los actores liberados; el código previo
+falla en la prueba. La imagen `a55ddc5b...` pasó las 243 creaciones y recolección
+de ambas copias con NPC (cero referencias débiles vivas). Se retiró el lector
+temporal por reflexión; la imagen final `940d9610...` repitió las 243 creaciones
+y la recolección de ambas copias con cero referencias débiles vivas.
+`managed-memory/retention-cause.json` conserva las rutas positivas y sus hashes;
+`first-world-collection-failure.json` conserva el fallo original. No se deduce
+ahorro de una Zone funcional a partir de esta reparación de lifecycle.
+El pase general anterior llegó a 28 etapas y se detuvo por hashes de procedencia
+que cambiaron al añadir el diagnóstico; no presentarlo como un pase completo.
+Los 88 frames del fixture no cambiaron, sólo el hash de WorldIntegration.
+Las comprobaciones afectadas se repitieron con fuentes fijas: 52 tests Python,
+Go test/vet y 22 condiciones del probe de copias.
+
+El pase final, con fuentes congeladas y World `940d9610...`, terminó verde en
+32 etapas: Go test/vet, 25 fuzzers, 52 tests Python más el de esquema inicial,
+los probes C# (incluidos 22 gates de copias y 66.003 asignaciones de timeline),
+bootstrap, nacimiento/reposición, señales ordinarias/inmediatas, ciclo largo de
+150 segundos y reloj 178/179 con captura TCP independiente. La restauración de
+243 NPC en dos copias reales incluye cero copias retenidas después de Dispose.
+Los intentos anteriores de 28 etapas siguen siendo fallos conservados, no pases
+completos. Checkpoint: `persistent-lifecycle/acceptance-checkpoint-latest.json`.
+La imagen queda en el laboratorio privado; no se habilita gameplay ni se afirma
+equivalencia funcional o ahorro de RAM de una Zone completa.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

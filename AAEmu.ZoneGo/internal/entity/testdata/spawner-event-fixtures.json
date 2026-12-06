@@ -6,7 +6,7 @@
     "AAEmu.WorldServer/AAEmu.World/Core/Packets/ZonePacket.cs": "e4e639145be3ffd98bc14f3fa87dd7c21e0e4dee64e7bc3d62f9ab361011242c",
     "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZNpcSpawnerEventPacket.cs": "e97241109cb978f53ee6eddecebc8efae77154d829da06b0e7cb9a2dfb4ed757",
     "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs": "e66ad159cf41b1ce8f504678d3d63e1807c20e42e5747e306593c1bd2c32c63e",
-    "AAEmu.Game/WorldIntegration.cs": "b852584233391040f2406ce268a546a2a3cdb50f3ceb0dde85a93714e8736339",
+    "AAEmu.Game/WorldIntegration.cs": "966b9b85868b8c69eb6dffc3473389cc1ee10d72b66037d48e9c558056f3be2b",
     "AAEmu.Game/Models/Game/NPChar/NpcSpawnerEvent.cs": "3ae6c3a0c8ab4d89d32edaae24afdc4e7c3cfa5c4dd2f9d4b51b81e8ad1348e2",
     "AAEmu.Game/Models/Game/Units/BaseUnitType.cs": "9b78ed7fb6b9c5118823287c227b200337f1190397c4333604a0b2b933642b3b"
   },

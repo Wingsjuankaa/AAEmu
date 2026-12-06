@@ -183,7 +183,7 @@
         "Población y activación equivalentes al escenario nativo"
       ],
       "progress_ref": "PROGRESS.md",
-      "notes": "Cuatro NPC en dos Zones y perfil adicional de dos NPC 179 con rutas retail, dimensiones/velocidad de modelos reales y seguimiento de terreno, observados desde Transform World. Parada única y retirada sin mirrors huérfanos. Pendientes AI, colisión, activación completa y equivalencia de población."
+      "notes": "Catálogo compartido, población de áreas/grupos, señales y lifecycle por Zone con ownership/leases/slots observados desde World; rutas retail y seguimiento de terreno en perfil separado. Restauración de 172 registros de Hadir (81 activos) en dos WorldInstance reales, reentrada tras desconexión, NPC elegido conservado, aislamiento y baja explícita validados. El teardown se prueba mediante referencias débiles; se corrigieron suscripciones/tareas de copias y referencias de actores liberados en SkillTlIdManager. Ese perfil suspende población ordinaria y no recupera desde DB. Pendientes AI, colisión, activación completa y equivalencia de población nativa."
     },
     {
       "id": "ZG-008",

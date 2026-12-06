@@ -128,6 +128,7 @@ def prepare() -> dict:
                   "restart": "no", "mem_limit": "6g", "cpus": 4,
                   "depends_on": {"db": {"condition": "service_healthy"}},
                   "environment": {"GameContentRoot": "/app/game", "ZoneGameDataRoot": "/native-game",
+                                  "AAEMU_ZONEGO_LAB_INSTANCES": "1",
                                   "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT": "1", "DOTNET_CLI_TELEMETRY_OPTOUT": "1"},
                   "volumes": [bind(root / "world/Config.json", "/app/Config.json"),
                               bind(root / "game/Config.json", "/app/game/Config.json"),
