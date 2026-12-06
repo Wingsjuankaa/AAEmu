@@ -37,6 +37,9 @@ no extrapola esos resultados a la RAM de una Zone.
 La [consulta IEEE de un modifier archivado](../Docs/ZoneGo/archived-area-query-ieee-lab.v1.md)
 añade una primitiva sin callers en el worker; mantiene pendientes MXCSR retail,
 instancias trasladadas, selección de áreas y física.
+El [adaptador de offset XY](../Docs/ZoneGo/archived-area-offset-ieee-lab.v1.md)
+reproduce las sumas float32 del loader sin copiar los puntos por contexto;
+el origen operativo y la equivalencia de una instancia completa siguen pendientes.
 
 Las [consultas experimentales de terreno](../Docs/ZoneGo/terrain-source-surface.v1.md)
 conservan las rejillas originales y comparten un buffer por celda. Se verificaron

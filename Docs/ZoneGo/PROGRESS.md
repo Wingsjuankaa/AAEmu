@@ -967,6 +967,27 @@ dinámicos y propiedades reales del agente. No se implementa ni habilita un
 backend de colisión por completar estos contratos estáticos. Evidencia:
 `artifacts/zonego/native-navigation/physics-query/final-manifest.v1.json`.
 
+## Incremento 32: offsets de áreas compartidas
+
+La consulta con offset XY aplica las sumas float32 a los vértices sin copiar
+su lista por instancia. Se conserva un contraejemplo que demuestra por qué
+restar sólo el offset al query cambia el resultado. La API raw mantiene su
+semántica, incluidos los signos de cero; la API offset reproduce las sumas
+incluso con cero y no altera Z. Una revisión independiente detectó y cerró
+el orden de validación de overflow antes de descartar por altura.
+
+Pasan 175 comparaciones con representación materializada, multi-modifier,
+16 contextos concurrentes, negativos y cero asignaciones. Tests/vet de todo
+el módulo y los fuzzers finales offset/raw pasaron 162.313/197.600 casos.
+Worker `81f65eef...` pasó smoke, áreas retail y rutas con World privado;
+World sigue en `46ceadb8...`, sin peers ni NPC de prueba al terminar.
+[Alcance y evidencia](archived-area-offset-ieee-lab.v1.md).
+
+No hay callers de gameplay ni equivalencia completa de instancias aceptada.
+El origen operativo, MXCSR, selección/IDs y física continúan pendientes. Las
+32/36 etapas de pases anteriores conservan su alcance y sus archivos inmutables;
+estos checks focalizados no se presentan como otro pase general completo.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

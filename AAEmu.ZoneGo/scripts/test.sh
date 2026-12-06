@@ -20,6 +20,7 @@ go test '-run=^$' -fuzz=FuzzWorldDefinition -fuzztime="${fuzz_seconds}s" ./inter
 go test '-run=^$' -fuzz=FuzzHeightmap -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' -fuzz=FuzzAreaBlock -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' -fuzz=FuzzArchivedModifierIEEE -fuzztime="${fuzz_seconds}s" ./internal/geometry
+go test '-run=^$' -fuzz=FuzzArchivedModifierOffsetIEEE -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' -fuzz=FuzzNPCSnapshot -fuzztime="${fuzz_seconds}s" ./internal/entity
 go test '-run=^$' -fuzz=FuzzUnitMoves -fuzztime="${fuzz_seconds}s" ./internal/wire
 go test '-run=^$' -fuzz=FuzzScene -fuzztime="${fuzz_seconds}s" ./internal/placement

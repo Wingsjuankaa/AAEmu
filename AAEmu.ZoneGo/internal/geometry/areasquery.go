@@ -20,6 +20,10 @@ var ErrAreaQueryArithmetic = errors.New("archived area IEEE query produced a non
 // overlapping-area selection, offsets, physics and waypoint use remain outside
 // this API. Native MXCSR parity is unverified; no worker calls this method.
 func (b *AreaBlock) ContainsArchivedModifierIEEE(row int, point Vec3) (bool, error) {
+	return b.containsArchivedModifierFrameIEEE(row, point, areaQueryFrameIEEE{})
+}
+
+func (b *AreaBlock) containsArchivedModifierFrameIEEE(row int, point Vec3, frame areaQueryFrameIEEE) (bool, error) {
 	if b == nil {
 		return false, ErrAreaBlock
 	}
@@ -30,6 +34,18 @@ func (b *AreaBlock) ContainsArchivedModifierIEEE(row int, point Vec3) (bool, err
 	if !finiteVector(point) {
 		return false, ErrAreaQueryNonfinite
 	}
+	if frame.applyOffset && (!finite(frame.offset.X) || !finite(frame.offset.Y)) {
+		return false, ErrAreaQueryNonfinite
+	}
+	var bounds Bounds
+	if frame.applyOffset {
+		// The loader prepares translated vertices before any later Z query.
+		// Reject an invalid translated frame even when this query is outside Z.
+		bounds, err = b.areaQueryBoundsFrameIEEE(index, frame)
+		if err != nil {
+			return false, err
+		}
+	}
 	o := int(index.start) + 4 + int(index.nameBytes)
 	height, maxZ, minZ := f32(b.data, o+17), f32(b.data, o+25), f32(b.data, o+29)
 	if !finite(height) || !finite(maxZ) || !finite(minZ) {
@@ -38,20 +54,29 @@ func (b *AreaBlock) ContainsArchivedModifierIEEE(row int, point Vec3) (bool, err
 	if height > math.Float32frombits(0x3727c5ac) && (minZ > point.Z || point.Z > maxZ) {
 		return false, nil
 	}
-	bounds, err := b.areaQueryBoundsIEEE(index)
-	if err != nil {
-		return false, err
+	if !frame.applyOffset {
+		bounds, err = b.areaQueryBoundsFrameIEEE(index, frame)
+		if err != nil {
+			return false, err
+		}
 	}
-	return b.areaQueryXYIEEE(index, point, &bounds)
+	return b.areaQueryXYFrameIEEE(index, point, &bounds, frame)
 }
 
 // Native 31091200 seeds; 310430d0 copies the new component on an equal compare,
 // including either sign of zero. These are not the diagnostic RecordBounds.
 func (b *AreaBlock) areaQueryBoundsIEEE(index areaRecordIndex) (Bounds, error) {
+	return b.areaQueryBoundsFrameIEEE(index, areaQueryFrameIEEE{})
+}
+
+func (b *AreaBlock) areaQueryBoundsFrameIEEE(index areaRecordIndex, frame areaQueryFrameIEEE) (Bounds, error) {
 	const seed float32 = 9_999_999
 	result := Bounds{Vec3{seed, seed, seed}, Vec3{-seed, -seed, -seed}}
 	for i := 0; i < int(index.pointCount); i++ {
-		p := vector(b.data, int(index.points)+12*i)
+		p, err := b.areaQueryPointFrameIEEE(index, i, frame)
+		if err != nil {
+			return Bounds{}, err
+		}
 		if !finiteVector(p) {
 			return Bounds{}, ErrAreaQueryNonfinite
 		}
@@ -80,6 +105,10 @@ func (b *AreaBlock) areaQueryBoundsIEEE(index areaRecordIndex) (Bounds, error) {
 // The optional bbox matches the lower-level 3102d2b4 helper. The public modifier
 // query always supplies its derived bbox, as native AreaContains does.
 func (b *AreaBlock) areaQueryXYIEEE(index areaRecordIndex, point Vec3, bounds *Bounds) (bool, error) {
+	return b.areaQueryXYFrameIEEE(index, point, bounds, areaQueryFrameIEEE{})
+}
+
+func (b *AreaBlock) areaQueryXYFrameIEEE(index areaRecordIndex, point Vec3, bounds *Bounds, frame areaQueryFrameIEEE) (bool, error) {
 	if bounds != nil && (point.X < bounds.Min.X || point.X >= bounds.Max.X || point.Y < bounds.Min.Y || point.Y >= bounds.Max.Y) {
 		return false, nil
 	}
@@ -90,7 +119,14 @@ func (b *AreaBlock) areaQueryXYIEEE(index areaRecordIndex, point Vec3, bounds *B
 		if j == count {
 			j = 0
 		}
-		a, next := vector(b.data, int(index.points)+12*i), vector(b.data, int(index.points)+12*j)
+		a, err := b.areaQueryPointFrameIEEE(index, i, frame)
+		if err != nil {
+			return false, err
+		}
+		next, err := b.areaQueryPointFrameIEEE(index, j, frame)
+		if err != nil {
+			return false, err
+		}
 		if !((next.Y <= point.Y && point.Y < a.Y) || (a.Y <= point.Y && point.Y < next.Y)) {
 			continue
 		}
