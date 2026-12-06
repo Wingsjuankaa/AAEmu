@@ -943,6 +943,30 @@ conservando su fallo y los pasos previos exitosos. No es otro pase general de
 36 etapas ni una prueba de transitabilidad waypoint. Worker `00bcd1d1...`;
 World privado sigue en `46ceadb8...`. No se habilitó una capacidad de gameplay.
 
+## Incremento 31: contratos físicos del consumidor AI
+
+Se importó una sola vez el módulo Physics dedicado de 2.192.384 bytes en un
+índice propio de 31.573.238 bytes; las consultas siguientes son read-only.
+No se ejecutó una DLL ni se copiaron los otros índices. Diez funciones y
+9.085 instrucciones quedaron contrastadas con el PE original. La extensión
+del exportador pasó regresiones reales de AI, 3dEngine y x2game; 87 tests
+Python, incluidos los límites del selector Physics, pasaron en Linux Docker.
+
+El [contrato físico AI](native-physics-query-contract.v1.md) distingue máscaras
+de entidades, filtros de pieza y flags del rayo. El mismo número 0x2000f tiene
+papeles diferentes en RWI y PWI: no debe reutilizarse como un enum común.
+Quedaron cerrados el camino síncrono usado por AI, requireAll/requireAny,
+condiciones de descarte y los retornos consumidos por suelo y passability.
+La caja rechaza un contacto aceptado; la búsqueda de suelo exige una distancia
+positiva y no acepta el contacto inicial de distancia cero.
+
+La entidad especial consultada por bit 8 llega a un método de CHeightfield,
+pero falta demostrar su vínculo concreto con los assets cargados. También
+siguen pendientes kernels de tangencia/penetración, carga física completa,
+dinámicos y propiedades reales del agente. No se implementa ni habilita un
+backend de colisión por completar estos contratos estáticos. Evidencia:
+`artifacts/zonego/native-navigation/physics-query/final-manifest.v1.json`.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

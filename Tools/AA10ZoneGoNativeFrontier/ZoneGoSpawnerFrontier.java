@@ -25,11 +25,13 @@ public class ZoneGoSpawnerFrontier extends GhidraScript {
         boolean engine = engineImport || args[1].equals("engine-view");
         boolean ai = args[1].startsWith("ai-");
         boolean aiImport = args[1].equals("ai-import") || args[1].equals("ai-import-symbols");
-        String moduleName = ai ? "cryaisystem_dedicate.dll" : engine ? "cry3dengine_dedicate.dll" : "x2game-dev_dedicate.dll";
-        DefaultProjectData view = engineImport || aiImport ? null : new DefaultProjectData(new ProjectLocator("/project", ai ? "ZoneGoNavigationAI" : engine ? "ZoneGoEngineClock" : "AA10ZoneServer"), false, false);
+        boolean physicsImport = args[1].equals("physics") || args[1].equals("physics-import");
+        boolean physics = physicsImport || args[1].equals("physics-view");
+        String moduleName = physics ? "cryphysics_dedicate.dll" : ai ? "cryaisystem_dedicate.dll" : engine ? "cry3dengine_dedicate.dll" : "x2game-dev_dedicate.dll";
+        DefaultProjectData view = engineImport || aiImport || physicsImport ? null : new DefaultProjectData(new ProjectLocator("/project", physics ? "ZoneGoPhysics" : ai ? "ZoneGoNavigationAI" : engine ? "ZoneGoEngineClock" : "AA10ZoneServer"), false, false);
         Program program = null;
         try {
-            if (engineImport || aiImport) {
+            if (engineImport || aiImport || physicsImport) {
                 program = currentProgram;
                 if (program == null || !program.getName().equals(moduleName)) throw new IllegalStateException("Expected bounded module import");
             } else {
@@ -40,7 +42,7 @@ public class ZoneGoSpawnerFrontier extends GhidraScript {
                     .orElseThrow(() -> new IllegalStateException("Expected dedicate program missing"));
                 program = (Program) target.getReadOnlyDomainObject(this, DomainFile.DEFAULT_VERSION, monitor);
             }
-            String expected = ai ? "a740d58c6a3c851d84967e9513125c48b9326cbb70462ad1f57e6e60aadfe921" : engine ? "5e22f8338d6e146939f4f22fc0531d78c7c2313547a1863cadb2cb5e3b8d3caf" : "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a";
+            String expected = physics ? "b558cd33b93177d3163ecf483368e3c7a0612507257ad73bc87a73ee872e2e20" : ai ? "a740d58c6a3c851d84967e9513125c48b9326cbb70462ad1f57e6e60aadfe921" : engine ? "5e22f8338d6e146939f4f22fc0531d78c7c2313547a1863cadb2cb5e3b8d3caf" : "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a";
             if (!expected.equalsIgnoreCase(program.getExecutableSHA256()))
                 throw new IllegalStateException("Unexpected analyzed binary SHA256: " + program.getExecutableSHA256());
             Map<String,Object> result = new LinkedHashMap<>();
@@ -49,10 +51,11 @@ public class ZoneGoSpawnerFrontier extends GhidraScript {
             result.put("language", program.getLanguageID().toString());
             result.put("base", program.getImageBase().toString());
             result.put("function_count", program.getFunctionManager().getFunctionCount());
-            result.put("project_read_only", !engineImport && !aiImport);
+            result.put("project_read_only", !engineImport && !aiImport && !physicsImport);
             result.put("engine_import", engineImport);
             result.put("owned_engine_project", engine);
             if (ai) { result.put("owned_ai_project", true); result.put("ai_import", aiImport); }
+            if (physics) { result.put("owned_physics_project", true); result.put("physics_import", physicsImport); }
             if (args[1].equals("symbols") || ai && args[1].endsWith("-symbols")) {
                 List<Object> matches = new ArrayList<>();
                 SymbolIterator symbols = program.getSymbolTable().getAllSymbols(true);
@@ -91,7 +94,7 @@ public class ZoneGoSpawnerFrontier extends GhidraScript {
                     }
                 }
                 result.put("symbols", matches);
-            } else if (args[1].equals("decompile") || engine || ai) {
+            } else if (args[1].equals("decompile") || engine || ai || physics) {
                 List<Object> functions = new ArrayList<>();
                 DecompInterface decompiler = new DecompInterface();
                 try {
@@ -100,7 +103,7 @@ public class ZoneGoSpawnerFrontier extends GhidraScript {
                         var address = program.getAddressFactory().getDefaultAddressSpace().getAddress(args[i]);
                         Function f = program.getFunctionManager().getFunctionContaining(address);
                         if (f == null) throw new IllegalStateException("No function at " + address);
-                        DecompileResults d = decompiler.decompileFunction(f, 45, monitor);
+                        DecompileResults d = decompiler.decompileFunction(f, physics ? 120 : 45, monitor);
                         if (!d.decompileCompleted()) throw new IllegalStateException(d.getErrorMessage());
                         List<Object> assembly = new ArrayList<>();
                         List<Object> strings = new ArrayList<>();

@@ -167,7 +167,7 @@
         "Sin servicio retail oculto conservando el coste base"
       ],
       "progress_ref": "PROGRESS.md",
-      "notes": "NetMission/vértices/heightmap de bloques reales 179 contrastados con C#; consultas y coordenadas integradas con movimiento World. Tipo NetMission uint16 confirmado y corregido; lector compacto AreaBlock y encabezado C# 8+8+1 contrastados con layout original, 349 registros/9404 puntos/13 modifiers. Reglas y consultas físicas nativas documentadas; proyección triangular sigue siendo política de laboratorio. Pendientes tránsito tipo4, backend/geometría física, unión de bloques y paridad nativa. Ver native-navigation-acceptance.v1.md."
+      "notes": "NetMission/vértices/heightmap de bloques reales 179 contrastados con C#; consultas y coordenadas integradas con movimiento World. Tipo NetMission uint16 confirmado y corregido; AreaBlock y encabezado C# 8+8+1 contrastados con layout original,349registros/9404puntos/13modifiers. Consulta archivadaIEEE aceptada sólo en laboratorio; MXCSR/instancias/selección regional pendientes. ABI físico y filtros/resultados AI de ray/PWI cerrados por10funciones originales; kernels y vínculo assets→geometría física siguen pendientes. Proyección triangular continúa como política de laboratorio. Pendientes tránsito tipo4, backend completo, unión de bloques y paridad nativa. Ver native-navigation-acceptance.v1.md y native-physics-query-contract.v1.md."
     },
     {
       "id": "ZG-007",

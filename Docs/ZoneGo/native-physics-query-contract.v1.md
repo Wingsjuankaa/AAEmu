@@ -1,0 +1,130 @@
+# Contrato nativo de consultas físicas AA10, v1
+
+Estado: reconstrucción estática acotada. No habilita suelo, tránsito WaypointHuman ni pathfinding en Go. Este cierre distingue el contrato de los consumidores de la matemática geométrica que todavía no se ha reproducido.
+
+## Identidad y evidencia
+
+Módulo leído: `cryphysics_dedicate.dll`, 2.192.384 bytes, SHA-256 `b558cd33b93177d3163ecf483368e3c7a0612507257ad73bc87a73ee872e2e20`, ImageBase `0x35000000`. Las VA siguientes pertenecen exclusivamente a esa identidad; RVA = VA − ImageBase.
+
+Evidencia en `E:/AAEmu/rama_10/artifacts/zonego/native-navigation/physics-query`:
+
+| Export JSON | Funciones (VA) | Dependencia concreta |
+| --- | --- | --- |
+| `import-5577d84859.json` | 351aa730, 350964f0 | Dos entradas solicitadas inicialmente |
+| `view-d792158843.json` | 35093100, 351ac640 | Virtual +208 del wrapper; callback de la enumeración del rayo |
+| `view-c0e30fadcb.json` | 35151f20, 351abc10 | Virtual +50 de caja/esfera; reducción de contactos de rayo |
+| `view-63ab9f40cf.json` | 3514fd70, 350961e0 | Delegación de Intersect; copia de parámetros de intersección |
+| `view-6cdb308ba8.json` | 351a9ba0, 35084680 | Camino especial bit8 del rayo; enumeración de entidades para primitivas |
+
+Cada export conserva instrucciones, bytes, pseudocódigo, llamadas y rangos referenciados, acompañado por `*-manifest.json` y logs. El verificador contrasta cada instrucción y cada rango de datos exportado con el PE montado de sólo lectura. `shape-dispatch-pe.v1.json` conserva punteros y RTTI adicionales leídos directamente del mismo PE. `query-contract-evidence.v1.json` resume identidades, métricas, contratos y anclas de instrucciones; no reemplaza los exports.
+
+Se importó ese módulo una sola vez a un proyecto propio, `physics-project/ZoneGoPhysics`; tamaño total observado 31.573.238 bytes, por debajo de 256 MiB. Las cuatro consultas posteriores abrieron ese índice de sólo lectura, sin reimportar ni copiar otros índices. Docker Linux: CPU2, RAM3GiB, sin red; ninguna DLL del juego ejecutada y ninguna copia completa de cliente/runtime.
+
+El primer import terminó antes de la revisión del wrapper: su manifiesto conserva honestamente el Python inicialmente usado y el hash CRLF del Java de ese momento. `wrapper-revision-2.json` registra la revisión posterior, sin import activo; `import-5577d84859-pinned-python-verification.json` vuelve a verificar sus bytes con la imagen fijada. El wrapper actual fija el ID inmutable local `sha256:67fd5f7b4b120eaa3308775fe87aff98a2492287576bd6656ef785d54a1b5605` (Python3.13 Alpine), y permite importar el validador de selectores sin asumir las rutas del entorno.
+
+El helper compartido conserva las interfaces anteriores. `shared-helper-legacy-regression.v1.json` demuestra instrucciones, datos referenciados y pseudocódigo idénticos frente a las aceptaciones previas de AI (310430d0/31091200), 3dEngine (300add60/300b73a0) y x2game (3933ed40/393654b0), mediante exports nuevos y sin sobrescribir los de aceptación. Hash actual Java: `16ba11f9caabce20946ed1c62021d97cae0db3e567b408eb9991f52a177d4664`. Pruebas de sintaxis, seis selecciones inválidas e import shallow del validador constan en `wrapper-contract-checks.v1.json`.
+
+## Receiver e interfaz ya demostrados
+
+El documento congelado `navigation-physics-backend.v1.md` conserva la cadena AI Env+70 → CSystem+C0 → factory dedicada → CPhysicalWorld. Su vtable primaria `351f0af8`, con IPhysicalWorld en offset0, contiene:
+
+| Slot de IPhysicalWorld | Función | RVA |
+| --- | --- | --- |
+| +150 | 351aa730, RayWorldIntersection | 001aa730 |
+| +160 | 351a9ba0, camino especial del rayo | 001a9ba0 |
+| +200 | 350964f0, empaquetador PrimitiveWorldIntersection | 000964f0 |
+| +208 | 35093100, cuerpo de la consulta de primitivas | 00093100 |
+
+Los nombres RayWorldIntersection/PrimitiveWorldIntersection tienen soporte en los consumidores y literales nativos; no se asignaron los números mediante headers de otra versión de CryEngine. La variante local modificada de crysystem.dll y su contraste por rango con backup quedan delimitados en el documento anterior; esta investigación no cambia esa DLL ni eleva la procedencia del backup.
+
+## Rayo: estructura, filtros y resultado
+
+En `351aa730` la petición usa originXYZ+18/+1c/+20, deltaXYZ+24/+28/+2c, entityMask+30, rayFlags+34, hitsPtr+38, capacidad+40, puntero opcional de cache+48, nSkip+50 y skipList+58. El cuarto argumento externo distingue caminos de bloqueo/buffers; AI pasa4. No se deduce de ese número el hilo real de ejecución.
+
+Delta de longitud cuadrada <=0, o world+318 nulo, retorna0 antes de la consulta. RayFlags bit0x800 toma la rama de encolado, copia una petición con ese bit borrado y retorna1 como estado de cola. El rayo de suelo AI usa flags0x2000f, de modo que sigue el camino síncrono. No interpretar el retorno de la rama de cola como un impacto.
+
+Los registros de hit tienen stride0x50; antes de buscar se siembra distancia float1e10 y se limpia el puntero collider. `351ac640` selecciona clases de entidad usando el índice de tres bits de la celda y entityMask, evita marcas de entidades omitidas y consulta piezas transformadas de la entidad. Para cada pieza en `entity+118 + partIndex*0x88`, flags de pieza están en +50. Se exige:
+
+```text
+(partFlags & requireAll) == requireAll
+(partFlags & requireAny) != 0
+```
+
+El estado del rayo se ubica desde local_2b8 del caller: +110=local_1a8=requireAll, +114=local_1a4=requireAny. Su construcción nativa es:
+
+- requireAll = rayFlags >>16; si es0 se sustituye por0x8000.
+- Si rayFlags&0x40, requireAll |=1.
+- Si rayFlags&0x400 está ausente, requireAny=0xfdff.
+- Si está presente, requireAny=requireAll y requireAll=0.
+- El callback de reducción recibe rayFlags^0x200; esta operación no cambia el nibble bajo ni los bits0x80/0x100/0x1000 aquí discutidos.
+
+Para flags AI0x2000f: requireAll=2 y requireAny=0xfdff. Por tanto, en este camino de piezas basta/exige el bit0x2; 0xfdff también contiene ese bit. Es una operación sobre flags de pieza nativos, sin nombre de enum extrapolado.
+
+`351abc10` recorre contactos stride0x88 y sólo admite una distancia double estrictamente menor que la distancia float retenida. Calcula dot(normal, dirección transformada); flags0x80 y0x100 activan dos descartes por signo distintos. Ambos están ausentes en AI0x2000f.
+
+El mismo reducer transforma el ID de material mediante35037930 y lee `world+4968 + (mappedMaterial&0x1ff)*4`, cuyo nibble bajo compara con rayFlags&0xf. El bit0x1000 puede alterar ese umbral según flags de pieza. Para AI0x2000f el umbral es15 y bit0x1000 está ausente: el nibble de material siempre queda <=15 y no entra en la rama pierceable de este reducer. No hace falta inventar una regla de permeabilidad por material para este caso concreto; la tabla todavía participa en IDs/resultados y no queda decodificada completa.
+
+Al final de `351aa730`, distancia del primer hit <=float1e9 cuenta como hit. Si no lo es, escribe distancia−1 y punto origin+delta, y el primer hit no cuenta. Capacidad AI=1 elimina la utilidad de las ramas de ordenación/copia de impactos extra; el resultado entero expresa cuántos hits se conservaron en el camino síncrono. El consumidor AI sólo utiliza el punto cuando obtiene un hit. Los campos puntoXYZ son +24/+28/+2c, normalXYZ+30/+34/+38 y colliderPtr+8.
+
+## Camino especial bit8 y broadphase de primitivas
+
+AI entityMask0x10107 incluye bit8. En el rayo, si world+620[slot] existe, se llama351a9ba0 antes de enumerar entidades normales; éste consulta la geometría referida por la primera pieza de esa entidad y puede acortar delta al punto alcanzado. Un contacto con ID signed en +34 negativo se descarta salvo flags&0x20; AI0x2000f carece de0x20.
+
+Su callee35156e20 aparece exactamente como slot+50 de vtable351f2148. RTTI COL351f5888 (offset0) apunta al descriptor35209878 `.?AVCHeightfield@@`; bytes/punteros están conservados en `shape-dispatch-pe.v1.json`. Esto reconoce la clase de la rutina compilada. No observa una instancia runtime ni demuestra por sí solo qué archivo del mundo construyó la instancia particular world+620.
+
+La consulta de primitivas llama35084680 con bbox barrido y entityMask cuando no recibe una lista explícita negativa. Este enumerador exige los índices de mundo +3d0/+318 disponibles, usa clases de celda por bits0..7, evita entidades marcadas/omitidas y realiza el filtrado geométrico de cajas. Además, para entityMask&0x10000, en la rama ordinaria exige que alguna pieza de la entidad tenga `partFlags &0xffb !=0`; no basta sólo el filtro final de Intersect. También añade la entidad especial world+620 si bit8 está activo. Se conservan sus ramas de cache, sustitución de entidad y bookkeeping; no se afirma que entityMask tenga idéntico significado en todos los consumidores.
+
+Para AI no hay una lista arbitraria de piezas archivadas que reemplace estos índices: hacen falta entidades físicas, piezas y geometrías asociadas, flags, transformaciones y la instancia especial además del terreno visual. Los nombres de clase e índices de los chunks del cliente no satisfacen solos este contrato.
+
+## Primitivas: empaquetado y filtros distintos de rayFlags
+
+`350964f0` inicializa a cero una petición de0x60 bytes y llama IPhysicalWorld+208 con el literal PrimitiveWorldIntersection. Layout demostrado por stores y sus lecturas en35093100:
+
+| Offset | Dato |
+| --- | --- |
+| +00/+08 | argumento opcional y entero asociado |
+| +18 | primitiveID |
+| +20 | puntero a los datos de la primitiva |
+| +28/+2c/+30 | deltaXYZ |
+| +34 | entityMask |
+| +38 | puntero opcional de salida de contactos |
+| +40 | requireAll de flags de pieza |
+| +44 | requireAny de flags de pieza |
+| +48 | parámetros de intersección opcionales |
+| +50/+58 | cantidad/lista de entidades a omitir o lista explícita según signo |
+
+**No son rayFlags** los valores en +40/+44. El bit0x800 que selecciona cola en35093100 se consulta en entityMask+34; AI0x10107 no lo tiene.
+
+35093100 reconoce primitiveID0 (CBoxGeom),4 (CSphereGeom),5 (CCylinderGeom),6 (CCapsuleGeom). Para0 extrae el centro en primitive+28; para4/5/6 toma centroXYZ al principio. Lo pone temporalmente a cero al preparar la geometría local y restaura los datos del caller. Calcula bbox y envolvente con delta antes de obtener candidatos. No se cambia la identidad de los IDs mediante analogía con otro motor.
+
+El bucle de piezas de35093100 aplica literalmente las dos operaciones requireAll/requireAny anteriores a partFlags+50. Para los consumidores AI ya exportados:
+
+| Consumidor AI | primitiveID | delta | entityMask | requireAll | requireAny | params |
+| --- | --- | --- | --- | --- | --- | --- |
+| Fallback de suelo por esfera,3100a9b4 | 4 | tramo de descenso | 10107 | 0 | 2000f | null |
+| Caja final passability,3100c174 | 0 | 0,0,0 | 10107 | 0 | 3 | bloque local |
+
+Por ello el0x2000f de la esfera es una máscara OR de flags de pieza, mientras el0x2000f del rayo participa en umbral de materiales, flags de raycast y construcción de las dos máscaras. Tratarlos como un enum compartido alteraría el contrato.
+
+Las dos vtables de consulta tienen el mismo slot+50=35151f20: caja351ef8a8 → puntero en351ef8f8, esfera351ee968 → puntero en351ee9b8, bytes little endian `201f153500000000`. Esa función selecciona3514fd70 si la geometría del otro lado devuelve0 por virtual+178; en el otro camino consulta primitivas/árboles y tablas de dispatch nativas. Se conservaron ambos cuerpos, pero no se eleva a equivalencia un kernel genérico externo.
+
+## Resultado, contacto inicial y límites de lo demostrado
+
+Aunque el decompilador asigna void a35093100/350964f0, la ABI está demostrada por instrucciones y consumidor:35094c43 hace CVTSD2SS XMM6,XMM0 y35094d49 MOVAPS XMM0,XMM6 antes de RET; el wrapper conserva XMM0 y AI lo compara como float. No es un booleano universal.
+
+Sin params explícitos y con delta no nulo,35093100 configura un barrido, siembra el acumulador double en1e10 y conserva el contacto de menor double `t` estrictamente menor. Al retornar, si el acumulador >=double1e10 lo sustituye por0, luego convierte a float. Sin params y delta cero selecciona la modalidad de primera intersección.
+
+Para la caja AI,350961e0 copia el bloque del caller (no es una selección de defaults del motor). El caller3100c174 pone params+62=1, además de otros bytes/campos conservados en el export AI.35093100 usa ese byte para la salida temprana: después de un Intersect que devuelve contactos aceptados, escribe acumulador=double1 y finaliza. Si no encuentra contactos mantiene0. Por tanto esa consulta concreta responde presencia de contacto; el caller3100c174 permite el tramo sólo cuando resultado<=0. La distancia de penetración no tiene que ser positiva para activar la presencia si Intersect ya informó un contacto.
+
+El fallback de esfera del suelo acepta solamente retorno float>0. Un contacto cuyo `t` final devuelto sea0 no valida suelo; no-hit también retorna0. Esto cierra la decisión del consumidor, **no** la clasificación geométrica de contacto inicial. No está demostrado aquí que toda penetración, tangencia, cara trasera, origen dentro de malla o figura degenerada produzca un valor concreto. Tampoco se ejecutó código del juego para medirlo.
+
+35151f20/3514fd70 contienen dispatch por tipos, árboles y generación/reducción de contactos. Faltan los kernels específicos y los datos concretos de las geometrías del mundo para fijar las fronteras de tangencia y penetración, tolerancias, caras/materiales negativos, geometrías compiladas y posibles fallos/capacidades de buffers. Convertir sólo la comparación final en un test geométrico inventado no completa ese contrato.
+
+## Consumidores siguientes necesarios
+
+1. Vincular los registros de mundo/CGF/compiled physics a las entidades y piezas: geometría, transformaciones, partFlags, material IDs, clasificación de entidad e instancia CHeightfield. El inventario de assets es evidencia de entrada, todavía no este enlace.
+2. Elegir tipos realmente presentes en esas geometrías y seguir sólo sus kernels/árboles concretos para rayos y caja/esfera; conservar las tablas de dispatch que deciden qué implementación se llama.
+3. Extraer vectores estáticos de contrato para fronteras IEEE/tangencia/contacto inicial y contrastarlos con los kernels reconstruidos; no usar un motor genérico como oráculo sin demostrar equivalencia.
+4. Mantener el perfil Go sin consultas WaypointHuman habilitadas hasta satisfacer esas dependencias y las propiedades del agente ya identificadas como frontera independiente.
+
+No hay cambio en Go, World, AI scripts, servicios o runtime por esta investigación. No se prometen equivalencia ni ahorro. El registro horario usa clock__curr_time; último control de consulta conservado:2026-12-06 23:27:53 UTC. La hora de cierre documental y sus hashes quedan en el manifiesto final.
