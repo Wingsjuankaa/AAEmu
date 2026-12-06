@@ -19,11 +19,14 @@ func keyOf(s Spawn) spawnKey { return spawnKey{s.SpawnerID, s.Member, s.Part, s.
 type pendingSpawn struct {
 	spawn Spawn
 	body  []byte
+	slot  int
 }
 type actor struct {
 	snapshot                 NPC
 	factionType, factionID   int32
 	temporaryFaction, flying bool
+	slot                     int
+	x, y, z                  float32
 }
 type Summary struct {
 	Requested           int    `json:"requested"`
@@ -35,6 +38,9 @@ type Summary struct {
 	LastID              uint32 `json:"last_id"`
 	LastTemplate        uint32 `json:"last_template"`
 	LastX, LastY, LastZ float32
+	MovementSamples     int  `json:"movement_samples"`
+	StopSamples         int  `json:"stop_samples"`
+	MotionComplete      bool `json:"motion_complete"`
 }
 
 // Registry is owned exclusively by one session event loop. Shared content has
@@ -44,6 +50,9 @@ type Registry struct {
 	requests         []Spawn
 	pending          map[spawnKey]pendingSpawn
 	actors           map[uint32]*actor
+	ordered          []*actor // Stable request order; no map iteration or per-tick sort.
+	moveScratch      []wire.UnitMove
+	labMotionStep    int
 	stats            Summary
 	started, retired bool
 }
@@ -53,6 +62,7 @@ func NewRegistry(content *Content, requests []Spawn) (*Registry, error) {
 		return nil, wire.ErrBody
 	}
 	r := &Registry{content: content, requests: append([]Spawn(nil), requests...), pending: map[spawnKey]pendingSpawn{}, actors: map[uint32]*actor{}}
+	r.ordered = make([]*actor, len(requests))
 	seen := map[spawnKey]bool{}
 	for _, s := range requests {
 		if err := content.ValidateSpawn(s); err != nil {
@@ -79,12 +89,12 @@ func (r *Registry) Start() ([]wire.Frame, error) {
 	}
 	r.started = true
 	frames := make([]wire.Frame, 0, len(r.requests))
-	for _, s := range r.requests {
+	for slot, s := range r.requests {
 		f, err := s.AmbientFrame()
 		if err != nil {
 			return nil, err
 		}
-		r.pending[keyOf(s)] = pendingSpawn{s, f.Body}
+		r.pending[keyOf(s)] = pendingSpawn{s, f.Body, slot}
 		frames = append(frames, f)
 	}
 	return frames, nil
@@ -117,7 +127,9 @@ func (r *Registry) Apply(frame wire.Frame) ([]wire.Frame, string, error) {
 			return nil, "", wire.ErrBody
 		}
 		delete(r.pending, key)
-		r.actors[n.ID] = &actor{snapshot: n}
+		a := &actor{snapshot: n, slot: request.slot, x: n.Position.X, y: n.Position.Y, z: n.Position.Z}
+		r.actors[n.ID] = a
+		r.ordered[request.slot] = a
 		r.stats.Created++
 		r.stats.LastID = n.ID
 		r.stats.LastTemplate = n.TemplateID
@@ -140,7 +152,7 @@ func (r *Registry) Apply(frame wire.Frame) ([]wire.Frame, string, error) {
 			return nil, "", wire.ErrBody
 		}
 		if _, exists := r.actors[id]; exists {
-			delete(r.actors, id)
+			r.removeActor(id)
 			r.stats.Removed++
 			if frame.Opcode == 4 {
 				return []wire.Frame{removeFrame(id)}, "npc_despawn_acknowledged", nil
@@ -188,8 +200,15 @@ func (r *Registry) RetireLabActors() ([]wire.Frame, error) {
 	frames := make([]wire.Frame, 0, len(ids))
 	for _, id := range ids {
 		frames = append(frames, removeFrame(id))
-		delete(r.actors, id)
+		r.removeActor(id)
 		r.stats.Removed++
 	}
 	return frames, nil
+}
+
+func (r *Registry) removeActor(id uint32) {
+	if a := r.actors[id]; a != nil {
+		r.ordered[a.slot] = nil
+		delete(r.actors, id)
+	}
 }

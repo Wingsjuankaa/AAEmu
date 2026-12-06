@@ -28,6 +28,7 @@ type Options struct {
 	EntityContent     *entity.Content // Shared immutable catalog, never a shared mutable registry.
 	AmbientSpawns     []entity.Spawn
 	LabRetireAfter    time.Duration // Explicit bounded proof cleanup, not a gameplay policy.
+	LabMotion         *entity.LabMotion
 }
 
 type Event struct {
@@ -52,6 +53,14 @@ func (o Options) validate() error {
 				return err
 			}
 		}
+		if o.LabMotion != nil {
+			if err := o.LabMotion.Validate(o.LabRetireAfter); err != nil {
+				return err
+			}
+		}
+	}
+	if o.LabMotion != nil && len(o.AmbientSpawns) == 0 {
+		return errors.New("lab motion requires owned NPC actors")
 	}
 	return nil
 }
@@ -145,12 +154,56 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 	bootstrapReported := false
 	var npcStarted time.Time
 	actorsRetired := false
+	var motionTicker *time.Ticker
+	var motionDue <-chan time.Time
+	var motionArmed time.Time
+	if opts.LabMotion != nil {
+		motionTicker = time.NewTicker(time.Duration(opts.LabMotion.IntervalMS) * time.Millisecond)
+		motionDue = motionTicker.C
+		defer motionTicker.Stop()
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-joinExpired:
 			return errors.New("laboratory join timeout")
+		case <-motionDue:
+			if actors == nil || actorsRetired || actors.Summary().MotionComplete {
+				continue
+			}
+			ready, err := opts.LabMotion.StartReady()
+			if err != nil {
+				return err
+			}
+			if !ready {
+				continue
+			}
+			state := actors.Summary()
+			if state.Created != state.Requested || state.Pending != 0 {
+				continue
+			}
+			if motionArmed.IsZero() {
+				motionArmed = time.Now()
+				continue
+			}
+			if time.Since(motionArmed) < time.Duration(opts.LabMotion.StartDelayMS)*time.Millisecond {
+				continue
+			}
+			frames, err := actors.StepLabMotion(*opts.LabMotion)
+			if err != nil {
+				return err
+			}
+			for _, f := range frames {
+				if err := write(f); err != nil {
+					return err
+				}
+			}
+			emit("npc_lab_motion_step")
+			if actors.Summary().MotionComplete {
+				motionTicker.Stop()
+				motionDue = nil
+			}
 		case next := <-incoming:
 			if next.err != nil {
 				if ctx.Err() != nil {

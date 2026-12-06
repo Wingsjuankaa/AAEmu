@@ -9,7 +9,8 @@ reciben facciones, relaciones, spawners persistentes y tiempo. Ver
 [perfil y prueba de integración](../Docs/ZoneGo/world-bootstrap-lab.v1.md).
 El [perfil de NPC](../Docs/ZoneGo/npc-lifecycle-lab.v1.md) ya crea y retira entidades
 reales de ambas zonas, con snapshots completos y un catálogo compartido.
-No hay todavía AI, navegación funcional, movimiento ni combate; no se emite `ZoneLoaded`.
+Hay [movimiento programado observado desde World](../Docs/ZoneGo/movement-world-proof.v1.md).
+Faltan AI, navegación con colisión y combate; no se emite `ZoneLoaded`.
 La memoria de estos prototipos no demuestra ahorro de una Zone funcional.
 
 También hay un [catálogo columnar parcial](../Docs/ZoneGo/catalog-format.v1.md):
@@ -43,6 +44,8 @@ Desde el repositorio, en PowerShell:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithRetailTerrain -WithWorldIntegration
 # Añadir creación/retirada de NPC reales en las dos sesiones privadas:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithWorldIntegration -WithNpcIntegration
+# Con la imagen privada de World con observación ya construida/desplegada:
+./Scripts/Test-Aa10ZoneGo.ps1 -WithWorldIntegration -WithNpcIntegration -WithNpcMotion
 ```
 
 El script verifica el inventario, genera fixtures de transporte y ocho de bootstrap usando el encoder

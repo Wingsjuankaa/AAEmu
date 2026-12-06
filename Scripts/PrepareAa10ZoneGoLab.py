@@ -107,6 +107,16 @@ def prepare() -> dict:
 
     logging = {"driver": "json-file", "options": {"max-size": "10m", "max-file": "2"}}
     labels = {"aaemu.task": "zonego", "aaemu.profile": PROFILE_ID}
+    world_image = "aaemu-world:10.0.2.13-r575-local"
+    image_manifest = AA10 / "artifacts/zonego/world-build/image-manifest.json"
+    if image_manifest.exists():
+        built = read_json(image_manifest)
+        if built.get("image") != "aaemu10-zonego:world-lab" or not built.get("package_set_matches_base"):
+            raise ValueError("Unrecognized private World build manifest")
+        inspected = json.loads(subprocess.check_output(["docker", "image", "inspect", built["image"]], text=True))[0]
+        if inspected["Id"] != built["image_id"] or inspected["Config"]["Labels"].get("aaemu.profile") != PROFILE_ID:
+            raise ValueError("Private World image identity mismatch")
+        world_image = built["image"]
     services = {
         "db": {"image": "mysql:8.0.36", "labels": labels, "restart": "no", "mem_limit": "1g", "cpus": 2,
                "environment": {"MYSQL_ROOT_PASSWORD": private["db_password"]},
@@ -114,7 +124,7 @@ def prepare() -> dict:
                            bind(REPO / "SQL/aaemu_game.sql", "/docker-entrypoint-initdb.d/aaemu_game.sql")],
                "healthcheck": {"test": ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -u root --silent"],
                                "interval": "5s", "timeout": "3s", "retries": 30, "start_period": "30s"}, "logging": logging},
-        "world": {"image": "aaemu-world:10.0.2.13-r575-local", "labels": labels,
+        "world": {"image": world_image, "pull_policy": "never", "labels": labels,
                   "restart": "no", "mem_limit": "6g", "cpus": 4,
                   "depends_on": {"db": {"condition": "service_healthy"}},
                   "environment": {"GameContentRoot": "/app/game", "ZoneGameDataRoot": "/native-game",

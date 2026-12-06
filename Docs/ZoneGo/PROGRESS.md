@@ -144,6 +144,25 @@ población. Las variantes pendientes fallan explícitamente; no se ocultan con
 feature flags globales. La memoria de este perfil no se vende como ahorro de
 una Zone funcional. Prueba: `Scripts/Test-Aa10ZoneGo.ps1 -WithWorldIntegration -WithNpcIntegration`.
 
+## Séptimo incremento: movimiento visto por World
+
+Codec Go UnitMoveType contrastado byte a byte con seis variantes C# de producción,
+incluidos flags y campos opcionales. Posiciones y recursos observados desde un
+endpoint World de sólo lectura, por dueño Zone/instancia y con límites.
+
+La imagen privada se recompiló desde Git confirmado + cinco archivos propios,
+excluyendo ediciones C# ajenas pendientes. Sólo se recreó ese World aislado.
+Las dependencias coinciden con la base; cliente y SQLite permanecen read-only.
+
+Cuatro NPC avanzaron 2 m mediante ocho pasos y una sola parada. La API confirmó
+el desplazamiento y la parada, la retirada anterior a desconectar y el contador
+global de mirrors de vuelta al valor inicial. Una barrera de nonce evita tomar
+como inicial una foto tardía. No hay timers por NPC ni stands repetidos.
+Ver [evidencia, límites y reproducción](movement-world-proof.v1.md).
+
+Es movimiento programado de contrato, sin ruta aceptada contra colisión/AI.
+ZG-007 continúa en progreso y el ahorro funcional de memoria sigue sin medirse.
+
 ## Fronteras pendientes de aceptación
 
 ZG-001..006 siguen en progreso. El bootstrap C# real está probado; no es aceptación
@@ -152,12 +171,12 @@ es una decisión explícita de laboratorio aceptada por C#, sin afirmar cadencia
 nativa. El Join usa Zone/instancia; los campos restantes no consumidos se fijan
 explícitamente a cero como identidad Go del perfil.
 
-Hay creación/retirada de NPC ambientales en laboratorio; faltan movimiento, AI,
-colisión, pathfinding y medición de ahorro de una Zone funcional. Faltan capturas
+Hay creación/retirada de NPC ambientales en laboratorio; falta integrar movimiento con AI,
+colisión y pathfinding y medición de ahorro de una Zone funcional. Faltan capturas
 nativas y cerrar el resto de contratos mutadores y capacidades.
 No se anuncia `ZoneLoaded` para ocultar esos huecos.
 
-Siguiente: cerrar coordenadas mundiales, movimiento y navegación de NPC; ampliar
+Siguiente: integrar navegación y geometría real con movimiento de NPC; ampliar
 activación de áreas/grupos y simulación autoritativa por capacidades;
 comparar con el nativo sólo con contenido/carga equivalentes. La arquitectura se
 puede rediseñar, preservando fronteras de autoridad y cambios de gameplay explícitos.

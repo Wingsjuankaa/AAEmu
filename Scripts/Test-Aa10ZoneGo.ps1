@@ -6,6 +6,7 @@ param(
     [switch]$WithRetailGeometry,
     [switch]$WithRetailTerrain,
     [switch]$WithNpcIntegration,
+    [switch]$WithNpcMotion,
     [switch]$WithWorldIntegration
 )
 
@@ -91,6 +92,17 @@ try {
         '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${PSScriptRoot}:/scripts:ro", '-v', "${entityFixtureRoot}:/out", $pythonImage,
         'python', '/scripts/tests/generate_zonego_entity_catalog_fixture.py', '--output', '/out/content.zgpack')
     $stages.Add('production-csharp-npc-fixtures-and-synthetic-content')
+    $movementRoot = Join-Path $artifactRoot 'movement'
+    New-Item -ItemType Directory -Force -Path $movementRoot | Out-Null
+    $movementSdk = @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '1g',
+        '-e', 'DOTNET_CLI_TELEMETRY_OPTOUT=1', '-v', "${repoRoot}:/src:ro", '-v', "${movementRoot}:/out", '-w', '/src', $sdkImage)
+    Invoke-DockerChecked -DockerArguments ($movementSdk + @('dotnet', 'build',
+        'Tools/AA10ZoneGoMovementFixtures/AA10ZoneGoMovementFixtures.csproj', '-c', 'Release', '--artifacts-path', '/out',
+        '--configfile', '/src/Tools/AA10ZoneGoWireFixtures/NuGet.Config'))
+    Invoke-DockerChecked -DockerArguments ($movementSdk + @('dotnet',
+        '/out/bin/AA10ZoneGoMovementFixtures/release/AA10ZoneGoMovementFixtures.dll', '/src', '/out/movement-fixtures.json'))
+    Copy-Item -LiteralPath (Join-Path $movementRoot 'movement-fixtures.json') -Destination (Join-Path $moduleRoot 'internal\wire\testdata\movement-fixtures.json')
+    $stages.Add('production-csharp-unit-movement-fixtures')
     Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '512m',
         '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${repoRoot}:/src:ro", $pythonImage, 'python',
         '-W', 'error::ResourceWarning', '-m', 'unittest', 'discover', '-s', '/src/Scripts/tests', '-p', 'test_aa10_zonego_catalog.py', '-v')
@@ -191,6 +203,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Private World NPC integration proof failed.' }
         $stages.Add('real-ambient-npcs-two-zones-shared-catalog-explicit-retirement')
     }
+    if ($WithNpcMotion) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoNpcProof.py') --with-motion
+        if ($LASTEXITCODE -ne 0) { throw 'Private World movement observation proof failed.' }
+        $stages.Add('world-observed-npc-displacement-stop-and-no-orphan-mirrors')
+    }
     $succeeded = $true
 }
 finally {
@@ -206,6 +223,7 @@ finally {
         with_retail_terrain = [bool]$WithRetailTerrain
         with_private_world_integration = [bool]$WithWorldIntegration
         with_real_npc_integration = [bool]$WithNpcIntegration
+        with_observed_npc_motion = [bool]$WithNpcMotion
         copied_full_clients_or_databases = 0; changed_existing_service_lifecycle = $false
     }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding utf8

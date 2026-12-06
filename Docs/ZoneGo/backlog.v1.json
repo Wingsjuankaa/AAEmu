@@ -183,7 +183,7 @@
         "Población y activación equivalentes al escenario nativo"
       ],
       "progress_ref": "PROGRESS.md",
-      "notes": "Cuatro NPC ambientales reales, dos Zones, un catálogo compartido y retirada explícita verificados contra World privado. Pendientes movimiento, activación completa y equivalencia de población."
+      "notes": "Cuatro NPC en dos Zones, catálogo compartido, movimiento programado confirmado desde Transform World, parada única y retirada sin mirrors huérfanos. Pendientes navegación/collision, activación completa y equivalencia de población."
     },
     {
       "id": "ZG-008",
@@ -454,6 +454,8 @@
     "source_terrain_samples_verified": 271968,
     "terrain_profile": "terrain-source-surface.v1.md",
     "npc_profile": "npc-lifecycle-lab.v1.md",
-    "real_npcs_created_and_retired": 4
+    "real_npcs_created_and_retired": 4,
+    "scripted_motion_world_observed": true,
+    "motion_profile": "movement-world-proof.v1.md"
   }
 }

@@ -24,7 +24,8 @@ type WorldConfig struct {
 		Path   string `json:"path"`
 		SHA256 string `json:"sha256"`
 	} `json:"catalog,omitempty"`
-	RetireAfterSeconds int `json:"retire_after_seconds,omitempty"`
+	RetireAfterSeconds int               `json:"retire_after_seconds,omitempty"`
+	Motion             *entity.LabMotion `json:"lab_motion,omitempty"`
 	Zones              []struct {
 		ZoneID     int32          `json:"zone_id"`
 		InstanceID uint32         `json:"instance_id"`
@@ -59,11 +60,15 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		return errors.New("surplus config JSON")
 	}
-	npcProfile := config.Profile == "world-npc-lab-v1"
+	motionProfile := config.Profile == "world-npc-motion-lab-v1"
+	npcProfile := config.Profile == "world-npc-lab-v1" || motionProfile
 	if (!npcProfile && config.Profile != "world-bootstrap-lab-v1") || config.Endpoint != "world:1240" || len(config.Zones) < 1 || len(config.Zones) > 32 {
 		return errors.New("only isolated World lab profiles with world:1240 are supported")
 	}
 	var content *entity.Content
+	if motionProfile != (config.Motion != nil) {
+		return errors.New("explicit motion profile and parameters must agree")
+	}
 	if npcProfile {
 		if config.Catalog == nil || config.Catalog.Path != "/data/catalog.zgpack" || config.RetireAfterSeconds < 1 || config.RetireAfterSeconds > 3600 || runFor < time.Duration(config.RetireAfterSeconds+2)*time.Second {
 			return errors.New("NPC proof requires shared catalog and bounded retire phase before deadline")
@@ -75,6 +80,11 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 		content, err = entity.NewContent(shared)
 		if err != nil {
 			return err
+		}
+		if config.Motion != nil {
+			if err := config.Motion.Validate(time.Duration(config.RetireAfterSeconds) * time.Second); err != nil {
+				return err
+			}
 		}
 	} else if config.Catalog != nil || config.RetireAfterSeconds != 0 {
 		return errors.New("bootstrap-only profile cannot load NPC content")
@@ -112,6 +122,7 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 			JoinTimeout: 10 * time.Second, WriteTimeout: 3 * time.Second, HeartbeatInterval: time.Second,
 			WorldBootstrap: true, Observe: observer,
 			Profile: config.Profile, EntityContent: content, AmbientSpawns: zone.Spawns, LabRetireAfter: time.Duration(config.RetireAfterSeconds) * time.Second,
+			LabMotion: config.Motion,
 		}
 	}
 	deadline, cancel := context.WithTimeout(ctx, runFor)
@@ -133,6 +144,9 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 				s, exists := retired[key]
 				if !exists || s.Created != s.Requested || s.Rejected != 0 || s.Removed != s.Created || s.Live != 0 || s.Pending != 0 {
 					return errors.New("NPC lifecycle proof incomplete at deadline")
+				}
+				if motionProfile && (!s.MotionComplete || s.MovementSamples != s.Requested*config.Motion.Steps || s.StopSamples != s.Requested) {
+					return errors.New("scripted motion proof incomplete at deadline")
 				}
 			}
 		}

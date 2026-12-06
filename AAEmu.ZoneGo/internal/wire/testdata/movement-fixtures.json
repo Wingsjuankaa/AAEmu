@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "evidence": "Synthetic sentinels from production UnitMoveType writer and reader; not native captures",
+  "game_assembly_sha256": "3e99ca588f3ad29c631d1ff43a84c680cf14b1ae777d2a04cdeb65f77b799f27",
+  "fixtures": [
+    {
+      "name": "ground",
+      "actor_flags": 4,
+      "flags": 2,
+      "body_hex": "010000003322110198badcfe0280f600000091030085b782000400fe1100817ee107f80901020400",
+      "x": -123.25,
+      "y": 456.5,
+      "z": 78.125
+    },
+    {
+      "name": "fall",
+      "actor_flags": 128,
+      "flags": 2,
+      "body_hex": "010000003322110198badcfe0280f600000091030085b782000400fe1100817ee107f80901028000dcfe",
+      "x": -123.25,
+      "y": 456.5,
+      "z": 78.125
+    },
+    {
+      "name": "ground-object",
+      "actor_flags": 32,
+      "flags": 2,
+      "body_hex": "010000003322110198badcfe0280f600000091030085b782000400fe1100817ee107f809010220000356349a788019000000070000725e410bea2110325476",
+      "x": -123.25,
+      "y": 456.5,
+      "z": 78.125
+    },
+    {
+      "name": "hanging-controller",
+      "actor_flags": 64,
+      "flags": 16,
+      "body_hex": "010000003322110198badcfe10efcdab890580f600000091030085b782000400fe1100817ee107f8090102400010325476c4d3e2f1",
+      "x": -123.25,
+      "y": 456.5,
+      "z": 78.125
+    },
+    {
+      "name": "pushed",
+      "actor_flags": 256,
+      "flags": 4,
+      "body_hex": "010000003322110198badcfe0480f600000091030085b782000400fe1100817ee107f80901020001efbeadde",
+      "x": -123.25,
+      "y": 456.5,
+      "z": 78.125
+    },
+    {
+      "name": "all-readable-arms",
+      "actor_flags": 511,
+      "flags": 18,
+      "body_hex": "010000003322110198badcfe12efcdab890580f600000091030085b782000400fe1100817ee107f8090102ff01dcfe0356349a788019000000070000725e410bea2110325476c4d3e2f1efbeadde",
+      "x": -123.25,
+      "y": 456.5,
+      "z": 78.125
+    }
+  ]
+}

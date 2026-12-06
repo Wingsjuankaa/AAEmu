@@ -354,6 +354,9 @@ public static class WorldIntegration
     /// </summary>
     public static Func<IReadOnlyList<WorldZoneConnectionSnapshot>> GetZoneConnectionStatus { get; set; }
 
+    /// <summary>Bounded read-only NPC mirrors owned by an exact joined Zone/instance.</summary>
+    public static Func<uint, uint, int, IReadOnlyList<WorldZoneUnitSnapshot>> GetZoneUnitStatus { get; set; }
+
     /// <summary>Requests every loaded Zone to move its authoritative day-cycle clock.</summary>
     public static Action<float> RelayTimeOfDayToZones { get; set; }
 

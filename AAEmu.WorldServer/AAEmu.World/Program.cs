@@ -116,6 +116,7 @@ public static class Program
             .OrderBy(zone => zone.ZoneId)
             .ThenBy(zone => zone.SessionId)
             .ToArray();
+        WorldIntegration.GetZoneUnitStatus = ZoneUnitDiagnostics.Snapshot;
         // Shared day → main_world dedicades only (instances own a local noon-start clock).
         WorldIntegration.RelayTimeOfDayToZones = hour =>
         {
@@ -1584,6 +1585,7 @@ public static class Program
             WorldIntegration.StopInstanceZoneHost = null;
             WorldIntegration.ZoneHostSpawnEnabled = false;
             WorldIntegration.GetZoneConnectionStatus = null;
+            WorldIntegration.GetZoneUnitStatus = null;
             WorldIntegration.RelayTimeOfDayToZones = null;
             WorldIntegration.OnZoneTimeOfDay = null;
             WorldIntegration.BindInstanceTimeOfDayBeforeLoad = null;

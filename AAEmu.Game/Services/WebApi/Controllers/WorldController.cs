@@ -71,6 +71,26 @@ internal class WorldController : BaseController
             zones));
     }
 
+    [WebApiGet("/api/world/zone-units")]
+    public HttpResponse GetZoneUnits(HttpRequest request)
+    {
+        var query = ParseQueryString(request.Url);
+        if (!uint.TryParse(query.Get("zone_id"), out var zoneId) || zoneId == 0 ||
+            !uint.TryParse(query.Get("instance_id"), out var instanceId) ||
+            !int.TryParse(query.Get("limit"), out var limit) || limit is < 1 or > 1024)
+            return BadRequestJson(new { Error = "Require zone_id > 0, instance_id >= 0 and limit 1..1024." });
+
+        return OkJson(new
+        {
+            ServerTimeUtc = DateTime.UtcNow,
+            ZoneId = zoneId,
+            InstanceId = instanceId,
+            TotalMirroredNpcs = WorldManager.Instance.GetWorlds()
+                .Sum(world => world.GetAllNpcs().Count(npc => npc.IsZoneMirror)),
+            Units = WorldIntegration.GetZoneUnitStatus?.Invoke(zoneId, instanceId, limit) ?? []
+        });
+    }
+
     [WebApiGet("/api/world/chat-events")]
     public HttpResponse GetChatEvents(HttpRequest request)
     {

@@ -1,0 +1,15 @@
+FROM mcr.microsoft.com/dotnet/sdk@sha256:cc02b814237a76c4735fb6eeee87181597b5e56f2ce458a435e527674d91f4d7 AS build
+ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1 DOTNET_PROCESSOR_COUNT=2
+WORKDIR /src
+COPY . .
+RUN --mount=type=cache,id=aaemu10-zonego-nuget,target=/root/.nuget/packages,sharing=locked dotnet build AAEmu.WorldServer/AAEmu.World/AAEmu.World.csproj -c Release -o /out/world -p:CopyLocalLockFileAssemblies=false
+
+# Reuse the known runtime/dependencies; add only rebuilt project assemblies.
+# The driver verifies that the dependency package sets are unchanged.
+FROM aaemu10-zonego:world-base-28822577 AS world-lab
+LABEL aaemu.task="zonego" aaemu.profile="aaemu10-zonego-lab-v1"
+COPY --from=build /out/world/AAEmu.Commons.dll /out/world/AAEmu.Game.dll /out/world/AAEmu.World.dll /app/
+COPY --from=build /out/world/AAEmu.Commons.dll /out/world/AAEmu.Game.dll /app/game/
+
+FROM scratch AS dependency-inspector
+COPY --from=build /out/world/AAEmu.World.deps.json /world.deps.json
