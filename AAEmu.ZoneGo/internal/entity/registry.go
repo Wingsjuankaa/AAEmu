@@ -65,6 +65,9 @@ type Registry struct {
 	slotPending, slotRetiring []bool
 	retiredIDs                []uint32 // At most one trailing-response identity per slot.
 	retiredByID               map[uint32]int
+	initialCount              int
+	freeSlots, freeIndex      []int
+	lastRemovedSlot           int
 	started, retired          bool
 }
 
@@ -74,20 +77,17 @@ func NewRegistry(content *Content, requests []Spawn) (*Registry, error) {
 	if content == nil || len(requests) < 1 || len(requests) > MaxLabActors {
 		return nil, wire.ErrBody
 	}
-	r := &Registry{content: content, requests: append([]Spawn(nil), requests...), pending: map[spawnKey][]pendingSpawn{}, actors: map[uint32]*actor{}}
-	r.ordered = make([]*actor, len(requests))
-	r.slotGeneration = make([]uint64, len(requests))
-	r.slotPending = make([]bool, len(requests))
-	r.slotRetiring = make([]bool, len(requests))
-	r.retiredIDs = make([]uint32, len(requests))
-	r.retiredByID = make(map[uint32]int)
-	for i := range r.slotGeneration {
-		r.slotGeneration[i] = 1
-	}
 	for _, s := range requests {
 		if err := content.ValidateSpawn(s); err != nil {
 			return nil, err
 		}
+	}
+	r, _ := NewRegistryPool(content, len(requests))
+	copy(r.requests, requests)
+	r.initialCount = len(requests)
+	for i := range requests {
+		r.slotGeneration[i] = 1
+		r.leaseSlot(i)
 	}
 	r.stats.Requested = len(requests)
 	return r, nil
@@ -103,8 +103,8 @@ func (r *Registry) Start() ([]wire.Frame, error) {
 		return nil, wire.ErrBody
 	}
 	r.started = true
-	frames := make([]wire.Frame, 0, len(r.requests))
-	for slot, s := range r.requests {
+	frames := make([]wire.Frame, 0, r.initialCount)
+	for slot, s := range r.requests[:r.initialCount] {
 		f, err := s.AmbientFrame()
 		if err != nil {
 			return nil, err
@@ -129,6 +129,7 @@ func removeFrame(id uint32) wire.Frame {
 }
 
 func (r *Registry) Apply(frame wire.Frame) ([]wire.Frame, string, error) {
+	r.lastRemovedSlot = -1
 	d := wire.NewDecoder(frame.Body)
 	switch frame.Opcode {
 	case 2:
@@ -195,6 +196,7 @@ func (r *Registry) Apply(frame wire.Frame) ([]wire.Frame, string, error) {
 			return nil, "", wire.ErrBody
 		}
 		if _, exists := r.actors[id]; exists {
+			r.lastRemovedSlot = r.actors[id].slot
 			r.removeActor(id)
 			r.stats.Removed++
 			if frame.Opcode == 4 {

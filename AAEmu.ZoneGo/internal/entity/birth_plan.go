@@ -73,7 +73,34 @@ func (c *Content) PlanInitialPopulation(scene *placement.Scene, seed uint64) (Po
 	return plan, nil
 }
 func (c *Content) initialPlacement(scene *placement.Scene, p placement.Placement, seed uint64, nextGroup uint32) ([]Spawn, []BirthUnit, string, error) {
-	fail := func(reason string) ([]Spawn, []BirthUnit, string, error) { return nil, nil, reason, nil }
+	s, reason, err := c.preparePlacementSampler(scene, p, seed)
+	if err != nil || reason != "eligible" {
+		return nil, nil, reason, err
+	}
+	var spawns []Spawn
+	var units []BirthUnit
+	buffer := make([]Spawn, 0, s.maxChildren)
+	for key := range s.leases {
+		batch, lease, err := s.Sample(key, nextGroup, buffer)
+		if err != nil {
+			return nil, nil, "", err
+		}
+		u := lease.Unit
+		u.FirstRequest = len(spawns)
+		if u.GroupID != 0 {
+			nextGroup++
+		}
+		spawns = append(spawns, batch...)
+		units = append(units, u)
+		if len(spawns) > MaxLabActors {
+			return nil, nil, "", fmt.Errorf("placement %d exceeds birth actor budget", p.ID)
+		}
+	}
+	return spawns, units, "eligible", nil
+}
+
+func (c *Content) preparePlacementSampler(scene *placement.Scene, p placement.Placement, seed uint64) (*PlacementSampler, string, error) {
+	fail := func(reason string) (*PlacementSampler, string, error) { return nil, reason, nil }
 	row, ok := c.spawners.FindID(int64(p.SpawnerType))
 	if !ok {
 		return fail("missing_spawner_template")
@@ -99,7 +126,7 @@ func (c *Content) initialPlacement(scene *placement.Scene, p placement.Placement
 		return fail("invalid_population_field")
 	}
 	if count > MaxLabActors {
-		return nil, nil, "", fmt.Errorf("placement %d exceeds birth actor budget", p.ID)
+		return nil, "", fmt.Errorf("placement %d exceeds birth actor budget", p.ID)
 	}
 	if p.PointCount > 256 || p.TriangleCount > 65536 {
 		return fail("geometry_index_width_pending")
@@ -182,63 +209,18 @@ func (c *Content) initialPlacement(scene *placement.Scene, p placement.Placement
 			return fail("invalid_triangle_rate_sum")
 		}
 	}
-	random := rand.New(rand.NewPCG(seed, uint64(p.ID)))
-	var spawns []Spawn
-	var units []BirthUnit
-	for n := 0; n < int(count); n++ {
-		at := selectBirthMember(weights, memberCounts, n, random)
-		choice := choices[at]
-		u := BirthUnit{SpawnerID: p.ID, Member: choice.index, Area: p.Area, FirstRequest: len(spawns)}
-		if p.Area {
-			triIndex := selectBirthTriangle(triangleRates, triangleCounts, n, random)
-			tri, _ := scene.Triangle(int(p.TriangleStart) + triIndex)
-			u.Triangle = uint16(triIndex)
-			u.Anchor, u.Barycentric = sampleBirthTriangle(tri, random)
-			u.Heading = float32(random.Uint64N(360)) * float32(math.Pi/180)
-			triangleCounts[triIndex]++
-		} else {
-			candidate := int(random.Uint64N(uint64(p.PointCount)))
-			point, _ := scene.Point(int(p.PointStart) + candidate)
-			u.Point = uint8(candidate)
-			u.Anchor = [3]float32{point.Position.X, point.Position.Y, point.Position.Z}
-			u.Heading = point.Heading
-		}
+	s := &PlacementSampler{content: c, scene: scene, placement: p, choices: choices, weights: weights, memberCounts: memberCounts, triangleRates: triangleRates, triangleCounts: triangleCounts, leases: make([]sampleRecord, int(count)), maxChildren: 1}
+	for _, choice := range choices {
 		if choice.group {
-			u.GroupType = choice.id
-			u.GroupID = nextGroup
-			nextGroup++
-			for j := 0; j < choice.roster.Count(); j++ {
-				m, _ := choice.roster.Member(j)
-				if m.MoveLeader {
-					u.MoveLeader = uint8(j)
-				}
+			s.hasGroups = true
+			if n := choice.roster.Count(); n > s.maxChildren {
+				s.maxChildren = n
 			}
-			reference, _ := choice.roster.Member(int(u.MoveLeader))
-			for j := 0; j < choice.roster.Count(); j++ {
-				member, _ := choice.roster.Member(j)
-				position := rotateBirthFormation(u.Anchor, u.Heading, reference.Offset, member.Offset)
-				s := c.birthSpawn(p, u, member.NPCID, position)
-				s.GroupMember = uint8(j)
-				if err := c.ValidateSpawn(s); err != nil {
-					return fail("invalid_group_birth_contract")
-				}
-				spawns = append(spawns, s)
-			}
-		} else {
-			s := c.birthSpawn(p, u, choice.id, u.Anchor)
-			if err := c.ValidateSpawn(s); err != nil {
-				return fail("invalid_birth_contract")
-			}
-			spawns = append(spawns, s)
 		}
-		if len(spawns) > MaxLabActors {
-			return nil, nil, "", fmt.Errorf("placement %d exceeds birth actor budget", p.ID)
-		}
-		u.Requests = len(spawns) - u.FirstRequest
-		units = append(units, u)
-		memberCounts[at]++
 	}
-	return spawns, units, "eligible", nil
+	s.pcg = *rand.NewPCG(seed, uint64(p.ID))
+	s.random = rand.New(&s.pcg)
+	return s, "eligible", nil
 }
 func (c *Content) birthScale(id uint32) (float32, error) {
 	row, ok := c.npcs.FindID(int64(id))

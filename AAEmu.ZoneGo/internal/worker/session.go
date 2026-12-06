@@ -32,6 +32,8 @@ type Options struct {
 	LabMotion         *entity.LabMotion
 	Population        *entity.PopulationSummary
 	LabRearm          *entity.LabRearm
+	DynamicPopulation *entity.PopulationRuntime
+	LabUnitRetirement *entity.LabUnitRetirement
 }
 
 type Event struct {
@@ -41,19 +43,36 @@ type Event struct {
 	Bootstrap         bootstrap.Summary
 	Entities          entity.Summary
 	Profile           string
-	Paths             []entity.PathEvidence      `json:",omitempty"`
-	Navigation        *entity.NavigationEvidence `json:",omitempty"`
-	Population        *entity.PopulationSummary  `json:",omitempty"`
-	RejectedSpawn     *entity.Spawn              `json:",omitempty"`
-	CreatedSpawn      *entity.Spawn              `json:",omitempty"`
-	RequestSlot       *int                       `json:",omitempty"`
-	Clock             *gametime.Snapshot         `json:",omitempty"`
-	ClockUpdate       *gametime.Update           `json:",omitempty"`
-	RequestGeneration *uint64                    `json:",omitempty"`
-	Rearm             *entity.RearmEvidence      `json:",omitempty"`
+	Paths             []entity.PathEvidence            `json:",omitempty"`
+	Navigation        *entity.NavigationEvidence       `json:",omitempty"`
+	Population        *entity.PopulationSummary        `json:",omitempty"`
+	RejectedSpawn     *entity.Spawn                    `json:",omitempty"`
+	CreatedSpawn      *entity.Spawn                    `json:",omitempty"`
+	RequestSlot       *int                             `json:",omitempty"`
+	Clock             *gametime.Snapshot               `json:",omitempty"`
+	ClockUpdate       *gametime.Update                 `json:",omitempty"`
+	RequestGeneration *uint64                          `json:",omitempty"`
+	Rearm             *entity.RearmEvidence            `json:",omitempty"`
+	RuntimePopulation *entity.RuntimePopulationSummary `json:",omitempty"`
+	PopulationNotice  *entity.PopulationNotice         `json:",omitempty"`
 }
 
 func (o Options) validate() error {
+	if (o.Profile == "world-source-lifecycle-lab-v1") != (o.DynamicPopulation != nil) {
+		return errors.New("source lifecycle requires its explicit lab profile")
+	}
+	if o.DynamicPopulation != nil {
+		if !o.WorldBootstrap || o.EntityContent == nil || len(o.AmbientSpawns) != 0 || o.LabMotion != nil || o.LabRearm != nil || o.Population != nil || o.LabRetireAfter <= 0 || !o.DynamicPopulation.Fresh() {
+			return errors.New("source lifecycle requires a fresh owned runtime and bounded cleanup")
+		}
+		if o.LabUnitRetirement != nil {
+			if err := o.DynamicPopulation.ValidateRetirement(*o.LabUnitRetirement, o.LabRetireAfter.Milliseconds()); err != nil {
+				return err
+			}
+		}
+	} else if o.LabUnitRetirement != nil {
+		return errors.New("unit retirement requires source lifecycle")
+	}
 	if (o.Profile == "world-npc-rearm-lab-v1") != (o.LabRearm != nil) {
 		return errors.New("rearm replay requires its explicit lab profile")
 	}
@@ -139,7 +158,11 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 	}
 	var actors *entity.Registry
 	var rearm *entity.LabRearmState
-	if len(opts.AmbientSpawns) > 0 {
+	dynamic := opts.DynamicPopulation
+	var currentNotice *entity.PopulationNotice
+	if dynamic != nil {
+		actors = dynamic.Registry()
+	} else if len(opts.AmbientSpawns) > 0 {
 		var err error
 		actors, err = entity.NewRegistry(opts.EntityContent, opts.AmbientSpawns)
 		if err != nil {
@@ -165,10 +188,25 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 			}
 			if actors != nil {
 				e.Entities = actors.Summary()
+				if dynamic != nil {
+					summary := dynamic.Summary()
+					e.RuntimePopulation = &summary
+				}
+				if currentNotice != nil {
+					n := *currentNotice
+					e.PopulationNotice = &n
+				}
 				if kind == "npc_spawn_rejected" || kind == "npc_snapshot_created" || kind == "npc_late_snapshot_retired" {
 					slot := actors.LastResolvedSlot()
 					e.RequestSlot = &slot
 					generation := actors.LastResolvedGeneration()
+					e.RequestGeneration = &generation
+				}
+				if (kind == "npc_slot_removed" || kind == "npc_despawn_acknowledged") && actors.LastRemovedSlot() >= 0 {
+					slot := actors.LastRemovedSlot()
+					state, _ := actors.SlotState(slot)
+					generation := state.Generation
+					e.RequestSlot = &slot
 					e.RequestGeneration = &generation
 				}
 				if kind == "npc_snapshot_created" || kind == "npc_late_snapshot_retired" {
@@ -255,6 +293,63 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 	bootstrapReported := false
 	var npcStarted time.Time
 	actorsRetired := false
+	unitRetired := false
+	var populationTimer *time.Timer
+	var populationDue <-chan time.Time
+	defer func() {
+		if populationTimer != nil {
+			populationTimer.Stop()
+		}
+	}()
+	armPopulation := func() error {
+		if dynamic == nil {
+			return nil
+		}
+		due, ok := dynamic.NextWakeMS()
+		if populationTimer != nil {
+			populationTimer.Stop()
+			select {
+			case <-populationTimer.C:
+			default:
+			}
+		}
+		populationDue = nil
+		if !ok {
+			return nil
+		}
+		now := time.Since(npcStarted).Milliseconds()
+		remaining := due - now
+		if remaining < 0 {
+			remaining = 0
+		}
+		if remaining > int64((1<<63-1)/time.Millisecond) {
+			return errors.New("population deadline exceeds timer range")
+		}
+		if populationTimer == nil {
+			populationTimer = time.NewTimer(time.Duration(remaining) * time.Millisecond)
+		} else {
+			populationTimer.Reset(time.Duration(remaining) * time.Millisecond)
+		}
+		populationDue = populationTimer.C
+		return nil
+	}
+	populationNotices := func(notices []entity.PopulationNotice) {
+		for i := range notices {
+			currentNotice = &notices[i]
+			emit(notices[i].Kind)
+		}
+		currentNotice = nil
+	}
+	finishPopulation := func() error {
+		if dynamic != nil && !actorsRetired && dynamic.Clean() {
+			if _, err := actors.RetireLabActors(); err != nil {
+				return err
+			}
+			actorsRetired = true
+			emit("npc_lab_retired")
+		}
+		return nil
+	}
 	var motionTicker *time.Ticker
 	var motionDue <-chan time.Time
 	var motionArmed time.Time
@@ -269,6 +364,20 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 			return ctx.Err()
 		case <-joinExpired:
 			return errors.New("laboratory join timeout")
+		case <-populationDue:
+			frames, notices, err := dynamic.Step(time.Since(npcStarted).Milliseconds())
+			if err != nil {
+				return err
+			}
+			for _, f := range frames {
+				if err := write(f); err != nil {
+					return err
+				}
+			}
+			populationNotices(notices)
+			if err = armPopulation(); err != nil {
+				return err
+			}
 		case <-motionDue:
 			if actors == nil || actorsRetired || actors.Summary().MotionComplete {
 				continue
@@ -334,6 +443,19 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 						}
 					}
 					emit(kind)
+					if dynamic != nil {
+						notices, err := dynamic.Observe(kind, time.Since(npcStarted).Milliseconds())
+						if err != nil {
+							return err
+						}
+						populationNotices(notices)
+						if err = finishPopulation(); err != nil {
+							return err
+						}
+						if err = armPopulation(); err != nil {
+							return err
+						}
+					}
 					continue
 				}
 				if err := boot.Apply(next.frame); err != nil {
@@ -359,6 +481,17 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 					joinExpired = nil
 					emit("world_bootstrap_complete")
 					if actors != nil {
+						if dynamic != nil {
+							npcStarted = time.Now()
+							if err := dynamic.Start(0); err != nil {
+								return err
+							}
+							emit("population_scheduling_started")
+							if err := armPopulation(); err != nil {
+								return err
+							}
+							continue
+						}
 						frames, err := actors.Start()
 						if err != nil {
 							return err
@@ -406,6 +539,52 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 				return fmt.Errorf("heartbeat: %w", err)
 			}
 			emit("heartbeat_sent")
+			if dynamic != nil && !npcStarted.IsZero() && !dynamic.Summary().Stopping {
+				now := time.Since(npcStarted).Milliseconds()
+				if !unitRetired && opts.LabUnitRetirement != nil && now >= int64(opts.LabUnitRetirement.AfterMS) {
+					refs := make([]entity.RuntimeUnitRef, len(opts.LabUnitRetirement.Units))
+					for i, spec := range opts.LabUnitRetirement.Units {
+						ref, err := dynamic.OwnedRef(spec.SpawnerID, spec.Key)
+						if err != nil {
+							return err
+						}
+						refs[i] = ref
+					}
+					frames, notices, err := dynamic.RetireUnits(refs, now)
+					if err != nil {
+						return err
+					}
+					for _, f := range frames {
+						if err := write(f); err != nil {
+							return err
+						}
+					}
+					unitRetired = true
+					populationNotices(notices)
+					emit("population_lab_units_retired")
+				}
+				if time.Since(npcStarted) >= opts.LabRetireAfter {
+					if opts.LabUnitRetirement != nil && !unitRetired {
+						return errors.New("unit retirement proof incomplete")
+					}
+					frames, notices, err := dynamic.Stop(now)
+					if err != nil {
+						return err
+					}
+					for _, f := range frames {
+						if err := write(f); err != nil {
+							return err
+						}
+					}
+					populationNotices(notices)
+					if err = finishPopulation(); err != nil {
+						return err
+					}
+				}
+				if err := armPopulation(); err != nil {
+					return err
+				}
+			}
 			if rearm != nil && !npcStarted.IsZero() && !actorsRetired && time.Since(npcStarted) < opts.LabRetireAfter {
 				frames, changed, err := rearm.Step(actors, time.Since(npcStarted))
 				if err != nil {
@@ -420,7 +599,7 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 					emit("npc_lab_rearmed")
 				}
 			}
-			if actors != nil && !npcStarted.IsZero() && !actorsRetired && time.Since(npcStarted) >= opts.LabRetireAfter {
+			if actors != nil && dynamic == nil && !npcStarted.IsZero() && !actorsRetired && time.Since(npcStarted) >= opts.LabRetireAfter {
 				if rearm != nil && !rearm.Complete() {
 					return errors.New("rearm replay incomplete before retirement")
 				}
@@ -449,9 +628,16 @@ func RunMany(ctx context.Context, options []Options, dial Dial) error {
 		return errors.New("zones and dialer required")
 	}
 	keys := make(map[[2]uint32]struct{}, len(options))
+	runtimes := map[*entity.PopulationRuntime]bool{}
 	for _, opts := range options {
 		if err := opts.validate(); err != nil {
 			return err
+		}
+		if opts.DynamicPopulation != nil {
+			if runtimes[opts.DynamicPopulation] {
+				return errors.New("logical Zones cannot share mutable population runtime")
+			}
+			runtimes[opts.DynamicPopulation] = true
 		}
 		key := [2]uint32{uint32(opts.Join.ZoneID), opts.Join.InstanceID}
 		if _, exists := keys[key]; exists {

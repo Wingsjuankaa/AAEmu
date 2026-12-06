@@ -375,6 +375,33 @@ La capacidad de scheduling sigue offline; los perfiles anteriores pasan con la
 imagen reconstruida y World conserva su proceso/imagen. Fuentes estables en el
 replay; no se tocó el stack normal ni se copiaron bases/clientes completos.
 
+## Decimoctavo incremento: planificador conectado a World
+
+`world-source-lifecycle-lab-v1` dirige la población estática completa con un
+timer adaptable por Zone, índice de wakeups por placement y muestreador con
+ocupación persistente. Pool fijo calculado por peor roster; generaciones separadas
+de unidad/slot, retención de grupos parcialmente resueltos y drain de pendientes.
+El nacimiento previo reutiliza el muestreador y conserva sus cuerpos/seed.
+
+Prueba real: 819 solicitudes (515 creaciones/retiradas, 304 rechazos/reintentos),
+775 unidades anunciadas/cerradas. El NPC y grupo seleccionados se repusieron con
+sus retrasos de fuente de 10/150 s, conservando otros 507 IDs. Cuatro vidas vistas
+por API World, 527 slots libres y cero huérfanos. Fuente/colas/ocupación y todas
+las respuestas contrastadas por un modelo independiente.
+Véase [diseño, reproducción y frontera](source-lifecycle-lab.v1.md).
+
+Esta integración todavía no acepta skills/muerte/cadáver, recuperación parcial
+de grupos, señales/horarios, AI ni colisión. Los 16 placements temporales y uno
+inactivo siguen clasificados y excluidos del manifiesto estático, sin ocultarlos.
+No hay `ZoneLoaded` ni afirmación de ahorro de una Zone funcional.
+
+Pase final: 20 etapas y diecisiete fuzzers verdes, 24 tests Python, nacimiento
+511/16 y captura TCP del reloj. El perfil nuevo repitió sus 819 solicitudes y
+cierre íntegro. Imagen de laboratorio contrastada
+`sha256:8edc388463a0e4cc90c2b71db581c0458af7846f4a7437b3ef24b0b0b779ec45`.
+Fuentes y tooling estables durante la observación; World privado conserva imagen
+y proceso. Los 58 cambios ajenos al objetivo permanecen fuera de este incremento.
+
 ## Fronteras pendientes de aceptación
 
 ZG-001..006 siguen en progreso. El bootstrap C# real está probado; no es aceptación

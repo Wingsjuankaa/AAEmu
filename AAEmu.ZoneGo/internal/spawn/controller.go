@@ -177,3 +177,26 @@ func (s *Controller) Release(key int, now int64, uniform float32) error {
 
 // NextJob exposes a value for replay/observation; callers cannot mutate storage.
 func (s *Controller) NextJob() (Job, bool) { return s.queue.Peek() }
+
+// WakeMS lets the Zone index one wake-up per spawner, without polling every NPC.
+// The separate game-hour gate is evaluated by the owning population policy.
+func (s *Controller) WakeMS() (int64, bool, error) {
+	if s.attempting {
+		return 0, false, ErrSchedule
+	}
+	job, ok := s.queue.Peek()
+	if !s.active || !ok || s.count >= s.rules.Max {
+		return 0, false, nil
+	}
+	if s.lastAttempt > math.MaxInt64-s.retry {
+		return 0, false, ErrSchedule
+	}
+	due := s.lastAttempt + s.retry
+	if s.count >= s.rules.Min && job.DueMS > due {
+		due = job.DueMS
+	}
+	if due < s.lastObserved {
+		due = s.lastObserved
+	}
+	return due, true, nil
+}

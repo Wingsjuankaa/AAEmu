@@ -13,6 +13,7 @@ param(
     [switch]$WithNpcBirth,
     [switch]$WithNpcRearm,
     [switch]$WithSpawnSchedule,
+    [switch]$WithSourceLifecycle,
     [switch]$WithSpawnerTime,
     [switch]$WithWorldClock,
     [switch]$WithWorldIntegration
@@ -273,6 +274,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Source spawner time predicate proof failed.' }
         $stages.Add('all-source-spawner-time-predicates-offline-no-gameplay-acceptance')
     }
+    if ($WithSourceLifecycle) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoLifecycleProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Live source scheduling and shared slot pool proof failed.' }
+        $stages.Add('live-source-scheduling-dynamic-occupancy-slots-world-ids-and-drain')
+    }
     if ($WithWorldClock) {
         & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoClockProof.py')
         if ($LASTEXITCODE -ne 0) { throw 'World clock independent TCP capture proof failed.' }
@@ -300,6 +306,7 @@ finally {
         with_source_initial_birth = [bool]$WithNpcBirth
         with_selected_slot_rearm = [bool]$WithNpcRearm
         with_offline_spawn_scheduling = [bool]$WithSpawnSchedule
+        with_live_source_lifecycle = [bool]$WithSourceLifecycle
         with_offline_spawner_time_predicates = [bool]$WithSpawnerTime
         with_world_clock_and_independent_capture = [bool]$WithWorldClock
         copied_full_clients_or_databases = 0; changed_existing_service_lifecycle = $false

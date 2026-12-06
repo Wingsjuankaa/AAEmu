@@ -25,3 +25,4 @@ go test '-run=^$' -fuzz=FuzzClockState -fuzztime="${fuzz_seconds}s" ./internal/g
 go test '-run=^$' -fuzz=FuzzRearmLifecycle -fuzztime="${fuzz_seconds}s" ./internal/entity
 go test '-run=^$' -fuzz=FuzzIndexedQueue -fuzztime="${fuzz_seconds}s" ./internal/spawn
 go test '-run=^$' -fuzz=FuzzPopulationController -fuzztime="${fuzz_seconds}s" ./internal/spawn
+go test '-run=^$' -fuzz=FuzzLivePopulationOwnership -fuzztime="${fuzz_seconds}s" ./internal/entity

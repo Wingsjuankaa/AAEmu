@@ -38,6 +38,17 @@ with tempfile.TemporaryDirectory() as temp:
         db.execute("UPDATE npc_spawners SET startTime=10 WHERE id=5")
         db.execute("UPDATE npc_spawner_npcs SET weight=-1 WHERE id=8")
         db.execute("UPDATE npc_spawner_npcs SET weight=0 WHERE id=12")
+        db.executescript("""
+        INSERT INTO npc_groups VALUES(93,0,'t');
+        INSERT INTO npc_group_members VALUES
+          (6,93,700,'t','t',0,0,0,1),
+          (7,93,701,'f','f',1,1,0,1);
+        INSERT INTO npc_spawners VALUES(13,'t',0,0,0,2);
+        INSERT INTO npc_spawner_npcs VALUES(13,13,90,'NpcGroup',1),(113,13,93,'NpcGroup',1),(213,13,701,'Npc',1);
+        ALTER TABLE npc_spawners ADD COLUMN min_population INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE npc_spawners ADD COLUMN spawn_delay_min REAL NOT NULL DEFAULT 10;
+        ALTER TABLE npc_spawners ADD COLUMN spawn_delay_max REAL NOT NULL DEFAULT 20;
+        """)
         db.commit()
     result=catalog.compile_catalog(source,args.output,("npcs","npc_spawners","npc_spawner_npcs","npc_groups","npc_group_members"))
 print(json.dumps({"bytes":result["output"]["bytes"],"sha256":result["output"]["sha256"]}))

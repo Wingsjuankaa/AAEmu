@@ -63,6 +63,7 @@ Desde el repositorio, en PowerShell:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithWorldClock -WithNpcBirth -WithWorldIntegration
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithNpcRearm -WithNpcBirth -WithWorldIntegration
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithSpawnSchedule -WithNpcRearm -WithWorldIntegration
+./Scripts/Test-Aa10ZoneGo.ps1 -WithSourceLifecycle -WithSpawnSchedule -WithNpcBirth -WithWorldIntegration
 ```
 
 El script verifica el inventario, genera fixtures de transporte y ocho de bootstrap usando el encoder

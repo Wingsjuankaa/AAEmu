@@ -16,13 +16,14 @@ type SlotState struct {
 	Generation        uint64
 	Pending, Retiring bool
 	LiveID            uint32
+	Leased            bool
 }
 
 func (r *Registry) SlotState(slot int) (SlotState, error) {
 	if slot < 0 || slot >= len(r.requests) {
 		return SlotState{}, wire.ErrBody
 	}
-	s := SlotState{Generation: r.slotGeneration[slot], Pending: r.slotPending[slot], Retiring: r.slotRetiring[slot]}
+	s := SlotState{Generation: r.slotGeneration[slot], Pending: r.slotPending[slot], Retiring: r.slotRetiring[slot], Leased: r.freeIndex[slot] < 0}
 	if a := r.ordered[slot]; a != nil {
 		s.LiveID = a.snapshot.ID
 	}
@@ -53,6 +54,7 @@ func (r *Registry) Rearm(batch []SlotSpawn) ([]wire.Frame, error) {
 		frames[i] = f
 	}
 	for i, b := range batch {
+		r.leaseSlot(b.Slot)
 		r.slotGeneration[b.Slot]++
 		r.slotPending[b.Slot] = true
 		r.slotRetiring[b.Slot] = false

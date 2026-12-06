@@ -1,0 +1,502 @@
+package entity
+
+import (
+	"fmt"
+	"math"
+	"math/rand/v2"
+
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/placement"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/spawn"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
+)
+
+type RuntimeUnitRef struct {
+	SpawnerID  uint32
+	Key        int
+	Generation uint64
+}
+type PopulationNotice struct {
+	Kind           string
+	NowMS          int64
+	Ref            RuntimeUnitRef
+	Lease          SampleLease
+	Slots          []int
+	Spawns         []Spawn `json:",omitempty"`
+	Scheduler      spawn.State
+	Attempt        *spawn.Attempt `json:",omitempty"`
+	ReleaseUniform *float32       `json:",omitempty"`
+	ReleaseDelayMS int64          `json:",omitempty"`
+}
+type RuntimePopulationSummary struct {
+	Placements, Units, ActorCapacity, ReservedUnits, FreeSlots, QueuedWakeups int
+	AnnouncedUnits, ClosedUnits                                               int
+	Stopping                                                                  bool
+}
+type runtimeUnit struct {
+	lease  SampleLease
+	slots  []int
+	spawns []Spawn
+	owned  bool
+}
+type runtimePlacement struct {
+	sampler    *PlacementSampler
+	controller *spawn.Controller
+	units      []runtimeUnit
+	delay      *rand.Rand
+	rules      spawn.Rules
+}
+type slotOwner struct {
+	placement, key int
+	generation     uint64
+}
+
+// PopulationRuntime owns static-source population scheduling. It does not claim
+// timed signals, AI/death/corpse policy or partial group-member respawn. World
+// removals and spawn failures close ownership; lab retirement is explicit input.
+// One indexed heap schedules placements, not a ticker or scan per NPC.
+type PopulationRuntime struct {
+	registry   *Registry
+	placements []runtimePlacement
+	owners     []slotOwner
+	wakes      *spawn.Queue
+	summary    RuntimePopulationSummary
+	coverage   PopulationSummary
+	decisions  []PlacementDecision
+	nextGroup  uint32
+	started    bool
+	now        int64
+}
+
+func NewPopulationRuntime(c *Content, scene *placement.Scene, seed uint64) (*PopulationRuntime, error) {
+	if c == nil || scene == nil {
+		return nil, wire.ErrBody
+	}
+	p := &PopulationRuntime{nextGroup: 1, coverage: PopulationSummary{Placements: scene.Count(), SourcePoints: scene.PointCount(), SourceTriangles: scene.TriangleCount(), SourcePaths: scene.PathCount(), Seed: seed, Reasons: map[string]int{}}}
+	capacity := 0
+	for row := 0; row < scene.Count(); row++ {
+		s, reason, err := c.PlacementSampler(scene, row, seed)
+		if err != nil {
+			return nil, err
+		}
+		place, _ := scene.Placement(row)
+		if place.Area {
+			p.coverage.AreaPlacements++
+		} else {
+			p.coverage.PointPlacements++
+		}
+		p.decisions = append(p.decisions, PlacementDecision{place.ID, place.SpawnerType, reason})
+		p.coverage.Reasons[reason]++
+		if reason != "eligible" {
+			p.coverage.Excluded++
+			continue
+		}
+		rules, err := c.SpawnerRules(place.SpawnerType)
+		if err != nil {
+			return nil, err
+		}
+		if rules.Max != s.Capacity() {
+			return nil, wire.ErrBody
+		}
+		capacity += rules.Max * s.MaxChildren()
+		if capacity > MaxLabActors {
+			return nil, fmt.Errorf("dynamic population worst-case exceeds %d actor slots", MaxLabActors)
+		}
+		controller, err := spawn.NewController(rules)
+		if err != nil {
+			return nil, err
+		}
+		r := runtimePlacement{sampler: s, controller: controller, units: make([]runtimeUnit, rules.Max), delay: rand.New(rand.NewPCG(seed^0xb7e151628aed2a6b, uint64(place.ID))), rules: rules}
+		for i := range r.units {
+			r.units[i].slots = make([]int, 0, s.MaxChildren())
+			r.units[i].spawns = make([]Spawn, 0, s.MaxChildren())
+		}
+		p.placements = append(p.placements, r)
+		p.coverage.Eligible++
+		p.coverage.PopulationUnits += rules.Max
+	}
+	if len(p.placements) == 0 {
+		return nil, wire.ErrBody
+	}
+	var err error
+	p.registry, err = NewRegistryPool(c, capacity)
+	if err != nil {
+		return nil, err
+	}
+	p.wakes, err = spawn.NewQueue(len(p.placements))
+	if err != nil {
+		return nil, err
+	}
+	p.owners = make([]slotOwner, capacity)
+	for i := range p.owners {
+		p.owners[i] = slotOwner{placement: -1, key: -1}
+	}
+	p.summary = RuntimePopulationSummary{Placements: len(p.placements), Units: p.coverage.PopulationUnits, ActorCapacity: capacity}
+	return p, nil
+}
+func (p *PopulationRuntime) Registry() *Registry { return p.registry }
+func (p *PopulationRuntime) Summary() RuntimePopulationSummary {
+	s := p.summary
+	s.FreeSlots = p.registry.FreeSlotCount()
+	s.QueuedWakeups = p.wakes.Len()
+	return s
+}
+func (p *PopulationRuntime) Coverage() (PopulationSummary, []PlacementDecision) {
+	s := p.coverage
+	s.Reasons = make(map[string]int, len(p.coverage.Reasons))
+	for k, v := range p.coverage.Reasons {
+		s.Reasons[k] = v
+	}
+	return s, append([]PlacementDecision(nil), p.decisions...)
+}
+func (p *PopulationRuntime) validNow(now int64) bool { return now >= 0 && now >= p.now }
+func (p *PopulationRuntime) refresh(index int) error {
+	if p.summary.Stopping {
+		p.wakes.Remove(index)
+		return nil
+	}
+	due, ok, err := p.placements[index].controller.WakeMS()
+	if err != nil {
+		return err
+	}
+	if !ok {
+		p.wakes.Remove(index)
+		return nil
+	}
+	return p.wakes.Set(index, due, 0)
+}
+func (p *PopulationRuntime) Start(now int64) error {
+	if p.started || !p.validNow(now) {
+		return wire.ErrBody
+	}
+	if _, err := p.registry.Start(); err != nil {
+		return err
+	}
+	for i := range p.placements {
+		if err := p.placements[i].controller.Activate(now, 1000); err != nil {
+			return err
+		}
+		if err := p.refresh(i); err != nil {
+			return err
+		}
+	}
+	p.started = true
+	p.now = now
+	return nil
+}
+func (p *PopulationRuntime) notice(index, key int, kind string, now int64, withSpawns bool) PopulationNotice {
+	r := &p.placements[index]
+	u := &r.units[key]
+	n := PopulationNotice{Kind: kind, NowMS: now, Ref: RuntimeUnitRef{r.sampler.placement.ID, key, u.lease.Generation}, Lease: u.lease, Slots: append([]int(nil), u.slots...), Scheduler: r.controller.State()}
+	if withSpawns {
+		n.Spawns = append([]Spawn(nil), u.spawns...)
+	}
+	return n
+}
+
+// Step emits ready announcements under source capacity/throttle/deadline rules.
+// Prepared state reserves units and slots before the returned frames can reach
+// World. If transport fails the session owns teardown; no readiness is announced.
+func (p *PopulationRuntime) Step(now int64) ([]wire.Frame, []PopulationNotice, error) {
+	if !p.started || !p.validNow(now) {
+		return nil, nil, wire.ErrBody
+	}
+	p.now = now
+	if p.summary.Stopping {
+		return nil, nil, nil
+	}
+	var frames []wire.Frame
+	var notices []PopulationNotice
+	for budget := 0; budget < MaxLabActors; budget++ {
+		wake, ok := p.wakes.Peek()
+		if !ok || wake.DueMS > now {
+			break
+		}
+		index := wake.Key
+		r := &p.placements[index]
+		a, ready, err := r.controller.Begin(now, true)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !ready {
+			return nil, nil, fmt.Errorf("stale ready placement wake")
+		}
+		u := &r.units[a.Key]
+		if u.owned || p.nextGroup == math.MaxUint32 {
+			return nil, nil, wire.ErrBody
+		}
+		batch, lease, err := r.sampler.Sample(a.Key, p.nextGroup, u.spawns)
+		if err != nil {
+			return nil, nil, err
+		}
+		slots, err := p.registry.AvailableSlots(len(batch), u.slots)
+		if err != nil {
+			return nil, nil, err
+		}
+		requests := make([]SlotSpawn, len(batch))
+		for i, s := range batch {
+			requests[i] = SlotSpawn{slots[i], s}
+		}
+		announcements, err := p.registry.Rearm(requests)
+		if err != nil {
+			r.sampler.Release(lease)
+			return nil, nil, err
+		}
+		u.lease, u.slots, u.spawns, u.owned = lease, slots, batch, true
+		if lease.Unit.GroupID != 0 {
+			p.nextGroup++
+		}
+		for _, slot := range slots {
+			state, _ := p.registry.SlotState(slot)
+			p.owners[slot] = slotOwner{index, a.Key, state.Generation}
+		}
+		if err = r.controller.Finish(a, spawn.Announced); err != nil {
+			return nil, nil, err
+		}
+		p.summary.ReservedUnits++
+		p.summary.AnnouncedUnits++
+		frames = append(frames, announcements...)
+		n := p.notice(index, a.Key, "population_unit_announced", now, true)
+		attempt := a
+		n.Attempt = &attempt
+		notices = append(notices, n)
+		if err = p.refresh(index); err != nil {
+			return nil, nil, err
+		}
+	}
+	return frames, notices, nil
+}
+
+func (p *PopulationRuntime) closeIfEmpty(index, key int, kind string, now int64) (*PopulationNotice, error) {
+	r := &p.placements[index]
+	u := &r.units[key]
+	if !u.owned {
+		return nil, wire.ErrBody
+	}
+	for _, slot := range u.slots {
+		state, _ := p.registry.SlotState(slot)
+		if state.Pending || state.LiveID != 0 {
+			return nil, nil
+		}
+	}
+	n := p.notice(index, key, "population_unit_closed:"+kind, now, false)
+	if err := r.sampler.Release(u.lease); err != nil {
+		return nil, err
+	}
+	uniform := r.delay.Float32()
+	if err := r.controller.Release(key, now, uniform); err != nil {
+		return nil, err
+	}
+	n.ReleaseUniform = &uniform
+	n.ReleaseDelayMS, _ = r.rules.DelayMS(uniform)
+	if p.summary.Stopping {
+		if err := r.controller.Deactivate(now); err != nil {
+			return nil, err
+		}
+	}
+	if err := p.registry.ReleaseSlots(u.slots); err != nil {
+		return nil, err
+	}
+	for _, slot := range u.slots {
+		p.owners[slot] = slotOwner{placement: -1, key: -1}
+	}
+	u.owned = false
+	u.slots = u.slots[:0]
+	u.spawns = u.spawns[:0]
+	p.summary.ReservedUnits--
+	p.summary.ClosedUnits++
+	n.Scheduler = r.controller.State()
+	if err := p.refresh(index); err != nil {
+		return nil, err
+	}
+	return &n, nil
+}
+
+// Observe follows Registry.Apply; unsolicited/stale protocol messages have
+// already failed there. Empty child slots stay leased until their whole unit is
+// resolved, so a partially rejected group cannot free population twice.
+func (p *PopulationRuntime) Observe(kind string, now int64) ([]PopulationNotice, error) {
+	if !p.started || !p.validNow(now) {
+		return nil, wire.ErrBody
+	}
+	p.now = now
+	slot := -1
+	switch kind {
+	case "npc_snapshot_created", "npc_late_snapshot_retired", "npc_spawn_rejected":
+		slot = p.registry.LastResolvedSlot()
+	case "npc_slot_removed", "npc_despawn_acknowledged":
+		slot = p.registry.LastRemovedSlot()
+	}
+	if slot < 0 {
+		return nil, nil
+	}
+	owner := p.owners[slot]
+	state, _ := p.registry.SlotState(slot)
+	if owner.placement < 0 || owner.generation != state.Generation {
+		return nil, wire.ErrBody
+	}
+	n, err := p.closeIfEmpty(owner.placement, owner.key, kind, now)
+	if err != nil {
+		return nil, err
+	}
+	if n == nil {
+		return nil, nil
+	}
+	return []PopulationNotice{*n}, nil
+}
+
+// RetireUnits is explicit bounded laboratory input, not combat/death policy.
+// Generation checks prevent replaying a command against a later population unit.
+func (p *PopulationRuntime) RetireUnits(refs []RuntimeUnitRef, now int64) ([]wire.Frame, []PopulationNotice, error) {
+	if !p.started || p.summary.Stopping || !p.validNow(now) || len(refs) == 0 {
+		return nil, nil, wire.ErrBody
+	}
+	indices := make([][2]int, len(refs))
+	var slots []int
+	for i, ref := range refs {
+		index := -1
+		for j := range p.placements {
+			if p.placements[j].sampler.placement.ID == ref.SpawnerID {
+				index = j
+				break
+			}
+		}
+		if index < 0 || ref.Key < 0 || ref.Key >= len(p.placements[index].units) {
+			return nil, nil, wire.ErrBody
+		}
+		u := &p.placements[index].units[ref.Key]
+		if !u.owned || u.lease.Generation != ref.Generation {
+			return nil, nil, wire.ErrBody
+		}
+		for _, before := range indices[:i] {
+			if before == [2]int{index, ref.Key} {
+				return nil, nil, wire.ErrBody
+			}
+		}
+		indices[i] = [2]int{index, ref.Key}
+		slots = append(slots, u.slots...)
+	}
+	frames, err := p.registry.RetireSlots(slots)
+	if err != nil {
+		return nil, nil, err
+	}
+	p.now = now
+	var notices []PopulationNotice
+	for _, at := range indices {
+		n, err := p.closeIfEmpty(at[0], at[1], "lab_retire", now)
+		if err != nil {
+			return nil, nil, err
+		}
+		if n != nil {
+			notices = append(notices, *n)
+		}
+	}
+	return frames, notices, nil
+}
+func (p *PopulationRuntime) OwnedRef(spawnerID uint32, key int) (RuntimeUnitRef, error) {
+	for i := range p.placements {
+		r := &p.placements[i]
+		if r.sampler.placement.ID != spawnerID {
+			continue
+		}
+		if key >= 0 && key < len(r.units) && r.units[key].owned {
+			return RuntimeUnitRef{spawnerID, key, r.units[key].lease.Generation}, nil
+		}
+	}
+	return RuntimeUnitRef{}, wire.ErrBody
+}
+func (p *PopulationRuntime) Stop(now int64) ([]wire.Frame, []PopulationNotice, error) {
+	if !p.started || p.summary.Stopping || !p.validNow(now) {
+		return nil, nil, wire.ErrBody
+	}
+	p.now = now
+	p.summary.Stopping = true
+	p.wakes.Clear()
+	var slots []int
+	for i := range p.placements {
+		r := &p.placements[i]
+		if err := r.controller.Deactivate(now); err != nil {
+			return nil, nil, err
+		}
+		for j := range r.units {
+			u := &r.units[j]
+			if u.owned {
+				slots = append(slots, u.slots...)
+			}
+		}
+	}
+	var frames []wire.Frame
+	var err error
+	if len(slots) > 0 {
+		frames, err = p.registry.RetireSlots(slots)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	var notices []PopulationNotice
+	for i := range p.placements {
+		for key := range p.placements[i].units {
+			if !p.placements[i].units[key].owned {
+				continue
+			}
+			n, err := p.closeIfEmpty(i, key, "shutdown", now)
+			if err != nil {
+				return nil, nil, err
+			}
+			if n != nil {
+				notices = append(notices, *n)
+			}
+		}
+	}
+	return frames, notices, nil
+}
+func (p *PopulationRuntime) Clean() bool {
+	s := p.registry.Summary()
+	return p.summary.Stopping && p.summary.ReservedUnits == 0 && s.Pending == 0 && s.Live == 0 && p.registry.FreeSlotCount() == p.registry.Capacity()
+}
+
+func (p *PopulationRuntime) Fresh() bool               { return !p.started }
+func (p *PopulationRuntime) NextWakeMS() (int64, bool) { j, ok := p.wakes.Peek(); return j.DueMS, ok }
+
+type LabUnitRetirement struct {
+	AfterMS int `json:"after_ms"`
+	Units   []struct {
+		SpawnerID uint32 `json:"spawner_id"`
+		Key       int    `json:"unit_key"`
+	} `json:"units"`
+}
+
+func (p *PopulationRuntime) ValidateRetirement(m LabUnitRetirement, retireMS int64) error {
+	if m.AfterMS < 1 || len(m.Units) == 0 || len(m.Units) > MaxLabActors {
+		return wire.ErrBody
+	}
+	for i, u := range m.Units {
+		for _, prev := range m.Units[:i] {
+			if prev == u {
+				return wire.ErrBody
+			}
+		}
+		found := false
+		for j := range p.placements {
+			r := &p.placements[j]
+			if r.sampler.placement.ID == u.SpawnerID {
+				if u.Key < 0 || u.Key >= len(r.units) {
+					return wire.ErrBody
+				}
+				rules, err := r.sampler.content.SpawnerRules(r.sampler.placement.SpawnerType)
+				if err != nil {
+					return err
+				}
+				maxDelay, err := rules.DelayMS(1)
+				if err != nil || int64(m.AfterMS)+maxDelay+5000 >= retireMS {
+					return wire.ErrBody
+				}
+				found = true
+				break
+			}
+		}
+		if !found {
+			return wire.ErrBody
+		}
+	}
+	return nil
+}
