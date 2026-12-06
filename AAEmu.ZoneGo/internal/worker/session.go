@@ -38,6 +38,8 @@ type Event struct {
 	Bootstrap  bootstrap.Summary
 	Entities   entity.Summary
 	Profile    string
+	Paths      []entity.PathEvidence      `json:",omitempty"`
+	Navigation *entity.NavigationEvidence `json:",omitempty"`
 }
 
 func (o Options) validate() error {
@@ -56,6 +58,11 @@ func (o Options) validate() error {
 		if o.LabMotion != nil {
 			if err := o.LabMotion.Validate(o.LabRetireAfter); err != nil {
 				return err
+			}
+			if o.LabMotion.Navigation != nil {
+				if err := o.LabMotion.Navigation.ValidateSpawns(o.AmbientSpawns); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -94,6 +101,10 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 			e := Event{Kind: kind, ZoneID: opts.Join.ZoneID, InstanceID: opts.Join.InstanceID, Bootstrap: boot.Summary(), Profile: opts.Profile}
 			if actors != nil {
 				e.Entities = actors.Summary()
+				if kind == "npc_lab_paths_planned" {
+					e.Paths = actors.PathEvidence()
+					e.Navigation = opts.LabMotion.Navigation.Evidence()
+				}
 			}
 			opts.Observe(e)
 		}
@@ -190,9 +201,13 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 			if time.Since(motionArmed) < time.Duration(opts.LabMotion.StartDelayMS)*time.Millisecond {
 				continue
 			}
+			firstPath := opts.LabMotion.Navigation != nil && state.MovementSamples == 0
 			frames, err := actors.StepLabMotion(*opts.LabMotion)
 			if err != nil {
 				return err
+			}
+			if firstPath {
+				emit("npc_lab_paths_planned")
 			}
 			for _, f := range frames {
 				if err := write(f); err != nil {

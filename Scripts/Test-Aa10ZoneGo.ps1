@@ -8,6 +8,7 @@ param(
     [switch]$WithRetailNavigation,
     [switch]$WithNpcIntegration,
     [switch]$WithNpcMotion,
+    [switch]$WithNpcPath,
     [switch]$WithWorldIntegration
 )
 
@@ -93,6 +94,10 @@ try {
         '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${PSScriptRoot}:/scripts:ro", '-v', "${entityFixtureRoot}:/out", $pythonImage,
         'python', '/scripts/tests/generate_zonego_entity_catalog_fixture.py', '--output', '/out/content.zgpack')
     $stages.Add('production-csharp-npc-fixtures-and-synthetic-content')
+    Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '128m',
+        '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${PSScriptRoot}:/scripts:ro", '-v', "${entityFixtureRoot}:/out", $pythonImage,
+        'python', '/scripts/tests/generate_zonego_motion_fixture.py', '--output', '/out')
+    $stages.Add('synthetic-motion-model-closure-and-navigation-fixtures')
     $movementRoot = Join-Path $artifactRoot 'movement'
     New-Item -ItemType Directory -Force -Path $movementRoot | Out-Null
     $movementSdk = @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '1g',
@@ -214,6 +219,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Private World movement observation proof failed.' }
         $stages.Add('world-observed-npc-displacement-stop-and-no-orphan-mirrors')
     }
+    if ($WithNpcPath) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoPathProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Retail path, terrain and World observation proof failed.' }
+        $stages.Add('retail-geometry-model-closure-terrain-and-world-observed-npc-paths')
+    }
     $succeeded = $true
 }
 finally {
@@ -231,6 +241,7 @@ finally {
         with_private_world_integration = [bool]$WithWorldIntegration
         with_real_npc_integration = [bool]$WithNpcIntegration
         with_observed_npc_motion = [bool]$WithNpcMotion
+        with_observed_npc_path = [bool]$WithNpcPath
         copied_full_clients_or_databases = 0; changed_existing_service_lifecycle = $false
     }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding utf8

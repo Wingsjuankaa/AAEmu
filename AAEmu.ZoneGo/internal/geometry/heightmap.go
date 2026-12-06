@@ -59,7 +59,7 @@ func parseHeightmap(b []byte) (*Heightmap, error) {
 			return nil, ErrHeightmap
 		}
 		n := heightNode(b, at)
-		if (n.Size != 0 && n.Size != 9 && n.Size != 17 && n.Size != 33) || n.HasHoles > 1 ||
+		if (n.Size != 0 && n.Size != 5 && n.Size != 9 && n.Size != 17 && n.Size != 33) || n.HasHoles > 1 ||
 			!finiteVector(n.Bounds.Min) || !finiteVector(n.Bounds.Max) ||
 			n.Bounds.Min.X > n.Bounds.Max.X || n.Bounds.Min.Y > n.Bounds.Max.Y || n.Bounds.Min.Z > n.Bounds.Max.Z ||
 			!finite(n.Offset) || !finite(n.Range) || n.Range < 0 || !finite(n.Offset+65520*n.Range) {

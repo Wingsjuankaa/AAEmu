@@ -15,13 +15,14 @@ import (
 // LabMotion is explicit scripted input for a movement-contract proof. It is not
 // patrol AI, a collision-approved route, or an inferred native velocity scale.
 type LabMotion struct {
-	StartDelayMS int        `json:"start_delay_ms"`
-	IntervalMS   int        `json:"interval_ms"`
-	Steps        int        `json:"steps"`
-	Delta        [3]float32 `json:"delta_metres"`
-	WireVelocity [3]int16   `json:"wire_velocity"`
-	StartFile    string     `json:"start_file,omitempty"`
-	StartNonce   string     `json:"start_nonce,omitempty"`
+	StartDelayMS int               `json:"start_delay_ms"`
+	IntervalMS   int               `json:"interval_ms"`
+	Steps        int               `json:"steps"`
+	Delta        [3]float32        `json:"delta_metres"`
+	WireVelocity [3]int16          `json:"wire_velocity"`
+	StartFile    string            `json:"start_file,omitempty"`
+	StartNonce   string            `json:"start_nonce,omitempty"`
+	Navigation   *NavigationConfig `json:"navigation,omitempty"`
 }
 
 func (m LabMotion) Validate(retireAfter time.Duration) error {
@@ -45,6 +46,12 @@ func (m LabMotion) Validate(retireAfter time.Duration) error {
 			return wire.ErrBody
 		}
 		distance += float64(v) * float64(v)
+	}
+	if m.Navigation != nil {
+		if distance != 0 || m.WireVelocity != [3]int16{4000, 0, 0} {
+			return wire.ErrBody
+		}
+		return m.Navigation.validate()
 	}
 	if distance == 0 || math.Sqrt(distance)*float64(m.Steps) > 100 || m.WireVelocity == [3]int16{} {
 		return wire.ErrBody
@@ -87,6 +94,9 @@ func (m LabMotion) StartReady() (bool, error) {
 func (r *Registry) StepLabMotion(m LabMotion) ([]wire.Frame, error) {
 	if !r.started || r.retired || len(r.pending) != 0 || r.stats.Rejected != 0 || r.stats.MotionComplete {
 		return nil, wire.ErrBody
+	}
+	if m.Navigation != nil {
+		return r.stepNavigation(m)
 	}
 	step := r.labMotionStep + 1
 	stop := step > m.Steps

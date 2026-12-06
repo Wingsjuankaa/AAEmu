@@ -1,0 +1,26 @@
+package lab
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestNavigationRequiresItsExplicitWorldProfile(t *testing.T) {
+	for _, input := range []string{
+		`{"profile":"world-npc-motion-lab-v1","world_endpoint":"world:1240","zones":[{"zone_id":179}],"lab_motion":{"navigation":{}}}`,
+		`{"profile":"world-npc-path-lab-v1","world_endpoint":"world:1240","zones":[{"zone_id":179}],"lab_motion":{}}`,
+	} {
+		path := filepath.Join(t.TempDir(), "profile.json")
+		if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		err := ConnectWorld(context.Background(), path, 30*time.Second, nil)
+		if err == nil || !strings.Contains(err.Error(), "navigation requires its explicit path profile") {
+			t.Fatalf("profile guard did not reject before loading/dialing World: %v", err)
+		}
+	}
+}

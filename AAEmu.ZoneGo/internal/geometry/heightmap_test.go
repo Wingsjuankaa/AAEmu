@@ -41,7 +41,7 @@ func syntheticHeightmap(leaves, size int) []byte {
 }
 
 func TestHeightmapOriginalSamplesAndSmallGridInterpolation(t *testing.T) {
-	for _, size := range []int{9, 17, 33} {
+	for _, size := range []int{5, 9, 17, 33} {
 		h, err := parseHeightmap(syntheticHeightmap(256, size))
 		if err != nil {
 			t.Fatal(err)
@@ -67,8 +67,8 @@ func TestHeightmapOriginalSamplesAndSmallGridInterpolation(t *testing.T) {
 			t.Fatalf("size %d: %+v", size, v)
 		}
 		// A distant point must not repeat the first four samples (legacy upscale issue).
-		v, ok = s.At(3*spacing, 4*spacing)
-		if !ok || v.Height != 54 {
+		v, ok = s.At(2*spacing, 3*spacing)
+		if !ok || v.Height != 42 {
 			t.Fatalf("distant sample %d: %+v", size, v)
 		}
 		for _, xy := range [][2]float32{{-1, 0}, {0, -1}, {1024, 0}, {0, 1024}, {float32(math.NaN()), 0}, {0, float32(math.Inf(1))}} {

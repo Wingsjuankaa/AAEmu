@@ -10,6 +10,8 @@ reciben facciones, relaciones, spawners persistentes y tiempo. Ver
 El [perfil de NPC](../Docs/ZoneGo/npc-lifecycle-lab.v1.md) ya crea y retira entidades
 reales de ambas zonas, con snapshots completos y un catálogo compartido.
 Hay [movimiento programado observado desde World](../Docs/ZoneGo/movement-world-proof.v1.md).
+El [perfil de rutas retail](../Docs/ZoneGo/npc-path-world-proof.v1.md) integra
+modelos reales, navegación triangular y seguimiento de terreno observado por World.
 Faltan AI, navegación con colisión y combate; no se emite `ZoneLoaded`.
 La memoria de estos prototipos no demuestra ahorro de una Zone funcional.
 
@@ -24,7 +26,7 @@ acotadas con vértices retail, sin aceptar aún colisión física ni movimiento 
 Las [consultas experimentales de terreno](../Docs/ZoneGo/terrain-source-surface.v1.md)
 conservan las rejillas originales y comparten un buffer por celda. Se verificaron
 todas las muestras contra C# antes de su rescale/upscale. Son consultas de altura
-locales; todavía no alimentan movimiento ni colisión.
+locales que alimentan el perfil experimental de rutas; la colisión física sigue pendiente.
 
 ## Ejecución y pruebas
 
@@ -49,6 +51,8 @@ Desde el repositorio, en PowerShell:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithWorldIntegration -WithNpcIntegration
 # Con la imagen privada de World con observación ya construida/desplegada:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithWorldIntegration -WithNpcIntegration -WithNpcMotion
+# Rutas, modelos y terreno real en el World privado:
+./Scripts/Test-Aa10ZoneGo.ps1 -WithNpcPath
 ```
 
 El script verifica el inventario, genera fixtures de transporte y ocho de bootstrap usando el encoder

@@ -3,6 +3,10 @@
 Perfil experimental v24/node5, probado con un asset real pequeño de la Zone 179.
 No anuncia capacidades de colisión ni equivalencia de alturas con el motor nativo.
 
+El [perfil posterior de rutas](npc-path-world-proof.v1.md) añade la celda 015_014:
+230.384 muestras originales contrastadas con C#, incluidas diez rejillas 5×5,
+y seguimiento experimental del relieve observado en World.
+
 ## Input y referencia
 
 Extracción sparse existente del paquete del Zone server r575:

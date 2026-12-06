@@ -160,7 +160,7 @@
         "Sin servicio retail oculto conservando el coste base"
       ],
       "progress_ref": "PROGRESS.md",
-      "notes": "NetMission v55 de 406 y bloque real 179 contrastados con C#; heightmap real de 179 con todas las muestras y consultas locales sin expandir rejillas. Pendientes colisión, tránsito y coordenadas integradas."
+      "notes": "NetMission/vértices/heightmap de bloques reales 179 contrastados con C#; consultas y coordenadas integradas con movimiento World. Proyección triangular de grafo mixto explícita. Pendientes nodos tipo 4, unión de bloques, colisión física y paridad nativa."
     },
     {
       "id": "ZG-007",
@@ -183,7 +183,7 @@
         "Población y activación equivalentes al escenario nativo"
       ],
       "progress_ref": "PROGRESS.md",
-      "notes": "Cuatro NPC en dos Zones, catálogo compartido, movimiento programado confirmado desde Transform World, parada única y retirada sin mirrors huérfanos. Pendientes navegación/collision, activación completa y equivalencia de población."
+      "notes": "Cuatro NPC en dos Zones y perfil adicional de dos NPC 179 con rutas retail, dimensiones/velocidad de modelos reales y seguimiento de terreno, observados desde Transform World. Parada única y retirada sin mirrors huérfanos. Pendientes AI, colisión, activación completa y equivalencia de población."
     },
     {
       "id": "ZG-008",
@@ -461,6 +461,12 @@
     "navigation_triangle_nodes_verified": 78,
     "navigation_vertices_verified": 48,
     "bounded_navigation_queries_per_run": 6084,
-    "navigation_native_route_parity": false
+    "navigation_native_route_parity": false,
+    "npc_path_profile": "npc-path-world-proof.v1.md",
+    "retail_paths_observed_in_world": true,
+    "path_environment_triangle_nodes": 1442,
+    "path_environment_unsupported_type4_nodes": 105,
+    "path_environment_source_samples_verified": 230384,
+    "movement_catalog_tables": 3
   }
 }

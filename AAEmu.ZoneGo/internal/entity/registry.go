@@ -53,6 +53,7 @@ type Registry struct {
 	ordered          []*actor // Stable request order; no map iteration or per-tick sort.
 	moveScratch      []wire.UnitMove
 	labMotionStep    int
+	paths            []*actorPath
 	stats            Summary
 	started, retired bool
 }
@@ -208,6 +209,9 @@ func (r *Registry) RetireLabActors() ([]wire.Frame, error) {
 
 func (r *Registry) removeActor(id uint32) {
 	if a := r.actors[id]; a != nil {
+		if len(r.paths) > a.slot {
+			r.paths[a.slot] = nil
+		}
 		r.ordered[a.slot] = nil
 		delete(r.actors, id)
 	}

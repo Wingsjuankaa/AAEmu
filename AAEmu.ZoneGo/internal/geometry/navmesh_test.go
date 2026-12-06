@@ -231,6 +231,8 @@ func TestVerticesPreserveAllFieldsAndRejectMalformedInput(t *testing.T) {
 func FuzzNavigation(f *testing.F) {
 	b, v := squareBytes()
 	f.Add(b, v)
+	b, v = mixedGraphBytes()
+	f.Add(b, v)
 	f.Add([]byte{}, []byte{})
 	f.Fuzz(func(t *testing.T, b, v []byte) {
 		if len(b) > 65536 || len(v) > 65536 {
@@ -244,7 +246,7 @@ func FuzzNavigation(f *testing.F) {
 		if e != nil {
 			return
 		}
-		m, e := NewNavMesh(g, verts)
+		m, _, e := NewTriangleProfile(g, verts)
 		if e != nil {
 			return
 		}
@@ -253,6 +255,50 @@ func FuzzNavigation(f *testing.F) {
 		}
 		_, _ = m.Route(Vec2{8, 2}, Vec2{2, 8}, RoutePolicy{.5, g.NodeCount()})
 	})
+}
+
+func mixedGraphBytes() ([]byte, []byte) {
+	b, v := squareBytes()
+	out := make([]byte, len(b)+60+44)
+	copy(out, b[:152])
+	binary.LittleEndian.PutUint32(out[28:], 3)
+	binary.LittleEndian.PutUint32(out[152:], 99)
+	binary.LittleEndian.PutUint32(out[152+28:], math.Float32bits(20))
+	binary.LittleEndian.PutUint32(out[152+32:], math.Float32bits(20))
+	out[152+56] = 4
+	copy(out[212:], b[152:])
+	binary.LittleEndian.PutUint32(out[212:], 3)
+	at := len(b) + 60
+	binary.LittleEndian.PutUint32(out[at:], 1)
+	binary.LittleEndian.PutUint32(out[at+4:], 99)
+	out[at+40], out[at+41] = 255, 255
+	return out, v
+}
+func TestMixedProfileReportsUnsupportedNodesAndLinks(t *testing.T) {
+	b, v := mixedGraphBytes()
+	g, e := parseNetMission(b)
+	if e != nil {
+		t.Fatal(e)
+	}
+	verts, _ := parseVertices(v)
+	if _, e = NewNavMesh(g, verts); e == nil {
+		t.Fatal("strict profile silently accepted mixed graph")
+	}
+	m, report, e := NewTriangleProfile(g, verts)
+	if e != nil || report != (TriangleProfile{2, 1, 2, 1}) {
+		t.Fatalf("coverage %+v %v", report, e)
+	}
+	if _, ok := m.Locate(Vec2{20, 20}); ok {
+		t.Fatal("unsupported node invented a triangle")
+	}
+	if _, e = m.Route(Vec2{8, 2}, Vec2{2, 8}, RoutePolicy{.5, 2}); e != nil {
+		t.Fatal(e)
+	}
+	b[152+56] = 5
+	g, _ = parseNetMission(b)
+	if _, _, e = NewTriangleProfile(g, verts); e == nil {
+		t.Fatal("unknown type accepted")
+	}
 }
 
 func TestIndependentRoutesShareImmutableMesh(t *testing.T) {

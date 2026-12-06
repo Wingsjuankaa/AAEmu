@@ -46,24 +46,43 @@ func (m *NavMesh) triangle(row int) [3]Vec2 {
 	return p
 }
 func NewNavMesh(g *NetMission, v *Vertices) (*NavMesh, error) {
+	m, _, err := newNavMesh(g, v, false)
+	return m, err
+}
+
+// TriangleProfile reports the exact coverage retained from a mixed graph.
+// Type-4 nodes and every link touching them are unsupported barriers, not
+// silently accepted traversal. Unknown types still fail construction.
+type TriangleProfile struct{ TriangleNodes, ExcludedType4Nodes, DirectedLinks, ExcludedLinks int }
+
+func NewTriangleProfile(g *NetMission, v *Vertices) (*NavMesh, TriangleProfile, error) {
+	return newNavMesh(g, v, true)
+}
+func newNavMesh(g *NetMission, v *Vertices, mixed bool) (*NavMesh, TriangleProfile, error) {
+	var report TriangleProfile
 	if g == nil || v == nil || g.NodeCount() == 0 || g.NodeCount() > 262144 {
-		return nil, ErrGeometry
+		return nil, report, ErrGeometry
 	}
-	m := &NavMesh{graph: g, vertices: v, offsets: make([]uint32, g.NodeCount()+1), arcs: make([]adjacency, g.LinkCount())}
+	m := &NavMesh{graph: g, vertices: v, offsets: make([]uint32, g.NodeCount()+1)}
 	edges := make([]meshEdge, 0, g.NodeCount()*3)
 	for row := 0; row < g.NodeCount(); row++ {
 		n, _ := g.Node(row)
+		if mixed && n.Type == 4 {
+			report.ExcludedType4Nodes++
+			continue
+		}
+		report.TriangleNodes++
 		if n.Type != 2 {
-			return nil, ErrGeometry
+			return nil, report, ErrGeometry
 		} // Observed triangle topology profile, not a guessed enum name.
 		for _, ref := range n.Obstacles {
 			if ref < 0 || int(ref) >= v.Count() {
-				return nil, ErrGeometry
+				return nil, report, ErrGeometry
 			}
 		}
 		p := m.triangle(row)
 		if math.Abs(cross(p[0], p[1], p[2])) < 1e-8 || !inside(xy(n.Pos), p[0], p[1], p[2]) {
-			return nil, ErrGeometry
+			return nil, report, ErrGeometry
 		}
 		for i := 0; i < 3; i++ {
 			a, b := uint32(n.Obstacles[i]), uint32(n.Obstacles[(i+1)%3])
@@ -80,7 +99,7 @@ func NewNavMesh(g *NetMission, v *Vertices) (*NavMesh, error) {
 			end++
 		}
 		if end-at > 2 {
-			return nil, ErrGeometry
+			return nil, report, ErrGeometry
 		}
 		if end-at == 2 {
 			// Adjacent triangles must lie on opposite sides of their shared edge.
@@ -98,7 +117,7 @@ func NewNavMesh(g *NetMission, v *Vertices) (*NavMesh, error) {
 				}
 			}
 			if side[0]*side[1] >= 0 {
-				return nil, ErrGeometry
+				return nil, report, ErrGeometry
 			}
 		}
 		if end-at == 1 {
@@ -112,8 +131,12 @@ func NewNavMesh(g *NetMission, v *Vertices) (*NavMesh, error) {
 		dst, _ := g.FindNode(int32(link.Target))
 		s, _ := g.Node(src)
 		t, _ := g.Node(dst)
+		if mixed && (s.Type == 4 || t.Type == 4) {
+			report.ExcludedLinks++
+			continue
+		}
 		if src == dst || link.StartIndex > 2 || link.EndIndex > 2 || link.StartIndex == link.EndIndex {
-			return nil, ErrGeometry
+			return nil, report, ErrGeometry
 		}
 		a, b := s.Obstacles[link.StartIndex], s.Obstacles[link.EndIndex]
 		shared := 0
@@ -130,22 +153,32 @@ func NewNavMesh(g *NetMission, v *Vertices) (*NavMesh, error) {
 			foundB = foundB || tid == b
 		}
 		if shared != 2 || !foundA || !foundB {
-			return nil, ErrGeometry
+			return nil, report, ErrGeometry
 		}
 		m.offsets[src+1]++
+		report.DirectedLinks++
 	}
 	for i := 1; i < len(m.offsets); i++ {
 		m.offsets[i] += m.offsets[i-1]
 	}
 	next := append([]uint32(nil), m.offsets...)
+	m.arcs = make([]adjacency, report.DirectedLinks)
 	for row := 0; row < g.LinkCount(); row++ {
 		link, _ := g.Link(row)
 		src, _ := g.FindNode(int32(link.Source))
 		dst, _ := g.FindNode(int32(link.Target))
+		s, _ := g.Node(src)
+		t, _ := g.Node(dst)
+		if mixed && (s.Type == 4 || t.Type == 4) {
+			continue
+		}
 		m.arcs[next[src]] = adjacency{uint32(dst), uint32(row)}
 		next[src]++
 	}
-	return m, nil
+	if report.TriangleNodes == 0 {
+		return nil, report, ErrGeometry
+	}
+	return m, report, nil
 }
 func (m *NavMesh) IndexBytes() int { return len(m.offsets)*4 + len(m.arcs)*8 + len(m.boundary)*8 }
 func (m *NavMesh) Locate(p Vec2) (int, bool) {
@@ -153,6 +186,10 @@ func (m *NavMesh) Locate(p Vec2) (int, bool) {
 		return 0, false
 	}
 	for row := 0; row < m.graph.NodeCount(); row++ {
+		n, _ := m.graph.Node(row)
+		if n.Type != 2 {
+			continue
+		}
 		t := m.triangle(row)
 		if inside(p, t[0], t[1], t[2]) {
 			return row, true

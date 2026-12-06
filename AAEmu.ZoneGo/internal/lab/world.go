@@ -60,7 +60,8 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		return errors.New("surplus config JSON")
 	}
-	motionProfile := config.Profile == "world-npc-motion-lab-v1"
+	pathProfile := config.Profile == "world-npc-path-lab-v1"
+	motionProfile := config.Profile == "world-npc-motion-lab-v1" || pathProfile
 	npcProfile := config.Profile == "world-npc-lab-v1" || motionProfile
 	if (!npcProfile && config.Profile != "world-bootstrap-lab-v1") || config.Endpoint != "world:1240" || len(config.Zones) < 1 || len(config.Zones) > 32 {
 		return errors.New("only isolated World lab profiles with world:1240 are supported")
@@ -68,6 +69,9 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 	var content *entity.Content
 	if motionProfile != (config.Motion != nil) {
 		return errors.New("explicit motion profile and parameters must agree")
+	}
+	if motionProfile && pathProfile != (config.Motion.Navigation != nil) {
+		return errors.New("navigation requires its explicit path profile")
 	}
 	if npcProfile {
 		if config.Catalog == nil || config.Catalog.Path != "/data/catalog.zgpack" || config.RetireAfterSeconds < 1 || config.RetireAfterSeconds > 3600 || runFor < time.Duration(config.RetireAfterSeconds+2)*time.Second {
@@ -83,6 +87,9 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 		}
 		if config.Motion != nil {
 			if err := config.Motion.Validate(time.Duration(config.RetireAfterSeconds) * time.Second); err != nil {
+				return err
+			}
+			if err := config.Motion.PrepareNavigation(content); err != nil {
 				return err
 			}
 		}
@@ -145,7 +152,7 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 				if !exists || s.Created != s.Requested || s.Rejected != 0 || s.Removed != s.Created || s.Live != 0 || s.Pending != 0 {
 					return errors.New("NPC lifecycle proof incomplete at deadline")
 				}
-				if motionProfile && (!s.MotionComplete || s.MovementSamples != s.Requested*config.Motion.Steps || s.StopSamples != s.Requested) {
+				if motionProfile && (!s.MotionComplete || (!pathProfile && s.MovementSamples != s.Requested*config.Motion.Steps) || s.MovementSamples < s.Requested || s.StopSamples != s.Requested) {
 					return errors.New("scripted motion proof incomplete at deadline")
 				}
 			}

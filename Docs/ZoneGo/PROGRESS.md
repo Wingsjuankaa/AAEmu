@@ -176,6 +176,19 @@ fuzzing. El límite de 64 MiB del inspector no representa coste de Zone funciona
 No se afirma paridad nativa ni colisión de modelos/altura libre. Ver
 [política, evidencia y reproducción](triangle-navigation-lab.v1.md).
 
+## Noveno incremento: rutas y relieve vistos por World
+
+Dos placements reales de 179 utilizan modelos/stance de las tablas originales,
+un mesh y un heightmap compartidos, con planificación posterior al snapshot de
+World. Recorren portales dirigidos, siguen las variaciones del terreno conservando
+su desfase inicial y emiten una parada al llegar. La API verifica metas, altura,
+recursos y retirada sin mirrors huérfanos.
+
+Se incorpora la proyección compartida de tres tablas de movimiento y lectura de
+rejillas 5×5. El nuevo bloque contiene navegación mixta: se informa la exclusión
+pendiente de nodos tipo 4 y sus enlaces. No se reduce el alcance final a esa
+proyección. Ver [clausura, pruebas y pendientes](npc-path-world-proof.v1.md).
+
 ## Fronteras pendientes de aceptación
 
 ZG-001..006 siguen en progreso. El bootstrap C# real está probado; no es aceptación
@@ -184,12 +197,12 @@ es una decisión explícita de laboratorio aceptada por C#, sin afirmar cadencia
 nativa. El Join usa Zone/instancia; los campos restantes no consumidos se fijan
 explícitamente a cero como identidad Go del perfil.
 
-Hay creación/retirada de NPC ambientales en laboratorio; falta integrar movimiento con AI,
-colisión y pathfinding y medición de ahorro de una Zone funcional. Faltan capturas
+Hay creación/retirada y movimiento por rutas de NPC ambientales en laboratorio;
+faltan AI, colisión, navegación completa y medición de ahorro de una Zone funcional. Faltan capturas
 nativas y cerrar el resto de contratos mutadores y capacidades.
 No se anuncia `ZoneLoaded` para ocultar esos huecos.
 
-Siguiente: integrar navegación y geometría real con movimiento de NPC; ampliar
+Siguiente: completar navegación/collision y optimizar sus consultas; ampliar
 activación de áreas/grupos y simulación autoritativa por capacidades;
 comparar con el nativo sólo con contenido/carga equivalentes. La arquitectura se
 puede rediseñar, preservando fronteras de autoridad y cambios de gameplay explícitos.

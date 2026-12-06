@@ -17,6 +17,7 @@ import os
 from pathlib import Path
 
 TABLES = ("npcs", "npc_spawners", "npc_spawner_npcs", "npc_groups", "npc_group_members")
+MOVEMENT_TABLES = ("models", "actor_models", "game_stances")
 MAGIC = b"ZGCAT001"
 MAX_PACK = 128 * 1024 * 1024
 
@@ -172,10 +173,12 @@ def main() -> None:
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--manifest", type=Path, required=True)
+    parser.add_argument("--profile", choices=("ambient-v1", "movement-v1"), default="ambient-v1")
     args = parser.parse_args()
     if args.source.resolve() == args.manifest.resolve() or args.output.resolve() == args.manifest.resolve():
         parser.error("Source, pack and manifest paths must differ")
-    result = compile_catalog(args.source, args.output)
+    result = compile_catalog(args.source, args.output, TABLES if args.profile == "ambient-v1" else MOVEMENT_TABLES)
+    result["projection_profile"] = args.profile
     args.manifest.parent.mkdir(parents=True, exist_ok=True)
     args.manifest.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps({"pack_bytes": result["output"]["bytes"], "sha256": result["output"]["sha256"],
