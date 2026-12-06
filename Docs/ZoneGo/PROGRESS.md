@@ -124,7 +124,27 @@ Buffer e índice de registros: 581.581 bytes; no es una medición de Zone funcio
 Se conserva explícita la diferencia con la cuantización/upscale del C# actual.
 Ver [formato, política y evidencia](terrain-source-surface.v1.md).
 
-## Fronteras de aceptación y siguientes pasos
+## Sexto incremento: ciclo de NPC reales
+
+ZG-007 en progreso. Un worker Go usa un catálogo compartido y registros mutables
+separados para 178/0 y 179/0. Se propusieron cuatro placements point reales desde
+sus npc_spawners.g y la SQLite original. World asignó cuatro IDs distintos y
+devolvió sus snapshots completos. El parser Go conserva identidad, recursos,
+equipo compacto, apariencia, buffs y metadata, con rechazo de variantes desconocidas.
+
+La API confirmó dos unidades por sesión, luego cero tras las retiradas explícitas
+y antes de la desconexión. El registro final quedó vacío, sin jugadores ni
+ZoneLoaded. Tests demuestran aislamiento de HP/morphs/retirada entre registros que
+comparten contenido. Hay fixtures C# reales del serializador para cuatro tipos
+de apariencia y aceptación del request por el parser ZW. Ver
+[contrato, evidencia y pendientes](npc-lifecycle-lab.v1.md).
+
+No hay aún movimiento, AI, activación completa de áreas/grupos ni equivalencia de
+población. Las variantes pendientes fallan explícitamente; no se ocultan con
+feature flags globales. La memoria de este perfil no se vende como ahorro de
+una Zone funcional. Prueba: `Scripts/Test-Aa10ZoneGo.ps1 -WithWorldIntegration -WithNpcIntegration`.
+
+## Fronteras pendientes de aceptación
 
 ZG-001..006 siguen en progreso. El bootstrap C# real está probado; no es aceptación
 de simulación ni equivalencia con el nativo. El heartbeat Go vacío y de 1 segundo
@@ -132,11 +152,12 @@ es una decisión explícita de laboratorio aceptada por C#, sin afirmar cadencia
 nativa. El Join usa Zone/instancia; los campos restantes no consumidos se fijan
 explícitamente a cero como identidad Go del perfil.
 
-No hay todavía entidades, AI, colisión, pathfinding ni medición de ahorro de una
-Zone funcional. Faltan capturas nativas y cerrar contratos mutadores y capacidades.
+Hay creación/retirada de NPC ambientales en laboratorio; faltan movimiento, AI,
+colisión, pathfinding y medición de ahorro de una Zone funcional. Faltan capturas
+nativas y cerrar el resto de contratos mutadores y capacidades.
 No se anuncia `ZoneLoaded` para ocultar esos huecos.
 
-Siguiente: cerrar coordenadas mundiales y tránsito de 179; integrar spawns y
-simulación autoritativa por capacidades;
+Siguiente: cerrar coordenadas mundiales, movimiento y navegación de NPC; ampliar
+activación de áreas/grupos y simulación autoritativa por capacidades;
 comparar con el nativo sólo con contenido/carga equivalentes. La arquitectura se
 puede rediseñar, preservando fronteras de autoridad y cambios de gameplay explícitos.

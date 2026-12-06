@@ -5,6 +5,7 @@ param(
     [switch]$WithRetailCatalog,
     [switch]$WithRetailGeometry,
     [switch]$WithRetailTerrain,
+    [switch]$WithNpcIntegration,
     [switch]$WithWorldIntegration
 )
 
@@ -75,6 +76,21 @@ try {
         '/out/bin/AA10ZoneGoBootstrapFixtures/release/AA10ZoneGoBootstrapFixtures.dll', '/src', '/out/bootstrap-fixtures.json'))
     Copy-Item -LiteralPath (Join-Path $bootstrapRoot 'bootstrap-fixtures.json') -Destination (Join-Path $moduleRoot 'internal\bootstrap\testdata\bootstrap-fixtures.json')
     $stages.Add('production-csharp-bootstrap-fixtures')
+    $entityRoot = Join-Path $artifactRoot 'entities'
+    New-Item -ItemType Directory -Force -Path $entityRoot | Out-Null
+    $entitySdk = @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '1g',
+        '-e', 'DOTNET_CLI_TELEMETRY_OPTOUT=1', '-v', "${repoRoot}:/src:ro", '-v', "${entityRoot}:/out", '-w', '/src', $sdkImage)
+    Invoke-DockerChecked -DockerArguments ($entitySdk + @('dotnet', 'build',
+        'Tools/AA10ZoneGoEntityFixtures/AA10ZoneGoEntityFixtures.csproj', '-c', 'Release', '--artifacts-path', '/out',
+        '--configfile', '/src/Tools/AA10ZoneGoWireFixtures/NuGet.Config'))
+    Invoke-DockerChecked -DockerArguments ($entitySdk + @('dotnet',
+        '/out/bin/AA10ZoneGoEntityFixtures/release/AA10ZoneGoEntityFixtures.dll', '/src', '/out/entity-fixtures.json'))
+    Copy-Item -LiteralPath (Join-Path $entityRoot 'entity-fixtures.json') -Destination (Join-Path $moduleRoot 'internal\entity\testdata\entity-fixtures.json')
+    $entityFixtureRoot = Join-Path $moduleRoot 'internal\entity\testdata'
+    Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '256m',
+        '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${PSScriptRoot}:/scripts:ro", '-v', "${entityFixtureRoot}:/out", $pythonImage,
+        'python', '/scripts/tests/generate_zonego_entity_catalog_fixture.py', '--output', '/out/content.zgpack')
+    $stages.Add('production-csharp-npc-fixtures-and-synthetic-content')
     Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '512m',
         '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${repoRoot}:/src:ro", $pythonImage, 'python',
         '-W', 'error::ResourceWarning', '-m', 'unittest', 'discover', '-s', '/src/Scripts/tests', '-p', 'test_aa10_zonego_catalog.py', '-v')
@@ -170,6 +186,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Private World integration proof failed.' }
         $stages.Add('real-private-world-two-zones-bootstrap-heartbeats-clean-disconnect')
     }
+    if ($WithNpcIntegration) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoNpcProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Private World NPC integration proof failed.' }
+        $stages.Add('real-ambient-npcs-two-zones-shared-catalog-explicit-retirement')
+    }
     $succeeded = $true
 }
 finally {
@@ -184,6 +205,7 @@ finally {
         with_retail_geometry = [bool]$WithRetailGeometry
         with_retail_terrain = [bool]$WithRetailTerrain
         with_private_world_integration = [bool]$WithWorldIntegration
+        with_real_npc_integration = [bool]$WithNpcIntegration
         copied_full_clients_or_databases = 0; changed_existing_service_lifecycle = $false
     }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding utf8

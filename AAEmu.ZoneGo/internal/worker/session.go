@@ -1,5 +1,6 @@
 // Package worker owns transport sessions for logical Zones. The current profile
-// is laboratory-only: it deliberately cannot announce ZoneLoaded or run gameplay.
+// is laboratory-only: it cannot announce ZoneLoaded; only bounded transport and
+// NPC lifecycle proofs are enabled, without accepted gameplay simulation.
 package worker
 
 import (
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/bootstrap"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 )
 
@@ -22,6 +24,10 @@ type Options struct {
 	HeartbeatInterval time.Duration // Lab value, not an inferred native cadence.
 	Observe           func(Event)
 	WorldBootstrap    bool // Explicit laboratory profile; still never emits ZoneLoaded.
+	Profile           string
+	EntityContent     *entity.Content // Shared immutable catalog, never a shared mutable registry.
+	AmbientSpawns     []entity.Spawn
+	LabRetireAfter    time.Duration // Explicit bounded proof cleanup, not a gameplay policy.
 }
 
 type Event struct {
@@ -29,11 +35,23 @@ type Event struct {
 	ZoneID     int32
 	InstanceID uint32
 	Bootstrap  bootstrap.Summary
+	Entities   entity.Summary
+	Profile    string
 }
 
 func (o Options) validate() error {
 	if o.Join.ZoneID <= 0 || o.JoinTimeout <= 0 || o.WriteTimeout <= 0 || o.HeartbeatInterval <= 0 {
 		return errors.New("positive Zone ID and explicit laboratory timeouts required")
+	}
+	if len(o.AmbientSpawns) > 0 {
+		if !o.WorldBootstrap || o.EntityContent == nil || o.LabRetireAfter <= 0 {
+			return errors.New("NPC proof requires shared content, World bootstrap and explicit cleanup deadline")
+		}
+		for _, spawn := range o.AmbientSpawns {
+			if err := o.EntityContent.ValidateSpawn(spawn); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -54,9 +72,21 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	boot := bootstrap.New()
+	var actors *entity.Registry
+	if len(opts.AmbientSpawns) > 0 {
+		var err error
+		actors, err = entity.NewRegistry(opts.EntityContent, opts.AmbientSpawns)
+		if err != nil {
+			return err
+		}
+	}
 	emit := func(kind string) {
 		if opts.Observe != nil {
-			opts.Observe(Event{Kind: kind, ZoneID: opts.Join.ZoneID, InstanceID: opts.Join.InstanceID, Bootstrap: boot.Summary()})
+			e := Event{Kind: kind, ZoneID: opts.Join.ZoneID, InstanceID: opts.Join.InstanceID, Bootstrap: boot.Summary(), Profile: opts.Profile}
+			if actors != nil {
+				e.Entities = actors.Summary()
+			}
+			opts.Observe(e)
 		}
 	}
 	write := func(frame wire.Frame) error {
@@ -113,6 +143,8 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 	}()
 	joined := false
 	bootstrapReported := false
+	var npcStarted time.Time
+	actorsRetired := false
 	for {
 		select {
 		case <-ctx.Done():
@@ -130,6 +162,22 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 				if !opts.WorldBootstrap {
 					return fmt.Errorf("%w: opcode 0x%04X", ErrUnsupported, next.frame.Opcode)
 				}
+				if actors != nil && entity.IsEntityOpcode(next.frame.Opcode) {
+					if !bootstrapReported {
+						return errors.New("NPC state before World bootstrap completed")
+					}
+					frames, kind, err := actors.Apply(next.frame)
+					if err != nil {
+						return err
+					}
+					for _, f := range frames {
+						if err := write(f); err != nil {
+							return err
+						}
+					}
+					emit(kind)
+					continue
+				}
 				if err := boot.Apply(next.frame); err != nil {
 					return err
 				}
@@ -138,6 +186,19 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 					joinTimer.Stop()
 					joinExpired = nil
 					emit("world_bootstrap_complete")
+					if actors != nil {
+						frames, err := actors.Start()
+						if err != nil {
+							return err
+						}
+						for _, f := range frames {
+							if err := write(f); err != nil {
+								return err
+							}
+						}
+						npcStarted = time.Now()
+						emit("npc_spawn_requests_sent")
+					}
 				}
 				continue
 			}
@@ -170,6 +231,19 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 				return fmt.Errorf("heartbeat: %w", err)
 			}
 			emit("heartbeat_sent")
+			if actors != nil && !npcStarted.IsZero() && !actorsRetired && time.Since(npcStarted) >= opts.LabRetireAfter {
+				frames, err := actors.RetireLabActors()
+				if err != nil {
+					return err
+				}
+				for _, f := range frames {
+					if err := write(f); err != nil {
+						return err
+					}
+				}
+				actorsRetired = true
+				emit("npc_lab_retired")
+			}
 		}
 	}
 }

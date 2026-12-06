@@ -160,12 +160,12 @@
         "Sin servicio retail oculto conservando el coste base"
       ],
       "progress_ref": "PROGRESS.md",
-      "notes": "NetMission v55 leído en Go y contrastado con C# en todos los registros de la extracción existente de 406; faltan terreno, colisión, consultas y escenario 179."
+      "notes": "NetMission v55 de 406 y bloque real 179 contrastados con C#; heightmap real de 179 con todas las muestras y consultas locales sin expandir rejillas. Pendientes colisión, tránsito y coordenadas integradas."
     },
     {
       "id": "ZG-007",
       "phase": "F2",
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "ZG-004",
         "ZG-005",
@@ -181,7 +181,9 @@
         "Una copia compartida de cada catálogo requerido por worker",
         "Sin referencias mutables cruzadas entre instancias",
         "Población y activación equivalentes al escenario nativo"
-      ]
+      ],
+      "progress_ref": "PROGRESS.md",
+      "notes": "Cuatro NPC ambientales reales, dos Zones, un catálogo compartido y retirada explícita verificados contra World privado. Pendientes movimiento, activación completa y equivalencia de población."
     },
     {
       "id": "ZG-008",
@@ -450,6 +452,8 @@
     "zone_loaded_emitted": false,
     "full_input_copies": 0,
     "source_terrain_samples_verified": 271968,
-    "terrain_profile": "terrain-source-surface.v1.md"
+    "terrain_profile": "terrain-source-surface.v1.md",
+    "npc_profile": "npc-lifecycle-lab.v1.md",
+    "real_npcs_created_and_retired": 4
   }
 }

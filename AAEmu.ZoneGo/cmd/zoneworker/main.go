@@ -47,7 +47,7 @@ func main() {
 				Profile       string       `json:"profile"`
 				Event         worker.Event `json:"event"`
 				GameplayReady bool         `json:"gameplay_ready"`
-			}{"world-bootstrap-lab-v1", event, false})
+			}{event.Profile, event, false})
 		})
 		if err == nil {
 			err = outputError

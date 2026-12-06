@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/catalog"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/worker"
 )
@@ -18,9 +20,15 @@ import (
 type WorldConfig struct {
 	Profile  string `json:"profile"`
 	Endpoint string `json:"world_endpoint"`
-	Zones    []struct {
-		ZoneID     int32  `json:"zone_id"`
-		InstanceID uint32 `json:"instance_id"`
+	Catalog  *struct {
+		Path   string `json:"path"`
+		SHA256 string `json:"sha256"`
+	} `json:"catalog,omitempty"`
+	RetireAfterSeconds int `json:"retire_after_seconds,omitempty"`
+	Zones              []struct {
+		ZoneID     int32          `json:"zone_id"`
+		InstanceID uint32         `json:"instance_id"`
+		Spawns     []entity.Spawn `json:"ambient_spawns,omitempty"`
 	} `json:"zones"`
 }
 
@@ -51,13 +59,31 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		return errors.New("surplus config JSON")
 	}
-	if config.Profile != "world-bootstrap-lab-v1" || config.Endpoint != "world:1240" || len(config.Zones) < 1 || len(config.Zones) > 32 {
-		return errors.New("only the isolated world-bootstrap-lab-v1 profile with world:1240 is supported")
+	npcProfile := config.Profile == "world-npc-lab-v1"
+	if (!npcProfile && config.Profile != "world-bootstrap-lab-v1") || config.Endpoint != "world:1240" || len(config.Zones) < 1 || len(config.Zones) > 32 {
+		return errors.New("only isolated World lab profiles with world:1240 are supported")
+	}
+	var content *entity.Content
+	if npcProfile {
+		if config.Catalog == nil || config.Catalog.Path != "/data/catalog.zgpack" || config.RetireAfterSeconds < 1 || config.RetireAfterSeconds > 3600 || runFor < time.Duration(config.RetireAfterSeconds+2)*time.Second {
+			return errors.New("NPC proof requires shared catalog and bounded retire phase before deadline")
+		}
+		shared, err := catalog.Load(config.Catalog.Path, config.Catalog.SHA256)
+		if err != nil {
+			return err
+		}
+		content, err = entity.NewContent(shared)
+		if err != nil {
+			return err
+		}
+	} else if config.Catalog != nil || config.RetireAfterSeconds != 0 {
+		return errors.New("bootstrap-only profile cannot load NPC content")
 	}
 	options := make([]worker.Options, len(config.Zones))
 	var counters sync.Mutex
 	complete := map[[2]uint32]bool{}
 	beats := map[[2]uint32]int{}
+	retired := map[[2]uint32]entity.Summary{}
 	observer := func(event worker.Event) {
 		key := [2]uint32{uint32(event.ZoneID), event.InstanceID}
 		counters.Lock()
@@ -67,18 +93,25 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 		if event.Kind == "heartbeat_sent" && complete[key] {
 			beats[key]++
 		}
+		if event.Kind == "npc_lab_retired" {
+			retired[key] = event.Entities
+		}
 		counters.Unlock()
 		if observe != nil {
 			observe(event)
 		}
 	}
 	for i, zone := range config.Zones {
+		if npcProfile && len(zone.Spawns) == 0 || !npcProfile && len(zone.Spawns) != 0 {
+			return errors.New("ambient spawns must match the explicit NPC profile")
+		}
 		options[i] = worker.Options{
 			// These fields are unused by the current C# receiver. Zero is an
 			// explicit Go lab identity, not an inferred retail-native default.
 			Join:        wire.Join{ZoneID: zone.ZoneID, InstanceID: zone.InstanceID},
 			JoinTimeout: 10 * time.Second, WriteTimeout: 3 * time.Second, HeartbeatInterval: time.Second,
 			WorldBootstrap: true, Observe: observer,
+			Profile: config.Profile, EntityContent: content, AmbientSpawns: zone.Spawns, LabRetireAfter: time.Duration(config.RetireAfterSeconds) * time.Second,
 		}
 	}
 	deadline, cancel := context.WithTimeout(ctx, runFor)
@@ -95,6 +128,12 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 		for key := range complete {
 			if beats[key] < 1 {
 				return errors.New("no post-bootstrap heartbeat observed")
+			}
+			if npcProfile {
+				s, exists := retired[key]
+				if !exists || s.Created != s.Requested || s.Rejected != 0 || s.Removed != s.Created || s.Live != 0 || s.Pending != 0 {
+					return errors.New("NPC lifecycle proof incomplete at deadline")
+				}
 			}
 		}
 		return nil

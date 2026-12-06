@@ -6,7 +6,9 @@ WORKDIR /src
 COPY go.mod ./
 COPY internal ./internal
 COPY cmd ./cmd
-RUN go test ./... && go build -trimpath -ldflags="-s -w" -o /out/zoneworker ./cmd/zoneworker && go build -trimpath -ldflags="-s -w" -o /out/zonepack ./cmd/zonepack && go build -trimpath -ldflags="-s -w" -o /out/zonegeometry ./cmd/zonegeometry && go build -trimpath -ldflags="-s -w" -o /out/zoneterrain ./cmd/zoneterrain
+# Reuse only this module's compiler cache instead of retaining a complete new
+# cache in every source-change layer. The cache never enters a runtime image.
+RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go test ./... && go build -trimpath -ldflags="-s -w" -o /out/zoneworker ./cmd/zoneworker && go build -trimpath -ldflags="-s -w" -o /out/zonepack ./cmd/zonepack && go build -trimpath -ldflags="-s -w" -o /out/zonegeometry ./cmd/zonegeometry && go build -trimpath -ldflags="-s -w" -o /out/zoneterrain ./cmd/zoneterrain
 
 FROM scratch AS terrain-inspector
 COPY --from=build /out/zoneterrain /zoneterrain

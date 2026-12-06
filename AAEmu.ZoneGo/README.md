@@ -7,7 +7,9 @@ aceptación: [roadmap](../Docs/AA10ZoneGoRoadmap_es.md).
 sin Login ni jugadores. Dos identidades (178/179) comparten un proceso Go y
 reciben facciones, relaciones, spawners persistentes y tiempo. Ver
 [perfil y prueba de integración](../Docs/ZoneGo/world-bootstrap-lab.v1.md).
-No hay todavía AI, navegación funcional, NPC ni combate; no se emite `ZoneLoaded`.
+El [perfil de NPC](../Docs/ZoneGo/npc-lifecycle-lab.v1.md) ya crea y retira entidades
+reales de ambas zonas, con snapshots completos y un catálogo compartido.
+No hay todavía AI, navegación funcional, movimiento ni combate; no se emite `ZoneLoaded`.
 La memoria de estos prototipos no demuestra ahorro de una Zone funcional.
 
 También hay un [catálogo columnar parcial](../Docs/ZoneGo/catalog-format.v1.md):
@@ -39,6 +41,8 @@ Desde el repositorio, en PowerShell:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithWorldIntegration
 # Incluir terreno real ya extraído de la celda 015_015:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithRetailTerrain -WithWorldIntegration
+# Añadir creación/retirada de NPC reales en las dos sesiones privadas:
+./Scripts/Test-Aa10ZoneGo.ps1 -WithWorldIntegration -WithNpcIntegration
 ```
 
 El script verifica el inventario, genera fixtures de transporte y ocho de bootstrap usando el encoder
@@ -68,6 +72,8 @@ versión mínima del módulo con el toolchain efectivo registrado en cada ejecuc
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.
 - Caché Go y resultados: `E:/AAEmu/rama_10/artifacts/zonego`, una ubicación reutilizada.
 - Logs y manifiesto `latest` se reemplazan; no se acumulan snapshots completos.
+- BuildKit reutiliza una caché de compilador propia del módulo; queda fuera de
+  las imágenes finales y evita repetirla en cada capa de cambios de fuente.
 - El exportador enlaza unos pocos fuentes y assemblies existentes. Sus salidas
   pequeñas quedan fuera del repo; sólo los fixtures sintéticos pequeños se versionan.
 - Los contenedores de prueba usan `--rm`. No se ejecuta limpieza global de Docker
