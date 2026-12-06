@@ -57,6 +57,8 @@ Desde el repositorio, en PowerShell:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithNpcPath
 # Escena completa y solicitudes ordinarias derivadas de fuente, con rechazos World:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithNpcPopulation -WithNpcPath -WithWorldIntegration
+# Nacimiento estático: áreas, pesos y grupos completos de este perfil:
+./Scripts/Test-Aa10ZoneGo.ps1 -WithNpcBirth -WithNpcPath -WithWorldIntegration
 ```
 
 El script verifica el inventario, genera fixtures de transporte y ocho de bootstrap usando el encoder
@@ -69,6 +71,13 @@ La [prueba de población](../Docs/ZoneGo/npc-population-lab.v1.md) conserva todo
 placements de la escena 179 y solicita el subconjunto ordinario cerrado, con ledger
 de exclusiones y rechazos. Añade fixtures de equipo completo y una regresión de
 limpieza concurrente/reentrante de NPC en World. No acepta aún AI ni áreas/grupos.
+
+El perfil separado de [nacimiento inicial](../Docs/ZoneGo/initial-birth-lab.v1.md)
+incluye áreas y grupos: 527 solicitudes derivadas de fuente, 511 NPC observados
+y retirados en la primera prueba. Los índices de spawner pueden repetirse y se
+conservan; World asigna los IDs de actor. Hay corpus nativo reproducible y anclado
+al PE, sin copia de proyectos ni ejecución de DLL en Windows. AI, colisión,
+respawn y aceptación de coste funcional siguen pendientes.
 
 El wrapper está pensado para este checkout de desarrollo: requiere las assemblies
 Release existentes de Commons/NLog y las imágenes indicadas por hash. El inventario

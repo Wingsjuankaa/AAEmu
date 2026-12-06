@@ -16,6 +16,8 @@ type Content struct {
 	catalog                 *catalog.Catalog
 	npcs, spawners, members *catalog.Table
 	index                   []memberRef
+	groups, groupMembers    *catalog.Table
+	groupIndex              []groupRef
 }
 
 func NewContent(c *catalog.Catalog) (*Content, error) {
@@ -40,15 +42,15 @@ func NewContent(c *catalog.Catalog) (*Content, error) {
 		a, b := x.index[i], x.index[j]
 		return a.spawner < b.spawner || a.spawner == b.spawner && a.row < b.row
 	})
+	if err := x.prepareGroupIndex(c); err != nil {
+		return nil, err
+	}
 	return x, nil
 }
 func (c *Content) CatalogBytes() int { return c.catalog.Bytes() }
 func (c *Content) ValidateSpawn(s Spawn) error {
 	if _, err := s.AmbientFrame(); err != nil {
 		return err
-	}
-	if s.GroupType != 0 || s.GroupID != 0 || s.GroupMember != 0 || s.Part != 0 || s.Table != 0 {
-		return fmt.Errorf("%w: ambient point-member profile only", wire.ErrBody)
 	}
 	row, ok := c.npcs.FindID(int64(s.TemplateID))
 	if !ok {
@@ -79,12 +81,31 @@ func (c *Content) ValidateSpawn(s Spawn) error {
 		return wire.ErrBody
 	}
 	id, err := c.members.Get(int(c.index[at].row), "member_id")
-	if err != nil || !id.Valid || id.Kind != catalog.Integer || id.Integer != int64(s.TemplateID) {
+	if err != nil || !id.Valid || id.Kind != catalog.Integer {
 		return wire.ErrBody
 	}
 	typeValue, err := c.members.Get(int(c.index[at].row), "member_type")
-	if err != nil || !typeValue.Valid || typeValue.Kind != catalog.Text || typeValue.Text != "Npc" {
-		return fmt.Errorf("%w: group expansion required", wire.ErrBody)
+	if err != nil || !typeValue.Valid || typeValue.Kind != catalog.Text {
+		return wire.ErrBody
+	}
+	if typeValue.Text == "Npc" {
+		if id.Integer != int64(s.TemplateID) || s.GroupType != 0 || s.GroupID != 0 || s.GroupMember != 0 {
+			return fmt.Errorf("%w: ordinary descriptor/group mismatch", wire.ErrBody)
+		}
+	} else if typeValue.Text == "NpcGroup" {
+		if id.Integer != int64(s.GroupType) || s.GroupID == 0 {
+			return wire.ErrBody
+		}
+		group, err := c.Group(s.GroupType)
+		if err != nil {
+			return err
+		}
+		member, err := group.Member(int(s.GroupMember))
+		if err != nil || member.NPCID != s.TemplateID {
+			return fmt.Errorf("%w: group member differs from catalog", wire.ErrBody)
+		}
+	} else {
+		return fmt.Errorf("%w: unknown spawner member type", wire.ErrBody)
 	}
 	return nil
 }

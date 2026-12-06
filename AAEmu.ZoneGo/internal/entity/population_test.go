@@ -59,7 +59,7 @@ func TestPopulationReportsEveryPlacementWithoutGuessingUnsupportedActors(t *test
 	for _, n := range plan.Summary.Reasons {
 		total += n
 	}
-	if total != 21 {
+	if total != 21 || plan.Summary.Actors != 2 || plan.Summary.PopulationUnits != 2 {
 		t.Fatal("placement lost from decision ledger")
 	}
 	for i, reason := range want {

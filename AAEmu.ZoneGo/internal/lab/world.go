@@ -67,7 +67,8 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 		return errors.New("surplus config JSON")
 	}
 	pathProfile := config.Profile == "world-npc-path-lab-v1"
-	populationProfile := config.Profile == "world-npc-population-lab-v1"
+	birthProfile := config.Profile == "world-npc-birth-lab-v1"
+	populationProfile := config.Profile == "world-npc-population-lab-v1" || birthProfile
 	motionProfile := config.Profile == "world-npc-motion-lab-v1" || pathProfile
 	npcProfile := config.Profile == "world-npc-lab-v1" || motionProfile || populationProfile
 	if (!npcProfile && config.Profile != "world-bootstrap-lab-v1") || config.Endpoint != "world:1240" || len(config.Zones) < 1 || len(config.Zones) > 32 {
@@ -142,7 +143,16 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 				}
 				scenes[key] = scene
 			}
-			plan := content.PlanOrdinaryPopulation(scene, zone.Scene.Seed)
+			var plan entity.PopulationPlan
+			if birthProfile {
+				var err error
+				plan, err = content.PlanInitialPopulation(scene, zone.Scene.Seed)
+				if err != nil {
+					return err
+				}
+			} else {
+				plan = content.PlanOrdinaryPopulation(scene, zone.Scene.Seed)
+			}
 			zone.Spawns = plan.Spawns
 			population = &plan.Summary
 		} else if zone.Scene != nil {
@@ -151,8 +161,8 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 		if npcProfile && len(zone.Spawns) == 0 || !npcProfile && len(zone.Spawns) != 0 {
 			return errors.New("ambient spawns must match the explicit NPC profile")
 		}
-		if len(zone.Spawns) > 512 {
-			return errors.New("lab population exceeds the bounded registry capacity of 512 actors")
+		if len(zone.Spawns) > entity.MaxLabActors {
+			return fmt.Errorf("lab population exceeds the bounded registry capacity of %d actors", entity.MaxLabActors)
 		}
 		options[i] = worker.Options{
 			// These fields are unused by the current C# receiver. Zero is an

@@ -224,6 +224,24 @@ origen local cero, espacialmente 221 y propiedad de la sesión 179. Sólo se act
 ajenos. No se ha medido todavía ahorro con simulación funcional equivalente.
 Ver [contrato, fallos conservados y reproducción](npc-population-lab.v1.md).
 
+## Duodécimo incremento: áreas, pesos y grupos en el nacimiento inicial
+
+Se reconstruyen los índices de bucket desde 17 procedimientos nativos r575,
+con dos exportaciones Linux idénticas y 2.511 instrucciones verificadas contra
+el PE real. No se ejecuta la DLL ni se copia el proyecto Ghidra. Se cierran
+loaders de grupos, flags de líderes, offsets y selección por déficit.
+
+El nuevo perfil deriva 485 unidades de población / 527 actores desde 312
+placements estáticamente activos, con las 50 áreas y 19 instancias de grupo.
+Permanecen explícitos 16 casos temporales y uno de activación por señal.
+El registro admite anuncios legítimamente repetidos, conserva su ocurrencia
+interna y sólo acepta IDs de actor de World; no fabrica índices por criatura.
+
+World creó y retiró 511 NPC, rechazó 16 solicitudes y dejó cero huérfanos.
+Se comprueban IDs, templates, XY, sectores y expansión de los 61 hijos de grupo.
+Las reglas de AI/aggro/respawn y colisión todavía no están aceptadas; tampoco
+el ahorro de una Zone funcional. Ver [contrato, decisiones y reproducción](initial-birth-lab.v1.md).
+
 ## Fronteras pendientes de aceptación
 
 ZG-001..006 siguen en progreso. El bootstrap C# real está probado; no es aceptación
@@ -232,12 +250,12 @@ es una decisión explícita de laboratorio aceptada por C#, sin afirmar cadencia
 nativa. El Join usa Zone/instancia; los campos restantes no consumidos se fijan
 explícitamente a cero como identidad Go del perfil.
 
-Hay creación/retirada y movimiento por rutas de NPC ambientales en laboratorio;
+Hay nacimiento de áreas/grupos y movimiento por rutas de NPC ambientales en laboratorio;
 faltan AI, colisión, navegación completa y medición de ahorro de una Zone funcional. Faltan capturas
 nativas y cerrar el resto de contratos mutadores y capacidades.
 No se anuncia `ZoneLoaded` para ocultar esos huecos.
 
-Siguiente: completar navegación/collision y optimizar sus consultas; ampliar
-activación de áreas/grupos y simulación autoritativa por capacidades;
+Siguiente: cerrar las señales/ciclos temporales y la recuperación de spawners;
+completar navegación/collision, aggro y simulación autoritativa por capacidades;
 comparar con el nativo sólo con contenido/carga equivalentes. La arquitectura se
 puede rediseñar, preservando fronteras de autoridad y cambios de gameplay explícitos.

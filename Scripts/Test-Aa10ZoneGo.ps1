@@ -10,6 +10,7 @@ param(
     [switch]$WithNpcMotion,
     [switch]$WithNpcPath,
     [switch]$WithNpcPopulation,
+    [switch]$WithNpcBirth,
     [switch]$WithWorldIntegration
 )
 
@@ -109,6 +110,10 @@ try {
         '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${PSScriptRoot}:/scripts:ro", '-v', "${entityFixtureRoot}:/out", $pythonImage,
         'python', '/scripts/tests/generate_zonego_population_fixture.py', '--output', '/out/population.zgpack')
     $stages.Add('synthetic-population-activation-fixture')
+    Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '256m',
+        '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${PSScriptRoot}:/scripts:ro", '-v', "${entityFixtureRoot}:/out", $pythonImage,
+        'python', '/scripts/tests/generate_zonego_birth_fixture.py', '--output', '/out/birth.zgpack')
+    $stages.Add('synthetic-groups-weighted-birth-and-area-fixture')
     Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '128m',
         '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${PSScriptRoot}:/scripts:ro", '-v', "${entityFixtureRoot}:/out", $pythonImage,
         'python', '/scripts/tests/generate_zonego_motion_fixture.py', '--output', '/out')
@@ -126,12 +131,12 @@ try {
     $stages.Add('production-csharp-unit-movement-fixtures')
     Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '512m',
         '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${repoRoot}:/src:ro", $pythonImage, 'python',
-        '-W', 'error::ResourceWarning', '-m', 'unittest', 'discover', '-s', '/src/Scripts/tests', '-p', 'test_aa10_zonego_catalog.py', '-v')
+        '-W', 'error::ResourceWarning', '-m', 'unittest', 'discover', '-s', '/src/Scripts/tests', '-p', 'test_aa10_zonego_*.py', '-v')
     $fixtureRoot = Join-Path $moduleRoot 'internal\catalog\testdata'
     Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '512m',
         '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${PSScriptRoot}:/scripts:ro", '-v', "${fixtureRoot}:/out", $pythonImage,
         'python', '/scripts/tests/generate_zonego_catalog_fixture.py', '--output', '/out/synthetic.zgpack')
-    $stages.Add('python-catalog-tests-and-fixture')
+    $stages.Add('python-catalog-and-native-export-tests-and-fixture')
     Invoke-DockerChecked -DockerArguments @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '256m',
         '-e', 'PYTHONDONTWRITEBYTECODE=1', '-v', "${repoRoot}:/src:ro", $pythonImage, 'python',
         '-m', 'unittest', 'discover', '-s', '/src/Scripts/tests', '-p', 'test_aa10_initial_game_schema.py', '-v')
@@ -244,6 +249,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Retail population and World observation proof failed.' }
         $stages.Add('all-source-placements-ordinary-population-world-poses-rejections-and-cleanup')
     }
+    if ($WithNpcBirth) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoBirthProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Initial population, groups and World observation proof failed.' }
+        $stages.Add('source-initial-population-areas-weighted-members-groups-and-world-ids')
+    }
     $succeeded = $true
 }
 finally {
@@ -263,6 +273,7 @@ finally {
         with_observed_npc_motion = [bool]$WithNpcMotion
         with_observed_npc_path = [bool]$WithNpcPath
         with_source_npc_population = [bool]$WithNpcPopulation
+        with_source_initial_birth = [bool]$WithNpcBirth
         copied_full_clients_or_databases = 0; changed_existing_service_lifecycle = $false
     }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding utf8

@@ -15,6 +15,7 @@ type PopulationSummary struct {
 	Eligible, Excluded                                                                      int
 	Seed                                                                                    uint64
 	Reasons                                                                                 map[string]int
+	Actors, PopulationUnits, GroupInstances                                                 int
 }
 type PlacementDecision struct {
 	SpawnerID, SpawnerType uint32
@@ -24,6 +25,7 @@ type PopulationPlan struct {
 	Spawns    []Spawn
 	Summary   PopulationSummary
 	Decisions []PlacementDecision
+	Units     []BirthUnit `json:",omitempty"`
 }
 
 // PlanOrdinaryPopulation closes one-actor placement identity only. Unsupported
@@ -48,6 +50,8 @@ func (c *Content) PlanOrdinaryPopulation(scene *placement.Scene, seed uint64) Po
 			result.Summary.Excluded++
 		}
 	}
+	result.Summary.Actors = len(result.Spawns)
+	result.Summary.PopulationUnits = len(result.Spawns)
 	return result
 }
 func (c *Content) ordinaryPlacement(scene *placement.Scene, p placement.Placement, seed uint64) (Spawn, string) {

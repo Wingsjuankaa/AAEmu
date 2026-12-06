@@ -9,6 +9,9 @@ on:
       - Scripts/tests/test_aa10_zonego_catalog.py
       - Scripts/tests/generate_zonego_entity_catalog_fixture.py
       - Scripts/tests/generate_zonego_population_fixture.py
+      - Scripts/tests/generate_zonego_birth_fixture.py
+      - Scripts/VerifyAa10ZoneGoNativeExport.py
+      - Scripts/tests/test_aa10_zonego_native_export.py
       - AAEmu.WorldServer/AAEmu.World/Core/Zone/ZoneNpcLifetime.cs
       - Tools/AA10ZoneGoLifecycleProbe/**
       - Scripts/tests/test_aa10_initial_game_schema.py
@@ -22,6 +25,9 @@ on:
       - Scripts/tests/test_aa10_zonego_catalog.py
       - Scripts/tests/generate_zonego_entity_catalog_fixture.py
       - Scripts/tests/generate_zonego_population_fixture.py
+      - Scripts/tests/generate_zonego_birth_fixture.py
+      - Scripts/VerifyAa10ZoneGoNativeExport.py
+      - Scripts/tests/test_aa10_zonego_native_export.py
       - AAEmu.WorldServer/AAEmu.World/Core/Zone/ZoneNpcLifetime.cs
       - Tools/AA10ZoneGoLifecycleProbe/**
       - Scripts/tests/test_aa10_initial_game_schema.py
@@ -61,12 +67,20 @@ jobs:
           python /scripts/tests/generate_zonego_population_fixture.py --output /out/population.zgpack
       - name: Check generated population fixture is current
         run: git diff --exit-code -- AAEmu.ZoneGo/internal/entity/testdata/population.zgpack
+      - name: Reproduce synthetic birth fixture
+        run: >-
+          docker run --rm --network none --cpus 2 --memory 256m
+          -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD/Scripts:/scripts:ro"
+          -v "$PWD/AAEmu.ZoneGo/internal/entity/testdata:/out" "$PYTHON_IMAGE"
+          python /scripts/tests/generate_zonego_birth_fixture.py --output /out/birth.zgpack
+      - name: Check generated birth fixture is current
+        run: git diff --exit-code -- AAEmu.ZoneGo/internal/entity/testdata/birth.zgpack
       - name: Compiler tests without retail data
         run: >-
           docker run --rm --network none --cpus 2 --memory 512m
           -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD:/src:ro" "$PYTHON_IMAGE"
           python -W error::ResourceWarning -m unittest discover
-          -s /src/Scripts/tests -p test_aa10_zonego_catalog.py -v
+          -s /src/Scripts/tests -p 'test_aa10_zonego_*.py' -v
       - name: Go tests, vet and bounded fuzzing
         run: >-
           docker run --rm --network none --cpus 2 --memory 1g

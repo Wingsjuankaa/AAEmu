@@ -43,10 +43,12 @@ type Event struct {
 	Navigation    *entity.NavigationEvidence `json:",omitempty"`
 	Population    *entity.PopulationSummary  `json:",omitempty"`
 	RejectedSpawn *entity.Spawn              `json:",omitempty"`
+	CreatedSpawn  *entity.Spawn              `json:",omitempty"`
+	RequestSlot   *int                       `json:",omitempty"`
 }
 
 func (o Options) validate() error {
-	if o.Population != nil && o.Profile != "world-npc-population-lab-v1" {
+	if o.Population != nil && o.Profile != "world-npc-population-lab-v1" && o.Profile != "world-npc-birth-lab-v1" {
 		return errors.New("population planning requires its explicit lab profile")
 	}
 	if o.Join.ZoneID <= 0 || o.JoinTimeout <= 0 || o.WriteTimeout <= 0 || o.HeartbeatInterval <= 0 {
@@ -56,8 +58,8 @@ func (o Options) validate() error {
 		if !o.WorldBootstrap || o.EntityContent == nil || o.LabRetireAfter <= 0 {
 			return errors.New("NPC proof requires shared content, World bootstrap and explicit cleanup deadline")
 		}
-		if len(o.AmbientSpawns) > 512 {
-			return errors.New("NPC lab registry is bounded to 512 actors")
+		if len(o.AmbientSpawns) > entity.MaxLabActors {
+			return fmt.Errorf("NPC lab registry is bounded to %d actors", entity.MaxLabActors)
 		}
 		for _, spawn := range o.AmbientSpawns {
 			if err := o.EntityContent.ValidateSpawn(spawn); err != nil {
@@ -110,6 +112,14 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 			e := Event{Kind: kind, ZoneID: opts.Join.ZoneID, InstanceID: opts.Join.InstanceID, Bootstrap: boot.Summary(), Profile: opts.Profile}
 			if actors != nil {
 				e.Entities = actors.Summary()
+				if kind == "npc_spawn_rejected" || kind == "npc_snapshot_created" {
+					slot := actors.LastResolvedSlot()
+					e.RequestSlot = &slot
+				}
+				if kind == "npc_snapshot_created" {
+					created := actors.LastCreatedSpawn()
+					e.CreatedSpawn = &created
+				}
 				if kind == "npc_spawn_rejected" {
 					rejected := actors.LastRejected()
 					e.RejectedSpawn = &rejected

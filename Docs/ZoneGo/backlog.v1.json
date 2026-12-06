@@ -485,6 +485,19 @@
     "production_csharp_full_item_npc_fixtures": 12,
     "world_population_poses_joined_to_source": true,
     "world_population_spatial_sectors_verified": true,
-    "source_zero_origin_placement_spatial_outliers": 1
+    "source_zero_origin_placement_spatial_outliers": 1,
+    "initial_birth_profile": "initial-birth-lab.v1.md",
+    "static_birth_source_placements": 312,
+    "static_birth_population_units": 485,
+    "static_birth_actor_requests": 527,
+    "static_birth_group_instances": 19,
+    "static_birth_group_actor_requests": 61,
+    "static_birth_world_created_first_run": 511,
+    "static_birth_world_rejected_first_run": 16,
+    "native_birth_functions_byte_anchored": 17,
+    "native_birth_instruction_count_verified": 2511,
+    "native_birth_instruction_bytes_verified": 10370,
+    "native_birth_two_exports_identical": true,
+    "timed_activation_or_respawn_implemented": false
   }
 }

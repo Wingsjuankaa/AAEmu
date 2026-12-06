@@ -10,8 +10,8 @@ import (
 
 type spawnKey struct {
 	id           uint32
-	member, part byte
-	table        uint16
+	member, part byte   // Native descriptor member index and placement point index.
+	table        uint16 // Native triangle index; wire naming retained for compatibility.
 }
 
 func keyOf(s Spawn) spawnKey { return spawnKey{s.SpawnerID, s.Member, s.Part, s.Table} }
@@ -48,7 +48,8 @@ type Summary struct {
 type Registry struct {
 	content          *Content
 	requests         []Spawn
-	pending          map[spawnKey]pendingSpawn
+	pending          map[spawnKey][]pendingSpawn // Native population buckets can contain repeated requests.
+	pendingCount     int
 	actors           map[uint32]*actor
 	ordered          []*actor // Stable request order; no map iteration or per-tick sort.
 	moveScratch      []wire.UnitMove
@@ -56,25 +57,22 @@ type Registry struct {
 	paths            []*actorPath
 	stats            Summary
 	lastRejected     Spawn
+	lastResolvedSlot int
 	started, retired bool
 }
 
+const MaxLabActors = 1024
+
 func NewRegistry(content *Content, requests []Spawn) (*Registry, error) {
-	if content == nil || len(requests) < 1 || len(requests) > 512 {
+	if content == nil || len(requests) < 1 || len(requests) > MaxLabActors {
 		return nil, wire.ErrBody
 	}
-	r := &Registry{content: content, requests: append([]Spawn(nil), requests...), pending: map[spawnKey]pendingSpawn{}, actors: map[uint32]*actor{}}
+	r := &Registry{content: content, requests: append([]Spawn(nil), requests...), pending: map[spawnKey][]pendingSpawn{}, actors: map[uint32]*actor{}}
 	r.ordered = make([]*actor, len(requests))
-	seen := map[spawnKey]bool{}
 	for _, s := range requests {
 		if err := content.ValidateSpawn(s); err != nil {
 			return nil, err
 		}
-		key := keyOf(s)
-		if seen[key] {
-			return nil, fmt.Errorf("%w: duplicate spawn identity", wire.ErrBody)
-		}
-		seen[key] = true
 	}
 	r.stats.Requested = len(requests)
 	return r, nil
@@ -82,7 +80,7 @@ func NewRegistry(content *Content, requests []Spawn) (*Registry, error) {
 func (r *Registry) Summary() Summary {
 	s := r.stats
 	s.Live = len(r.actors)
-	s.Pending = len(r.pending)
+	s.Pending = r.pendingCount
 	return s
 }
 func (r *Registry) Start() ([]wire.Frame, error) {
@@ -96,7 +94,9 @@ func (r *Registry) Start() ([]wire.Frame, error) {
 		if err != nil {
 			return nil, err
 		}
-		r.pending[keyOf(s)] = pendingSpawn{s, f.Body, slot}
+		key := keyOf(s)
+		r.pending[key] = append(r.pending[key], pendingSpawn{s, f.Body, slot})
+		r.pendingCount++
 		frames = append(frames, f)
 	}
 	return frames, nil
@@ -121,14 +121,22 @@ func (r *Registry) Apply(frame wire.Frame) ([]wire.Frame, string, error) {
 			return nil, "", err
 		}
 		key := spawnKey{n.SpawnerID, n.Member, n.Part, n.Table}
-		request, exists := r.pending[key]
-		if !exists || n.TemplateID != request.spawn.TemplateID || r.actors[n.ID] != nil {
+		if r.actors[n.ID] != nil {
 			return nil, "", fmt.Errorf("%w: unsolicited or duplicate NPC snapshot", wire.ErrBody)
 		}
-		if n.GroupType != request.spawn.GroupType || n.GroupID != request.spawn.GroupID || n.GroupMember != request.spawn.GroupMember {
-			return nil, "", wire.ErrBody
+		index := -1
+		for i, candidate := range r.pending[key] {
+			s := candidate.spawn
+			if n.TemplateID == s.TemplateID && n.GroupType == s.GroupType && n.GroupID == s.GroupID && n.GroupMember == s.GroupMember {
+				index = i
+				break
+			}
 		}
-		delete(r.pending, key)
+		if index < 0 {
+			return nil, "", fmt.Errorf("%w: unsolicited NPC snapshot or mismatched group", wire.ErrBody)
+		}
+		request := r.consumePending(key, index)
+		r.lastResolvedSlot = request.slot
 		a := &actor{snapshot: n, slot: request.slot, x: n.Position.X, y: n.Position.Y, z: n.Position.Z}
 		r.actors[n.ID] = a
 		r.ordered[request.slot] = a
@@ -140,11 +148,18 @@ func (r *Registry) Apply(frame wire.Frame) ([]wire.Frame, string, error) {
 		r.stats.LastZ = n.Position.Z
 		return nil, "npc_snapshot_created", nil
 	case 3:
-		for key, request := range r.pending {
+		sid := d.U32()
+		d.U32() // Spawner type is also checked by exact echo comparison below.
+		key := spawnKey{sid, d.U8(), d.U8(), d.U16()}
+		if d.Err() != nil {
+			return nil, "", d.Err()
+		}
+		for i, request := range r.pending[key] {
 			if bytes.Equal(request.body, frame.Body) {
-				delete(r.pending, key)
+				r.consumePending(key, i)
 				r.stats.Rejected++
 				r.lastRejected = request.spawn
+				r.lastResolvedSlot = request.slot
 				return nil, "npc_spawn_rejected", nil
 			}
 		}
@@ -191,6 +206,27 @@ func (r *Registry) Apply(frame wire.Frame) ([]wire.Frame, string, error) {
 // LastRejected returns the exact acknowledged request, without exposing mutable
 // registry state. WZNpcSpawnFailed carries no reason code; none is invented here.
 func (r *Registry) LastRejected() Spawn { return r.lastRejected }
+
+// LastResolvedSlot is an internal occurrence identity, not a wire spawner index.
+// Identical native announcements have no nonce; their indistinguishable replies
+// consume occurrences in request order. World IDs remain the live actor identity.
+func (r *Registry) LastResolvedSlot() int   { return r.lastResolvedSlot }
+func (r *Registry) LastCreatedSpawn() Spawn { return r.requests[r.lastResolvedSlot] }
+
+func (r *Registry) consumePending(key spawnKey, index int) pendingSpawn {
+	bucket := r.pending[key]
+	request := bucket[index]
+	copy(bucket[index:], bucket[index+1:])
+	bucket[len(bucket)-1] = pendingSpawn{}
+	bucket = bucket[:len(bucket)-1]
+	if len(bucket) == 0 {
+		delete(r.pending, key)
+	} else {
+		r.pending[key] = bucket
+	}
+	r.pendingCount--
+	return request
+}
 
 // RetireLabActors explicitly ends this bounded lifecycle proof. It is not a
 // gameplay respawn policy. Frames use the actual seven-byte ZWRemoveNpc body.

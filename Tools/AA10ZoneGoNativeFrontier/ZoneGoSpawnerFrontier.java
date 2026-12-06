@@ -1,0 +1,112 @@
+// Inspect the existing server project as a read-only view, never as the active
+// writable headless project. Output is bounded to symbols or explicit functions.
+// @category AA10.ZoneGo
+import ghidra.app.script.GhidraScript;
+import ghidra.app.decompiler.DecompInterface;
+import ghidra.app.decompiler.DecompileResults;
+import ghidra.framework.data.DefaultProjectData;
+import ghidra.framework.model.*;
+import ghidra.program.model.listing.*;
+import ghidra.program.model.symbol.*;
+import com.google.gson.GsonBuilder;
+import java.nio.file.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
+public class ZoneGoSpawnerFrontier extends GhidraScript {
+    private void files(DomainFolder folder, List<DomainFile> result) throws Exception {
+        result.addAll(Arrays.asList(folder.getFiles()));
+        for (DomainFolder child : folder.getFolders()) files(child, result);
+    }
+    @Override public void run() throws Exception {
+        String[] args = getScriptArgs();
+        if (args.length < 2) throw new IllegalArgumentException("output.json phase [addresses]");
+        DefaultProjectData view = new DefaultProjectData(new ProjectLocator("/project", "AA10ZoneServer"), false, false);
+        Program program = null;
+        try {
+            List<DomainFile> all = new ArrayList<>();
+            files(view.getRootFolder(), all);
+            for (DomainFile file : all) println("ZONEGO_PROJECT_FILE " + file.getPathname());
+            DomainFile target = all.stream().filter(f -> f.getName().equals("x2game-dev_dedicate.dll")).findFirst()
+                .orElseThrow(() -> new IllegalStateException("Expected dedicate program missing"));
+            program = (Program) target.getReadOnlyDomainObject(this, DomainFile.DEFAULT_VERSION, monitor);
+            String expected = "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a";
+            if (!expected.equalsIgnoreCase(program.getExecutableSHA256()))
+                throw new IllegalStateException("Unexpected analyzed binary SHA256: " + program.getExecutableSHA256());
+            Map<String,Object> result = new LinkedHashMap<>();
+            result.put("binary_sha256", expected);
+            result.put("program", program.getName());
+            result.put("language", program.getLanguageID().toString());
+            result.put("base", program.getImageBase().toString());
+            result.put("function_count", program.getFunctionManager().getFunctionCount());
+            result.put("project_read_only", true);
+            if (args[1].equals("symbols")) {
+                List<Object> matches = new ArrayList<>();
+                SymbolIterator symbols = program.getSymbolTable().getAllSymbols(true);
+                while (symbols.hasNext()) {
+                    Symbol s = symbols.next();
+                    String name = s.getName(true);
+                    String lower = name.toLowerCase(Locale.ROOT);
+                    if (lower.contains("npcspawner") || lower.contains("npcgroup") || lower.contains("zwspawnnpc") || lower.contains("wznpcstate") || lower.contains("npc_group") || lower.contains("formation_offset") || lower.contains("is_move_leader") || lower.contains("is_leader")) {
+                        Map<String,Object> match = new TreeMap<>();
+                        match.put("address", s.getAddress().toString());
+                        match.put("name", name);
+                        match.put("type", s.getSymbolType().toString());
+                        Data data = program.getListing().getDataAt(s.getAddress());
+                        match.put("string", data != null && data.getValue() instanceof String ? data.getValue() : null);
+                        List<Object> refs = new ArrayList<>();
+                        ReferenceIterator references = program.getReferenceManager().getReferencesTo(s.getAddress());
+                        while (references.hasNext()) {
+                            Reference reference = references.next();
+                            Function f = program.getFunctionManager().getFunctionContaining(reference.getFromAddress());
+                            Map<String,Object> edge = new TreeMap<>();
+                            edge.put("from", reference.getFromAddress().toString());
+                            edge.put("type", reference.getReferenceType().toString());
+                            edge.put("function_entry", f == null ? null : f.getEntryPoint().toString());
+                            refs.add(edge);
+                        }
+                        match.put("references", refs);
+                        matches.add(match);
+                    }
+                }
+                result.put("symbols", matches);
+            } else if (args[1].equals("decompile")) {
+                List<Object> functions = new ArrayList<>();
+                DecompInterface decompiler = new DecompInterface();
+                try {
+                    if (!decompiler.openProgram(program)) throw new IllegalStateException(decompiler.getLastMessage());
+                    for (int i = 2; i < args.length; i++) {
+                        var address = program.getAddressFactory().getDefaultAddressSpace().getAddress(args[i]);
+                        Function f = program.getFunctionManager().getFunctionContaining(address);
+                        if (f == null) throw new IllegalStateException("No function at " + address);
+                        DecompileResults d = decompiler.decompileFunction(f, 45, monitor);
+                        if (!d.decompileCompleted()) throw new IllegalStateException(d.getErrorMessage());
+                        List<Object> assembly = new ArrayList<>();
+                        List<Object> strings = new ArrayList<>();
+                        InstructionIterator instructions = program.getListing().getInstructions(f.getBody(), true);
+                        while (instructions.hasNext()) {
+                            Instruction instruction = instructions.next();
+                            assembly.add(new TreeMap<>(Map.of("address",instruction.getAddress().toString(),"text",instruction.toString(),
+                                "bytes",HexFormat.of().formatHex(instruction.getBytes()))));
+                            for (Reference ref : instruction.getReferencesFrom()) {
+                                Data data = program.getListing().getDataAt(ref.getToAddress());
+                                if (data != null && data.getValue() instanceof String)
+                                    strings.add(new TreeMap<>(Map.of("at",instruction.getAddress().toString(),"to",ref.getToAddress().toString(),"value",data.getValue())));
+                            }
+                        }
+                        List<String> callees = f.getCalledFunctions(monitor).stream().map(c -> c.getEntryPoint().toString()).sorted().toList();
+                        functions.add(new TreeMap<>(Map.of("entry",f.getEntryPoint().toString(),
+                            "rva",Long.toHexString(f.getEntryPoint().subtract(program.getImageBase())),
+                            "name",f.getName(true),"pseudo",d.getDecompiledFunction().getC(),"instructions",assembly,"strings",strings,"callees",callees)));
+                    }
+                } finally { decompiler.dispose(); }
+                result.put("functions", functions);
+            } else throw new IllegalArgumentException("Unknown phase " + args[1]);
+            Files.writeString(Path.of(args[0]), new GsonBuilder().serializeNulls().setPrettyPrinting().create().toJson(result)+"\n", StandardCharsets.UTF_8);
+            println("ZONEGO_NATIVE_IDENTITY sha256=" + expected);
+        } finally {
+            if (program != null) program.release(this);
+            view.close();
+        }
+    }
+}

@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -94,8 +95,56 @@ func TestContentRejectsMissingOrMismatchedDependencies(t *testing.T) {
 			t.Fatal("invented/unsupported content dependency")
 		}
 	}
-	if _, err := NewRegistry(c, []Spawn{s, s}); err == nil {
-		t.Fatal("duplicate placement identity")
+}
+
+func TestRepeatedNativeBucketResolvesEveryOccurrenceWithoutInventingIndices(t *testing.T) {
+	c, s := syntheticContent(t), syntheticSpawn()
+	r, err := NewRegistry(c, []Spawn{s, s, s})
+	if err != nil {
+		t.Fatal(err)
+	}
+	frames, err := r.Start()
+	if err != nil || len(frames) != 3 || r.Summary().Pending != 3 || len(r.pending) != 1 {
+		t.Fatal("requests collapsed", err, r.Summary())
+	}
+	for i, id := range []uint32{0x112233, 0x223344} {
+		body := snapshotForAmbient(t)
+		// Header ID and the repeated NPC identity both use World-assigned u24.
+		marker := []byte{0x33, 0x22, 0x11}
+		identityAt := 35 + 2 + int(binary.LittleEndian.Uint16(body[35:])) + 4
+		for _, at := range []int{32, identityAt} {
+			if !bytes.Equal(body[at:at+3], marker) {
+				t.Fatal("fixture identity moved")
+			}
+			body[at] = byte(id)
+			body[at+1] = byte(id >> 8)
+			body[at+2] = byte(id >> 16)
+		}
+		if _, _, err := r.Apply(wire.Frame{Opcode: 2, Body: body}); err != nil {
+			t.Fatal(err)
+		}
+		if r.LastResolvedSlot() != i || r.LastCreatedSpawn() != s {
+			t.Fatal("occurrence order or source changed")
+		}
+		if _, _, err := r.Apply(wire.Frame{Opcode: 2, Body: body}); err == nil {
+			t.Fatal("same World ID accepted twice")
+		}
+	}
+	if _, _, err := r.Apply(wire.Frame{Opcode: 3, Body: frames[2].Body}); err != nil {
+		t.Fatal(err)
+	}
+	if r.LastResolvedSlot() != 2 {
+		t.Fatal("rejection occurrence identity")
+	}
+	state := r.Summary()
+	if state.Created != 2 || state.Rejected != 1 || state.Pending != 0 || state.Live != 2 || len(r.pending) != 0 {
+		t.Fatal(state)
+	}
+	if _, _, err := r.Apply(wire.Frame{Opcode: 3, Body: frames[2].Body}); err == nil {
+		t.Fatal("unmatched repeat rejection")
+	}
+	if _, err := r.RetireLabActors(); err != nil || r.Summary().Removed != 2 || r.Summary().Live != 0 {
+		t.Fatal("retirement", err)
 	}
 }
 func TestRegistryRejectsUnsolicitedStatesAndAccountsForWorldRejections(t *testing.T) {
