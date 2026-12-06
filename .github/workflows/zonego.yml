@@ -5,6 +5,10 @@ on:
     branches: [rama_10]
     paths:
       - AAEmu.ZoneGo/**
+      - Scripts/*Aa10ZoneGo*.py
+      - Scripts/aa10_zonego_*.py
+      - Scripts/tests/test_aa10_zonego_*.py
+      - Scripts/Test-Aa10ZoneGo.ps1
       - Scripts/BuildAa10ZoneGoCatalog.py
       - Scripts/tests/test_aa10_zonego_catalog.py
       - Scripts/tests/generate_zonego_entity_catalog_fixture.py
@@ -21,6 +25,10 @@ on:
   pull_request:
     paths:
       - AAEmu.ZoneGo/**
+      - Scripts/*Aa10ZoneGo*.py
+      - Scripts/aa10_zonego_*.py
+      - Scripts/tests/test_aa10_zonego_*.py
+      - Scripts/Test-Aa10ZoneGo.ps1
       - Scripts/BuildAa10ZoneGoCatalog.py
       - Scripts/tests/test_aa10_zonego_catalog.py
       - Scripts/tests/generate_zonego_entity_catalog_fixture.py

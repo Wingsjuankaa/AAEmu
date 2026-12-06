@@ -141,6 +141,10 @@ el envío de spawns y sus avisos/frames sí asignan memoria. Ni el pool fijo ni 
 límite Docker prueban ahorro de una Zone funcional. Siguen pendientes mediciones
 de carga equivalente, AI/combate, transferencias, recuperación y escala del mundo.
 
-Siguiente: integrar reloj/horarios y señales, cerrar muerte/cadáver y recuperación
+El perfil posterior de [población temporal](scheduled-population-lab.v1.md)
+conecta reloj/horarios mediante un contrato separado; este perfil estático no
+cambia su selección ni declara esa capacidad.
+
+Siguiente: integrar señales/calendarios, cerrar muerte/cadáver y recuperación
 parcial con identidad/formación existentes; completar espacio/AI y después medir
 el coste equivalente. El objetivo completo continúa activo.

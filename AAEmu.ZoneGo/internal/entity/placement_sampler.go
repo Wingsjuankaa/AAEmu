@@ -50,7 +50,20 @@ func (c *Content) PlacementSampler(scene *placement.Scene, index int, seed uint6
 	}
 	return c.preparePlacementSampler(scene, p, seed)
 }
-func (s *PlacementSampler) Capacity() int                  { return len(s.leases) }
+func (s *PlacementSampler) Capacity() int { return len(s.leases) }
+
+// ScheduledPlacementSampler validates dormant/timed descriptors without
+// activating them. The owning runtime applies separate clock/active gates.
+func (c *Content) ScheduledPlacementSampler(scene *placement.Scene, index int, seed uint64) (*PlacementSampler, string, error) {
+	if scene == nil {
+		return nil, "", wire.ErrBody
+	}
+	p, ok := scene.Placement(index)
+	if !ok {
+		return nil, "", wire.ErrBody
+	}
+	return c.preparePlacementSamplerMode(scene, p, seed, true)
+}
 func (s *PlacementSampler) MaxChildren() int               { return s.maxChildren }
 func (s *PlacementSampler) Placement() placement.Placement { return s.placement }
 func (s *PlacementSampler) Occupancy() int                 { return s.total }

@@ -402,6 +402,47 @@ cierre íntegro. Imagen de laboratorio contrastada
 Fuentes y tooling estables durante la observación; World privado conserva imagen
 y proceso. Los 58 cambios ajenos al objetivo permanecen fuera de este incremento.
 
+## Decimonoveno incremento: reloj conectado a población temporal
+
+`world-scheduled-lifecycle-lab-v1` conecta el reloj World al planificador: espera
+las semillas completas, aplica ventanas y retirada estricta, cancela peticiones
+pendientes y conserva el descriptor inicialmente inactivo sin activarlo.
+La escena 179 prepara 329 placements, 502 unidades y capacidad de 544 actores.
+La muestra habitual visita sólo los 16 placements temporales; el paso de hora
+literal 24 también actualiza las puertas de día completo. El timer adaptable
+por Zone y el pool de slots permanecen acotados. El muestreo estable del runtime
+no asigna memoria; los anuncios, retiradas y avisos sí pueden hacerlo.
+
+La primera prueba con hora controlada encontró el filtro horario independiente
+de World: rechazó los anuncios nocturnos durante su día real. El ensayo controlado
+ahora lo desactiva únicamente en el World privado y lo restaura con sus bytes
+exactos al finalizar; no cambia la hora World, binarios ni datos de fuente.
+La demora de observaciones API hizo fallar además una barrera del primer runner;
+se separó la confirmación de reloj de las consultas de población y se ajustó la
+fase diagnóstica, manteniendo los retrasos de fuente.
+
+La prueba directa con reloj real y filtro normal pasó: 559 solicitudes, 511
+creaciones/retiradas, 48 rechazos, hora de juego avanzando y cero huérfanos.
+El ensayo controlado pasó seis fases: 560 creaciones/retiradas, 518 unidades
+anunciadas/cerradas, 32 vidas nocturnas observadas y 526 IDs estáticos conservados.
+La hora 24 bloqueó una reposición pendiente y 0,25 permitió reanudarla. Quedaron
+libres los 544 slots y no hubo huérfanos. El filtro normal quedó restaurado con
+bytes exactos y su activación confirmada en el nuevo arranque de World.
+Véase [contrato, reproducción y límites](scheduled-population-lab.v1.md).
+
+Pase final: 22 etapas, dieciocho fuzzers y 29 tests Python verdes en Linux Docker,
+incluyendo las regresiones anteriores, captura TCP independiente y ambos perfiles
+horarios. Imagen de laboratorio contrastada
+`sha256:a6c19aa8e7240476175fc6ace61b4562fac0a4b095425eb82169818c5e58ca78`.
+Las seis pruebas de integración conservaron sus 50 fuentes Go actuales. World
+mantiene imagen `8f24dfdc…`; sólo se reinició el servicio privado para aislar y
+restaurar el ensayo controlado. Los 58 archivos ajenos siguen intactos. Sin copias
+completas; los contenedores de prueba quedaron retirados.
+
+Quedan fuera la excepción nativa de retirada por consulta virtual de estado 2
+(buff 10), señales, calendarios completos, combate/cadáver y recuperación parcial
+de grupos. No se anuncia `ZoneLoaded` ni ahorro de una Zone funcional.
+
 ## Fronteras pendientes de aceptación
 
 ZG-001..006 siguen en progreso. El bootstrap C# real está probado; no es aceptación
@@ -415,8 +456,8 @@ faltan AI, colisión, navegación completa y medición de ahorro de una Zone fun
 nativas y cerrar el resto de contratos mutadores y capacidades.
 No se anuncia `ZoneLoaded` para ocultar esos huecos.
 
-Siguiente: cerrar el reloj virtual nativo, sus handlers WZ, integrar las colas/señales y
-su integración en ciclos temporales con recuperación de spawners;
+Siguiente: cerrar las señales y su integración con calendarios/autoridad World,
+la excepción de retirada y recuperación parcial de spawners;
 completar navegación/collision, aggro y simulación autoritativa por capacidades;
 comparar con el nativo sólo con contenido/carga equivalentes. La arquitectura se
 puede rediseñar, preservando fronteras de autoridad y cambios de gameplay explícitos.

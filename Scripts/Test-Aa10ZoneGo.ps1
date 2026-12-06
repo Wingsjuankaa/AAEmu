@@ -14,6 +14,7 @@ param(
     [switch]$WithNpcRearm,
     [switch]$WithSpawnSchedule,
     [switch]$WithSourceLifecycle,
+    [switch]$WithTemporalLifecycle,
     [switch]$WithSpawnerTime,
     [switch]$WithWorldClock,
     [switch]$WithWorldIntegration
@@ -284,6 +285,14 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'World clock independent TCP capture proof failed.' }
         $stages.Add('world-authoritative-clock-two-zones-independent-tcp-capture')
     }
+    if ($WithTemporalLifecycle) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoScheduledClockProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Actual World clock and enabled schedule gate proof failed.' }
+        $stages.Add('actual-world-clock-source-population-normal-schedule-gate-and-drain')
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoTemporalProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Controlled clock source lifecycle proof or private gate restoration failed.' }
+        $stages.Add('controlled-clock-source-lifecycles-real-world-and-private-gate-restoration')
+    }
     $succeeded = $true
 }
 finally {
@@ -307,9 +316,11 @@ finally {
         with_selected_slot_rearm = [bool]$WithNpcRearm
         with_offline_spawn_scheduling = [bool]$WithSpawnSchedule
         with_live_source_lifecycle = [bool]$WithSourceLifecycle
+        with_controlled_temporal_lifecycle = [bool]$WithTemporalLifecycle
         with_offline_spawner_time_predicates = [bool]$WithSpawnerTime
         with_world_clock_and_independent_capture = [bool]$WithWorldClock
         copied_full_clients_or_databases = 0; changed_existing_service_lifecycle = $false
+        restarted_private_world_for_controlled_clock = [bool]$WithTemporalLifecycle
     }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding utf8
     Write-Host "Validation manifest: $manifestPath"

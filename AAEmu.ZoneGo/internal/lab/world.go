@@ -70,7 +70,8 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 	}
 	pathProfile := config.Profile == "world-npc-path-lab-v1"
 	rearmProfile := config.Profile == "world-npc-rearm-lab-v1"
-	dynamicProfile := config.Profile == "world-source-lifecycle-lab-v1"
+	scheduledProfile := config.Profile == "world-scheduled-lifecycle-lab-v1"
+	dynamicProfile := config.Profile == "world-source-lifecycle-lab-v1" || scheduledProfile
 	birthProfile := config.Profile == "world-npc-birth-lab-v1" || rearmProfile
 	populationProfile := config.Profile == "world-npc-population-lab-v1" || birthProfile || dynamicProfile
 	motionProfile := config.Profile == "world-npc-motion-lab-v1" || pathProfile
@@ -161,7 +162,11 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 			var plan entity.PopulationPlan
 			if dynamicProfile {
 				var err error
-				dynamic, err = entity.NewPopulationRuntime(content, scene, zone.Scene.Seed)
+				if scheduledProfile {
+					dynamic, err = entity.NewScheduledPopulationRuntime(content, scene, zone.Scene.Seed)
+				} else {
+					dynamic, err = entity.NewPopulationRuntime(content, scene, zone.Scene.Seed)
+				}
 				if err != nil {
 					return err
 				}
@@ -212,7 +217,7 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 			return errors.New("World bootstrap incomplete at test deadline")
 		}
 		for key := range complete {
-			if config.Profile == "world-clock-lab-v1" && !clockReady[key] {
+			if (config.Profile == "world-clock-lab-v1" || scheduledProfile) && !clockReady[key] {
 				return errors.New("World game clock was not fully seeded and sampled")
 			}
 			if beats[key] < 1 {

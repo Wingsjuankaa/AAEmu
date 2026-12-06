@@ -55,13 +55,18 @@ type Event struct {
 	Rearm             *entity.RearmEvidence            `json:",omitempty"`
 	RuntimePopulation *entity.RuntimePopulationSummary `json:",omitempty"`
 	PopulationNotice  *entity.PopulationNotice         `json:",omitempty"`
+	SpawnerClock      *entity.SpawnerClockNotice       `json:",omitempty"`
 }
 
 func (o Options) validate() error {
-	if (o.Profile == "world-source-lifecycle-lab-v1") != (o.DynamicPopulation != nil) {
+	scheduledProfile := o.Profile == "world-scheduled-lifecycle-lab-v1"
+	if (o.Profile == "world-source-lifecycle-lab-v1" || scheduledProfile) != (o.DynamicPopulation != nil) {
 		return errors.New("source lifecycle requires its explicit lab profile")
 	}
 	if o.DynamicPopulation != nil {
+		if o.DynamicPopulation.Scheduled() != scheduledProfile {
+			return errors.New("scheduled population requires its exact clock profile")
+		}
 		if !o.WorldBootstrap || o.EntityContent == nil || len(o.AmbientSpawns) != 0 || o.LabMotion != nil || o.LabRearm != nil || o.Population != nil || o.LabRetireAfter <= 0 || !o.DynamicPopulation.Fresh() {
 			return errors.New("source lifecycle requires a fresh owned runtime and bounded cleanup")
 		}
@@ -142,7 +147,7 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 	var clockSample *gametime.Snapshot
 	var clockUpdate *gametime.Update
 	clockOrigin := time.Now()
-	if opts.Profile == "world-clock-lab-v1" {
+	if opts.Profile == "world-clock-lab-v1" || opts.Profile == "world-scheduled-lifecycle-lab-v1" {
 		clock = &gametime.Clock{}
 	}
 	sampleClock := func() error {
@@ -160,6 +165,7 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 	var rearm *entity.LabRearmState
 	dynamic := opts.DynamicPopulation
 	var currentNotice *entity.PopulationNotice
+	var currentSpawnerClock *entity.SpawnerClockNotice
 	if dynamic != nil {
 		actors = dynamic.Registry()
 	} else if len(opts.AmbientSpawns) > 0 {
@@ -178,6 +184,10 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 	emit := func(kind string) {
 		if opts.Observe != nil {
 			e := Event{Kind: kind, ZoneID: opts.Join.ZoneID, InstanceID: opts.Join.InstanceID, Bootstrap: boot.Summary(), Profile: opts.Profile}
+			if currentSpawnerClock != nil {
+				n := *currentSpawnerClock
+				e.SpawnerClock = &n
+			}
 			if clockSample != nil {
 				s := *clockSample
 				e.Clock = &s
@@ -340,6 +350,33 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 		}
 		currentNotice = nil
 	}
+	applyPopulationClock := func() error {
+		if dynamic == nil || !dynamic.Scheduled() || npcStarted.IsZero() {
+			return nil
+		}
+		if err := sampleClock(); err != nil {
+			return err
+		}
+		if clockSample == nil || !clockSample.HourSeeded || !clockSample.SettingsSeeded || !clockSample.WorldSeeded {
+			return nil
+		}
+		frames, notices, clocks, err := dynamic.ApplyHour(clockSample.Hour, time.Since(npcStarted).Milliseconds())
+		if err != nil {
+			return err
+		}
+		for _, f := range frames {
+			if err := write(f); err != nil {
+				return err
+			}
+		}
+		for i := range clocks {
+			currentSpawnerClock = &clocks[i]
+			emit("spawner_clock_evaluated")
+		}
+		currentSpawnerClock = nil
+		populationNotices(notices)
+		return armPopulation()
+	}
 	finishPopulation := func() error {
 		if dynamic != nil && !actorsRetired && dynamic.Clean() {
 			if _, err := actors.RetireLabActors(); err != nil {
@@ -365,6 +402,9 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 		case <-joinExpired:
 			return errors.New("laboratory join timeout")
 		case <-populationDue:
+			if err := applyPopulationClock(); err != nil {
+				return err
+			}
 			frames, notices, err := dynamic.Step(time.Since(npcStarted).Milliseconds())
 			if err != nil {
 				return err
@@ -474,6 +514,9 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 						return err
 					}
 					emit("world_clock_updated")
+					if err := applyPopulationClock(); err != nil {
+						return err
+					}
 				}
 				if boot.Complete() && !bootstrapReported {
 					bootstrapReported = true
@@ -487,6 +530,9 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 								return err
 							}
 							emit("population_scheduling_started")
+							if err := applyPopulationClock(); err != nil {
+								return err
+							}
 							if err := armPopulation(); err != nil {
 								return err
 							}
@@ -530,6 +576,9 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 			emit("transport_joined")
 		case <-heartbeatDue:
 			if err := sampleClock(); err != nil {
+				return err
+			}
+			if err := applyPopulationClock(); err != nil {
 				return err
 			}
 			if err := write(wire.Frame{Opcode: wire.ZWHeartbeat}); err != nil {

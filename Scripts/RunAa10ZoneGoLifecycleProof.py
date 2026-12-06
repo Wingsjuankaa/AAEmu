@@ -123,14 +123,17 @@ def verify_geometry(notice, source, rosters, scales):
         require(max(abs(s[k]-pose[i]) for i, k in enumerate(("x", "y", "z"))) < .0005, "Formation/source pose differs")
 
 
-def verify_events(events, source, rosters, scales):
+def verify_events(events, source, rosters, scales, scheduled=False):
     from RunAa10ZoneGoSpawnScheduleProof import Reference, delay
+    from RunAa10ZoneGoTimeProof import reference as time_reference
 
-    eligible = {sid: d for sid, d in source.items() if d["reason"] == "eligible"}
+    eligible = dict(source) if scheduled else {sid: d for sid, d in source.items() if d["reason"] == "eligible"}
     capacity = sum(d["row"]["maxPopulation"] * max((len(rosters[m["member_id"]]) if m["member_type"] == "NpcGroup" else 1) for m in d["members"]) for d in eligible.values())
     models = {sid: Reference(d["row"]) for sid, d in eligible.items()}
-    for model in models.values():
-        model.apply({"Op": "activate", "NowMS": 0, "RetryMS": 1000})
+    for sid, model in models.items():
+        if not scheduled or eligible[sid]["row"]["activation_state"] == "t":
+            model.apply({"Op": "activate", "NowMS": 0, "RetryMS": 1000})
+    destroying, opened = set(), set()
     active, generations, slots, slot_generations, pending, live = {}, {}, {}, {}, {}, {}
     members = {sid: [0]*len(d["members"]) for sid, d in eligible.items()}
     triangles = {sid: [0]*len(d["geometry"]["triangles"]) for sid, d in eligible.items()}
@@ -138,6 +141,17 @@ def verify_events(events, source, rosters, scales):
     created_ledger = []
     for event in events:
         n = event.get("PopulationNotice")
+        clock = event.get("SpawnerClock")
+        if clock:
+            require(scheduled and clock["SpawnerID"] in eligible, "Unexpected spawner clock event")
+            sid = clock["SpawnerID"]
+            d = time_reference(eligible[sid]["row"], clock["PreviousHour"], clock["Hour"])
+            require(clock["Active"] == models[sid].active and clock["WindowOpen"] == d["SpawnWindowOpen"] and clock["DestroyCrossed"] == d["DestroyCrossed"], "Source time predicate differs")
+            require(clock["ReservedBefore"] == len(models[sid].owned), "Destroy count ignored pending ownership")
+            if clock["Active"] and clock["WindowOpen"]:
+                opened.add(sid)
+            if clock["DestroyCrossed"] and clock["ReservedBefore"]:
+                destroying.add(sid)
         if event.get("RuntimePopulation", {}).get("Stopping") and not stopping:
             require(n is not None and n["Kind"].startswith("population_unit_closed:"), "Missing shutdown phase provenance")
             for m in models.values():
@@ -152,6 +166,11 @@ def verify_events(events, source, rosters, scales):
             if n["Kind"] == "population_unit_announced":
                 require(not stopping and ref[:2] not in active and generation == generations.get(ref[:2], 0)+1, "Duplicate/stale population unit")
                 verify_geometry(n, source, rosters, scales)
+                if scheduled:
+                    require(eligible[sid]["row"]["activation_state"] == "t" and "GameHour" in n
+                            and time_reference(eligible[sid]["row"], n["GameHour"], n["GameHour"])["SpawnWindowOpen"], "Announcement outside active/hour gate")
+                    require(event.get("Clock", {}).get("Hour") == n["GameHour"], "Population did not consume sampled clock")
+                    opened.add(sid)
                 total = sum(members[sid])
                 rows = eligible[sid]["members"]
                 if total:
@@ -192,7 +211,7 @@ def verify_events(events, source, rosters, scales):
                 require(old["Lease"] == n["Lease"] and old["Slots"] == n["Slots"], "Closing a different unit lease")
                 for slot in n["Slots"]:
                     require(not any(k[0] == slot for k in pending) and slots.pop(slot) == ref, "Pending reply released/slot owner changed")
-                    if n["Kind"].endswith(":lab_retire") or stopping:
+                    if n["Kind"].endswith((":lab_retire", ":clock_destroy")) or stopping:
                         live.pop(slot, None)
                     require(slot not in live, "Live actor's unit freed early")
                 members[sid][unit["Member"]] -= 1
@@ -202,6 +221,11 @@ def verify_events(events, source, rosters, scales):
                 model.apply({"Op": "release", "NowMS": n["NowMS"], "Key": key, "Uniform": n["ReleaseUniform"]})
                 if stopping:
                     model.apply({"Op": "deactivate", "NowMS": n["NowMS"]})
+                if sid in destroying and not model.owned:
+                    front = model.front()
+                    if front:
+                        model.push(front["Key"], n["NowMS"], front["RetryMS"])
+                    destroying.remove(sid)
                 require(model.observed == n["NowMS"], "Reference time differs")
                 # State after release/deactivate, independently reconstructed.
                 expected = {"Active": model.active, "Reserved": len(model.owned), "Queued": len(model.jobs), "Vacant": model.row["maxPopulation"]-len(model.owned)-len(model.jobs), "LastObservedMS": model.observed, "LastAttemptMS": model.last, "RetryMS": model.retry, "InFlight": False}
@@ -229,7 +253,7 @@ def verify_events(events, source, rosters, scales):
     summary = retired[0]["Entities"]
     require(summary["requested"] == actor_requests == created+rejected and summary["created"] == summary["removed"] == created and summary["pending"] == summary["live"] == 0, "Runtime accounting differs")
     require(all(v == 0 for counts in members.values() for v in counts) and all(v == 0 for counts in triangles.values() for v in counts), "Sampler occupancy leaked")
-    require(set(generations) == {(sid, key) for sid, d in eligible.items() for key in range(d["row"]["maxPopulation"])}, "Initial capacity units omitted")
+    require(set(generations) == {(sid, key) for sid, d in eligible.items() if not scheduled or sid in opened for key in range(d["row"]["maxPopulation"])}, "Initial capacity units omitted for an observed open source window")
     runtime = retired[0]["RuntimePopulation"]
     require(runtime["ActorCapacity"] == capacity and runtime["Placements"] == len(eligible) and runtime["Units"] == sum(d["row"]["maxPopulation"] for d in eligible.values()), "Source capacity/coverage differs")
     require(runtime["ReservedUnits"] == runtime["QueuedWakeups"] == 0 and runtime["FreeSlots"] == runtime["ActorCapacity"] and runtime["AnnouncedUnits"] == runtime["ClosedUnits"] == closed, "Bounded pool/controller cleanup differs")

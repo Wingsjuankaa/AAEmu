@@ -178,6 +178,21 @@ func (s *Controller) Release(key int, now int64, uniform float32) error {
 // NextJob exposes a value for replay/observation; callers cannot mutate storage.
 func (s *Controller) NextJob() (Job, bool) { return s.queue.Peek() }
 
+// ResetFront makes the earliest queued unit ready after a timed retirement.
+// The Go heap remains sorted rather than reproducing an unsorted deque.
+func (s *Controller) ResetFront(now int64) error {
+	if !s.validNow(now) || s.attempting {
+		return ErrSchedule
+	}
+	if job, ok := s.queue.Peek(); ok {
+		if err := s.queue.Set(job.Key, now, job.RetryMS); err != nil {
+			return err
+		}
+	}
+	s.lastObserved = now
+	return nil
+}
+
 // WakeMS lets the Zone index one wake-up per spawner, without polling every NPC.
 // The separate game-hour gate is evaluated by the owning population policy.
 func (s *Controller) WakeMS() (int64, bool, error) {

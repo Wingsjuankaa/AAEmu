@@ -96,6 +96,14 @@ todavía ese reloj al nacimiento/retirada de NPC. La captura tiene su propio
 namespace compartido con el worker y permisos acotados de diagnóstico; no cambia
 sysctls globales ni publica puertos.
 
+El perfil separado de [población temporal](../Docs/ZoneGo/scheduled-population-lab.v1.md)
+conecta ese reloj con las ventanas y retiradas de los 329 placements de la Zone
+179. Conserva el descriptor inicialmente inactivo sin activarlo. Una prueba usa
+el reloj real y filtro normal de World; otra controla los mensajes horarios para
+recorrer sus fronteras, desactivando temporalmente sólo el filtro del World
+privado y restaurándolo al cerrar. `-WithTemporalLifecycle` ejecuta ambas.
+No acepta calendarios, excepción nativa de retirada por estado, AI ni combate.
+
 El wrapper está pensado para este checkout de desarrollo: requiere las assemblies
 Release existentes de Commons/NLog y las imágenes indicadas por hash. El inventario
 es un snapshot del árbol local, incluidos cambios C# pendientes. Si cambia, auditar

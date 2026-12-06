@@ -26,11 +26,15 @@ type PopulationNotice struct {
 	Attempt        *spawn.Attempt `json:",omitempty"`
 	ReleaseUniform *float32       `json:",omitempty"`
 	ReleaseDelayMS int64          `json:",omitempty"`
+	GameHour       *float32       `json:",omitempty"`
 }
 type RuntimePopulationSummary struct {
 	Placements, Units, ActorCapacity, ReservedUnits, FreeSlots, QueuedWakeups int
 	AnnouncedUnits, ClosedUnits                                               int
 	Stopping                                                                  bool
+	Scheduled, ClockSeeded                                                    bool
+	Hour                                                                      float32
+	TimedPlacements, InitiallyInactive                                        int
 }
 type runtimeUnit struct {
 	lease  SampleLease
@@ -39,11 +43,15 @@ type runtimeUnit struct {
 	owned  bool
 }
 type runtimePlacement struct {
-	sampler    *PlacementSampler
-	controller *spawn.Controller
-	units      []runtimeUnit
-	delay      *rand.Rand
-	rules      spawn.Rules
+	sampler              *PlacementSampler
+	controller           *spawn.Controller
+	units                []runtimeUnit
+	delay                *rand.Rand
+	rules                spawn.Rules
+	time                 SpawnerTime
+	previousHour         float32
+	windowOpen, retiring bool
+	deferUntilMS         int64
 }
 type slotOwner struct {
 	placement, key int
@@ -55,26 +63,43 @@ type slotOwner struct {
 // removals and spawn failures close ownership; lab retirement is explicit input.
 // One indexed heap schedules placements, not a ticker or scan per NPC.
 type PopulationRuntime struct {
-	registry   *Registry
-	placements []runtimePlacement
-	owners     []slotOwner
-	wakes      *spawn.Queue
-	summary    RuntimePopulationSummary
-	coverage   PopulationSummary
-	decisions  []PlacementDecision
-	nextGroup  uint32
-	started    bool
-	now        int64
+	registry               *Registry
+	placements             []runtimePlacement
+	owners                 []slotOwner
+	wakes                  *spawn.Queue
+	summary                RuntimePopulationSummary
+	coverage               PopulationSummary
+	decisions              []PlacementDecision
+	nextGroup              uint32
+	started                bool
+	now                    int64
+	scheduled, clockSeeded bool
+	hour                   float32
+	temporal               []int
 }
 
 func NewPopulationRuntime(c *Content, scene *placement.Scene, seed uint64) (*PopulationRuntime, error) {
+	return newPopulationRuntime(c, scene, seed, false)
+}
+func NewScheduledPopulationRuntime(c *Content, scene *placement.Scene, seed uint64) (*PopulationRuntime, error) {
+	return newPopulationRuntime(c, scene, seed, true)
+}
+func newPopulationRuntime(c *Content, scene *placement.Scene, seed uint64, scheduled bool) (*PopulationRuntime, error) {
 	if c == nil || scene == nil {
 		return nil, wire.ErrBody
 	}
 	p := &PopulationRuntime{nextGroup: 1, coverage: PopulationSummary{Placements: scene.Count(), SourcePoints: scene.PointCount(), SourceTriangles: scene.TriangleCount(), SourcePaths: scene.PathCount(), Seed: seed, Reasons: map[string]int{}}}
+	p.scheduled = scheduled
 	capacity := 0
 	for row := 0; row < scene.Count(); row++ {
-		s, reason, err := c.PlacementSampler(scene, row, seed)
+		var s *PlacementSampler
+		var reason string
+		var err error
+		if scheduled {
+			s, reason, err = c.ScheduledPlacementSampler(scene, row, seed)
+		} else {
+			s, reason, err = c.PlacementSampler(scene, row, seed)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -106,6 +131,13 @@ func NewPopulationRuntime(c *Content, scene *placement.Scene, seed uint64) (*Pop
 			return nil, err
 		}
 		r := runtimePlacement{sampler: s, controller: controller, units: make([]runtimeUnit, rules.Max), delay: rand.New(rand.NewPCG(seed^0xb7e151628aed2a6b, uint64(place.ID))), rules: rules}
+		r.windowOpen = !scheduled
+		if scheduled {
+			r.time, err = c.SpawnerTime(place.SpawnerType)
+			if err != nil {
+				return nil, err
+			}
+		}
 		for i := range r.units {
 			r.units[i].slots = make([]int, 0, s.MaxChildren())
 			r.units[i].spawns = make([]Spawn, 0, s.MaxChildren())
@@ -131,6 +163,19 @@ func NewPopulationRuntime(c *Content, scene *placement.Scene, seed uint64) (*Pop
 		p.owners[i] = slotOwner{placement: -1, key: -1}
 	}
 	p.summary = RuntimePopulationSummary{Placements: len(p.placements), Units: p.coverage.PopulationUnits, ActorCapacity: capacity}
+	p.summary.Scheduled = scheduled
+	for i := range p.placements {
+		r := &p.placements[i]
+		if scheduled {
+			if !r.time.InitiallyActive {
+				p.summary.InitiallyInactive++
+			}
+			if r.time.Start != 0 || r.time.End != 0 || r.time.Destroy != 0 {
+				p.temporal = append(p.temporal, i)
+				p.summary.TimedPlacements++
+			}
+		}
+	}
 	return p, nil
 }
 func (p *PopulationRuntime) Registry() *Registry { return p.registry }
@@ -138,6 +183,8 @@ func (p *PopulationRuntime) Summary() RuntimePopulationSummary {
 	s := p.summary
 	s.FreeSlots = p.registry.FreeSlotCount()
 	s.QueuedWakeups = p.wakes.Len()
+	s.ClockSeeded = p.clockSeeded
+	s.Hour = p.hour
 	return s
 }
 func (p *PopulationRuntime) Coverage() (PopulationSummary, []PlacementDecision) {
@@ -150,7 +197,8 @@ func (p *PopulationRuntime) Coverage() (PopulationSummary, []PlacementDecision) 
 }
 func (p *PopulationRuntime) validNow(now int64) bool { return now >= 0 && now >= p.now }
 func (p *PopulationRuntime) refresh(index int) error {
-	if p.summary.Stopping {
+	r := &p.placements[index]
+	if p.summary.Stopping || p.scheduled && (!p.clockSeeded || !r.windowOpen || r.retiring) {
 		p.wakes.Remove(index)
 		return nil
 	}
@@ -162,6 +210,9 @@ func (p *PopulationRuntime) refresh(index int) error {
 		p.wakes.Remove(index)
 		return nil
 	}
+	if r.deferUntilMS > due {
+		due = r.deferUntilMS
+	}
 	return p.wakes.Set(index, due, 0)
 }
 func (p *PopulationRuntime) Start(now int64) error {
@@ -172,6 +223,9 @@ func (p *PopulationRuntime) Start(now int64) error {
 		return err
 	}
 	for i := range p.placements {
+		if p.scheduled && !p.placements[i].time.InitiallyActive {
+			continue
+		}
 		if err := p.placements[i].controller.Activate(now, 1000); err != nil {
 			return err
 		}
@@ -187,6 +241,10 @@ func (p *PopulationRuntime) notice(index, key int, kind string, now int64, withS
 	r := &p.placements[index]
 	u := &r.units[key]
 	n := PopulationNotice{Kind: kind, NowMS: now, Ref: RuntimeUnitRef{r.sampler.placement.ID, key, u.lease.Generation}, Lease: u.lease, Slots: append([]int(nil), u.slots...), Scheduler: r.controller.State()}
+	if p.scheduled {
+		h := p.hour
+		n.GameHour = &h
+	}
 	if withSpawns {
 		n.Spawns = append([]Spawn(nil), u.spawns...)
 	}
@@ -213,7 +271,7 @@ func (p *PopulationRuntime) Step(now int64) ([]wire.Frame, []PopulationNotice, e
 		}
 		index := wake.Key
 		r := &p.placements[index]
-		a, ready, err := r.controller.Begin(now, true)
+		a, ready, err := r.controller.Begin(now, !p.scheduled || r.windowOpen)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -305,6 +363,12 @@ func (p *PopulationRuntime) closeIfEmpty(index, key int, kind string, now int64)
 	p.summary.ReservedUnits--
 	p.summary.ClosedUnits++
 	n.Scheduler = r.controller.State()
+	if r.retiring && r.controller.State().Reserved == 0 {
+		r.retiring = false
+		if err := r.controller.ResetFront(now); err != nil {
+			return nil, err
+		}
+	}
 	if err := p.refresh(index); err != nil {
 		return nil, err
 	}
@@ -455,6 +519,7 @@ func (p *PopulationRuntime) Clean() bool {
 }
 
 func (p *PopulationRuntime) Fresh() bool               { return !p.started }
+func (p *PopulationRuntime) Scheduled() bool           { return p.scheduled }
 func (p *PopulationRuntime) NextWakeMS() (int64, bool) { j, ok := p.wakes.Peek(); return j.DueMS, ok }
 
 type LabUnitRetirement struct {

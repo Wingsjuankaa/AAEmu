@@ -100,7 +100,12 @@ Resultados reemplazables en `artifacts/zonego/clock-world/clock-proof-latest.jso
 `capture.json`, `capture-settings.json` y `worker.jsonl`. El manifiesto vincula
 fuentes Go y script con sus hashes; un cambio durante la prueba la invalida.
 
-Quedan pendientes colas, señales y recuperación/respawn usando este reloj;
+El perfil posterior de [población temporal](scheduled-population-lab.v1.md)
+conecta este reloj a las colas, ventanas y retirada del runtime. Su prueba
+controlada declara el filtro World temporalmente desactivado; el perfil de reloj
+aislado descrito aquí conserva la captura TCP independiente y sólo Join/heartbeat.
+
+Quedan pendientes señales y recuperación/respawn de gameplay usando este reloj;
 políticas de resincronización con actores vivos; condiciones de reportes ZW;
 los períodos ajenos al contrato World vigente y el resto de simulación. Este
 perfil no demuestra el coste de una Zone funcional ni una cifra final de RAM.

@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,7 +19,7 @@ import (
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 )
 
-func populationOptions(t *testing.T) Options {
+func populationOptions(t *testing.T, scheduled ...bool) Options {
 	t.Helper()
 	path := "../entity/testdata/birth.zgpack"
 	raw, err := os.ReadFile(path)
@@ -35,6 +36,10 @@ func populationOptions(t *testing.T) Options {
 		t.Fatal(err)
 	}
 	sceneBytes := []byte("spawner\n    spawnerId 1\n    spawnAreaType point\n    spawnerType 1\n    points\n        point\n            pos ( x 1, y 2, z 3 )\n            zRot 0\n")
+	timed := len(scheduled) > 0 && scheduled[0]
+	if timed {
+		sceneBytes = []byte(strings.ReplaceAll(strings.ReplaceAll(string(sceneBytes), "spawnerId 1\n", "spawnerId 14\n"), "spawnerType 1\n", "spawnerType 14\n"))
+	}
 	scenePath := filepath.Join(t.TempDir(), "scene.g")
 	if err = os.WriteFile(scenePath, sceneBytes, 0600); err != nil {
 		t.Fatal(err)
@@ -45,11 +50,17 @@ func populationOptions(t *testing.T) Options {
 		t.Fatal(err)
 	}
 	runtime, err := entity.NewPopulationRuntime(content, scene, 179)
+	if timed {
+		runtime, err = entity.NewScheduledPopulationRuntime(content, scene, 179)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
 	o := options()
 	o.Profile = "world-source-lifecycle-lab-v1"
+	if timed {
+		o.Profile = "world-scheduled-lifecycle-lab-v1"
+	}
 	o.WorldBootstrap = true
 	o.EntityContent = content
 	o.DynamicPopulation = runtime

@@ -100,6 +100,9 @@ func (c *Content) initialPlacement(scene *placement.Scene, p placement.Placement
 }
 
 func (c *Content) preparePlacementSampler(scene *placement.Scene, p placement.Placement, seed uint64) (*PlacementSampler, string, error) {
+	return c.preparePlacementSamplerMode(scene, p, seed, false)
+}
+func (c *Content) preparePlacementSamplerMode(scene *placement.Scene, p placement.Placement, seed uint64, scheduled bool) (*PlacementSampler, string, error) {
 	fail := func(reason string) (*PlacementSampler, string, error) { return nil, reason, nil }
 	row, ok := c.spawners.FindID(int64(p.SpawnerType))
 	if !ok {
@@ -109,15 +112,15 @@ func (c *Content) preparePlacementSampler(scene *placement.Scene, p placement.Pl
 	if err != nil {
 		return fail("invalid_activation_field")
 	}
-	if !active {
+	if !active && !scheduled {
 		return fail("activation_signal_pending")
 	}
 	for _, name := range []string{"startTime", "endTime", "destroyTime"} {
 		v, err := number(c.spawners, row, name)
-		if err != nil {
+		if err != nil || scheduled && !gameHour(v) {
 			return fail("invalid_time_field")
 		}
-		if v != 0 {
+		if v != 0 && !scheduled {
 			return fail("timed_lifecycle_pending")
 		}
 	}
