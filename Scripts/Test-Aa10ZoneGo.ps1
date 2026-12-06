@@ -16,6 +16,7 @@ param(
     [switch]$WithSourceLifecycle,
     [switch]$WithTemporalLifecycle,
     [switch]$WithSignalContracts,
+    [switch]$WithNpcContext,
     [switch]$WithSpawnerTime,
     [switch]$WithWorldClock,
     [switch]$WithWorldIntegration
@@ -98,6 +99,17 @@ try {
     Invoke-DockerChecked -DockerArguments ($lifecycleSdk + @('dotnet',
         '/out/bin/AA10ZoneGoLifecycleProbe/release/AA10ZoneGoLifecycleProbe.dll'))
     $stages.Add('production-csharp-concurrent-and-reentrant-npc-disconnect')
+    $sessionRoot = Join-Path $artifactRoot 'session-probe'
+    New-Item -ItemType Directory -Force -Path $sessionRoot | Out-Null
+    $sessionSdk = @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '512m',
+        '-e', 'DOTNET_CLI_TELEMETRY_OPTOUT=1', '-e', 'DOTNET_PROCESSOR_COUNT=2',
+        '-v', "${repoRoot}:/src:ro", '-v', "${sessionRoot}:/out", '-w', '/src', $sdkImage)
+    Invoke-DockerChecked -DockerArguments ($sessionSdk + @('dotnet', 'build',
+        'Tools/AA10ZoneGoSessionProbe/AA10ZoneGoSessionProbe.csproj', '-c', 'Release', '--artifacts-path', '/out',
+        '--configfile', '/src/Tools/AA10ZoneGoWireFixtures/NuGet.Config'))
+    Invoke-DockerChecked -DockerArguments ($sessionSdk + @('dotnet',
+        '/out/bin/AA10ZoneGoSessionProbe/release/AA10ZoneGoSessionProbe.dll'))
+    $stages.Add('production-csharp-session-registry-concurrency-stable-snapshots-and-reentrant-predicates')
     $entityRoot = Join-Path $artifactRoot 'entities'
     New-Item -ItemType Directory -Force -Path $entityRoot | Out-Null
     $entitySdk = @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '1g',
@@ -232,6 +244,9 @@ try {
         $stages.Add('csharp-go-vertices-and-bounded-retail-triangle-routes')
     }
     if ($WithWorldIntegration) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoSessionProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Private World concurrent transport sessions proof failed.' }
+        $stages.Add('real-world-simultaneous-tcp-accept-close-callbacks-without-restart')
         & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoWorldProof.py')
         if ($LASTEXITCODE -ne 0) { throw 'Private World integration proof failed.' }
         $stages.Add('real-private-world-two-zones-bootstrap-heartbeats-clean-disconnect')
@@ -275,6 +290,11 @@ try {
         & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoSignalProof.py')
         if ($LASTEXITCODE -ne 0) { throw 'Native spawner signal decode and offline planning proof failed.' }
         $stages.Add('native-signal-envelope-reasons-nine-branch-offline-plans-and-current-csharp-writer')
+    }
+    if ($WithNpcContext) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoContextProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Private World spawn context transport proof failed.' }
+        $stages.Add('thirty-creator-reason-context-roundtrips-observed-world-actors-and-cleanup')
     }
     if ($WithSpawnerTime) {
         & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoTimeProof.py')
@@ -324,6 +344,7 @@ finally {
         with_live_source_lifecycle = [bool]$WithSourceLifecycle
         with_controlled_temporal_lifecycle = [bool]$WithTemporalLifecycle
         with_offline_signal_contracts = [bool]$WithSignalContracts
+        with_spawn_context_roundtrips = [bool]$WithNpcContext
         with_offline_spawner_time_predicates = [bool]$WithSpawnerTime
         with_world_clock_and_independent_capture = [bool]$WithWorldClock
         copied_full_clients_or_databases = 0; changed_existing_service_lifecycle = $false

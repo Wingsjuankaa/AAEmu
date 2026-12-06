@@ -34,7 +34,20 @@ func (r *Registry) SlotState(slot int) (SlotState, error) {
 // may remain pending on a reused slot. This avoids pretending the native wire
 // carries a generation nonce. Validate and encode the whole batch before commit.
 func (r *Registry) Rearm(batch []SlotSpawn) ([]wire.Frame, error) {
+	return r.rearm(batch, nil)
+}
+
+// RearmWithContext takes its context by value: mutation by the caller cannot
+// change pending ownership. All children share one immutable batch value.
+func (r *Registry) RearmWithContext(batch []SlotSpawn, context SpawnContext) ([]wire.Frame, error) {
+	return r.rearm(batch, &context)
+}
+
+func (r *Registry) rearm(batch []SlotSpawn, context *SpawnContext) ([]wire.Frame, error) {
 	if !r.started || r.retired || len(batch) == 0 || len(batch) > len(r.requests) {
+		return nil, wire.ErrBody
+	}
+	if context != nil && context.validate() != nil {
 		return nil, wire.ErrBody
 	}
 	seen := make([]bool, len(r.requests))
@@ -47,7 +60,13 @@ func (r *Registry) Rearm(batch []SlotSpawn) ([]wire.Frame, error) {
 		if err := r.content.ValidateSpawn(b.Spawn); err != nil {
 			return nil, err
 		}
-		f, err := b.Spawn.AmbientFrame()
+		var f wire.Frame
+		var err error
+		if context == nil {
+			f, err = b.Spawn.AmbientFrame()
+		} else {
+			f, err = b.Spawn.FrameWithContext(*context)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -60,7 +79,7 @@ func (r *Registry) Rearm(batch []SlotSpawn) ([]wire.Frame, error) {
 		r.slotRetiring[b.Slot] = false
 		r.requests[b.Slot] = b.Spawn
 		key := keyOf(b.Spawn)
-		r.pending[key] = append(r.pending[key], pendingSpawn{spawn: b.Spawn, body: frames[i].Body, slot: b.Slot, generation: r.slotGeneration[b.Slot]})
+		r.pending[key] = append(r.pending[key], pendingSpawn{spawn: b.Spawn, body: frames[i].Body, slot: b.Slot, generation: r.slotGeneration[b.Slot], context: context})
 		r.pendingCount++
 	}
 	r.stats.Requested += len(batch)

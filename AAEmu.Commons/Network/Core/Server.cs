@@ -9,6 +9,7 @@ public class Server(IPAddress address, int port, IBaseProtocolHandler protocolHa
     : TcpServer(address, port)
 {
     private static Logger Logger { get; } = LogManager.GetCurrentClassLogger();
+    private readonly object _sessionsSync = new();
     private readonly HashSet<Session> _sessions = [];
 
     public IBaseProtocolHandler GetHandler() => protocolHandler;
@@ -29,13 +30,15 @@ public class Server(IPAddress address, int port, IBaseProtocolHandler protocolHa
     {
         Logger.Info(
             $"Connect from {session.Socket.RemoteEndPoint} established, session id: {session.Id}");
-        _sessions.Add((Session)session);
+        lock (_sessionsSync)
+            _sessions.Add((Session)session);
     }
 
     protected override void OnDisconnected(TcpSession session)
     {
         Logger.Info($"Connect from session id: {session.Id} disconnected");
-        _sessions.Remove((Session)session);
+        lock (_sessionsSync)
+            _sessions.Remove((Session)session);
     }
 
     protected override void OnError(SocketError error)
@@ -45,16 +48,18 @@ public class Server(IPAddress address, int port, IBaseProtocolHandler protocolHa
 
     public Session GetSession(Func<Session, bool> func)
     {
-        return _sessions.SingleOrDefault(func);
+        // Run caller predicates outside the lock: a predicate may close a peer.
+        return GetSessions().SingleOrDefault(func);
     }
 
     public HashSet<Session> GetSessions()
     {
-        return _sessions;
+        lock (_sessionsSync)
+            return new HashSet<Session>(_sessions);
     }
 
     public IEnumerable<Session> GetSessions(Func<Session, bool> func)
     {
-        return _sessions.Where(func);
+        return GetSessions().Where(func);
     }
 }

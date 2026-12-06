@@ -19,7 +19,7 @@ BASE = "sha256:28822577d34954206a668ecdbf12c8a19431b577d89c62db65aaceb31f059fc0"
 BASE_TAG = "aaemu10-zonego:world-base-28822577"
 IMAGE = "aaemu10-zonego:world-lab"
 SOURCE_PATHS = ["Directory.Build.props", "Directory.Packages.props", "AAEmu.Commons", "AAEmu.Game", "AAEmu.WorldServer"]
-OVERLAYS = ["AAEmu.Game/WorldIntegration.cs", "AAEmu.Game/WorldZoneUnitSnapshot.cs",
+OVERLAYS = ["AAEmu.Commons/Network/Core/Server.cs", "AAEmu.Game/WorldIntegration.cs", "AAEmu.Game/WorldZoneUnitSnapshot.cs",
             "AAEmu.Game/Services/WebApi/Controllers/WorldController.cs", "AAEmu.WorldServer/AAEmu.World/Program.cs",
             "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneUnitDiagnostics.cs",
             "AAEmu.WorldServer/AAEmu.World/Core/Network/ZoneConnection.cs",

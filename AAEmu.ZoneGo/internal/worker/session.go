@@ -34,6 +34,7 @@ type Options struct {
 	LabRearm          *entity.LabRearm
 	DynamicPopulation *entity.PopulationRuntime
 	LabUnitRetirement *entity.LabUnitRetirement
+	LabSpawnContext   *entity.SpawnContext // Context transport only, never enables event execution.
 }
 
 type Event struct {
@@ -59,6 +60,12 @@ type Event struct {
 }
 
 func (o Options) validate() error {
+	if (o.Profile == "world-npc-context-lab-v1") != (o.LabSpawnContext != nil) {
+		return errors.New("spawn context transport requires its explicit lab profile")
+	}
+	if o.LabSpawnContext != nil && (!o.WorldBootstrap || o.EntityContent == nil || len(o.AmbientSpawns) == 0 || o.LabRetireAfter <= 0 || o.LabMotion != nil || o.LabRearm != nil || o.DynamicPopulation != nil || o.Population != nil || o.LabUnitRetirement != nil) {
+		return errors.New("spawn context proof requires a static bounded batch without other simulation capabilities")
+	}
 	scheduledProfile := o.Profile == "world-scheduled-lifecycle-lab-v1"
 	if (o.Profile == "world-source-lifecycle-lab-v1" || scheduledProfile) != (o.DynamicPopulation != nil) {
 		return errors.New("source lifecycle requires its explicit lab profile")
@@ -108,6 +115,11 @@ func (o Options) validate() error {
 		for _, spawn := range o.AmbientSpawns {
 			if err := o.EntityContent.ValidateSpawn(spawn); err != nil {
 				return err
+			}
+			if o.LabSpawnContext != nil {
+				if _, err := spawn.FrameWithContext(*o.LabSpawnContext); err != nil {
+					return err
+				}
 			}
 		}
 		if o.LabMotion != nil {
@@ -170,7 +182,11 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 		actors = dynamic.Registry()
 	} else if len(opts.AmbientSpawns) > 0 {
 		var err error
-		actors, err = entity.NewRegistry(opts.EntityContent, opts.AmbientSpawns)
+		if opts.LabSpawnContext != nil {
+			actors, err = entity.NewRegistryWithContext(opts.EntityContent, opts.AmbientSpawns, *opts.LabSpawnContext)
+		} else {
+			actors, err = entity.NewRegistry(opts.EntityContent, opts.AmbientSpawns)
+		}
 		if err != nil {
 			return err
 		}

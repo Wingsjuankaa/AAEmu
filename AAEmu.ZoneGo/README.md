@@ -110,6 +110,19 @@ de aparición y el tipo final son campos separados. `-WithSignalContracts`
 contrasta el escritor C# actual, el PE y un modelo independiente offline;
 todavía no conecta esas acciones al runtime vivo ni habilita waves/skills.
 
+El [laboratorio de contexto de spawn](../Docs/ZoneGo/spawn-context-lab.v1.md)
+transporta creador, razón variable, flags y lifetime por el World privado.
+El perfil `world-npc-context-lab-v1` y `-WithNpcContext` prueban treinta
+combinaciones con retirada y observación independiente de los NPCs. Los
+contextos son inmutables y compartidos por lote; la correlación incluye también
+el contexto ambiental vacío. No habilita aún ejecución de eventos, lifetime,
+aggro ni muerte del creador.
+
+La suite incluye un probe del registro TCP de producción y, con
+`-WithWorldIntegration`, conexiones reales simultáneas al World aislado.
+La [regresión de concurrencia encontrada y corregida](../Docs/ZoneGo/network-session-regression.v1.md)
+documenta la caída original, el alcance del fix y su imagen privada.
+
 El wrapper está pensado para este checkout de desarrollo: requiere las assemblies
 Release existentes de Commons/NLog y las imágenes indicadas por hash. El inventario
 es un snapshot del árbol local, incluidos cambios C# pendientes. Si cambia, auditar

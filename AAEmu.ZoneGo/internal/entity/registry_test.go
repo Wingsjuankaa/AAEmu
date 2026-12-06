@@ -37,6 +37,7 @@ func snapshotForAmbient(t *testing.T) []byte {
 	b[4] = 0
 	b[5] = 0
 	binary.LittleEndian.PutUint16(b[6:], 0)
+	clear(b[8:31])      // Ambient has the empty character creator, flags and lifetime.
 	clear(b[len(b)-9:]) // Group metadata matches this synthetic ordinary member.
 	return b
 }

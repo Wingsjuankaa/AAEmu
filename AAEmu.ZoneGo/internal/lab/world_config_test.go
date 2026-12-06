@@ -40,3 +40,18 @@ func TestRearmRequiresItsExplicitWorldProfile(t *testing.T) {
 		}
 	}
 }
+
+func TestContextCannotEscapeItsExplicitTransportProfile(t *testing.T) {
+	for _, input := range []string{
+		`{"profile":"world-npc-context-lab-v1","world_endpoint":"world:1240","zones":[{"zone_id":179}]}`,
+		`{"profile":"world-npc-lab-v1","world_endpoint":"world:1240","zones":[{"zone_id":179}],"spawn_context":{}}`,
+	} {
+		path := filepath.Join(t.TempDir(), "profile.json")
+		if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := ConnectWorld(context.Background(), path, 30*time.Second, nil); err == nil || !strings.Contains(err.Error(), "spawn context requires its exact lab profile") {
+			t.Fatal(err)
+		}
+	}
+}

@@ -3,9 +3,7 @@
 package entity
 
 import (
-	"encoding/binary"
 	"fmt"
-	"math"
 
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 )
@@ -31,27 +29,7 @@ type Spawn struct {
 // Names/faction/lifetime defaults are wire decisions for ambient requests, not
 // replacements for the authoritative values in the subsequent WZNpcState.
 func (s Spawn) AmbientFrame() (wire.Frame, error) {
-	if s.SpawnerID == 0 || s.SpawnerType == 0 || s.TemplateID == 0 || s.Scale <= 0 {
-		return wire.Frame{}, wire.ErrBody
-	}
-	b := make([]byte, 78)
-	for i, v := range []uint32{s.SpawnerID, s.SpawnerType} {
-		binary.LittleEndian.PutUint32(b[4*i:], v)
-	}
-	b[8] = s.Member
-	b[9] = s.Part
-	binary.LittleEndian.PutUint16(b[10:], s.Table)
-	binary.LittleEndian.PutUint32(b[12:], s.TemplateID)
-	binary.LittleEndian.PutUint32(b[16:], s.GroupType)
-	binary.LittleEndian.PutUint32(b[20:], s.GroupID)
-	b[24] = s.GroupMember
-	for i, v := range []float32{s.X, s.Y, s.Z, s.Heading, s.Scale} {
-		if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
-			return wire.Frame{}, wire.ErrBody
-		}
-		binary.LittleEndian.PutUint32(b[25+4*i:], math.Float32bits(v))
-	}
-	return wire.Frame{Opcode: 0x0002, Body: b}, nil
+	return s.FrameWithContext(SpawnContext{})
 }
 
 type Creator struct {
@@ -215,6 +193,7 @@ type NPC struct {
 	DespawnOnCreatorDeath, UseSummonerAggro  bool
 	LifeTime                                 float32
 	Reason                                   int8
+	ReasonData                               SpawnReason
 	ID                                       uint32
 	Name                                     string
 	WorldID, RegionID                        int8
@@ -264,8 +243,9 @@ func DecodeNPC(body []byte) (NPC, error) {
 	n.DespawnOnCreatorDeath = d.Bool()
 	n.UseSummonerAggro = d.Bool()
 	n.LifeTime = d.F32()
-	n.Reason = int8(d.U8())
-	if n.Reason != 0 {
+	n.ReasonData = readSpawnReason(d)
+	n.Reason = int8(n.ReasonData.Type)
+	if !knownActorReason(n.ReasonData.Type) {
 		return NPC{}, fmt.Errorf("%w: NPC spawn reason %d", wire.ErrBody, n.Reason)
 	}
 	n.ID = d.U24()

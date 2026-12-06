@@ -481,6 +481,58 @@ creator/lifetime/aggro, persistencia, excepción de retirada y grupos parciales.
 Los perfiles vivos anteriores no aceptan señales nuevas por añadir este codec.
 No se afirma disponibilidad de juego ni ahorro de una Zone funcional.
 
+## Vigésimo primer incremento: contexto de spawn y concurrencia TCP
+
+`SpawnContext` conserva los creadores Character/Npc, las razones variables
+0/1/2/3/4/6/9, flags y lifetime por bits. Un valor inmutable compartido por
+lote acompaña los pendientes iniciales y las reposiciones. El registro exige
+ese contexto al consumir WZNpcState, también para el ambiental vacío; conserva
+eco exacto en rechazos y retira creaciones tardías canceladas. No añade timers
+por NPC ni historial de contextos. El body ambiental de 78 bytes no cambia.
+
+El perfil `world-npc-context-lab-v1` separa esta prueba de la simulación y recorre
+treinta combinaciones, con dos NPCs conocidos por caso, observación independiente
+en World y cierre completo. El tipo final del evento nativo se copia al campo
+de facción del paquete, separado de `Reason.Type`; el parser World lo omite y
+no se acepta aplicar una facción por esta prueba. Véase
+[contrato y reproducción](spawn-context-lab.v1.md).
+
+La captura final del primer pase encontró una caída real de World: el HashSet
+de sesiones TCP se modificaba sin sincronización al aceptar las Zones 178/179
+simultáneamente. Se corrigieron altas/bajas y snapshots, manteniendo los
+predicados fuera del lock. El probe enlazado al Server.cs real pasó 32.768
+altas/bajas concurrentes; el ensayo de transporte pasó 128 conexiones reales,
+en tandas de 16, y sus 128 cierres sin reinicio. La captura del reloj también
+pasó tras la corrección. El intento fallido se conserva, sin presentarlo como
+aceptación. Véase [causa, alcance y despliegue](network-session-regression.v1.md).
+
+El World privado quedó en
+`sha256:bed59b1a816ad170d556b99ee2dadc60a0e4fa8e657bbf0633fe489c6a31910b`.
+De las 4.303 fuentes de su build sólo cambia Server.cs; los 24 JSON del perfil
+conservan hashes exactos y las dependencias permanecen iguales. No se reinició
+el servidor normal ni sus Zones. El worker Go mantiene imagen
+`sha256:1dc4719b86a970c0a39b57d3f5022060c72acc7cc978df0613569589ab80332e`.
+
+La investigación cerró el orden de flags por carga, relaciones de torres y
+calendarios y el contrato nativo de Start/Continue/End. Se detectaron 85 enlaces
+de calendario sin padre, omitidos por el loader nativo. La proyección deberá
+preservar ese filtro con cobertura negativa, compartiendo sólo las relaciones
+necesarias entre Zones. Véase [evidencia y frontera siguiente](source-control-frontier.v1.md).
+
+El pase consolidado sobre el World corregido pasó las 23 etapas, veinte fuzzers
+y 34 tests Python de ZoneGo en Linux Docker. Se reprodujeron las treinta
+combinaciones de contexto (60 creaciones/retiradas), nacimiento de 511 NPCs,
+tres reposiciones con 507 IDs conservados, contrato de 23.024 señales y la
+prueba de 150 segundos: 819 solicitudes, 515 creaciones/retiradas, 775 unidades
+cerradas, 527 slots libres y cero huérfanos. La captura TCP independiente del
+reloj 178/179 también pasó. Las pruebas usan las 54 fuentes actuales del worker
+y la imagen World corregida. Los 58 archivos ajenos conservan hashes exactos;
+los contenedores de prueba quedaron retirados, sin copias completas.
+Checkpoint: `artifacts/zonego/contexts/acceptance-checkpoint-latest.json`.
+Faltan ejecutor vivo de señales/calendarios, excepción de retirada por estado,
+grupos parciales y ejecución de lifetime/creator-death/aggro. No se afirma aún
+disponibilidad de juego ni ahorro de una Zone funcional.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

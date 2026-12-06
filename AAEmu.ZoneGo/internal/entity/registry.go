@@ -21,6 +21,7 @@ type pendingSpawn struct {
 	body       []byte
 	slot       int
 	generation uint64
+	context    *SpawnContext // One owned immutable value shared by this announcement batch.
 }
 type actor struct {
 	snapshot                 NPC
@@ -66,6 +67,7 @@ type Registry struct {
 	retiredIDs                []uint32 // At most one trailing-response identity per slot.
 	retiredByID               map[uint32]int
 	initialCount              int
+	initialContext            *SpawnContext
 	freeSlots, freeIndex      []int
 	lastRemovedSlot           int
 	started, retired          bool
@@ -74,6 +76,19 @@ type Registry struct {
 const MaxLabActors = 1024
 
 func NewRegistry(content *Content, requests []Spawn) (*Registry, error) {
+	return newRegistry(content, requests, nil)
+}
+
+// NewRegistryWithContext owns one immutable context for the initial batch. It
+// adds no per-actor context allocation; later batches use RearmWithContext.
+func NewRegistryWithContext(content *Content, requests []Spawn, context SpawnContext) (*Registry, error) {
+	if context.validate() != nil {
+		return nil, wire.ErrBody
+	}
+	return newRegistry(content, requests, &context)
+}
+
+func newRegistry(content *Content, requests []Spawn, context *SpawnContext) (*Registry, error) {
 	if content == nil || len(requests) < 1 || len(requests) > MaxLabActors {
 		return nil, wire.ErrBody
 	}
@@ -85,6 +100,7 @@ func NewRegistry(content *Content, requests []Spawn) (*Registry, error) {
 	r, _ := NewRegistryPool(content, len(requests))
 	copy(r.requests, requests)
 	r.initialCount = len(requests)
+	r.initialContext = context
 	for i := range requests {
 		r.slotGeneration[i] = 1
 		r.leaseSlot(i)
@@ -105,16 +121,23 @@ func (r *Registry) Start() ([]wire.Frame, error) {
 	r.started = true
 	frames := make([]wire.Frame, 0, r.initialCount)
 	for slot, s := range r.requests[:r.initialCount] {
-		f, err := s.AmbientFrame()
+		var f wire.Frame
+		var err error
+		if r.initialContext != nil {
+			f, err = s.FrameWithContext(*r.initialContext)
+		} else {
+			f, err = s.AmbientFrame()
+		}
 		if err != nil {
 			return nil, err
 		}
 		key := keyOf(s)
-		r.pending[key] = append(r.pending[key], pendingSpawn{s, f.Body, slot, r.slotGeneration[slot]})
+		r.pending[key] = append(r.pending[key], pendingSpawn{spawn: s, body: f.Body, slot: slot, generation: r.slotGeneration[slot], context: r.initialContext})
 		r.slotPending[slot] = true
 		r.pendingCount++
 		frames = append(frames, f)
 	}
+	r.initialContext = nil // Pending records retain ownership until resolved.
 	return frames, nil
 }
 func IsEntityOpcode(op uint16) bool {
@@ -144,7 +167,12 @@ func (r *Registry) Apply(frame wire.Frame) ([]wire.Frame, string, error) {
 		index := -1
 		for i, candidate := range r.pending[key] {
 			s := candidate.spawn
-			if n.TemplateID == s.TemplateID && n.GroupType == s.GroupType && n.GroupID == s.GroupID && n.GroupMember == s.GroupMember {
+			context := SpawnContext{}
+			if candidate.context != nil {
+				context = *candidate.context
+			}
+			if n.TemplateID == s.TemplateID && n.GroupType == s.GroupType && n.GroupID == s.GroupID && n.GroupMember == s.GroupMember &&
+				context.matches(n) {
 				index = i
 				break
 			}

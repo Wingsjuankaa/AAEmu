@@ -29,6 +29,7 @@ type WorldConfig struct {
 	Motion             *entity.LabMotion         `json:"lab_motion,omitempty"`
 	Rearm              *entity.LabRearm          `json:"lab_rearm,omitempty"`
 	UnitRetirement     *entity.LabUnitRetirement `json:"lab_unit_retirement,omitempty"`
+	SpawnContext       *entity.SpawnContext      `json:"spawn_context,omitempty"`
 	Zones              []struct {
 		ZoneID     int32          `json:"zone_id"`
 		InstanceID uint32         `json:"instance_id"`
@@ -76,6 +77,11 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 	populationProfile := config.Profile == "world-npc-population-lab-v1" || birthProfile || dynamicProfile
 	motionProfile := config.Profile == "world-npc-motion-lab-v1" || pathProfile
 	npcProfile := config.Profile == "world-npc-lab-v1" || motionProfile || populationProfile
+	contextProfile := config.Profile == "world-npc-context-lab-v1"
+	npcProfile = npcProfile || contextProfile
+	if contextProfile != (config.SpawnContext != nil) {
+		return errors.New("spawn context requires its exact lab profile")
+	}
 	if (!npcProfile && config.Profile != "world-bootstrap-lab-v1" && config.Profile != "world-clock-lab-v1") || config.Endpoint != "world:1240" || len(config.Zones) < 1 || len(config.Zones) > 32 {
 		return errors.New("only isolated World lab profiles with world:1240 are supported")
 	}
@@ -203,6 +209,7 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 			Population:        population,
 			LabRearm:          config.Rearm,
 			DynamicPopulation: dynamic, LabUnitRetirement: config.UnitRetirement,
+			LabSpawnContext: config.SpawnContext,
 		}
 	}
 	deadline, cancel := context.WithTimeout(ctx, runFor)
