@@ -439,7 +439,7 @@
       ]
     }
   ],
-  "updated": "2026-12-05",
+  "updated": "2026-12-06",
   "current_evidence": {
     "progress": "PROGRESS.md",
     "private_world_profile": "world-bootstrap-lab.v1.md",
@@ -498,6 +498,19 @@
     "native_birth_instruction_count_verified": 2511,
     "native_birth_instruction_bytes_verified": 10370,
     "native_birth_two_exports_identical": true,
-    "timed_activation_or_respawn_implemented": false
+    "timed_activation_or_respawn_implemented": false,
+    "spawner_time_predicates_profile": "spawner-time-predicates.v1.md",
+    "offline_source_spawner_time_rows_verified": 22982,
+    "offline_spawner_time_activation_shapes": 73,
+    "offline_spawner_time_samples_verified": 27561,
+    "native_time_functions_byte_anchored": 11,
+    "native_time_instruction_count_verified": 1340,
+    "native_time_instruction_bytes_verified": 5391,
+    "native_time_readonly_ranges_verified": 46,
+    "native_time_readonly_bytes_verified": 736,
+    "native_time_string_references_verified": 25,
+    "native_time_string_bytes_verified": 1594,
+    "native_time_two_exports_identical": true,
+    "live_spawner_clock_or_events_accepted": false
   }
 }

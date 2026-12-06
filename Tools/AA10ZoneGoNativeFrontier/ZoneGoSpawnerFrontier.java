@@ -47,12 +47,13 @@ public class ZoneGoSpawnerFrontier extends GhidraScript {
                     Symbol s = symbols.next();
                     String name = s.getName(true);
                     String lower = name.toLowerCase(Locale.ROOT);
-                    if (lower.contains("npcspawner") || lower.contains("npcgroup") || lower.contains("zwspawnnpc") || lower.contains("wznpcstate") || lower.contains("npc_group") || lower.contains("formation_offset") || lower.contains("is_move_leader") || lower.contains("is_leader")) {
+                    Data data = program.getListing().getDataAt(s.getAddress());
+                    String literal = data != null && data.getValue() instanceof String ? (String) data.getValue() : "";
+                    if (lower.contains("npcspawner") || lower.contains("npcgroup") || lower.contains("zwspawnnpc") || lower.contains("wznpcstate") || lower.contains("npc_group") || lower.contains("formation_offset") || lower.contains("is_move_leader") || lower.contains("is_leader") || literal.contains("FROM npc_spawners")) {
                         Map<String,Object> match = new TreeMap<>();
                         match.put("address", s.getAddress().toString());
                         match.put("name", name);
                         match.put("type", s.getSymbolType().toString());
-                        Data data = program.getListing().getDataAt(s.getAddress());
                         match.put("string", data != null && data.getValue() instanceof String ? data.getValue() : null);
                         List<Object> refs = new ArrayList<>();
                         ReferenceIterator references = program.getReferenceManager().getReferencesTo(s.getAddress());
@@ -83,6 +84,7 @@ public class ZoneGoSpawnerFrontier extends GhidraScript {
                         if (!d.decompileCompleted()) throw new IllegalStateException(d.getErrorMessage());
                         List<Object> assembly = new ArrayList<>();
                         List<Object> strings = new ArrayList<>();
+                        Map<String,Object> referencedBytes = new TreeMap<>();
                         InstructionIterator instructions = program.getListing().getInstructions(f.getBody(), true);
                         while (instructions.hasNext()) {
                             Instruction instruction = instructions.next();
@@ -92,12 +94,17 @@ public class ZoneGoSpawnerFrontier extends GhidraScript {
                                 Data data = program.getListing().getDataAt(ref.getToAddress());
                                 if (data != null && data.getValue() instanceof String)
                                     strings.add(new TreeMap<>(Map.of("at",instruction.getAddress().toString(),"to",ref.getToAddress().toString(),"value",data.getValue())));
+                                if (ref.getReferenceType().isData() && program.getMemory().contains(ref.getToAddress()) && program.getMemory().getBlock(ref.getToAddress()).isInitialized() && !program.getMemory().getBlock(ref.getToAddress()).isWrite()) {
+                                    byte[] raw = new byte[16];
+                                    int count = program.getMemory().getBytes(ref.getToAddress(), raw);
+                                    if (count > 0) referencedBytes.put(ref.getToAddress().toString(), HexFormat.of().formatHex(Arrays.copyOf(raw,count)));
+                                }
                             }
                         }
                         List<String> callees = f.getCalledFunctions(monitor).stream().map(c -> c.getEntryPoint().toString()).sorted().toList();
                         functions.add(new TreeMap<>(Map.of("entry",f.getEntryPoint().toString(),
                             "rva",Long.toHexString(f.getEntryPoint().subtract(program.getImageBase())),
-                            "name",f.getName(true),"pseudo",d.getDecompiledFunction().getC(),"instructions",assembly,"strings",strings,"callees",callees)));
+                            "name",f.getName(true),"pseudo",d.getDecompiledFunction().getC(),"instructions",assembly,"strings",strings,"callees",callees,"referenced_bytes",referencedBytes)));
                     }
                 } finally { decompiler.dispose(); }
                 result.put("functions", functions);

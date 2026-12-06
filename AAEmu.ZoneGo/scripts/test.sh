@@ -19,3 +19,4 @@ go test '-run=^$' -fuzz=FuzzHeightmap -fuzztime="${fuzz_seconds}s" ./internal/ge
 go test '-run=^$' -fuzz=FuzzNPCSnapshot -fuzztime="${fuzz_seconds}s" ./internal/entity
 go test '-run=^$' -fuzz=FuzzUnitMoves -fuzztime="${fuzz_seconds}s" ./internal/wire
 go test '-run=^$' -fuzz=FuzzScene -fuzztime="${fuzz_seconds}s" ./internal/placement
+go test '-run=^$' -fuzz=FuzzSpawnerTime -fuzztime="${fuzz_seconds}s" ./internal/entity

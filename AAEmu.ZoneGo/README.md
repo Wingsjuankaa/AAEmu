@@ -59,6 +59,7 @@ Desde el repositorio, en PowerShell:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithNpcPopulation -WithNpcPath -WithWorldIntegration
 # Nacimiento estático: áreas, pesos y grupos completos de este perfil:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithNpcBirth -WithNpcPath -WithWorldIntegration
+./Scripts/Test-Aa10ZoneGo.ps1 -WithSpawnerTime
 ```
 
 El script verifica el inventario, genera fixtures de transporte y ocho de bootstrap usando el encoder
@@ -78,6 +79,11 @@ y retirados en la primera prueba. Los índices de spawner pueden repetirse y se
 conservan; World asigna los IDs de actor. Hay corpus nativo reproducible y anclado
 al PE, sin copia de proyectos ni ejecución de DLL en Windows. AI, colisión,
 respawn y aceptación de coste funcional siguen pendientes.
+
+El evaluador offline de [horarios de spawner](../Docs/ZoneGo/spawner-time-predicates.v1.md)
+contrasta aparición y retirada float32 con todos los registros fuente. No ejecuta
+todavía el reloj, las señales ni las colas del worker; las exclusiones temporales
+de los perfiles anteriores se conservan. `-WithSpawnerTime` no conecta a World.
 
 El wrapper está pensado para este checkout de desarrollo: requiere las assemblies
 Release existentes de Commons/NLog y las imágenes indicadas por hash. El inventario

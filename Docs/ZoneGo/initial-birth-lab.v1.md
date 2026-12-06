@@ -76,7 +76,7 @@ Esto ancla la evidencia estática, no prueba ejecución o física nativa complet
 | `0x34CA40`, `0x34BFB0` | Ancla, orientación y offsets relativos al move leader |
 | `0x348A40`, `0x347A00` | Envío y validación de posición nativa |
 | `0x343310` | Retirada de miembros del grupo |
-| `0x34FAD0` | Limpieza del estado del spawner |
+| `0x34FAD0` | Copia de estructura/parámetros y contenedores; no limpieza del estado temporal |
 | `0xAFE6F0`, `0xAFE9E0` | Loaders SQL de miembros y grupos |
 | `0x0ADC00` | Rotación de vector mediante quaternion |
 
@@ -173,6 +173,9 @@ hashes de todos los fuentes de producción Go iguales a los del checkout:
 `sha256:9231f7abe5b39a8f4b5a8cd1518cfdc7a372c2b1b0848b3c428935946c1dfb7e`.
 Sólo se ejecuta en el laboratorio. La imagen World continúa en
 `sha256:8f24dfdca741e20c6e5e381e35ea90f85cecf7cab461ab02da60488d99b4b7ed`.
-El siguiente cierre temporal puede partir de `IsSpawningTime` RVA `0x33C590`
-y `NpcSpawner::Update` RVA `0x349F80`, ya localizados por strings/xrefs; sus
-contratos aún no se declaran reconstruidos.
+El cierre temporal continúa en [predicados temporales](spawner-time-predicates.v1.md).
+Durante esa revisión se rectificó la etiqueta de RVA `0x34FAD0`: su cuerpo copia
+estructura y contenedores desde otro argumento; no prueba un reset del estado
+temporal ni la inicialización del campo de hora anterior `+0x208`. La copia y el
+cuerpo de `InitFromSpawnerParam` estaban exportados, pero la etiqueta previa de
+«limpieza» era incorrecta. Esa etiqueta no se usó como regla del planner Go.

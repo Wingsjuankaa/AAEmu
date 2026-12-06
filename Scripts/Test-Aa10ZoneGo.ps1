@@ -11,6 +11,7 @@ param(
     [switch]$WithNpcPath,
     [switch]$WithNpcPopulation,
     [switch]$WithNpcBirth,
+    [switch]$WithSpawnerTime,
     [switch]$WithWorldIntegration
 )
 
@@ -254,6 +255,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Initial population, groups and World observation proof failed.' }
         $stages.Add('source-initial-population-areas-weighted-members-groups-and-world-ids')
     }
+    if ($WithSpawnerTime) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoTimeProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Source spawner time predicate proof failed.' }
+        $stages.Add('all-source-spawner-time-predicates-offline-no-gameplay-acceptance')
+    }
     $succeeded = $true
 }
 finally {
@@ -274,6 +280,7 @@ finally {
         with_observed_npc_path = [bool]$WithNpcPath
         with_source_npc_population = [bool]$WithNpcPopulation
         with_source_initial_birth = [bool]$WithNpcBirth
+        with_offline_spawner_time_predicates = [bool]$WithSpawnerTime
         copied_full_clients_or_databases = 0; changed_existing_service_lifecycle = $false
     }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding utf8

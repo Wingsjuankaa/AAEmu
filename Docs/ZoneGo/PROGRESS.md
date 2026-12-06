@@ -1,6 +1,6 @@
 # Continuidad ZoneGo
 
-Actualización: 2026-12-05. Objetivo autónomo activo por petición del usuario.
+Actualización: 2026-12-06. Objetivo autónomo activo por petición del usuario.
 
 ## Entregado en el primer incremento
 
@@ -242,6 +242,36 @@ Se comprueban IDs, templates, XY, sectores y expansión de los 61 hijos de grupo
 Las reglas de AI/aggro/respawn y colisión todavía no están aceptadas; tampoco
 el ahorro de una Zone funcional. Ver [contrato, decisiones y reproducción](initial-birth-lab.v1.md).
 
+## Decimotercer incremento: predicados temporales nativos
+
+Se implementó la vista por valor `SpawnerTime` y sus predicados float32 de
+aparición/retirada, más replay offline en Go/Linux. Se contrastaron los 22.982
+spawners y 73 combinaciones de horario/activación en 27.561 muestras. El horario
+de retirada es independiente del fin de aparición; se conservaron los límites,
+medianoche, hora literal 24, umbral nativo de retroceso de -0,1 h y redondeos.
+
+Once funciones nativas exportadas dos veces idénticas; 1.340 instrucciones /
+5.391 bytes, 46 rangos de sólo lectura / 736 bytes y 25 strings completos /
+1.594 bytes contrastados contra PE.
+El tooling detecta además cambios de fuente durante el análisis y verifica
+referencias a cabeceras PE. Los negativos incluyen constantes alteradas y rangos
+sin respaldo. El módulo añade el undécimo fuzzer y un fixture mínimo de precisión.
+Véase [contrato, evidencia y reproducción](spawner-time-predicates.v1.md).
+
+Esto no activa los ciclos temporales del worker: permanecen excluidos sus 16
+placements temporales y uno inactivo. La integración del reloj, colas, señales
+y recuperación/respawn sigue pendiente. Ningún NPC adicional se declara aceptado
+por haber validado un predicado. Todos los ejecutables, análisis y pruebas nuevos
+corren en contenedores Linux; el host sólo orquesta y conserva el escritorio.
+
+Pase final del 6 de diciembre: 17 etapas verdes, once fuzzers, bootstrap real
+178/179 y regresión de 527 solicitudes: 511 NPC creados/retirados, 16 rechazos
+contabilizados, cero sesiones o mirrors huérfanos. Worker de laboratorio
+`sha256:0bd0ab910d3f4b160154671a3e5a6f83f62e3793c292b6ed73407aafd5226b49`;
+World privado conserva su imagen `8f24dfdc…`. No se reinició el World ni el stack
+normal. El pase anterior fue descartado por una edición de test durante el replay;
+el pase final se hizo con fuentes estables y trazabilidad verificada.
+
 ## Fronteras pendientes de aceptación
 
 ZG-001..006 siguen en progreso. El bootstrap C# real está probado; no es aceptación
@@ -255,7 +285,8 @@ faltan AI, colisión, navegación completa y medición de ahorro de una Zone fun
 nativas y cerrar el resto de contratos mutadores y capacidades.
 No se anuncia `ZoneLoaded` para ocultar esos huecos.
 
-Siguiente: cerrar las señales/ciclos temporales y la recuperación de spawners;
+Siguiente: cerrar el reloj virtual nativo, sus handlers WZ, las colas/señales y
+su integración en ciclos temporales con recuperación de spawners;
 completar navegación/collision, aggro y simulación autoritativa por capacidades;
 comparar con el nativo sólo con contenido/carga equivalentes. La arquitectura se
 puede rediseñar, preservando fronteras de autoridad y cambios de gameplay explícitos.

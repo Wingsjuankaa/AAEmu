@@ -27,6 +27,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--addresses", nargs="+", help="explicit Ghidra virtual addresses to decompile")
     args = parser.parse_args()
+    sources = (Path(__file__), REPO / "Scripts/VerifyAa10ZoneGoNativeExport.py", REPO / "Tools/AA10ZoneGoNativeFrontier/ZoneGoSpawnerFrontier.java")
+    source_hashes = {str(p.relative_to(REPO)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources}
     if args.addresses and any(not re.fullmatch(r"(?:0x)?[0-9a-fA-F]{6,16}", a) for a in args.addresses):
         raise ValueError("Pass explicit hexadecimal addresses")
     OUT.mkdir(parents=True, exist_ok=True)
@@ -56,6 +58,8 @@ def main():
     if code != 0 or "ZONEGO_NATIVE_IDENTITY sha256=" + EXPECTED_SHA not in log:
         raise RuntimeError("Read-only native analysis failed; inspect " + str(OUT / (key + "-stdout.log")))
     data = json.loads((OUT / (key + ".json")).read_text(encoding="utf-8"))
+    if source_hashes != {str(p.relative_to(REPO)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources}:
+        raise RuntimeError("Native tooling changed during analysis; rerun before accepting provenance")
     if data["binary_sha256"] != EXPECTED_SHA or not data["project_read_only"]:
         raise RuntimeError("Native export identity differs")
     if args.addresses and len(data["functions"]) != len(args.addresses):
@@ -66,8 +70,7 @@ def main():
                 "full_project_or_client_copies": 0, "game_dll_executed": False,
                 "requested_addresses": args.addresses or [],
                 "instruction_verification": verified,
-                "tool_sha256": {str(p.relative_to(REPO)): hashlib.sha256(p.read_bytes()).hexdigest()
-                                for p in (Path(__file__), REPO / "Scripts/VerifyAa10ZoneGoNativeExport.py", REPO / "Tools/AA10ZoneGoNativeFrontier/ZoneGoSpawnerFrontier.java")},
+                "tool_sha256": source_hashes,
                 "ghidra_properties_sha256": hashlib.sha256((GHIDRA / "Ghidra/application.properties").read_bytes()).hexdigest(),
                 "stdout_sha256": hashlib.sha256((OUT / (key + "-stdout.log")).read_bytes()).hexdigest(),
                 "export_sha256": hashlib.sha256((OUT / (key + ".json")).read_bytes()).hexdigest()}
