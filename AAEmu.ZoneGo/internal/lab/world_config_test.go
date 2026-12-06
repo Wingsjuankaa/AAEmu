@@ -24,3 +24,19 @@ func TestNavigationRequiresItsExplicitWorldProfile(t *testing.T) {
 		}
 	}
 }
+
+func TestRearmRequiresItsExplicitWorldProfile(t *testing.T) {
+	for _, input := range []string{
+		`{"profile":"world-npc-birth-lab-v1","world_endpoint":"world:1240","zones":[{"zone_id":179}],"lab_rearm":{}}`,
+		`{"profile":"world-npc-rearm-lab-v1","world_endpoint":"world:1240","zones":[{"zone_id":179}]}`,
+	} {
+		path := filepath.Join(t.TempDir(), "profile.json")
+		if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		err := ConnectWorld(context.Background(), path, 30*time.Second, nil)
+		if err == nil || !strings.Contains(err.Error(), "explicit rearm replay profile") {
+			t.Fatal(err)
+		}
+	}
+}

@@ -31,30 +31,44 @@ type Options struct {
 	LabRetireAfter    time.Duration // Explicit bounded proof cleanup, not a gameplay policy.
 	LabMotion         *entity.LabMotion
 	Population        *entity.PopulationSummary
+	LabRearm          *entity.LabRearm
 }
 
 type Event struct {
-	Kind          string
-	ZoneID        int32
-	InstanceID    uint32
-	Bootstrap     bootstrap.Summary
-	Entities      entity.Summary
-	Profile       string
-	Paths         []entity.PathEvidence      `json:",omitempty"`
-	Navigation    *entity.NavigationEvidence `json:",omitempty"`
-	Population    *entity.PopulationSummary  `json:",omitempty"`
-	RejectedSpawn *entity.Spawn              `json:",omitempty"`
-	CreatedSpawn  *entity.Spawn              `json:",omitempty"`
-	RequestSlot   *int                       `json:",omitempty"`
-	Clock         *gametime.Snapshot         `json:",omitempty"`
-	ClockUpdate   *gametime.Update           `json:",omitempty"`
+	Kind              string
+	ZoneID            int32
+	InstanceID        uint32
+	Bootstrap         bootstrap.Summary
+	Entities          entity.Summary
+	Profile           string
+	Paths             []entity.PathEvidence      `json:",omitempty"`
+	Navigation        *entity.NavigationEvidence `json:",omitempty"`
+	Population        *entity.PopulationSummary  `json:",omitempty"`
+	RejectedSpawn     *entity.Spawn              `json:",omitempty"`
+	CreatedSpawn      *entity.Spawn              `json:",omitempty"`
+	RequestSlot       *int                       `json:",omitempty"`
+	Clock             *gametime.Snapshot         `json:",omitempty"`
+	ClockUpdate       *gametime.Update           `json:",omitempty"`
+	RequestGeneration *uint64                    `json:",omitempty"`
+	Rearm             *entity.RearmEvidence      `json:",omitempty"`
 }
 
 func (o Options) validate() error {
+	if (o.Profile == "world-npc-rearm-lab-v1") != (o.LabRearm != nil) {
+		return errors.New("rearm replay requires its explicit lab profile")
+	}
+	if o.LabRearm != nil {
+		if o.LabMotion != nil || len(o.AmbientSpawns) == 0 {
+			return errors.New("rearm replay requires static owned slots")
+		}
+		if _, err := o.LabRearm.Prepare(o.AmbientSpawns, o.LabRetireAfter); err != nil {
+			return err
+		}
+	}
 	if o.Profile == "world-clock-lab-v1" && (!o.WorldBootstrap || len(o.AmbientSpawns) != 0 || o.LabMotion != nil || o.Population != nil) {
 		return errors.New("clock lab requires World bootstrap without NPC or movement capabilities")
 	}
-	if o.Population != nil && o.Profile != "world-npc-population-lab-v1" && o.Profile != "world-npc-birth-lab-v1" {
+	if o.Population != nil && o.Profile != "world-npc-population-lab-v1" && o.Profile != "world-npc-birth-lab-v1" && o.Profile != "world-npc-rearm-lab-v1" {
 		return errors.New("population planning requires its explicit lab profile")
 	}
 	if o.Join.ZoneID <= 0 || o.JoinTimeout <= 0 || o.WriteTimeout <= 0 || o.HeartbeatInterval <= 0 {
@@ -124,11 +138,18 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 		return nil
 	}
 	var actors *entity.Registry
+	var rearm *entity.LabRearmState
 	if len(opts.AmbientSpawns) > 0 {
 		var err error
 		actors, err = entity.NewRegistry(opts.EntityContent, opts.AmbientSpawns)
 		if err != nil {
 			return err
+		}
+		if opts.LabRearm != nil {
+			rearm, err = opts.LabRearm.Prepare(opts.AmbientSpawns, opts.LabRetireAfter)
+			if err != nil {
+				return err
+			}
 		}
 	}
 	emit := func(kind string) {
@@ -144,17 +165,23 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 			}
 			if actors != nil {
 				e.Entities = actors.Summary()
-				if kind == "npc_spawn_rejected" || kind == "npc_snapshot_created" {
+				if kind == "npc_spawn_rejected" || kind == "npc_snapshot_created" || kind == "npc_late_snapshot_retired" {
 					slot := actors.LastResolvedSlot()
 					e.RequestSlot = &slot
+					generation := actors.LastResolvedGeneration()
+					e.RequestGeneration = &generation
 				}
-				if kind == "npc_snapshot_created" {
+				if kind == "npc_snapshot_created" || kind == "npc_late_snapshot_retired" {
 					created := actors.LastCreatedSpawn()
 					e.CreatedSpawn = &created
 				}
 				if kind == "npc_spawn_rejected" {
 					rejected := actors.LastRejected()
 					e.RejectedSpawn = &rejected
+				}
+				if kind == "npc_lab_rearmed" && rearm != nil {
+					evidence := rearm.Evidence(actors)
+					e.Rearm = &evidence
 				}
 				if kind == "npc_spawn_requests_sent" && opts.Population != nil {
 					copy := *opts.Population
@@ -379,7 +406,24 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 				return fmt.Errorf("heartbeat: %w", err)
 			}
 			emit("heartbeat_sent")
+			if rearm != nil && !npcStarted.IsZero() && !actorsRetired && time.Since(npcStarted) < opts.LabRetireAfter {
+				frames, changed, err := rearm.Step(actors, time.Since(npcStarted))
+				if err != nil {
+					return err
+				}
+				for _, f := range frames {
+					if err := write(f); err != nil {
+						return err
+					}
+				}
+				if changed {
+					emit("npc_lab_rearmed")
+				}
+			}
 			if actors != nil && !npcStarted.IsZero() && !actorsRetired && time.Since(npcStarted) >= opts.LabRetireAfter {
+				if rearm != nil && !rearm.Complete() {
+					return errors.New("rearm replay incomplete before retirement")
+				}
 				frames, err := actors.RetireLabActors()
 				if err != nil {
 					return err

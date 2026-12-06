@@ -27,6 +27,7 @@ type WorldConfig struct {
 	} `json:"catalog,omitempty"`
 	RetireAfterSeconds int               `json:"retire_after_seconds,omitempty"`
 	Motion             *entity.LabMotion `json:"lab_motion,omitempty"`
+	Rearm              *entity.LabRearm  `json:"lab_rearm,omitempty"`
 	Zones              []struct {
 		ZoneID     int32          `json:"zone_id"`
 		InstanceID uint32         `json:"instance_id"`
@@ -67,7 +68,8 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 		return errors.New("surplus config JSON")
 	}
 	pathProfile := config.Profile == "world-npc-path-lab-v1"
-	birthProfile := config.Profile == "world-npc-birth-lab-v1"
+	rearmProfile := config.Profile == "world-npc-rearm-lab-v1"
+	birthProfile := config.Profile == "world-npc-birth-lab-v1" || rearmProfile
 	populationProfile := config.Profile == "world-npc-population-lab-v1" || birthProfile
 	motionProfile := config.Profile == "world-npc-motion-lab-v1" || pathProfile
 	npcProfile := config.Profile == "world-npc-lab-v1" || motionProfile || populationProfile
@@ -75,6 +77,9 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 		return errors.New("only isolated World lab profiles with world:1240 are supported")
 	}
 	var content *entity.Content
+	if rearmProfile != (config.Rearm != nil) {
+		return errors.New("explicit rearm replay profile and parameters must agree")
+	}
 	if motionProfile != (config.Motion != nil) {
 		return errors.New("explicit motion profile and parameters must agree")
 	}
@@ -177,6 +182,7 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 			Profile: config.Profile, EntityContent: content, AmbientSpawns: zone.Spawns, LabRetireAfter: time.Duration(config.RetireAfterSeconds) * time.Second,
 			LabMotion:  config.Motion,
 			Population: population,
+			LabRearm:   config.Rearm,
 		}
 	}
 	deadline, cancel := context.WithTimeout(ctx, runFor)

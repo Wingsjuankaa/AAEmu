@@ -11,6 +11,7 @@ param(
     [switch]$WithNpcPath,
     [switch]$WithNpcPopulation,
     [switch]$WithNpcBirth,
+    [switch]$WithNpcRearm,
     [switch]$WithSpawnerTime,
     [switch]$WithWorldClock,
     [switch]$WithWorldIntegration
@@ -256,6 +257,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Initial population, groups and World observation proof failed.' }
         $stages.Add('source-initial-population-areas-weighted-members-groups-and-world-ids')
     }
+    if ($WithNpcRearm) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoRearmProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Selected-slot generation and World observation proof failed.' }
+        $stages.Add('selected-slot-generations-fresh-groups-unselected-world-ids-and-cleanup')
+    }
     if ($WithSpawnerTime) {
         & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoTimeProof.py')
         if ($LASTEXITCODE -ne 0) { throw 'Source spawner time predicate proof failed.' }
@@ -286,6 +292,7 @@ finally {
         with_observed_npc_path = [bool]$WithNpcPath
         with_source_npc_population = [bool]$WithNpcPopulation
         with_source_initial_birth = [bool]$WithNpcBirth
+        with_selected_slot_rearm = [bool]$WithNpcRearm
         with_offline_spawner_time_predicates = [bool]$WithSpawnerTime
         with_world_clock_and_independent_capture = [bool]$WithWorldClock
         copied_full_clients_or_databases = 0; changed_existing_service_lifecycle = $false

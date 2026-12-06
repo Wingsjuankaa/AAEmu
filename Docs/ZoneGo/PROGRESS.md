@@ -319,6 +319,34 @@ de seis funciones mostró que el slot `+0x20` del manager restaura su hora despu
 de presentar: no cierra el tick nativo. Esa frontera y los demás períodos siguen
 pendientes; no se presenta el modelo Go como réplica de ese integrador.
 
+## Decimosexto incremento: generaciones independientes de spawns
+
+El registro reutiliza slots sin retirar la población completa. Cada slot tiene
+generación interna y barrera de respuesta pendiente; una creación que llega tras
+su retirada se elimina inmediatamente. Se conserva un único ID retirado por slot
+para controles posteriores de facción/vuelo y se admite el reciclaje de IDs World.
+No se acumula un historial de actores/generaciones ni hay timers por NPC.
+
+Prueba real privada de Zone 179: 539 solicitudes, 523 creaciones/retiradas y 16
+rechazos. Se repusieron tres veces un NPC y un grupo de tres, observando las cuatro
+generaciones por slot desde World; 507 NPCs conservaron sus IDs. Cero huérfanos
+al cerrar. Los grupos usan IDs runtime nuevos. Test de 49 ciclos independientes,
+negativos atómicos y fuzzer de lifecycle cubren el nuevo estado acotado.
+Véase [diseño, reproducción y límites](slot-rearm-lab.v1.md).
+
+Esto es una prueba de primitivas de ciclo de vida y replay diagnóstico, todavía
+sin política de respawn de gameplay, cola de deadlines ni muestreo dinámico. La
+posición del nacimiento se reutiliza sólo para aislar el protocolo y ownership.
+No se afirma ahorro de una Zone funcional ni se habilita `ZoneLoaded`.
+
+Pase final: 18 etapas verdes y catorce fuzzers en Linux Docker, con bootstrap
+178/179, población completa, reposiciones y captura TCP independiente del reloj.
+Imagen de laboratorio `sha256:d494caa2f116fac8e96a7b88daae19d234e3c66e3e8d7973552b833f65e9f052`;
+fuentes Go y tooling estables en la prueba final. World conserva `8f24dfdc…`.
+El verificador de generaciones añade cinco negativos/positivos Python, también
+verificados en Linux después de completar la correlación de fase observada.
+No se tocaron los servicios normales ni se hicieron copias completas.
+
 ## Fronteras pendientes de aceptación
 
 ZG-001..006 siguen en progreso. El bootstrap C# real está probado; no es aceptación

@@ -17,9 +17,10 @@ type spawnKey struct {
 func keyOf(s Spawn) spawnKey { return spawnKey{s.SpawnerID, s.Member, s.Part, s.Table} }
 
 type pendingSpawn struct {
-	spawn Spawn
-	body  []byte
-	slot  int
+	spawn      Spawn
+	body       []byte
+	slot       int
+	generation uint64
 }
 type actor struct {
 	snapshot                 NPC
@@ -41,24 +42,30 @@ type Summary struct {
 	MovementSamples     int  `json:"movement_samples"`
 	StopSamples         int  `json:"stop_samples"`
 	MotionComplete      bool `json:"motion_complete"`
+	LateRetired         int  `json:"late_retired"`
 }
 
 // Registry is owned exclusively by one session event loop. Shared content has
 // no mutable actor references. Native IDs are accepted only from World.
 type Registry struct {
-	content          *Content
-	requests         []Spawn
-	pending          map[spawnKey][]pendingSpawn // Native population buckets can contain repeated requests.
-	pendingCount     int
-	actors           map[uint32]*actor
-	ordered          []*actor // Stable request order; no map iteration or per-tick sort.
-	moveScratch      []wire.UnitMove
-	labMotionStep    int
-	paths            []*actorPath
-	stats            Summary
-	lastRejected     Spawn
-	lastResolvedSlot int
-	started, retired bool
+	content                   *Content
+	requests                  []Spawn
+	pending                   map[spawnKey][]pendingSpawn // Native population buckets can contain repeated requests.
+	pendingCount              int
+	actors                    map[uint32]*actor
+	ordered                   []*actor // Stable request order; no map iteration or per-tick sort.
+	moveScratch               []wire.UnitMove
+	labMotionStep             int
+	paths                     []*actorPath
+	stats                     Summary
+	lastRejected              Spawn
+	lastResolvedSlot          int
+	lastResolvedGeneration    uint64
+	slotGeneration            []uint64
+	slotPending, slotRetiring []bool
+	retiredIDs                []uint32 // At most one trailing-response identity per slot.
+	retiredByID               map[uint32]int
+	started, retired          bool
 }
 
 const MaxLabActors = 1024
@@ -69,6 +76,14 @@ func NewRegistry(content *Content, requests []Spawn) (*Registry, error) {
 	}
 	r := &Registry{content: content, requests: append([]Spawn(nil), requests...), pending: map[spawnKey][]pendingSpawn{}, actors: map[uint32]*actor{}}
 	r.ordered = make([]*actor, len(requests))
+	r.slotGeneration = make([]uint64, len(requests))
+	r.slotPending = make([]bool, len(requests))
+	r.slotRetiring = make([]bool, len(requests))
+	r.retiredIDs = make([]uint32, len(requests))
+	r.retiredByID = make(map[uint32]int)
+	for i := range r.slotGeneration {
+		r.slotGeneration[i] = 1
+	}
 	for _, s := range requests {
 		if err := content.ValidateSpawn(s); err != nil {
 			return nil, err
@@ -95,7 +110,8 @@ func (r *Registry) Start() ([]wire.Frame, error) {
 			return nil, err
 		}
 		key := keyOf(s)
-		r.pending[key] = append(r.pending[key], pendingSpawn{s, f.Body, slot})
+		r.pending[key] = append(r.pending[key], pendingSpawn{s, f.Body, slot, r.slotGeneration[slot]})
+		r.slotPending[slot] = true
 		r.pendingCount++
 		frames = append(frames, f)
 	}
@@ -137,15 +153,23 @@ func (r *Registry) Apply(frame wire.Frame) ([]wire.Frame, string, error) {
 		}
 		request := r.consumePending(key, index)
 		r.lastResolvedSlot = request.slot
-		a := &actor{snapshot: n, slot: request.slot, x: n.Position.X, y: n.Position.Y, z: n.Position.Z}
-		r.actors[n.ID] = a
-		r.ordered[request.slot] = a
+		r.lastResolvedGeneration = request.generation
 		r.stats.Created++
 		r.stats.LastID = n.ID
 		r.stats.LastTemplate = n.TemplateID
 		r.stats.LastX = n.Position.X
 		r.stats.LastY = n.Position.Y
 		r.stats.LastZ = n.Position.Z
+		if r.slotRetiring[request.slot] {
+			r.rememberRetired(request.slot, n.ID)
+			r.stats.Removed++
+			r.stats.LateRetired++
+			return []wire.Frame{removeFrame(n.ID)}, "npc_late_snapshot_retired", nil
+		}
+		a := &actor{snapshot: n, slot: request.slot, x: n.Position.X, y: n.Position.Y, z: n.Position.Z}
+		r.forgetRetired(n.ID) // World may recycle its own ID after its hold period.
+		r.actors[n.ID] = a
+		r.ordered[request.slot] = a
 		return nil, "npc_snapshot_created", nil
 	case 3:
 		sid := d.U32()
@@ -160,6 +184,7 @@ func (r *Registry) Apply(frame wire.Frame) ([]wire.Frame, string, error) {
 				r.stats.Rejected++
 				r.lastRejected = request.spawn
 				r.lastResolvedSlot = request.slot
+				r.lastResolvedGeneration = request.generation
 				return nil, "npc_spawn_rejected", nil
 			}
 		}
@@ -184,7 +209,13 @@ func (r *Registry) Apply(frame wire.Frame) ([]wire.Frame, string, error) {
 	case 0x19:
 		id, kind, faction, temp := d.U24(), int32(d.U32()), int32(d.U32()), d.Bool()
 		a := r.actors[id]
-		if !d.Done() || a == nil {
+		if !d.Done() {
+			return nil, "", wire.ErrBody
+		}
+		if a == nil {
+			if _, retired := r.retiredByID[id]; retired {
+				return nil, "npc_retired_faction_ignored", nil
+			}
 			return nil, "", wire.ErrBody
 		}
 		a.factionType = kind
@@ -194,7 +225,13 @@ func (r *Registry) Apply(frame wire.Frame) ([]wire.Frame, string, error) {
 	case 0x36:
 		id, flying := d.U24(), d.Bool()
 		a := r.actors[id]
-		if !d.Done() || a == nil {
+		if !d.Done() {
+			return nil, "", wire.ErrBody
+		}
+		if a == nil {
+			if _, retired := r.retiredByID[id]; retired {
+				return nil, "npc_retired_flying_ignored", nil
+			}
 			return nil, "", wire.ErrBody
 		}
 		a.flying = flying
@@ -210,8 +247,9 @@ func (r *Registry) LastRejected() Spawn { return r.lastRejected }
 // LastResolvedSlot is an internal occurrence identity, not a wire spawner index.
 // Identical native announcements have no nonce; their indistinguishable replies
 // consume occurrences in request order. World IDs remain the live actor identity.
-func (r *Registry) LastResolvedSlot() int   { return r.lastResolvedSlot }
-func (r *Registry) LastCreatedSpawn() Spawn { return r.requests[r.lastResolvedSlot] }
+func (r *Registry) LastResolvedSlot() int          { return r.lastResolvedSlot }
+func (r *Registry) LastResolvedGeneration() uint64 { return r.lastResolvedGeneration }
+func (r *Registry) LastCreatedSpawn() Spawn        { return r.requests[r.lastResolvedSlot] }
 
 func (r *Registry) consumePending(key spawnKey, index int) pendingSpawn {
 	bucket := r.pending[key]
@@ -225,6 +263,7 @@ func (r *Registry) consumePending(key spawnKey, index int) pendingSpawn {
 		r.pending[key] = bucket
 	}
 	r.pendingCount--
+	r.slotPending[request.slot] = false
 	return request
 }
 
@@ -251,10 +290,25 @@ func (r *Registry) RetireLabActors() ([]wire.Frame, error) {
 
 func (r *Registry) removeActor(id uint32) {
 	if a := r.actors[id]; a != nil {
+		r.rememberRetired(a.slot, id)
 		if len(r.paths) > a.slot {
 			r.paths[a.slot] = nil
 		}
 		r.ordered[a.slot] = nil
 		delete(r.actors, id)
 	}
+}
+
+func (r *Registry) forgetRetired(id uint32) {
+	if slot, exists := r.retiredByID[id]; exists {
+		r.retiredIDs[slot] = 0
+		delete(r.retiredByID, id)
+	}
+}
+
+func (r *Registry) rememberRetired(slot int, id uint32) {
+	r.forgetRetired(r.retiredIDs[slot])
+	r.forgetRetired(id)
+	r.retiredIDs[slot] = id
+	r.retiredByID[id] = slot
 }

@@ -22,3 +22,4 @@ go test '-run=^$' -fuzz=FuzzScene -fuzztime="${fuzz_seconds}s" ./internal/placem
 go test '-run=^$' -fuzz=FuzzSpawnerTime -fuzztime="${fuzz_seconds}s" ./internal/entity
 go test '-run=^$' -fuzz=FuzzClockDecode -fuzztime="${fuzz_seconds}s" ./internal/gametime
 go test '-run=^$' -fuzz=FuzzClockState -fuzztime="${fuzz_seconds}s" ./internal/gametime
+go test '-run=^$' -fuzz=FuzzRearmLifecycle -fuzztime="${fuzz_seconds}s" ./internal/entity
