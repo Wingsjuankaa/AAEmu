@@ -1,7 +1,6 @@
 package geometry
 
 import (
-	"container/heap"
 	"errors"
 	"math"
 	"sort"
@@ -238,19 +237,6 @@ type Route2D struct {
 	Visited  int
 	Distance float64
 }
-type queueItem struct {
-	row  int
-	cost float64
-}
-type routeQueue []queueItem
-
-func (q routeQueue) Len() int { return len(q) }
-func (q routeQueue) Less(i, j int) bool {
-	return q[i].cost < q[j].cost || q[i].cost == q[j].cost && q[i].row < q[j].row
-}
-func (q routeQueue) Swap(i, j int) { q[i], q[j] = q[j], q[i] }
-func (q *routeQueue) Push(x any)   { *q = append(*q, x.(queueItem)) }
-func (q *routeQueue) Pop() any     { a := *q; x := a[len(a)-1]; *q = a[:len(a)-1]; return x }
 
 func (m *NavMesh) portal(src int, link Link) Vec2 {
 	n, _ := m.graph.Node(src)
@@ -265,6 +251,12 @@ func (m *NavMesh) portalWidth(src int, link Link) float64 {
 	return distance(xy(a.Pos), xy(b.Pos))
 }
 func (m *NavMesh) Route(start, end Vec2, policy RoutePolicy) (Route2D, error) {
+	return m.route(start, end, policy, nil)
+}
+func (m *NavMesh) route(start, end Vec2, policy RoutePolicy, q *RouteQuery) (Route2D, error) {
+	if m == nil || m.graph == nil {
+		return Route2D{}, ErrGeometry
+	}
 	if !finite(policy.Radius) || policy.Radius <= 0 || policy.MaxVisited < 1 || policy.MaxVisited > m.graph.NodeCount() {
 		return Route2D{}, ErrGeometry
 	}
@@ -286,29 +278,20 @@ func (m *NavMesh) Route(start, end Vec2, policy RoutePolicy) (Route2D, error) {
 		node, _ := m.graph.Node(s)
 		return Route2D{Points: []Vec2{start, end}, NodeIDs: []int32{node.ID}, Visited: 1, Distance: distance(start, end)}, nil
 	}
-	cost := make([]float64, m.graph.NodeCount())
-	parent := make([]int, m.graph.NodeCount())
-	parentLink := make([]int, m.graph.NodeCount())
-	closed := make([]bool, m.graph.NodeCount())
-	for i := range cost {
-		cost[i] = math.Inf(1)
-		parent[i] = -1
-		parentLink[i] = -1
+	if q == nil {
+		q = m.NewQuery()
 	}
-	cost[s] = 0
-	q := &routeQueue{{s, 0}}
-	heap.Init(q)
+	q.reset()
+	q.touch(uint32(s))
+	q.cost[s] = 0
+	q.offer(uint32(s))
 	visited := 0
-	for q.Len() > 0 {
-		current := heap.Pop(q).(queueItem)
-		row := current.row
-		if closed[row] || current.cost != cost[row] {
-			continue
-		}
+	for len(q.queue) > 0 {
+		row := int(q.pop())
 		if visited == policy.MaxVisited {
 			return Route2D{}, ErrSearchLimit
 		}
-		closed[row] = true
+		q.position[row] = queryClosed
 		visited++
 		if row == goal {
 			break
@@ -319,7 +302,7 @@ func (m *NavMesh) Route(start, end Vec2, policy RoutePolicy) (Route2D, error) {
 			from = start
 		}
 		for _, arc := range m.arcs[m.offsets[row]:m.offsets[row+1]] {
-			if closed[arc.target] {
+			if q.closed(arc.target) {
 				continue
 			}
 			link, _ := m.graph.Link(int(arc.link))
@@ -335,44 +318,66 @@ func (m *NavMesh) Route(start, end Vec2, policy RoutePolicy) (Route2D, error) {
 			if !m.boundaryClear(from, portal, policy.Radius) || !m.boundaryClear(portal, to, policy.Radius) {
 				continue
 			}
-			next := cost[row] + distance(from, portal) + distance(portal, to)
-			if next < cost[arc.target] {
-				cost[arc.target] = next
-				parent[arc.target] = row
-				parentLink[arc.target] = int(arc.link)
-				heap.Push(q, queueItem{int(arc.target), next})
+			next := q.cost[row] + distance(from, portal) + distance(portal, to)
+			q.touch(arc.target)
+			if next < q.cost[arc.target] {
+				q.cost[arc.target] = next
+				q.via[arc.target] = arc.link
+				q.offer(arc.target)
 			}
 		}
 	}
-	if !closed[goal] {
+	if !q.closed(uint32(goal)) {
 		return Route2D{}, ErrNoRoute
 	}
-	rows := []int{goal}
+	parentRow := func(row int) (int, error) {
+		if q.via[row] == notQueued {
+			return 0, ErrGeometry
+		}
+		link, e := m.graph.Link(int(q.via[row]))
+		if e != nil {
+			return 0, e
+		}
+		parent, ok := m.graph.FindNode(int32(link.Source))
+		if !ok {
+			return 0, ErrGeometry
+		}
+		return parent, nil
+	}
+	count := 1
 	for row := goal; row != s; {
-		row = parent[row]
-		if row < 0 {
-			return Route2D{}, ErrNoRoute
+		var err error
+		row, err = parentRow(row)
+		if err != nil {
+			return Route2D{}, err
 		}
-		rows = append(rows, row)
+		count++
+		if count > m.graph.NodeCount() {
+			return Route2D{}, ErrGeometry
+		}
 	}
-	for i, j := 0, len(rows)-1; i < j; i, j = i+1, j-1 {
-		rows[i], rows[j] = rows[j], rows[i]
-	}
-	out := Route2D{Points: []Vec2{start}, Visited: visited}
-	for i, row := range rows {
+	out := Route2D{Points: make([]Vec2, 2*count-1), NodeIDs: make([]int32, count), LinkRows: make([]int, count-1), Visited: visited}
+	out.Points[0] = start
+	out.Points[len(out.Points)-1] = end
+	for i, row := count-1, goal; ; i-- {
 		n, _ := m.graph.Node(row)
-		out.NodeIDs = append(out.NodeIDs, n.ID)
-		if i > 0 {
-			linkRow := parentLink[row]
-			link, _ := m.graph.Link(linkRow)
-			out.LinkRows = append(out.LinkRows, linkRow)
-			out.Points = append(out.Points, m.portal(rows[i-1], link))
+		out.NodeIDs[i] = n.ID
+		if i == 0 {
+			break
 		}
-		if i > 0 && i < len(rows)-1 {
-			out.Points = append(out.Points, xy(n.Pos))
+		parent, err := parentRow(row)
+		if err != nil {
+			return Route2D{}, err
 		}
+		linkRow := int(q.via[row])
+		link, _ := m.graph.Link(linkRow)
+		out.LinkRows[i-1] = linkRow
+		out.Points[2*i-1] = m.portal(parent, link)
+		if i < count-1 {
+			out.Points[2*i] = xy(n.Pos)
+		}
+		row = parent
 	}
-	out.Points = append(out.Points, end)
 	for i := 1; i < len(out.Points); i++ {
 		out.Distance += distance(out.Points[i-1], out.Points[i])
 	}

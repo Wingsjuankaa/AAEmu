@@ -189,6 +189,19 @@ rejillas 5×5. El nuevo bloque contiene navegación mixta: se informa la exclusi
 pendiente de nodos tipo 4 y sus enlaces. No se reduce el alcance final a esa
 proyección. Ver [clausura, pruebas y pendientes](npc-path-world-proof.v1.md).
 
+## Décimo incremento: memoria temporal de navegación
+
+El planificador reutiliza un espacio acotado por lote, cola con un registro por
+nodo y resultados sin alias con el espacio mutable. En tres ejecuciones de un
+lote sintético de 500 trabajos sobre dos inputs retail, las asignaciones bajan
+de 21.769.199 a 164.176 bytes y el tiempo mediano de 61,085 a 55,472 ms. Las firmas
+de todos los resultados permanecen iguales. El coste de crear el espacio y
+retener los resultados está incluido.
+
+La integración ya usa esta ruta en el worker. No son 500 NPC simulados ni una
+medición de RAM de Zone funcional: ZG-008 sigue pendiente. Ver
+[método, cifras, límites y reproducción](navigation-query-cost.v1.md).
+
 ## Fronteras pendientes de aceptación
 
 ZG-001..006 siguen en progreso. El bootstrap C# real está probado; no es aceptación

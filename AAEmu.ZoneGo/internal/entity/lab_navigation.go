@@ -182,6 +182,7 @@ func (r *Registry) preparePaths(m LabMotion) error {
 		return fmt.Errorf("navigation not prepared")
 	}
 	paths := make([]*actorPath, len(r.ordered))
+	query := env.mesh.NewQuery() // One bounded workspace for this planning batch, not per NPC.
 	for slot, a := range r.ordered {
 		if a == nil || a.flying {
 			return fmt.Errorf("ground path requires every live actor")
@@ -198,7 +199,7 @@ func (r *Registry) preparePaths(m LabMotion) error {
 		if !ok {
 			return fmt.Errorf("missing actor goal")
 		}
-		route, err := env.mesh.Route(geometry.Vec2{X: start.X - env.block.X, Y: start.Y - env.block.Y}, geometry.Vec2{X: goal.X - env.block.X, Y: goal.Y - env.block.Y}, geometry.RoutePolicy{Radius: props.Radius, MaxVisited: env.coverage.TriangleNodes})
+		route, err := query.Route(geometry.Vec2{X: start.X - env.block.X, Y: start.Y - env.block.Y}, geometry.Vec2{X: goal.X - env.block.X, Y: goal.Y - env.block.Y}, geometry.RoutePolicy{Radius: props.Radius, MaxVisited: env.coverage.TriangleNodes})
 		if err != nil {
 			return fmt.Errorf("spawner %d: %w", a.snapshot.SpawnerID, err)
 		}

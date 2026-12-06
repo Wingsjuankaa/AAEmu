@@ -14,6 +14,8 @@ El [perfil de rutas retail](../Docs/ZoneGo/npc-path-world-proof.v1.md) integra
 modelos reales, navegación triangular y seguimiento de terreno observado por World.
 Faltan AI, navegación con colisión y combate; no se emite `ZoneLoaded`.
 La memoria de estos prototipos no demuestra ahorro de una Zone funcional.
+La [optimización del espacio de búsqueda](../Docs/ZoneGo/navigation-query-cost.v1.md)
+reduce asignaciones temporales del planificador y conserva las rutas medidas.
 
 También hay un [catálogo columnar parcial](../Docs/ZoneGo/catalog-format.v1.md):
 cinco tablas reales compartidas por referencia, con hash obligatorio y sin

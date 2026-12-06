@@ -467,6 +467,10 @@
     "path_environment_triangle_nodes": 1442,
     "path_environment_unsupported_type4_nodes": 105,
     "path_environment_source_samples_verified": 230384,
-    "movement_catalog_tables": 3
+    "movement_catalog_tables": 3,
+    "navigation_query_cost_profile": "navigation-query-cost.v1.md",
+    "synthetic_planning_batch_jobs": 500,
+    "planning_batch_geometry_signatures_equal": true,
+    "functional_zone_cost_gate_accepted": false
   }
 }

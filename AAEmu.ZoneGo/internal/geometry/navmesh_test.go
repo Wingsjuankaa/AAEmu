@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"math"
+	"reflect"
 	"sync"
 	"testing"
 )
@@ -253,7 +254,15 @@ func FuzzNavigation(f *testing.F) {
 		if g.NodeCount() > 128 {
 			return
 		}
-		_, _ = m.Route(Vec2{8, 2}, Vec2{2, 8}, RoutePolicy{.5, g.NodeCount()})
+		query := m.NewQuery()
+		for _, pair := range [][2]Vec2{{{8, 2}, {2, 8}}, {{2, 8}, {8, 2}}, {{8, 2}, {2, 8}}} {
+			policy := RoutePolicy{.5, g.NodeCount()}
+			want, e := m.Route(pair[0], pair[1], policy)
+			actual, err := query.Route(pair[0], pair[1], policy)
+			if e != err || !reflect.DeepEqual(want, actual) {
+				t.Fatal("workspace reused stale state", e, err)
+			}
+		}
 	})
 }
 
