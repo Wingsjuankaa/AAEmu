@@ -163,6 +163,19 @@ Ver [evidencia, límites y reproducción](movement-world-proof.v1.md).
 Es movimiento programado de contrato, sin ruta aceptada contra colisión/AI.
 ZG-007 continúa en progreso y el ahorro funcional de memoria sigue sin medirse.
 
+## Octavo incremento: rutas sobre geometría retail
+
+El lector de vértices coincide completamente con C#. En el bloque 061_060 de la
+escena 179 se validan 78 triángulos, 48 vértices y 218 portales dirigidos. Hay
+consultas 2D conservadoras por centros/portales con radio explícito, margen de
+contorno y presupuesto de búsqueda, sin duplicar buffers por consulta.
+
+Tres contenedores Linux independientes produjeron idénticos resultados para
+6.084 consultas. Pasan negativos, rodeo de huecos, aislamiento concurrente y
+fuzzing. El límite de 64 MiB del inspector no representa coste de Zone funcional.
+No se afirma paridad nativa ni colisión de modelos/altura libre. Ver
+[política, evidencia y reproducción](triangle-navigation-lab.v1.md).
+
 ## Fronteras pendientes de aceptación
 
 ZG-001..006 siguen en progreso. El bootstrap C# real está probado; no es aceptación

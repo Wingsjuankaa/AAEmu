@@ -15,10 +15,11 @@ La memoria de estos prototipos no demuestra ahorro de una Zone funcional.
 
 También hay un [catálogo columnar parcial](../Docs/ZoneGo/catalog-format.v1.md):
 cinco tablas reales compartidas por referencia, con hash obligatorio y sin
-duplicar la SQLite. Es una prueba de datos; todavía no alimenta una simulación.
+duplicar la SQLite. Alimenta el perfil experimental de NPC ambientales.
 Se añadió un [lector experimental NetMission v55](../Docs/ZoneGo/geometry-format-spike.v1.md),
-contrastado con C# en todos los registros de un input existente. Todavía no
-resuelve rutas ni colisiones.
+contrastado con C# en todos los registros de un input existente. Las
+[consultas triangulares 2D](../Docs/ZoneGo/triangle-navigation-lab.v1.md) añaden rutas
+acotadas con vértices retail, sin aceptar aún colisión física ni movimiento con AI.
 
 Las [consultas experimentales de terreno](../Docs/ZoneGo/terrain-source-surface.v1.md)
 conservan las rejillas originales y comparten un buffer por celda. Se verificaron
@@ -42,6 +43,8 @@ Desde el repositorio, en PowerShell:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithWorldIntegration
 # Incluir terreno real ya extraído de la celda 015_015:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithRetailTerrain -WithWorldIntegration
+# Navegación triangular retail, sin iniciar servicios:
+./Scripts/Test-Aa10ZoneGo.ps1 -WithRetailNavigation
 # Añadir creación/retirada de NPC reales en las dos sesiones privadas:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithWorldIntegration -WithNpcIntegration
 # Con la imagen privada de World con observación ya construida/desplegada:

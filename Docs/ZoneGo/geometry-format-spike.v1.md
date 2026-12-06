@@ -2,6 +2,10 @@
 
 Fecha: 2026-12-05. ZG-006 en progreso; sin búsqueda de rutas, colisión ni AI.
 
+Este documento describe el primer lector. El incremento posterior incorpora
+[vértices y consultas triangulares acotadas](triangle-navigation-lab.v1.md), todavía
+sin equivalencia de física ni AI nativa.
+
 Se reutilizó la extracción existente de la escena retail donante 406:
 `sandbox-zone-separate-20261029/assets/donor-ga/worlds/instance_training_camp_1on1_ga/zone/406/netmission0.bai`,
 bajo el output forense AA10. No se duplicó ni se volvió a extraer el cliente.

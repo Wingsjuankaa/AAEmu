@@ -1,5 +1,6 @@
 // Package geometry decodes portable template geometry without per-node object
-// graphs. This is a format spike, not a collision or pathfinding implementation.
+// graphs. The experimental 2D triangle queries do not imply full collision,
+// native pathfinding parity or production gameplay readiness.
 package geometry
 
 import (

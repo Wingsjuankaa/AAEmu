@@ -14,6 +14,8 @@
     </Reference>
     <Compile Include="../../AAEmu.Game/Models/CryEngine/Readers/BaiReader.cs" Link="Production/BaiReader.cs" />
     <Compile Include="../../AAEmu.Game/Models/CryEngine/Readers/NetMissionReader.cs" Link="Production/NetMissionReader.cs" />
+    <Compile Include="../../AAEmu.Game/Models/CryEngine/Readers/VertexMissionReader.cs" Link="Production/VertexMissionReader.cs" />
+    <Compile Include="../../AAEmu.Game/Models/CryEngine/Entities/ObstacleDataDescriptor.cs" Link="Production/ObstacleDataDescriptor.cs" />
     <Compile Include="../../AAEmu.Game/Models/CryEngine/Entities/BBox.cs" Link="Production/BBox.cs" />
     <Compile Include="../../AAEmu.Game/Models/CryEngine/Entities/Navigation.cs" Link="Production/Navigation.cs" />
     <Compile Include="../../AAEmu.Game/Models/CryEngine/Entities/NodeDescriptor.cs" Link="Production/NodeDescriptor.cs" />

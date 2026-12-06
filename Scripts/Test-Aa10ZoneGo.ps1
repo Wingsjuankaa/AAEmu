@@ -5,6 +5,7 @@ param(
     [switch]$WithRetailCatalog,
     [switch]$WithRetailGeometry,
     [switch]$WithRetailTerrain,
+    [switch]$WithRetailNavigation,
     [switch]$WithNpcIntegration,
     [switch]$WithNpcMotion,
     [switch]$WithWorldIntegration
@@ -193,6 +194,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Retail terrain proof failed.' }
         $stages.Add('csharp-go-original-heightmap-samples-and-source-surface')
     }
+    if ($WithRetailNavigation) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoNavigationProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Retail navigation proof failed.' }
+        $stages.Add('csharp-go-vertices-and-bounded-retail-triangle-routes')
+    }
     if ($WithWorldIntegration) {
         & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoWorldProof.py')
         if ($LASTEXITCODE -ne 0) { throw 'Private World integration proof failed.' }
@@ -221,6 +227,7 @@ finally {
         with_partial_retail_catalog = [bool]$WithRetailCatalog
         with_retail_geometry = [bool]$WithRetailGeometry
         with_retail_terrain = [bool]$WithRetailTerrain
+        with_retail_navigation = [bool]$WithRetailNavigation
         with_private_world_integration = [bool]$WithWorldIntegration
         with_real_npc_integration = [bool]$WithNpcIntegration
         with_observed_npc_motion = [bool]$WithNpcMotion

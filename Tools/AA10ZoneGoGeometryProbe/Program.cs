@@ -4,10 +4,10 @@ using System.Text.Json;
 using System.Text;
 using AAEmu.Game.Models.CryEngine.Readers;
 
-if (args.Length is not (2 or 3))
-    throw new ArgumentException("Pass input NetMission, output JSON paths and optional zone ID (default 406)");
+if (args.Length is not (2 or 3 or 5))
+    throw new ArgumentException("Pass input NetMission, output JSON, optional zone ID (default 406), and optional vertices input/output pair");
 using var input = File.OpenRead(args[0]);
-var zoneId = args.Length == 3 ? uint.Parse(args[2]) : 406u;
+var zoneId = args.Length >= 3 ? uint.Parse(args[2]) : 406u;
 var reader = new NetMissionReader(input, zoneId);
 reader.ReadFile();
 var nodes = reader.NodeDescriptorList.Values.OrderBy(n => n.Id).ToArray();
@@ -71,6 +71,32 @@ var output = new
 };
 File.WriteAllText(args[1], JsonSerializer.Serialize(output, new JsonSerializerOptions { WriteIndented = true }) + "\n");
 Console.WriteLine($"Read-only C# geometry reference: {nodes.Length} nodes, {edges.Count} links; no World started");
+if (args.Length == 5)
+{
+    using var verticesInput = File.OpenRead(args[3]);
+    var vertices = new VertexMissionReader(verticesInput, zoneId);
+    vertices.ReadFile();
+    using var canonical = new MemoryStream();
+    using var vertexWriter = new BinaryWriter(canonical, Encoding.UTF8, leaveOpen: true);
+    vertexWriter.Write(2);
+    vertexWriter.Write(vertices.ObstacleDataDescriptorList.Count);
+    foreach (var vertex in vertices.ObstacleDataDescriptorList)
+    {
+        WriteVector(vertexWriter, vertex.Pos); WriteVector(vertexWriter, vertex.Dir);
+        vertexWriter.Write((float)vertex.ApproxRadius);
+        vertexWriter.Write(vertex.Flags); vertexWriter.Write(vertex.ApproxHeight);
+        vertexWriter.Write(vertex.Unk1); vertexWriter.Write(vertex.Unk2);
+    }
+    vertexWriter.Flush();
+    File.WriteAllText(args[4], JsonSerializer.Serialize(new {
+        profile = "vertices-format-csharp-reference", zone_id = zoneId,
+        vertex_count = vertices.ObstacleDataDescriptorList.Count,
+        input_sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(args[3]))).ToLowerInvariant(),
+        canonical_sha256 = Convert.ToHexString(SHA256.HashData(canonical.ToArray())).ToLowerInvariant(),
+        reader_assembly_sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(typeof(VertexMissionReader).Assembly.Location))).ToLowerInvariant(),
+        gameplay_ready = false
+    }, new JsonSerializerOptions {WriteIndented=true}) + "\n");
+}
 
 static uint[] Bits(Vector3 v) => [BitConverter.SingleToUInt32Bits(v.X), BitConverter.SingleToUInt32Bits(v.Y), BitConverter.SingleToUInt32Bits(v.Z)];
 static void WriteVector(BinaryWriter writer, Vector3 v) { writer.Write(v.X); writer.Write(v.Y); writer.Write(v.Z); }

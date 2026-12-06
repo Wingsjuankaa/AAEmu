@@ -13,6 +13,7 @@ go test '-run=^$' -fuzz=FuzzReadFrame -fuzztime="${fuzz_seconds}s" ./internal/wi
 go test '-run=^$' -fuzz=FuzzDecodeJoinResponse -fuzztime="${fuzz_seconds}s" ./internal/wire
 go test '-run=^$' -fuzz=FuzzCatalog -fuzztime="${fuzz_seconds}s" ./internal/catalog
 go test '-run=^$' -fuzz=FuzzNetMission -fuzztime="${fuzz_seconds}s" ./internal/geometry
+go test '-run=^$' -fuzz=FuzzNavigation -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' -fuzz=FuzzWorldBootstrap -fuzztime="${fuzz_seconds}s" ./internal/bootstrap
 go test '-run=^$' -fuzz=FuzzHeightmap -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' -fuzz=FuzzNPCSnapshot -fuzztime="${fuzz_seconds}s" ./internal/entity

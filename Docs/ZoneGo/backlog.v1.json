@@ -456,6 +456,11 @@
     "npc_profile": "npc-lifecycle-lab.v1.md",
     "real_npcs_created_and_retired": 4,
     "scripted_motion_world_observed": true,
-    "motion_profile": "movement-world-proof.v1.md"
+    "motion_profile": "movement-world-proof.v1.md",
+    "navigation_profile": "triangle-navigation-lab.v1.md",
+    "navigation_triangle_nodes_verified": 78,
+    "navigation_vertices_verified": 48,
+    "bounded_navigation_queries_per_run": 6084,
+    "navigation_native_route_parity": false
   }
 }

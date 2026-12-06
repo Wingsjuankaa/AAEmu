@@ -9,6 +9,12 @@ COPY cmd ./cmd
 # Reuse only this module's compiler cache instead of retaining a complete new
 # cache in every source-change layer. The cache never enters a runtime image.
 RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go test ./... && go build -trimpath -ldflags="-s -w" -o /out/zoneworker ./cmd/zoneworker && go build -trimpath -ldflags="-s -w" -o /out/zonepack ./cmd/zonepack && go build -trimpath -ldflags="-s -w" -o /out/zonegeometry ./cmd/zonegeometry && go build -trimpath -ldflags="-s -w" -o /out/zoneterrain ./cmd/zoneterrain
+RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zonenavigation ./cmd/zonenavigation
+
+FROM scratch AS navigation-inspector
+COPY --from=build /out/zonenavigation /zonenavigation
+USER 65532:65532
+ENTRYPOINT ["/zonenavigation"]
 
 FROM scratch AS terrain-inspector
 COPY --from=build /out/zoneterrain /zoneterrain
