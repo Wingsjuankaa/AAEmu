@@ -23,6 +23,7 @@ type Controller struct {
 	attemptOrder                     uint64
 	inFlight                         Attempt
 	attempting                       bool
+	inFlightImmediate                bool
 }
 
 type Attempt struct {
@@ -96,6 +97,62 @@ func (s *Controller) Deactivate(now int64) error {
 	return nil
 }
 
+// ClearQueue preserves active and reserved units. Immediate native events clear
+// work before calling Spawn, without rebuilding the ordinary queue.
+func (s *Controller) ClearQueue(now int64) error {
+	if !s.validNow(now) || s.attempting {
+		return ErrSchedule
+	}
+	s.queue.Clear()
+	for key, state := range s.units {
+		if state == queued {
+			s.units[key] = vacant
+		}
+	}
+	s.lastObserved = now
+	return nil
+}
+
+// SetActive changes only the active flag. Closing a one-shot event must not
+// release any already announced ownership or reset the attempt throttle.
+func (s *Controller) SetActive(now int64, active bool) error {
+	if !s.validNow(now) || s.attempting {
+		return ErrSchedule
+	}
+	s.active, s.lastObserved = active, now
+	return nil
+}
+
+// BeginImmediate bypasses queue deadlines, hour and global retry gates, never
+// the caller's maximum-minus-reservations budget. The explicit ClearQueue phase
+// is required. Native SpawnAllOnce calls Spawn(force=1, retry=0) directly.
+func (s *Controller) BeginImmediate(now int64) (Attempt, bool, error) {
+	if !s.validNow(now) || s.attempting || s.queue.Len() != 0 {
+		return Attempt{}, false, ErrSchedule
+	}
+	s.lastObserved = now
+	if s.count >= s.rules.Max {
+		return Attempt{}, false, nil
+	}
+	if s.attemptOrder == math.MaxUint64 {
+		return Attempt{}, false, ErrSchedule
+	}
+	key := -1
+	for i, state := range s.units {
+		if state == vacant {
+			key = i
+			break
+		}
+	}
+	if key < 0 {
+		return Attempt{}, false, ErrSchedule
+	}
+	s.attemptOrder++
+	a := Attempt{Key: key, Token: s.attemptOrder, StartedMS: now}
+	s.lastAttempt, s.inFlight, s.attempting, s.inFlightImmediate = now, a, true, true
+	return a, true, nil
+}
+
 // Begin applies the native global attempt throttle before the per-job deadline.
 // A minimum deficit bypasses that deadline, never capacity, the throttle or the
 // separate game-hour/activation gates. A blocked poll does not consume a job.
@@ -133,7 +190,7 @@ func (s *Controller) Finish(a Attempt, result Result) error {
 		return ErrSchedule
 	}
 	if result == Announced {
-		if s.units[a.Key] != queued {
+		if !s.inFlightImmediate && s.units[a.Key] != queued || s.inFlightImmediate && s.units[a.Key] != vacant {
 			return ErrSchedule
 		}
 		s.queue.Remove(a.Key)
@@ -151,6 +208,7 @@ func (s *Controller) Finish(a Attempt, result Result) error {
 		}
 	}
 	s.attempting = false
+	s.inFlightImmediate = false
 	s.inFlight = Attempt{}
 	return nil
 }

@@ -173,7 +173,9 @@ siguientes conservan el trabajo de conexión/aceptación pendiente.
 - Aplicar los nueve planes sin perder reservas pendientes, contexto de lote,
   barreras de generaciones y propiedad de World.
   El [primer ejecutor conectado](spawner-signal-execution.v1.md) implementa
-  1/2/4 y retirada ordinaria 6; las ramas restantes conservan su aceptación pendiente.
+  1/2/4 y retirada ordinaria 6. Las [apariciones inmediatas](immediate-spawner-lab.v1.md)
+  conectan 5/7/8; persistencia 3, grupos parciales 9 y retirada protegida conservan
+  su aceptación pendiente.
 - Cerrar la excepción de retirada por estado virtual 2/buff 10, grupos parciales,
   autoridad del calendario, expiración y efectos del creador.
 - Probar el ejecutor con World aislado antes de aceptar waves/skills. Las

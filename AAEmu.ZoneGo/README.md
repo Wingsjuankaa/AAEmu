@@ -136,6 +136,11 @@ en un perfil separado. `-WithSpawnerSignals` inyecta fixtures C# por un puente
 TCP Linux y observa el resultado en World. Las nueve ramas completas, retirada
 protegida y calendarios siguen pendientes; el perfil frío anterior conserva sus gates.
 
+Las [señales de aparición inmediata](../Docs/ZoneGo/immediate-spawner-lab.v1.md)
+5/7/8 cubren el déficit sin esperar la cola ni la ventana horaria y transportan el contexto del lote.
+`-WithImmediateSignals` contrasta reemplazo, conservación por razón 4 y ambas
+identidades de creador contra World. Persistencia, grupos parciales y AI siguen pendientes.
+
 El wrapper está pensado para este checkout de desarrollo: requiere las assemblies
 Release existentes de Commons/NLog y las imágenes indicadas por hash. El inventario
 es un snapshot del árbol local, incluidos cambios C# pendientes. Si cambia, auditar

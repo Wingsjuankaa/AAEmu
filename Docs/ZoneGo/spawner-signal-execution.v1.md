@@ -23,12 +23,13 @@ IDs ausentes y gates cerrados devuelven una disposición explícita sin mutació
 | 1 | Activa, limpia trabajo y reencola unidades faltantes con retry de 100 ms; conserva unidades reservadas. |
 | 2 | Desactiva y limpia trabajo; conserva actores y respuestas pendientes. |
 | 4 | Desactiva, limpia trabajo y cierra el handler; conserva actores y respuestas pendientes. |
+| 5/7/8 | Cubren el déficit inmediatamente con contexto de evento; 5 reemplaza salvo razón 4; sólo 7 conserva active. Véase [capacidad y prueba inmediata](immediate-spawner-lab.v1.md). |
 | 6, razón distinta de 2 | Desactiva, retira actores/cancela solicitudes y limpia la cola después de las liberaciones síncronas. |
 | 6, razón 2 sin unidades propias | Mismo cambio de control, sin actores a los que aplicar la excepción protegida. |
 
 El código 6/razón 2 con unidades reservadas se rechaza antes de tocar estado.
 Falta cerrar la cadena de estado virtual 2 y buff 10; no se sustituye por una
-suposición de NPC inactivo. Los códigos 3/5/7/8/9 también requieren capacidades
+suposición de NPC inactivo. Los códigos 3/9 también requieren capacidades
 pendientes y se rechazan antes de mutar. El plan puro sigue conservando sus
 nueve ramas para continuar esa implementación.
 

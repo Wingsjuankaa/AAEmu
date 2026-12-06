@@ -3,7 +3,6 @@ package entity
 import (
 	"fmt"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/control"
-	"math"
 	"math/rand/v2"
 
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/placement"
@@ -28,6 +27,8 @@ type PopulationNotice struct {
 	ReleaseUniform *float32       `json:",omitempty"`
 	ReleaseDelayMS int64          `json:",omitempty"`
 	GameHour       *float32       `json:",omitempty"`
+	Immediate      bool           `json:",omitempty"`
+	Context        *SpawnContext  `json:",omitempty"`
 }
 type RuntimePopulationSummary struct {
 	Placements, Units, ActorCapacity, ReservedUnits, FreeSlots, QueuedWakeups int
@@ -312,44 +313,11 @@ func (p *PopulationRuntime) Step(now int64) ([]wire.Frame, []PopulationNotice, e
 		if !ready {
 			return nil, nil, fmt.Errorf("stale ready placement wake")
 		}
-		u := &r.units[a.Key]
-		if u.owned || p.nextGroup == math.MaxUint32 {
-			return nil, nil, wire.ErrBody
-		}
-		batch, lease, err := r.sampler.Sample(a.Key, p.nextGroup, u.spawns)
+		announcements, n, err := p.announceUnit(index, a, now, nil, false)
 		if err != nil {
 			return nil, nil, err
 		}
-		slots, err := p.registry.AvailableSlots(len(batch), u.slots)
-		if err != nil {
-			return nil, nil, err
-		}
-		requests := make([]SlotSpawn, len(batch))
-		for i, s := range batch {
-			requests[i] = SlotSpawn{slots[i], s}
-		}
-		announcements, err := p.registry.Rearm(requests)
-		if err != nil {
-			r.sampler.Release(lease)
-			return nil, nil, err
-		}
-		u.lease, u.slots, u.spawns, u.owned = lease, slots, batch, true
-		if lease.Unit.GroupID != 0 {
-			p.nextGroup++
-		}
-		for _, slot := range slots {
-			state, _ := p.registry.SlotState(slot)
-			p.owners[slot] = slotOwner{index, a.Key, state.Generation}
-		}
-		if err = r.controller.Finish(a, spawn.Announced); err != nil {
-			return nil, nil, err
-		}
-		p.summary.ReservedUnits++
-		p.summary.AnnouncedUnits++
 		frames = append(frames, announcements...)
-		n := p.notice(index, a.Key, "population_unit_announced", now, true)
-		attempt := a
-		n.Attempt = &attempt
 		notices = append(notices, n)
 		if err = p.refresh(index); err != nil {
 			return nil, nil, err

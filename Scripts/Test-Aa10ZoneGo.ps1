@@ -20,6 +20,7 @@ param(
     [switch]$WithSourceControl,
     [switch]$WithControlledSource,
     [switch]$WithSpawnerSignals,
+    [switch]$WithImmediateSignals,
     [switch]$WithSpawnerTime,
     [switch]$WithWorldClock,
     [switch]$WithWorldIntegration
@@ -300,7 +301,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Native spawner signal decode and offline planning proof failed.' }
         $stages.Add('native-signal-envelope-reasons-nine-branch-offline-plans-and-current-csharp-writer')
     }
-    if ($WithSourceControl -or $WithControlledSource -or $WithSpawnerSignals) {
+    if ($WithSourceControl -or $WithControlledSource -or $WithSpawnerSignals -or $WithImmediateSignals) {
         & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoControlProof.py')
         if ($LASTEXITCODE -ne 0) { throw 'Shared source-control projection/all-scene proof failed.' }
         $stages.Add('all-main-world-scenes-independent-source-control-flags-and-three-heap-measurements')
@@ -314,6 +315,11 @@ try {
         & python -B (Join-Path $repoRoot 'Scripts/RunAa10ZoneGoSignalWorldProof.py')
         if ($LASTEXITCODE -ne 0) { throw 'Private World spawner signal execution proof failed' }
         $stages.Add('live-world-spawner-queue-handler-and-ordinary-retirement-signal-execution')
+    }
+    if ($WithImmediateSignals) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoSignalWorldProof.py') --immediate
+        if ($LASTEXITCODE -ne 0) { throw 'Private World immediate spawner signal proof failed' }
+        $stages.Add('live-world-immediate-spawner-budgets-contexts-replacement-and-one-shot-control')
     }
     if ($WithNpcContext) {
         & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoContextProof.py')
@@ -369,9 +375,10 @@ finally {
         with_controlled_temporal_lifecycle = [bool]$WithTemporalLifecycle
         with_offline_signal_contracts = [bool]$WithSignalContracts
         with_spawn_context_roundtrips = [bool]$WithNpcContext
-        with_shared_source_control = [bool]($WithSourceControl -or $WithControlledSource -or $WithSpawnerSignals)
+        with_shared_source_control = [bool]($WithSourceControl -or $WithControlledSource -or $WithSpawnerSignals -or $WithImmediateSignals)
         with_controlled_source_cold_population = [bool]$WithControlledSource
         with_spawner_signal_execution = [bool]$WithSpawnerSignals
+        with_immediate_spawner_signal_execution = [bool]$WithImmediateSignals
         with_offline_spawner_time_predicates = [bool]$WithSpawnerTime
         with_world_clock_and_independent_capture = [bool]$WithWorldClock
         copied_full_clients_or_databases = 0; changed_existing_service_lifecycle = $false

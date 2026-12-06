@@ -1,0 +1,102 @@
+package entity
+
+import (
+	"errors"
+	"fmt"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/spawn"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
+	"math"
+)
+
+var errAnnouncementCommitted = errors.New("population announcement committed before controller failure")
+
+// announceUnit is the common occupancy/World ownership commit for queued and
+// immediate attempts. One batch context is shared by its children; observers
+// receive a detached value. World replies are asynchronous, not synchronous
+// preparation failures, and therefore never retry the same announcement here.
+func (p *PopulationRuntime) announceUnit(index int, a spawn.Attempt, now int64, context *SpawnContext, immediate bool) ([]wire.Frame, PopulationNotice, error) {
+	r := &p.placements[index]
+	u := &r.units[a.Key]
+	if u.owned || p.nextGroup == math.MaxUint32 {
+		return nil, PopulationNotice{}, wire.ErrBody
+	}
+	batch, lease, err := r.sampler.Sample(a.Key, p.nextGroup, u.spawns)
+	if err != nil {
+		return nil, PopulationNotice{}, err
+	}
+	slots, err := p.registry.AvailableSlots(len(batch), u.slots)
+	if err != nil {
+		r.sampler.Release(lease)
+		return nil, PopulationNotice{}, err
+	}
+	requests := make([]SlotSpawn, len(batch))
+	for i, s := range batch {
+		requests[i] = SlotSpawn{slots[i], s}
+	}
+	var frames []wire.Frame
+	if context == nil {
+		frames, err = p.registry.Rearm(requests)
+	} else {
+		frames, err = p.registry.RearmWithContext(requests, *context)
+	}
+	if err != nil {
+		r.sampler.Release(lease)
+		return nil, PopulationNotice{}, err
+	}
+	u.lease, u.slots, u.spawns, u.owned = lease, slots, batch, true
+	if lease.Unit.GroupID != 0 {
+		p.nextGroup++
+	}
+	for _, slot := range slots {
+		state, _ := p.registry.SlotState(slot)
+		p.owners[slot] = slotOwner{index, a.Key, state.Generation}
+	}
+	if err = r.controller.Finish(a, spawn.Announced); err != nil {
+		return nil, PopulationNotice{}, fmt.Errorf("%w: %v", errAnnouncementCommitted, err)
+	}
+	p.summary.ReservedUnits++
+	p.summary.AnnouncedUnits++
+	n := p.notice(index, a.Key, "population_unit_announced", now, true)
+	n.Attempt = &a
+	n.Immediate = immediate
+	if context != nil {
+		copy := *context
+		n.Context = &copy
+	}
+	return frames, n, nil
+}
+
+// retirePlacement closes known actors synchronously and retains canceled pending
+// generations until World resolves them. The caller controls active/queue flags
+// and decides whether this retirement belongs to a one-shot or ordinary stop.
+func (p *PopulationRuntime) retirePlacement(index int, now int64, kind string) ([]wire.Frame, []PopulationNotice, error) {
+	r := &p.placements[index]
+	var slots []int
+	for _, u := range r.units {
+		if u.owned {
+			slots = append(slots, u.slots...)
+		}
+	}
+	var frames []wire.Frame
+	var err error
+	if len(slots) != 0 {
+		frames, err = p.registry.RetireSlots(slots)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	var notices []PopulationNotice
+	for key := range r.units {
+		if !r.units[key].owned {
+			continue
+		}
+		closed, err := p.closeIfEmpty(index, key, kind, now)
+		if err != nil {
+			return nil, nil, err
+		}
+		if closed != nil {
+			notices = append(notices, *closed)
+		}
+	}
+	return frames, notices, nil
+}

@@ -156,7 +156,7 @@ func TestSignalUnsupportedActionsAndMalformedFramesDoNotPartiallyMutate(t *testi
 	p := signalPopulation(t)
 	p.Step(0)
 	before, state, summary, now := p.registry.Summary(), p.placements[0].controller.State(), p.Summary(), p.now
-	for _, code := range []byte{3, 5, 6, 7, 8, 9} {
+	for _, code := range []byte{3, 6, 9} {
 		reason := byte(0)
 		if code == 6 {
 			reason = 2

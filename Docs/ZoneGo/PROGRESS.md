@@ -622,6 +622,53 @@ sin condiciones. Quedan por cerrar referencia/índice, limpieza de mask, rechazo
 y ajuste de geometría antes de conectar evento 9. El layout nativo de registros
 con buffers de nombres no se replicará como memoria mutable por grupo Go.
 
+## Vigésimo cuarto incremento: aparición inmediata y contexto por unidad
+
+Se conectaron 5/7/8 al runtime controlado. La aparición inmediata cubre máximo
+menos reservas, omite los gates de cola/hora y conserva el contexto del evento.
+Evento 5 retira salvo razón 4 y termina inactivo; 7 conserva active; 8 termina
+inactivo. Un grupo sigue siendo una unidad de capacidad aunque tenga varios hijos.
+
+`announceUnit` comparte el commit de ocupación, slots y grupos entre los caminos
+encolado e inmediato; el primero conserva contexto vacío. `retirePlacement`
+centraliza la retirada 5/6 sin reutilizar generaciones aún pendientes. Las flags
+y colas usan el controlador existente, sin otro timer o historial por NPC.
+Los errores de contexto y agotamiento de namespace se validan antes de retirar.
+
+El primer ensayo World ejecutó trece señales y observó cuatro apariciones con
+IDs distintos del NPC 13012, con ambos creadores y razón 4. Cubrió reemplazo,
+conservación, máximo completo, handler cerrado y drenaje de 515 creaciones/retiradas,
+sin rechazos ni huérfanos. Los inputs declaran la unión de razón añadida y lifetime
+60 s por encima de la duración; no se atribuyen esos bytes a tráfico World ni
+se acepta aún expiración, creator-death/aggro o facción efectiva.
+
+El consolidado corregido pasó 27 etapas, 22 fuzzers y 42 tests Python en Linux
+Docker. Confirmó 515 creaciones/retiradas inmediatas, 514 en control de colas,
+511 en arranque controlado y la regresión de 819 solicitudes, con 515 retiradas,
+775 unidades cerradas y 527 slots libres. Pasaron reposición selectiva,
+23.024 casos de señales, 128 conexiones TCP y reloj 178/179 con captura independiente.
+El worker aceptado es
+`sha256:55bc6894b420c4ac1faa7ec64c17645c5b7636af7c094d8d74b9e9daa3a2a6ca`;
+World conserva imagen/proceso. No quedaron sesiones, mirrors o contenedores de prueba.
+El fuzzer nuevo mezcla creaciones/rechazos con señales inmediatas y conserva
+los invariantes de propiedad. Los 58 archivos ajenos mantienen hashes exactos
+y el CI remoto sigue suspendido. Checkpoint:
+`artifacts/zonego/immediate-world/acceptance-checkpoint-latest.json`. Véase
+[contrato, prueba y fronteras](immediate-spawner-lab.v1.md).
+
+El primer consolidado falló al reemplazar un archivo de órdenes compartido con
+Windows; sus logs/manifest se conservaron (unos 2,7 MB). La coordinación de
+órdenes se trasladó a archivos inmutables por secuencia en tmpfs Linux, y se
+robusteció la limpieza ante salida concurrente/AutoRemove. La repetición verde
+verifica este transporte; el fallo inicial no se presenta como aceptación.
+
+La investigación confirmó el predicado CanSaveInstanceSpawner para la rama 3:
+modo global 2, bit de descriptor, máximo 1 y ningún grupo. SpawnOne persistente
+no utiliza el déficit de SpawnAllOnce; falta cerrar autoridad/restauración y
+su reserva de capacidad sin duplicar buffers por todos los placements.
+El objetivo completo sigue activo: 3/9, retirada protegida, calendarios, AI,
+colisión y medición con carga funcional equivalente siguen pendientes.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

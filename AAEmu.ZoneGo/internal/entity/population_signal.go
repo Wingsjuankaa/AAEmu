@@ -18,6 +18,8 @@ type SpawnerSignalNotice struct {
 	Plan                      spawn.SignalPlan
 	Before, After             spawn.State
 	PolicyBefore, PolicyAfter spawn.SignalPolicy
+	SynchronousAttempts       int `json:",omitempty"`
+	ImmediateUnitsAnnounced   int `json:",omitempty"`
 }
 
 func (p *PopulationRuntime) signalPlacement(id uint32) int {
@@ -31,8 +33,8 @@ func (p *PopulationRuntime) signalPlacement(id uint32) int {
 	return -1
 }
 
-// ApplySpawnerSignal executes queue/handler control and ordinary retirement.
-// Other branches fail BEFORE mutation, including reason-2 retirement with owned
+// ApplySpawnerSignal executes queue/handler control, bounded immediate birth and
+// ordinary retirement. Other branches fail BEFORE mutation, including reason-2 retirement with owned
 // units: its protected-state/buff contract is not replaced with idle guesses.
 // A queued activation never inherits the event creator/reason/lifetime context.
 func (p *PopulationRuntime) ApplySpawnerSignal(frame wire.Frame, now int64) ([]wire.Frame, []PopulationNotice, SpawnerSignalNotice, error) {
@@ -66,6 +68,15 @@ func (p *PopulationRuntime) ApplySpawnerSignal(frame wire.Frame, now int64) ([]w
 	r := &p.placements[index]
 	switch e.Code {
 	case 1, 2, 4:
+	case 5, 7, 8:
+		if e.Context().validate() != nil {
+			return nil, nil, SpawnerSignalNotice{}, ErrSignalCapability
+		}
+		// Exhaustion is terminal, not a synchronous spawn retry. Validate the
+		// worst-case group namespace before retiring existing actors.
+		if uint64(p.nextGroup)+uint64(r.rules.Max) >= math.MaxUint32 {
+			return nil, nil, SpawnerSignalNotice{}, wire.ErrBody
+		}
 	case 6:
 		if e.Reason.Type == 2 && n.Before.Reserved != 0 {
 			return nil, nil, SpawnerSignalNotice{}, ErrSignalCapability
@@ -79,7 +90,7 @@ func (p *PopulationRuntime) ApplySpawnerSignal(frame wire.Frame, now int64) ([]w
 		return nil, nil, SpawnerSignalNotice{}, spawn.ErrSchedule
 	}
 	window := r.windowOpen
-	if e.Code == 1 && p.clockSeeded {
+	if (e.Code == 1 || e.Code == 5 || e.Code == 7 || e.Code == 8) && p.clockSeeded {
 		d, err := r.time.Evaluate(p.hour, p.hour)
 		if err != nil {
 			return nil, nil, SpawnerSignalNotice{}, err
@@ -89,7 +100,54 @@ func (p *PopulationRuntime) ApplySpawnerSignal(frame wire.Frame, now int64) ([]w
 	p.now = now
 	var frames []wire.Frame
 	var notices []PopulationNotice
-	if e.Code == 1 {
+	if e.Code == 5 || e.Code == 7 || e.Code == 8 {
+		if err := r.controller.SetActive(now, true); err != nil {
+			return nil, nil, SpawnerSignalNotice{}, err
+		}
+		if e.Code == 5 && e.Reason.Type != 4 {
+			frames, notices, err = p.retirePlacement(index, now, "signal_replace")
+			if err != nil {
+				return nil, nil, SpawnerSignalNotice{}, err
+			}
+		}
+		if err := r.controller.ClearQueue(now); err != nil {
+			return nil, nil, SpawnerSignalNotice{}, err
+		}
+		r.windowOpen = window
+		if p.clockSeeded {
+			r.previousHour = p.hour
+		}
+		context := e.Context()
+		missing := r.rules.Max - r.controller.State().Reserved
+		for unit := 0; unit < missing; unit++ {
+			for retry := 0; retry < 10; retry++ {
+				a, ready, err := r.controller.BeginImmediate(now)
+				if err != nil || !ready {
+					return nil, nil, SpawnerSignalNotice{}, spawn.ErrSchedule
+				}
+				n.SynchronousAttempts++
+				created, notice, err := p.announceUnit(index, a, now, &context, true)
+				if err != nil {
+					if errors.Is(err, errAnnouncementCommitted) {
+						return nil, nil, SpawnerSignalNotice{}, err
+					}
+					if err := r.controller.Finish(a, spawn.RetryShort); err != nil {
+						return nil, nil, SpawnerSignalNotice{}, err
+					}
+					continue
+				}
+				frames = append(frames, created...)
+				notices = append(notices, notice)
+				n.ImmediateUnitsAnnounced++
+				break
+			}
+		}
+		if e.Code != 7 {
+			if err := r.controller.SetActive(now, false); err != nil {
+				return nil, nil, SpawnerSignalNotice{}, err
+			}
+		}
+	} else if e.Code == 1 {
 		if err := r.controller.Activate(now, 100); err != nil {
 			return nil, nil, SpawnerSignalNotice{}, err
 		}
@@ -102,29 +160,9 @@ func (p *PopulationRuntime) ApplySpawnerSignal(frame wire.Frame, now int64) ([]w
 			return nil, nil, SpawnerSignalNotice{}, err
 		}
 		if e.Code == 6 {
-			var slots []int
-			for _, u := range r.units {
-				if u.owned {
-					slots = append(slots, u.slots...)
-				}
-			}
-			if len(slots) != 0 {
-				frames, err = p.registry.RetireSlots(slots)
-				if err != nil {
-					return nil, nil, SpawnerSignalNotice{}, err
-				}
-			}
-			for key := range r.units {
-				if !r.units[key].owned {
-					continue
-				}
-				closed, err := p.closeIfEmpty(index, key, "signal_retire", now)
-				if err != nil {
-					return nil, nil, SpawnerSignalNotice{}, err
-				}
-				if closed != nil {
-					notices = append(notices, *closed)
-				}
+			frames, notices, err = p.retirePlacement(index, now, "signal_retire")
+			if err != nil {
+				return nil, nil, SpawnerSignalNotice{}, err
 			}
 			// Native event 6 clears AFTER removal; synchronous releases must not
 			// leave queued jobs behind. Later replies still own their generations.
