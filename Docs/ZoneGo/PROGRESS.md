@@ -481,6 +481,18 @@ creator/lifetime/aggro, persistencia, excepción de retirada y grupos parciales.
 Los perfiles vivos anteriores no aceptan señales nuevas por añadir este codec.
 No se afirma disponibilidad de juego ni ahorro de una Zone funcional.
 
+## Operación del CI remoto
+
+El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se
+deshabilitaron en GitHub los workflows `Build & Unit Test` (316382707) y
+`ZoneGo containers` (442459273), verificando `disabled_manually` en ambos.
+Los últimos trabajos ni siquiera arrancaban por el bloqueo de facturación.
+
+No reactivarlos ni reintentarlos automáticamente durante este desarrollo
+autónomo. Mantener las validaciones locales en contenedores Linux y registrar
+sus resultados; un push no debe usarse para volver a probar el bloqueo remoto.
+Esta pausa afecta al CI remoto, no al objetivo de migración ni al laboratorio.
+
 ## Fronteras pendientes de aceptación
 
 ZG-001..006 siguen en progreso. El bootstrap C# real está probado; no es aceptación
