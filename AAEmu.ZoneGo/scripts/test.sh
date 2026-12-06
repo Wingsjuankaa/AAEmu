@@ -27,3 +27,5 @@ go test '-run=^$' -fuzz=FuzzIndexedQueue -fuzztime="${fuzz_seconds}s" ./internal
 go test '-run=^$' -fuzz=FuzzPopulationController -fuzztime="${fuzz_seconds}s" ./internal/spawn
 go test '-run=^$' -fuzz=FuzzLivePopulationOwnership -fuzztime="${fuzz_seconds}s" ./internal/entity
 go test '-run=^$' -fuzz=FuzzScheduledPopulationClock -fuzztime="${fuzz_seconds}s" ./internal/entity
+go test '-run=^$' -fuzz=FuzzSpawnerEvent -fuzztime="${fuzz_seconds}s" ./internal/entity
+go test '-run=^$' -fuzz=FuzzSignalPlan -fuzztime="${fuzz_seconds}s" ./internal/spawn

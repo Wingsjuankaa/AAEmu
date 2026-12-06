@@ -104,6 +104,12 @@ recorrer sus fronteras, desactivando temporalmente sólo el filtro del World
 privado y restaurándolo al cerrar. `-WithTemporalLifecycle` ejecuta ambas.
 No acepta calendarios, excepción nativa de retirada por estado, AI ni combate.
 
+El [contrato de señales de spawner](../Docs/ZoneGo/spawner-signal-contract.v1.md)
+añade decoder de WZ 0x70 y planes acotados para las nueve ramas nativas. La razón
+de aparición y el tipo final son campos separados. `-WithSignalContracts`
+contrasta el escritor C# actual, el PE y un modelo independiente offline;
+todavía no conecta esas acciones al runtime vivo ni habilita waves/skills.
+
 El wrapper está pensado para este checkout de desarrollo: requiere las assemblies
 Release existentes de Commons/NLog y las imágenes indicadas por hash. El inventario
 es un snapshot del árbol local, incluidos cambios C# pendientes. Si cambia, auditar

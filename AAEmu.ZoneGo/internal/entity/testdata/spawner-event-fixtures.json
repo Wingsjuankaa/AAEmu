@@ -1,0 +1,631 @@
+{
+  "schema_version": 1,
+  "evidence": "Synthetic sentinels from current linked production packet writer and existing compiled Game request record; not native traffic",
+  "game_assembly_sha256": "3e99ca588f3ad29c631d1ff43a84c680cf14b1ae777d2a04cdeb65f77b799f27",
+  "source_files": {
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/ZonePacket.cs": "e4e639145be3ffd98bc14f3fa87dd7c21e0e4dee64e7bc3d62f9ab361011242c",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZNpcSpawnerEventPacket.cs": "e97241109cb978f53ee6eddecebc8efae77154d829da06b0e7cb9a2dfb4ed757",
+    "AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs": "e66ad159cf41b1ce8f504678d3d63e1807c20e42e5747e306593c1bd2c32c63e",
+    "AAEmu.Game/WorldIntegration.cs": "b852584233391040f2406ce268a546a2a3cdb50f3ceb0dde85a93714e8736339",
+    "AAEmu.Game/Models/Game/NPChar/NpcSpawnerEvent.cs": "3ae6c3a0c8ab4d89d32edaae24afdc4e7c3cfa5c4dd2f9d4b51b81e8ad1348e2",
+    "AAEmu.Game/Models/Game/Units/BaseUnitType.cs": "9b78ed7fb6b9c5118823287c227b200337f1190397c4333604a0b2b933642b3b"
+  },
+  "fixtures": [
+    {
+      "name": "Character-0-0",
+      "creator_type": 0,
+      "code": 0,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b901000000001032547698badcfe67452301efcdab890000000000000000a03f"
+    },
+    {
+      "name": "Character-0-1",
+      "creator_type": 0,
+      "code": 0,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b901000000001032547698badcfe67452301efcdab890100000000000000a03f"
+    },
+    {
+      "name": "Character-0-2",
+      "creator_type": 0,
+      "code": 0,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b901000000001032547698badcfe67452301efcdab890200000000000000a03f"
+    },
+    {
+      "name": "Character-0-4",
+      "creator_type": 0,
+      "code": 0,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b901000000001032547698badcfe67452301efcdab890400000000000000a03f"
+    },
+    {
+      "name": "Character-1-0",
+      "creator_type": 0,
+      "code": 1,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b901000100001032547698badcfe67452301efcdab890000000001000000a03f"
+    },
+    {
+      "name": "Character-1-1",
+      "creator_type": 0,
+      "code": 1,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b901000100001032547698badcfe67452301efcdab890100000001000000a03f"
+    },
+    {
+      "name": "Character-1-2",
+      "creator_type": 0,
+      "code": 1,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b901000100001032547698badcfe67452301efcdab890200000001000000a03f"
+    },
+    {
+      "name": "Character-1-4",
+      "creator_type": 0,
+      "code": 1,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b901000100001032547698badcfe67452301efcdab890400000001000000a03f"
+    },
+    {
+      "name": "Character-2-0",
+      "creator_type": 0,
+      "code": 2,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b901000200001032547698badcfe67452301efcdab890000000000010000a03f"
+    },
+    {
+      "name": "Character-2-1",
+      "creator_type": 0,
+      "code": 2,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b901000200001032547698badcfe67452301efcdab890100000000010000a03f"
+    },
+    {
+      "name": "Character-2-2",
+      "creator_type": 0,
+      "code": 2,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b901000200001032547698badcfe67452301efcdab890200000000010000a03f"
+    },
+    {
+      "name": "Character-2-4",
+      "creator_type": 0,
+      "code": 2,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b901000200001032547698badcfe67452301efcdab890400000000010000a03f"
+    },
+    {
+      "name": "Character-3-0",
+      "creator_type": 0,
+      "code": 3,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b901000300001032547698badcfe67452301efcdab890000000001010000a03f"
+    },
+    {
+      "name": "Character-3-1",
+      "creator_type": 0,
+      "code": 3,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b901000300001032547698badcfe67452301efcdab890100000001010000a03f"
+    },
+    {
+      "name": "Character-3-2",
+      "creator_type": 0,
+      "code": 3,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b901000300001032547698badcfe67452301efcdab890200000001010000a03f"
+    },
+    {
+      "name": "Character-3-4",
+      "creator_type": 0,
+      "code": 3,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b901000300001032547698badcfe67452301efcdab890400000001010000a03f"
+    },
+    {
+      "name": "Character-4-0",
+      "creator_type": 0,
+      "code": 4,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b901000400001032547698badcfe67452301efcdab890000000000000000a03f"
+    },
+    {
+      "name": "Character-4-1",
+      "creator_type": 0,
+      "code": 4,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b901000400001032547698badcfe67452301efcdab890100000000000000a03f"
+    },
+    {
+      "name": "Character-4-2",
+      "creator_type": 0,
+      "code": 4,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b901000400001032547698badcfe67452301efcdab890200000000000000a03f"
+    },
+    {
+      "name": "Character-4-4",
+      "creator_type": 0,
+      "code": 4,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b901000400001032547698badcfe67452301efcdab890400000000000000a03f"
+    },
+    {
+      "name": "Character-5-0",
+      "creator_type": 0,
+      "code": 5,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b901000500001032547698badcfe67452301efcdab890000000001000000a03f"
+    },
+    {
+      "name": "Character-5-1",
+      "creator_type": 0,
+      "code": 5,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b901000500001032547698badcfe67452301efcdab890100000001000000a03f"
+    },
+    {
+      "name": "Character-5-2",
+      "creator_type": 0,
+      "code": 5,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b901000500001032547698badcfe67452301efcdab890200000001000000a03f"
+    },
+    {
+      "name": "Character-5-4",
+      "creator_type": 0,
+      "code": 5,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b901000500001032547698badcfe67452301efcdab890400000001000000a03f"
+    },
+    {
+      "name": "Character-6-0",
+      "creator_type": 0,
+      "code": 6,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b901000600001032547698badcfe67452301efcdab890000000000010000a03f"
+    },
+    {
+      "name": "Character-6-1",
+      "creator_type": 0,
+      "code": 6,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b901000600001032547698badcfe67452301efcdab890100000000010000a03f"
+    },
+    {
+      "name": "Character-6-2",
+      "creator_type": 0,
+      "code": 6,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b901000600001032547698badcfe67452301efcdab890200000000010000a03f"
+    },
+    {
+      "name": "Character-6-4",
+      "creator_type": 0,
+      "code": 6,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b901000600001032547698badcfe67452301efcdab890400000000010000a03f"
+    },
+    {
+      "name": "Character-7-0",
+      "creator_type": 0,
+      "code": 7,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b901000700001032547698badcfe67452301efcdab890000000001010000a03f"
+    },
+    {
+      "name": "Character-7-1",
+      "creator_type": 0,
+      "code": 7,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b901000700001032547698badcfe67452301efcdab890100000001010000a03f"
+    },
+    {
+      "name": "Character-7-2",
+      "creator_type": 0,
+      "code": 7,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b901000700001032547698badcfe67452301efcdab890200000001010000a03f"
+    },
+    {
+      "name": "Character-7-4",
+      "creator_type": 0,
+      "code": 7,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b901000700001032547698badcfe67452301efcdab890400000001010000a03f"
+    },
+    {
+      "name": "Character-8-0",
+      "creator_type": 0,
+      "code": 8,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b901000800001032547698badcfe67452301efcdab890000000000000000a03f"
+    },
+    {
+      "name": "Character-8-1",
+      "creator_type": 0,
+      "code": 8,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b901000800001032547698badcfe67452301efcdab890100000000000000a03f"
+    },
+    {
+      "name": "Character-8-2",
+      "creator_type": 0,
+      "code": 8,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b901000800001032547698badcfe67452301efcdab890200000000000000a03f"
+    },
+    {
+      "name": "Character-8-4",
+      "creator_type": 0,
+      "code": 8,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b901000800001032547698badcfe67452301efcdab890400000000000000a03f"
+    },
+    {
+      "name": "Character-9-0",
+      "creator_type": 0,
+      "code": 9,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b901000900001032547698badcfe67452301efcdab890000000001000000a03f"
+    },
+    {
+      "name": "Character-9-1",
+      "creator_type": 0,
+      "code": 9,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b901000900001032547698badcfe67452301efcdab890100000001000000a03f"
+    },
+    {
+      "name": "Character-9-2",
+      "creator_type": 0,
+      "code": 9,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b901000900001032547698badcfe67452301efcdab890200000001000000a03f"
+    },
+    {
+      "name": "Character-9-4",
+      "creator_type": 0,
+      "code": 9,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b901000900001032547698badcfe67452301efcdab890400000001000000a03f"
+    },
+    {
+      "name": "Character-255-0",
+      "creator_type": 0,
+      "code": 255,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b90100ff00001032547698badcfe67452301efcdab890000000001010000a03f"
+    },
+    {
+      "name": "Character-255-1",
+      "creator_type": 0,
+      "code": 255,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b90100ff00001032547698badcfe67452301efcdab890100000001010000a03f"
+    },
+    {
+      "name": "Character-255-2",
+      "creator_type": 0,
+      "code": 255,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b90100ff00001032547698badcfe67452301efcdab890200000001010000a03f"
+    },
+    {
+      "name": "Character-255-4",
+      "creator_type": 0,
+      "code": 255,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b90100ff00001032547698badcfe67452301efcdab890400000001010000a03f"
+    },
+    {
+      "name": "Npc-0-0",
+      "creator_type": 1,
+      "code": 0,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b9010000000156341210325476ddccbbaa40302010a50000000000000000a03f"
+    },
+    {
+      "name": "Npc-0-1",
+      "creator_type": 1,
+      "code": 0,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b9010000000156341210325476ddccbbaa40302010a50100000000000000a03f"
+    },
+    {
+      "name": "Npc-0-2",
+      "creator_type": 1,
+      "code": 0,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b9010000000156341210325476ddccbbaa40302010a50200000000000000a03f"
+    },
+    {
+      "name": "Npc-0-4",
+      "creator_type": 1,
+      "code": 0,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b9010000000156341210325476ddccbbaa40302010a50400000000000000a03f"
+    },
+    {
+      "name": "Npc-1-0",
+      "creator_type": 1,
+      "code": 1,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b9010001000156341210325476ddccbbaa40302010a50000000001000000a03f"
+    },
+    {
+      "name": "Npc-1-1",
+      "creator_type": 1,
+      "code": 1,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b9010001000156341210325476ddccbbaa40302010a50100000001000000a03f"
+    },
+    {
+      "name": "Npc-1-2",
+      "creator_type": 1,
+      "code": 1,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b9010001000156341210325476ddccbbaa40302010a50200000001000000a03f"
+    },
+    {
+      "name": "Npc-1-4",
+      "creator_type": 1,
+      "code": 1,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b9010001000156341210325476ddccbbaa40302010a50400000001000000a03f"
+    },
+    {
+      "name": "Npc-2-0",
+      "creator_type": 1,
+      "code": 2,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b9010002000156341210325476ddccbbaa40302010a50000000000010000a03f"
+    },
+    {
+      "name": "Npc-2-1",
+      "creator_type": 1,
+      "code": 2,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b9010002000156341210325476ddccbbaa40302010a50100000000010000a03f"
+    },
+    {
+      "name": "Npc-2-2",
+      "creator_type": 1,
+      "code": 2,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b9010002000156341210325476ddccbbaa40302010a50200000000010000a03f"
+    },
+    {
+      "name": "Npc-2-4",
+      "creator_type": 1,
+      "code": 2,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b9010002000156341210325476ddccbbaa40302010a50400000000010000a03f"
+    },
+    {
+      "name": "Npc-3-0",
+      "creator_type": 1,
+      "code": 3,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b9010003000156341210325476ddccbbaa40302010a50000000001010000a03f"
+    },
+    {
+      "name": "Npc-3-1",
+      "creator_type": 1,
+      "code": 3,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b9010003000156341210325476ddccbbaa40302010a50100000001010000a03f"
+    },
+    {
+      "name": "Npc-3-2",
+      "creator_type": 1,
+      "code": 3,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b9010003000156341210325476ddccbbaa40302010a50200000001010000a03f"
+    },
+    {
+      "name": "Npc-3-4",
+      "creator_type": 1,
+      "code": 3,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b9010003000156341210325476ddccbbaa40302010a50400000001010000a03f"
+    },
+    {
+      "name": "Npc-4-0",
+      "creator_type": 1,
+      "code": 4,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b9010004000156341210325476ddccbbaa40302010a50000000000000000a03f"
+    },
+    {
+      "name": "Npc-4-1",
+      "creator_type": 1,
+      "code": 4,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b9010004000156341210325476ddccbbaa40302010a50100000000000000a03f"
+    },
+    {
+      "name": "Npc-4-2",
+      "creator_type": 1,
+      "code": 4,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b9010004000156341210325476ddccbbaa40302010a50200000000000000a03f"
+    },
+    {
+      "name": "Npc-4-4",
+      "creator_type": 1,
+      "code": 4,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b9010004000156341210325476ddccbbaa40302010a50400000000000000a03f"
+    },
+    {
+      "name": "Npc-5-0",
+      "creator_type": 1,
+      "code": 5,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b9010005000156341210325476ddccbbaa40302010a50000000001000000a03f"
+    },
+    {
+      "name": "Npc-5-1",
+      "creator_type": 1,
+      "code": 5,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b9010005000156341210325476ddccbbaa40302010a50100000001000000a03f"
+    },
+    {
+      "name": "Npc-5-2",
+      "creator_type": 1,
+      "code": 5,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b9010005000156341210325476ddccbbaa40302010a50200000001000000a03f"
+    },
+    {
+      "name": "Npc-5-4",
+      "creator_type": 1,
+      "code": 5,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b9010005000156341210325476ddccbbaa40302010a50400000001000000a03f"
+    },
+    {
+      "name": "Npc-6-0",
+      "creator_type": 1,
+      "code": 6,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b9010006000156341210325476ddccbbaa40302010a50000000000010000a03f"
+    },
+    {
+      "name": "Npc-6-1",
+      "creator_type": 1,
+      "code": 6,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b9010006000156341210325476ddccbbaa40302010a50100000000010000a03f"
+    },
+    {
+      "name": "Npc-6-2",
+      "creator_type": 1,
+      "code": 6,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b9010006000156341210325476ddccbbaa40302010a50200000000010000a03f"
+    },
+    {
+      "name": "Npc-6-4",
+      "creator_type": 1,
+      "code": 6,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b9010006000156341210325476ddccbbaa40302010a50400000000010000a03f"
+    },
+    {
+      "name": "Npc-7-0",
+      "creator_type": 1,
+      "code": 7,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b9010007000156341210325476ddccbbaa40302010a50000000001010000a03f"
+    },
+    {
+      "name": "Npc-7-1",
+      "creator_type": 1,
+      "code": 7,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b9010007000156341210325476ddccbbaa40302010a50100000001010000a03f"
+    },
+    {
+      "name": "Npc-7-2",
+      "creator_type": 1,
+      "code": 7,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b9010007000156341210325476ddccbbaa40302010a50200000001010000a03f"
+    },
+    {
+      "name": "Npc-7-4",
+      "creator_type": 1,
+      "code": 7,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b9010007000156341210325476ddccbbaa40302010a50400000001010000a03f"
+    },
+    {
+      "name": "Npc-8-0",
+      "creator_type": 1,
+      "code": 8,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b9010008000156341210325476ddccbbaa40302010a50000000000000000a03f"
+    },
+    {
+      "name": "Npc-8-1",
+      "creator_type": 1,
+      "code": 8,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b9010008000156341210325476ddccbbaa40302010a50100000000000000a03f"
+    },
+    {
+      "name": "Npc-8-2",
+      "creator_type": 1,
+      "code": 8,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b9010008000156341210325476ddccbbaa40302010a50200000000000000a03f"
+    },
+    {
+      "name": "Npc-8-4",
+      "creator_type": 1,
+      "code": 8,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b9010008000156341210325476ddccbbaa40302010a50400000000000000a03f"
+    },
+    {
+      "name": "Npc-9-0",
+      "creator_type": 1,
+      "code": 9,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b9010009000156341210325476ddccbbaa40302010a50000000001000000a03f"
+    },
+    {
+      "name": "Npc-9-1",
+      "creator_type": 1,
+      "code": 9,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b9010009000156341210325476ddccbbaa40302010a50100000001000000a03f"
+    },
+    {
+      "name": "Npc-9-2",
+      "creator_type": 1,
+      "code": 9,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b9010009000156341210325476ddccbbaa40302010a50200000001000000a03f"
+    },
+    {
+      "name": "Npc-9-4",
+      "creator_type": 1,
+      "code": 9,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b9010009000156341210325476ddccbbaa40302010a50400000001000000a03f"
+    },
+    {
+      "name": "Npc-255-0",
+      "creator_type": 1,
+      "code": 255,
+      "trailing_type": 0,
+      "frame_hex": "23007000b3b90100ff000156341210325476ddccbbaa40302010a50000000001010000a03f"
+    },
+    {
+      "name": "Npc-255-1",
+      "creator_type": 1,
+      "code": 255,
+      "trailing_type": 1,
+      "frame_hex": "23007000b3b90100ff000156341210325476ddccbbaa40302010a50100000001010000a03f"
+    },
+    {
+      "name": "Npc-255-2",
+      "creator_type": 1,
+      "code": 255,
+      "trailing_type": 2,
+      "frame_hex": "23007000b3b90100ff000156341210325476ddccbbaa40302010a50200000001010000a03f"
+    },
+    {
+      "name": "Npc-255-4",
+      "creator_type": 1,
+      "code": 255,
+      "trailing_type": 4,
+      "frame_hex": "23007000b3b90100ff000156341210325476ddccbbaa40302010a50400000001010000a03f"
+    }
+  ]
+}

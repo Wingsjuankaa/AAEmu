@@ -443,6 +443,44 @@ Quedan fuera la excepción nativa de retirada por consulta virtual de estado 2
 (buff 10), señales, calendarios completos, combate/cadáver y recuperación parcial
 de grupos. No se anuncia `ZoneLoaded` ni ahorro de una Zone funcional.
 
+## Vigésimo incremento: contrato de señales y planes nativos
+
+`DecodeSpawnerEvent` conserva ID de placement, código unsigned, razón, creador,
+tipo final, flags y lifetime. Las dos identidades actuales preservan los campos
+de 64 bits. Se cerraron las ramas de razón y las cinco formas wire de CastAction,
+manteniendo esos datos sin inventar reglas de skill. Los inválidos no publican
+datos parciales. `PlanSignal` produce hasta cinco instrucciones por valor para
+las nueve ramas de `OnEvent`; no crea actores ni muta aún el runtime vivo.
+
+La revisión encontró dos diferencias que impiden portar los nombres C# a ciegas:
+el evento 4 cierra el handler sin llamar a retirar NPCs, y los gates de torre/
+calendario miran `Reason.Type`, no el `Type` final del productor C# actual.
+Éste conserva razón Default aunque escriba TowerDefense como tipo final.
+La ruta de torres necesita cerrar esta separación antes de cambiar su packing;
+no se alteró el productor ni se habilitó wave force para pasar pruebas.
+
+Se verificaron 21 funciones contra PE, la tabla completa de nueve eventos y
+los slots del lector binario que confirman anchos/grupos sin bytes de presencia.
+88 fixtures reproducen el escritor C# actual enlazado, resolviendo su record
+desde Game en su ruta de sólo lectura, sin copiar ni iniciar ese runtime.
+Un modelo Python independiente pasó 23.024 casos, incluidos 3.168 inválidos,
+256 códigos y ocho combinaciones de gates. Dos fuzzers nuevos, negativos de
+replay y pruebas de asignación cero cubren el ámbito acotado del nuevo núcleo.
+Véase [evidencia, reproducción y límites](spawner-signal-contract.v1.md).
+
+La suite final pasó 18 etapas, veinte fuzzers y 32 tests Python en Linux Docker,
+con nacimiento completo de 511 NPCs/16 rechazos y captura TCP independiente del
+reloj 178/179. Imagen de laboratorio reconstruida y contrastada:
+`sha256:5913d2ed10ea91aaea1cdea022a453229d966e2471d7c9f13831a040f0f21fd6`.
+El replay conservó sus fuentes y el fixture enlazado se reprodujo exactamente.
+World conserva imagen/proceso y no se reinició ni reconfiguró para este incremento;
+los 58 archivos ajenos permanecen intactos. Cero huérfanos y sin copias completas.
+
+Faltan flags de fuente, ejecutor de señales,
+creator/lifetime/aggro, persistencia, excepción de retirada y grupos parciales.
+Los perfiles vivos anteriores no aceptan señales nuevas por añadir este codec.
+No se afirma disponibilidad de juego ni ahorro de una Zone funcional.
+
 ## Fronteras pendientes de aceptación
 
 ZG-001..006 siguen en progreso. El bootstrap C# real está probado; no es aceptación
@@ -456,7 +494,8 @@ faltan AI, colisión, navegación completa y medición de ahorro de una Zone fun
 nativas y cerrar el resto de contratos mutadores y capacidades.
 No se anuncia `ZoneLoaded` para ocultar esos huecos.
 
-Siguiente: cerrar las señales y su integración con calendarios/autoridad World,
+Siguiente: conectar el ejecutor de señales con flags de fuente y ownership,
+cerrar su integración con calendarios/autoridad World,
 la excepción de retirada y recuperación parcial de spawners;
 completar navegación/collision, aggro y simulación autoritativa por capacidades;
 comparar con el nativo sólo con contenido/carga equivalentes. La arquitectura se

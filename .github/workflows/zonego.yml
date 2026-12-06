@@ -18,6 +18,7 @@ on:
       - Scripts/tests/test_aa10_zonego_native_export.py
       - AAEmu.WorldServer/AAEmu.World/Core/Zone/ZoneNpcLifetime.cs
       - Tools/AA10ZoneGoLifecycleProbe/**
+      - Tools/AA10ZoneGoSpawnerFixtures/**
       - Scripts/tests/test_aa10_initial_game_schema.py
       - SQL/aaemu_game.sql
       - SQL/updates/**
@@ -38,6 +39,7 @@ on:
       - Scripts/tests/test_aa10_zonego_native_export.py
       - AAEmu.WorldServer/AAEmu.World/Core/Zone/ZoneNpcLifetime.cs
       - Tools/AA10ZoneGoLifecycleProbe/**
+      - Tools/AA10ZoneGoSpawnerFixtures/**
       - Scripts/tests/test_aa10_initial_game_schema.py
       - SQL/aaemu_game.sql
       - SQL/updates/**

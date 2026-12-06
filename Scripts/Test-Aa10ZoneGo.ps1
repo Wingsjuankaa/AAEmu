@@ -15,6 +15,7 @@ param(
     [switch]$WithSpawnSchedule,
     [switch]$WithSourceLifecycle,
     [switch]$WithTemporalLifecycle,
+    [switch]$WithSignalContracts,
     [switch]$WithSpawnerTime,
     [switch]$WithWorldClock,
     [switch]$WithWorldIntegration
@@ -270,6 +271,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Source spawner scheduling offline proof failed.' }
         $stages.Add('all-source-spawner-delays-and-independent-bounded-scheduling-replay')
     }
+    if ($WithSignalContracts) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoSignalProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Native spawner signal decode and offline planning proof failed.' }
+        $stages.Add('native-signal-envelope-reasons-nine-branch-offline-plans-and-current-csharp-writer')
+    }
     if ($WithSpawnerTime) {
         & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoTimeProof.py')
         if ($LASTEXITCODE -ne 0) { throw 'Source spawner time predicate proof failed.' }
@@ -317,6 +323,7 @@ finally {
         with_offline_spawn_scheduling = [bool]$WithSpawnSchedule
         with_live_source_lifecycle = [bool]$WithSourceLifecycle
         with_controlled_temporal_lifecycle = [bool]$WithTemporalLifecycle
+        with_offline_signal_contracts = [bool]$WithSignalContracts
         with_offline_spawner_time_predicates = [bool]$WithSpawnerTime
         with_world_clock_and_independent_capture = [bool]$WithWorldClock
         copied_full_clients_or_databases = 0; changed_existing_service_lifecycle = $false
