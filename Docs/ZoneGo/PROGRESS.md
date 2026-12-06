@@ -923,6 +923,26 @@ son propuestas derivadas del análisis, no capturas de ejecución nativa. El
 estado MXCSR runtime y la selección entre áreas solapadas no quedan aceptados.
 Esto todavía no habilita consultas de waypoint ni gameplay.
 
+## Incremento 30: consulta archivada IEEE, sin activar navegación
+
+`ContainsArchivedModifierIEEE` consulta un modifier sobre el buffer compartido
+con bbox y pasos float32 derivados de instrucciones. Mantiene explícitos el
+perfil IEEE, el rechazo adicional de intermedios no finitos y los gates de
+MXCSR, offsets, IDs, selección entre áreas y física. No tiene callers en worker.
+[Alcance y método](archived-area-query-ieee-lab.v1.md).
+
+Pasan 47 vectores propuestos desde análisis, negativos, subnormales, overflow,
+inmutabilidad y concurrencia. El nuevo fuzzer pasó 209.383 casos en cinco
+segundos; el benchmark sintético obtuvo cero asignaciones. Hay revisión
+independiente y verificación de los hashes congelados.
+
+Se aceptó con seis etapas focalizadas: tests/vet de todo el módulo, build,
+ocho sesiones TCP, cotejo retail de áreas y rutas con terreno real en World
+privado. Un argumento incorrecto del ejecutor inicial de smoke se corrigió,
+conservando su fallo y los pasos previos exitosos. No es otro pase general de
+36 etapas ni una prueba de transitabilidad waypoint. Worker `00bcd1d1...`;
+World privado sigue en `46ceadb8...`. No se habilitó una capacidad de gameplay.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

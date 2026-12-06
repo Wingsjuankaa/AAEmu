@@ -30,10 +30,13 @@ conserva NavigationType de 16 bits y corrige el encabezado del modifier en C#.
 El [lector AreaBlock](../Docs/ZoneGo/portable-area-block.v1.md) comparte un buffer
 verificado sin objetos por punto. El inspector `zoneareas` compara su proyección
 íntegra con Python y C#; el perfil Prefix conserva cualquier resto como UNKNOWN.
-Esto decodifica datos y no habilita aún consultas espaciales ni waypoints.
+El decoder no activa consultas del mundo ni waypoints.
 Una [medición de heap retenido](../Docs/ZoneGo/area-reader-memory.v1.md) compara
 ambos lectores con inputs incluidos y tres procesos nuevos por lenguaje;
 no extrapola esos resultados a la RAM de una Zone.
+La [consulta IEEE de un modifier archivado](../Docs/ZoneGo/archived-area-query-ieee-lab.v1.md)
+añade una primitiva sin callers en el worker; mantiene pendientes MXCSR retail,
+instancias trasladadas, selección de áreas y física.
 
 Las [consultas experimentales de terreno](../Docs/ZoneGo/terrain-source-surface.v1.md)
 conservan las rejillas originales y comparten un buffer por celda. Se verificaron

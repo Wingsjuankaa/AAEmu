@@ -1,0 +1,2191 @@
+{
+  "xy_cases": [
+    {
+      "label": "square/interior",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        2,
+        2
+      ],
+      "point_xy_bits": [
+        "40000000",
+        "40000000"
+      ],
+      "expected": true,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            1,
+            2
+          ],
+          "y_interval_active": true,
+          "crossing_x": 4.0,
+          "toggle": true
+        },
+        {
+          "edge": [
+            2,
+            3
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            3,
+            0
+          ],
+          "y_interval_active": true,
+          "crossing_x": 0.0,
+          "toggle": false
+        }
+      ]
+    },
+    {
+      "label": "square/left_edge",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        0,
+        2
+      ],
+      "point_xy_bits": [
+        "00000000",
+        "40000000"
+      ],
+      "expected": true,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            1,
+            2
+          ],
+          "y_interval_active": true,
+          "crossing_x": 4.0,
+          "toggle": true
+        },
+        {
+          "edge": [
+            2,
+            3
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            3,
+            0
+          ],
+          "y_interval_active": true,
+          "crossing_x": 0.0,
+          "toggle": false
+        }
+      ]
+    },
+    {
+      "label": "square/right_edge",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        4,
+        2
+      ],
+      "point_xy_bits": [
+        "40800000",
+        "40000000"
+      ],
+      "expected": false,
+      "edge_trace": []
+    },
+    {
+      "label": "square/bottom_edge",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        2,
+        0
+      ],
+      "point_xy_bits": [
+        "40000000",
+        "00000000"
+      ],
+      "expected": true,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            1,
+            2
+          ],
+          "y_interval_active": true,
+          "crossing_x": 4.0,
+          "toggle": true
+        },
+        {
+          "edge": [
+            2,
+            3
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            3,
+            0
+          ],
+          "y_interval_active": true,
+          "crossing_x": 0.0,
+          "toggle": false
+        }
+      ]
+    },
+    {
+      "label": "square/top_edge",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        2,
+        4
+      ],
+      "point_xy_bits": [
+        "40000000",
+        "40800000"
+      ],
+      "expected": false,
+      "edge_trace": []
+    },
+    {
+      "label": "square/min_vertex",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        0,
+        0
+      ],
+      "point_xy_bits": [
+        "00000000",
+        "00000000"
+      ],
+      "expected": true,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            1,
+            2
+          ],
+          "y_interval_active": true,
+          "crossing_x": 4.0,
+          "toggle": true
+        },
+        {
+          "edge": [
+            2,
+            3
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            3,
+            0
+          ],
+          "y_interval_active": true,
+          "crossing_x": 0.0,
+          "toggle": false
+        }
+      ]
+    },
+    {
+      "label": "square/max_x_vertex",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        4,
+        0
+      ],
+      "point_xy_bits": [
+        "40800000",
+        "00000000"
+      ],
+      "expected": false,
+      "edge_trace": []
+    },
+    {
+      "label": "square/max_y_vertex",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        0,
+        4
+      ],
+      "point_xy_bits": [
+        "00000000",
+        "40800000"
+      ],
+      "expected": false,
+      "edge_trace": []
+    },
+    {
+      "label": "square/immediately_below_max_x",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        3.999999761581421,
+        2
+      ],
+      "point_xy_bits": [
+        "407fffff",
+        "40000000"
+      ],
+      "expected": true,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            1,
+            2
+          ],
+          "y_interval_active": true,
+          "crossing_x": 4.0,
+          "toggle": true
+        },
+        {
+          "edge": [
+            2,
+            3
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            3,
+            0
+          ],
+          "y_interval_active": true,
+          "crossing_x": 0.0,
+          "toggle": false
+        }
+      ]
+    },
+    {
+      "label": "square/below_min_x",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        -0.25,
+        2
+      ],
+      "point_xy_bits": [
+        "be800000",
+        "40000000"
+      ],
+      "expected": false,
+      "edge_trace": []
+    },
+    {
+      "label": "square/reversed_exact_coordinates",
+      "polygon": [
+        [
+          0,
+          4
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        2,
+        2
+      ],
+      "point_xy_bits": [
+        "40000000",
+        "40000000"
+      ],
+      "expected": true,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            1,
+            2
+          ],
+          "y_interval_active": true,
+          "crossing_x": 4.0,
+          "toggle": true
+        },
+        {
+          "edge": [
+            2,
+            3
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            3,
+            0
+          ],
+          "y_interval_active": true,
+          "crossing_x": 0.0,
+          "toggle": false
+        }
+      ]
+    },
+    {
+      "label": "square/repeated_closing_point",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        2,
+        2
+      ],
+      "point_xy_bits": [
+        "40000000",
+        "40000000"
+      ],
+      "expected": true,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            1,
+            2
+          ],
+          "y_interval_active": true,
+          "crossing_x": 4.0,
+          "toggle": true
+        },
+        {
+          "edge": [
+            2,
+            3
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            3,
+            4
+          ],
+          "y_interval_active": true,
+          "crossing_x": 0.0,
+          "toggle": false
+        },
+        {
+          "edge": [
+            4,
+            0
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        }
+      ]
+    },
+    {
+      "label": "triangle/diagonal_edge_strict_x",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        2,
+        2
+      ],
+      "point_xy_bits": [
+        "40000000",
+        "40000000"
+      ],
+      "expected": false,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            1,
+            2
+          ],
+          "y_interval_active": true,
+          "crossing_x": 2.0,
+          "toggle": false
+        },
+        {
+          "edge": [
+            2,
+            0
+          ],
+          "y_interval_active": true,
+          "crossing_x": 0.0,
+          "toggle": false
+        }
+      ]
+    },
+    {
+      "label": "triangle/one_ulp_before_diagonal",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        1.9999998807907104,
+        2
+      ],
+      "point_xy_bits": [
+        "3fffffff",
+        "40000000"
+      ],
+      "expected": true,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            1,
+            2
+          ],
+          "y_interval_active": true,
+          "crossing_x": 2.0,
+          "toggle": true
+        },
+        {
+          "edge": [
+            2,
+            0
+          ],
+          "y_interval_active": true,
+          "crossing_x": 0.0,
+          "toggle": false
+        }
+      ]
+    },
+    {
+      "label": "triangle/one_ulp_after_diagonal",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        2.000000238418579,
+        2
+      ],
+      "point_xy_bits": [
+        "40000001",
+        "40000000"
+      ],
+      "expected": false,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            1,
+            2
+          ],
+          "y_interval_active": true,
+          "crossing_x": 2.0,
+          "toggle": false
+        },
+        {
+          "edge": [
+            2,
+            0
+          ],
+          "y_interval_active": true,
+          "crossing_x": 0.0,
+          "toggle": false
+        }
+      ]
+    },
+    {
+      "label": "triangle/left_edge",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        0,
+        2
+      ],
+      "point_xy_bits": [
+        "00000000",
+        "40000000"
+      ],
+      "expected": true,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            1,
+            2
+          ],
+          "y_interval_active": true,
+          "crossing_x": 2.0,
+          "toggle": true
+        },
+        {
+          "edge": [
+            2,
+            0
+          ],
+          "y_interval_active": true,
+          "crossing_x": 0.0,
+          "toggle": false
+        }
+      ]
+    },
+    {
+      "label": "triangle/interior",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        1,
+        1
+      ],
+      "point_xy_bits": [
+        "3f800000",
+        "3f800000"
+      ],
+      "expected": true,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            1,
+            2
+          ],
+          "y_interval_active": true,
+          "crossing_x": 3.0,
+          "toggle": true
+        },
+        {
+          "edge": [
+            2,
+            0
+          ],
+          "y_interval_active": true,
+          "crossing_x": 0.0,
+          "toggle": false
+        }
+      ]
+    },
+    {
+      "label": "triangle/reversed_exact_diagonal",
+      "polygon": [
+        [
+          0,
+          4
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        2,
+        2
+      ],
+      "point_xy_bits": [
+        "40000000",
+        "40000000"
+      ],
+      "expected": false,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "y_interval_active": true,
+          "crossing_x": 2.0,
+          "toggle": false
+        },
+        {
+          "edge": [
+            1,
+            2
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            2,
+            0
+          ],
+          "y_interval_active": true,
+          "crossing_x": 0.0,
+          "toggle": false
+        }
+      ]
+    },
+    {
+      "label": "concave/notch",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        2,
+        3
+      ],
+      "point_xy_bits": [
+        "40000000",
+        "40400000"
+      ],
+      "expected": false,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            1,
+            2
+          ],
+          "y_interval_active": true,
+          "crossing_x": 4.0,
+          "toggle": true
+        },
+        {
+          "edge": [
+            2,
+            3
+          ],
+          "y_interval_active": true,
+          "crossing_x": 3.0,
+          "toggle": true
+        },
+        {
+          "edge": [
+            3,
+            4
+          ],
+          "y_interval_active": true,
+          "crossing_x": 1.0,
+          "toggle": false
+        },
+        {
+          "edge": [
+            4,
+            0
+          ],
+          "y_interval_active": true,
+          "crossing_x": 0.0,
+          "toggle": false
+        }
+      ]
+    },
+    {
+      "label": "concave/left_wing",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        0.5,
+        3
+      ],
+      "point_xy_bits": [
+        "3f000000",
+        "40400000"
+      ],
+      "expected": true,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            1,
+            2
+          ],
+          "y_interval_active": true,
+          "crossing_x": 4.0,
+          "toggle": true
+        },
+        {
+          "edge": [
+            2,
+            3
+          ],
+          "y_interval_active": true,
+          "crossing_x": 3.0,
+          "toggle": true
+        },
+        {
+          "edge": [
+            3,
+            4
+          ],
+          "y_interval_active": true,
+          "crossing_x": 1.0,
+          "toggle": true
+        },
+        {
+          "edge": [
+            4,
+            0
+          ],
+          "y_interval_active": true,
+          "crossing_x": 0.0,
+          "toggle": false
+        }
+      ]
+    },
+    {
+      "label": "self_crossing/lower_lobe",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          4,
+          0
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        2,
+        1
+      ],
+      "point_xy_bits": [
+        "40000000",
+        "3f800000"
+      ],
+      "expected": true,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "y_interval_active": true,
+          "crossing_x": 1.0,
+          "toggle": false
+        },
+        {
+          "edge": [
+            1,
+            2
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            2,
+            3
+          ],
+          "y_interval_active": true,
+          "crossing_x": 3.0,
+          "toggle": true
+        },
+        {
+          "edge": [
+            3,
+            0
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        }
+      ]
+    },
+    {
+      "label": "self_crossing/exact_intersection",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          0,
+          4
+        ],
+        [
+          4,
+          0
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        2,
+        2
+      ],
+      "point_xy_bits": [
+        "40000000",
+        "40000000"
+      ],
+      "expected": false,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "y_interval_active": true,
+          "crossing_x": 2.0,
+          "toggle": false
+        },
+        {
+          "edge": [
+            1,
+            2
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            2,
+            3
+          ],
+          "y_interval_active": true,
+          "crossing_x": 2.0,
+          "toggle": false
+        },
+        {
+          "edge": [
+            3,
+            0
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        }
+      ]
+    },
+    {
+      "label": "empty/explicit_nonempty_bbox",
+      "polygon": [],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        2,
+        2
+      ],
+      "point_xy_bits": [
+        "40000000",
+        "40000000"
+      ],
+      "expected": false,
+      "edge_trace": []
+    },
+    {
+      "label": "one_point/explicit_nonempty_bbox",
+      "polygon": [
+        [
+          2,
+          2
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        2,
+        2
+      ],
+      "point_xy_bits": [
+        "40000000",
+        "40000000"
+      ],
+      "expected": false,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            0
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        }
+      ]
+    },
+    {
+      "label": "two_point/exact_diagonal",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        1,
+        2
+      ],
+      "point_xy_bits": [
+        "3f800000",
+        "40000000"
+      ],
+      "expected": false,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "y_interval_active": true,
+          "crossing_x": 2.0,
+          "toggle": true
+        },
+        {
+          "edge": [
+            1,
+            0
+          ],
+          "y_interval_active": true,
+          "crossing_x": 2.0,
+          "toggle": true
+        }
+      ]
+    },
+    {
+      "label": "collinear/exact_diagonal",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          4,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        0,
+        1
+      ],
+      "point_xy_bits": [
+        "00000000",
+        "3f800000"
+      ],
+      "expected": false,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "y_interval_active": true,
+          "crossing_x": 1.0,
+          "toggle": true
+        },
+        {
+          "edge": [
+            1,
+            2
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            2,
+            0
+          ],
+          "y_interval_active": true,
+          "crossing_x": 1.0,
+          "toggle": true
+        }
+      ]
+    },
+    {
+      "label": "bbox/zero_x_extent",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        0,
+        0,
+        0,
+        4
+      ],
+      "point_xy": [
+        0,
+        2
+      ],
+      "point_xy_bits": [
+        "00000000",
+        "40000000"
+      ],
+      "expected": false,
+      "edge_trace": []
+    },
+    {
+      "label": "bbox/inverted_x_extent",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        4,
+        0,
+        0,
+        4
+      ],
+      "point_xy": [
+        2,
+        2
+      ],
+      "point_xy_bits": [
+        "40000000",
+        "40000000"
+      ],
+      "expected": false,
+      "edge_trace": []
+    },
+    {
+      "label": "bbox/rejects_even_if_polygon_contains",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": [
+        3,
+        0,
+        4,
+        4
+      ],
+      "point_xy": [
+        2,
+        2
+      ],
+      "point_xy_bits": [
+        "40000000",
+        "40000000"
+      ],
+      "expected": false,
+      "edge_trace": []
+    },
+    {
+      "label": "optional_bbox/null_exact_square",
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          0,
+          4
+        ]
+      ],
+      "bbox_explicit": null,
+      "point_xy": [
+        2,
+        2
+      ],
+      "point_xy_bits": [
+        "40000000",
+        "40000000"
+      ],
+      "expected": true,
+      "edge_trace": [
+        {
+          "edge": [
+            0,
+            1
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            1,
+            2
+          ],
+          "y_interval_active": true,
+          "crossing_x": 4.0,
+          "toggle": true
+        },
+        {
+          "edge": [
+            2,
+            3
+          ],
+          "y_interval_active": false,
+          "crossing_x": null,
+          "toggle": false
+        },
+        {
+          "edge": [
+            3,
+            0
+          ],
+          "y_interval_active": true,
+          "crossing_x": 0.0,
+          "toggle": false
+        }
+      ]
+    }
+  ],
+  "z_cases": [
+    {
+      "label": "height_zero_disables_Z",
+      "height": 0,
+      "height_bits": "00000000",
+      "z": 1000,
+      "z_bits": "447a0000",
+      "min_z": 100,
+      "max_z": 110,
+      "xy_point": [
+        2,
+        2
+      ],
+      "expected": true
+    },
+    {
+      "label": "height_negative_disables_Z",
+      "height": -1,
+      "height_bits": "bf800000",
+      "z": 1000,
+      "z_bits": "447a0000",
+      "min_z": 100,
+      "max_z": 110,
+      "xy_point": [
+        2,
+        2
+      ],
+      "expected": true
+    },
+    {
+      "label": "height_prev_epsilon_disables_Z",
+      "height": 9.99999883788405e-06,
+      "height_bits": "3727c5ab",
+      "z": 1000,
+      "z_bits": "447a0000",
+      "min_z": 100,
+      "max_z": 110,
+      "xy_point": [
+        2,
+        2
+      ],
+      "expected": true
+    },
+    {
+      "label": "height_exact_epsilon_disables_Z",
+      "height": 9.999999747378752e-06,
+      "height_bits": "3727c5ac",
+      "z": 1000,
+      "z_bits": "447a0000",
+      "min_z": 100,
+      "max_z": 110,
+      "xy_point": [
+        2,
+        2
+      ],
+      "expected": true
+    },
+    {
+      "label": "height_next_epsilon_enables_Z",
+      "height": 1.0000000656873453e-05,
+      "height_bits": "3727c5ad",
+      "z": 1000,
+      "z_bits": "447a0000",
+      "min_z": 100,
+      "max_z": 110,
+      "xy_point": [
+        2,
+        2
+      ],
+      "expected": false
+    },
+    {
+      "label": "z_exact_min_inclusive",
+      "height": 1,
+      "height_bits": "3f800000",
+      "z": 100,
+      "z_bits": "42c80000",
+      "min_z": 100,
+      "max_z": 110,
+      "xy_point": [
+        2,
+        2
+      ],
+      "expected": true
+    },
+    {
+      "label": "z_exact_max_inclusive",
+      "height": 1,
+      "height_bits": "3f800000",
+      "z": 110,
+      "z_bits": "42dc0000",
+      "min_z": 100,
+      "max_z": 110,
+      "xy_point": [
+        2,
+        2
+      ],
+      "expected": true
+    },
+    {
+      "label": "z_before_min",
+      "height": 1,
+      "height_bits": "3f800000",
+      "z": 99.99999237060547,
+      "z_bits": "42c7ffff",
+      "min_z": 100,
+      "max_z": 110,
+      "xy_point": [
+        2,
+        2
+      ],
+      "expected": false
+    },
+    {
+      "label": "z_after_max",
+      "height": 1,
+      "height_bits": "3f800000",
+      "z": 110.00000762939453,
+      "z_bits": "42dc0001",
+      "min_z": 100,
+      "max_z": 110,
+      "xy_point": [
+        2,
+        2
+      ],
+      "expected": false
+    },
+    {
+      "label": "z_equal_limits",
+      "height": 1,
+      "height_bits": "3f800000",
+      "z": 100,
+      "z_bits": "42c80000",
+      "min_z": 100,
+      "max_z": 100,
+      "xy_point": [
+        2,
+        2
+      ],
+      "expected": true
+    },
+    {
+      "label": "z_inverted_limits",
+      "height": 1,
+      "height_bits": "3f800000",
+      "z": 105,
+      "z_bits": "42d20000",
+      "min_z": 110,
+      "max_z": 100,
+      "xy_point": [
+        2,
+        2
+      ],
+      "expected": false
+    }
+  ],
+  "bbox_cases": [
+    {
+      "label": "empty_keeps_finite_seeds",
+      "points": [],
+      "point_bits": [],
+      "expected_min": [
+        9999999.0,
+        9999999.0,
+        9999999.0
+      ],
+      "expected_max": [
+        -9999999.0,
+        -9999999.0,
+        -9999999.0
+      ],
+      "expected_min_bits": [
+        "4b18967f",
+        "4b18967f",
+        "4b18967f"
+      ],
+      "expected_max_bits": [
+        "cb18967f",
+        "cb18967f",
+        "cb18967f"
+      ]
+    },
+    {
+      "label": "normal_square",
+      "points": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          4,
+          0,
+          0
+        ],
+        [
+          4,
+          4,
+          0
+        ],
+        [
+          0,
+          4,
+          0
+        ]
+      ],
+      "point_bits": [
+        [
+          "00000000",
+          "00000000",
+          "00000000"
+        ],
+        [
+          "40800000",
+          "00000000",
+          "00000000"
+        ],
+        [
+          "40800000",
+          "40800000",
+          "00000000"
+        ],
+        [
+          "00000000",
+          "40800000",
+          "00000000"
+        ]
+      ],
+      "expected_min": [
+        0,
+        0,
+        0
+      ],
+      "expected_max": [
+        4,
+        4,
+        0
+      ],
+      "expected_min_bits": [
+        "00000000",
+        "00000000",
+        "00000000"
+      ],
+      "expected_max_bits": [
+        "40800000",
+        "40800000",
+        "00000000"
+      ]
+    },
+    {
+      "label": "all_points_above_positive_seed",
+      "points": [
+        [
+          10000000,
+          10000002,
+          10000004
+        ],
+        [
+          10000010,
+          10000012,
+          10000014
+        ]
+      ],
+      "point_bits": [
+        [
+          "4b189680",
+          "4b189682",
+          "4b189684"
+        ],
+        [
+          "4b18968a",
+          "4b18968c",
+          "4b18968e"
+        ]
+      ],
+      "expected_min": [
+        9999999.0,
+        9999999.0,
+        9999999.0
+      ],
+      "expected_max": [
+        10000010,
+        10000012,
+        10000014
+      ],
+      "expected_min_bits": [
+        "4b18967f",
+        "4b18967f",
+        "4b18967f"
+      ],
+      "expected_max_bits": [
+        "4b18968a",
+        "4b18968c",
+        "4b18968e"
+      ]
+    },
+    {
+      "label": "all_points_below_negative_seed",
+      "points": [
+        [
+          -10000000,
+          -10000002,
+          -10000004
+        ],
+        [
+          -10000010,
+          -10000012,
+          -10000014
+        ]
+      ],
+      "point_bits": [
+        [
+          "cb189680",
+          "cb189682",
+          "cb189684"
+        ],
+        [
+          "cb18968a",
+          "cb18968c",
+          "cb18968e"
+        ]
+      ],
+      "expected_min": [
+        -10000010,
+        -10000012,
+        -10000014
+      ],
+      "expected_max": [
+        -9999999.0,
+        -9999999.0,
+        -9999999.0
+      ],
+      "expected_min_bits": [
+        "cb18968a",
+        "cb18968c",
+        "cb18968e"
+      ],
+      "expected_max_bits": [
+        "cb18967f",
+        "cb18967f",
+        "cb18967f"
+      ]
+    },
+    {
+      "label": "equal_zeros_last_negative_positive_negative",
+      "points": [
+        [
+          0.0,
+          -0.0,
+          0.0
+        ],
+        [
+          -0.0,
+          0.0,
+          -0.0
+        ]
+      ],
+      "point_bits": [
+        [
+          "00000000",
+          "80000000",
+          "00000000"
+        ],
+        [
+          "80000000",
+          "00000000",
+          "80000000"
+        ]
+      ],
+      "expected_min": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "expected_max": [
+        -0.0,
+        0.0,
+        -0.0
+      ],
+      "expected_min_bits": [
+        "80000000",
+        "00000000",
+        "80000000"
+      ],
+      "expected_max_bits": [
+        "80000000",
+        "00000000",
+        "80000000"
+      ]
+    },
+    {
+      "label": "equal_zeros_last_positive_negative_positive",
+      "points": [
+        [
+          -0.0,
+          0.0,
+          -0.0
+        ],
+        [
+          0.0,
+          -0.0,
+          0.0
+        ]
+      ],
+      "point_bits": [
+        [
+          "80000000",
+          "00000000",
+          "80000000"
+        ],
+        [
+          "00000000",
+          "80000000",
+          "00000000"
+        ]
+      ],
+      "expected_min": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "expected_max": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "expected_min_bits": [
+        "00000000",
+        "80000000",
+        "00000000"
+      ],
+      "expected_max_bits": [
+        "00000000",
+        "80000000",
+        "00000000"
+      ]
+    }
+  ],
+  "profile": "instruction-derived-proposed-vectors-not-native-captures"
+}
