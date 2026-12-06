@@ -511,6 +511,11 @@
     "native_time_string_references_verified": 25,
     "native_time_string_bytes_verified": 1594,
     "native_time_two_exports_identical": true,
-    "live_spawner_clock_or_events_accepted": false
+    "live_spawner_clock_or_events_accepted": false,
+    "clock_protocol_frontier": "clock-contract-frontier.v1.md",
+    "clock_codec_implemented": true,
+    "clock_codec_worker_consumer_implemented": false,
+    "clock_advance_tick_contract_closed": false,
+    "pause_requested_after_current_increment": true
   }
 }

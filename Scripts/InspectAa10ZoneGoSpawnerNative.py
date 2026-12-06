@@ -26,14 +26,20 @@ EXPECTED_SHA = "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--addresses", nargs="+", help="explicit Ghidra virtual addresses to decompile")
+    parser.add_argument("--symbols-match", nargs="+", help="bounded literal symbol/string filters instead of the default spawner inventory")
     args = parser.parse_args()
     sources = (Path(__file__), REPO / "Scripts/VerifyAa10ZoneGoNativeExport.py", REPO / "Tools/AA10ZoneGoNativeFrontier/ZoneGoSpawnerFrontier.java")
     source_hashes = {str(p.relative_to(REPO)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources}
+    if args.addresses and args.symbols_match:
+        raise ValueError("Select decompilation or symbol filtering, not both")
+    if args.symbols_match and (len(args.symbols_match) > 16 or any(not 2 <= len(s) <= 100 or not s.isascii() for s in args.symbols_match)):
+        raise ValueError("Use up to 16 ASCII literal filters, 2..100 characters each")
     if args.addresses and any(not re.fullmatch(r"(?:0x)?[0-9a-fA-F]{6,16}", a) for a in args.addresses):
         raise ValueError("Pass explicit hexadecimal addresses")
     OUT.mkdir(parents=True, exist_ok=True)
     phase = "decompile" if args.addresses else "symbols"
-    key = phase + ("-" + hashlib.sha256(" ".join(args.addresses).encode()).hexdigest()[:10] if args.addresses else "")
+    query = args.addresses or args.symbols_match or []
+    key = phase + ("-" + hashlib.sha256(" ".join(query).encode()).hexdigest()[:10] if query else "")
     name = "aaemu10-zonego-native-frontier"
     existing = subprocess.run(["docker", "ps", "-aq", "--filter", "name=^/" + name + "$"], capture_output=True, check=True).stdout
     if existing.strip():
@@ -48,7 +54,7 @@ def main():
                "-v", str(OUT) + ":/out", IMAGE, "bash", "/ghidra/support/analyzeHeadless", "/tmp", "ZoneGoFrontier",
                "-readOnly", "-noanalysis", "-scriptPath", "/owned",
                "-scriptlog", "/out/" + key + "-script.log", "-log", "/out/" + key + "-analysis.log",
-               "-postScript", "ZoneGoSpawnerFrontier.java", "/out/" + key + ".json", phase, *(args.addresses or [])]
+               "-postScript", "ZoneGoSpawnerFrontier.java", "/out/" + key + ".json", phase, *query]
     with (OUT / (key + "-stdout.log")).open("wb") as log:
         process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
                                    **({"creationflags": subprocess.CREATE_NO_WINDOW} if hasattr(subprocess, "CREATE_NO_WINDOW") else {}))
@@ -69,6 +75,7 @@ def main():
                 "project": str(PROJECT), "project_read_only": True, "automatic_analysis": False,
                 "full_project_or_client_copies": 0, "game_dll_executed": False,
                 "requested_addresses": args.addresses or [],
+                "symbol_filters": args.symbols_match or [],
                 "instruction_verification": verified,
                 "tool_sha256": source_hashes,
                 "ghidra_properties_sha256": hashlib.sha256((GHIDRA / "Ghidra/application.properties").read_bytes()).hexdigest(),

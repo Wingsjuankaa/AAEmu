@@ -21,16 +21,23 @@ public class ZoneGoSpawnerFrontier extends GhidraScript {
     @Override public void run() throws Exception {
         String[] args = getScriptArgs();
         if (args.length < 2) throw new IllegalArgumentException("output.json phase [addresses]");
-        DefaultProjectData view = new DefaultProjectData(new ProjectLocator("/project", "AA10ZoneServer"), false, false);
+        boolean engineImport = args[1].equals("engine");
+        boolean engine = engineImport || args[1].equals("engine-view");
+        DefaultProjectData view = engineImport ? null : new DefaultProjectData(new ProjectLocator("/project", engine ? "ZoneGoEngineClock" : "AA10ZoneServer"), false, false);
         Program program = null;
         try {
-            List<DomainFile> all = new ArrayList<>();
-            files(view.getRootFolder(), all);
-            for (DomainFile file : all) println("ZONEGO_PROJECT_FILE " + file.getPathname());
-            DomainFile target = all.stream().filter(f -> f.getName().equals("x2game-dev_dedicate.dll")).findFirst()
-                .orElseThrow(() -> new IllegalStateException("Expected dedicate program missing"));
-            program = (Program) target.getReadOnlyDomainObject(this, DomainFile.DEFAULT_VERSION, monitor);
-            String expected = "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a";
+            if (engineImport) {
+                program = currentProgram;
+                if (program == null || !program.getName().equals("cry3dengine_dedicate.dll")) throw new IllegalStateException("Expected ephemeral engine import");
+            } else {
+                List<DomainFile> all = new ArrayList<>();
+                files(view.getRootFolder(), all);
+                for (DomainFile file : all) println("ZONEGO_PROJECT_FILE " + file.getPathname());
+                DomainFile target = all.stream().filter(f -> f.getName().equals(engine ? "cry3dengine_dedicate.dll" : "x2game-dev_dedicate.dll")).findFirst()
+                    .orElseThrow(() -> new IllegalStateException("Expected dedicate program missing"));
+                program = (Program) target.getReadOnlyDomainObject(this, DomainFile.DEFAULT_VERSION, monitor);
+            }
+            String expected = engine ? "5e22f8338d6e146939f4f22fc0531d78c7c2313547a1863cadb2cb5e3b8d3caf" : "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a";
             if (!expected.equalsIgnoreCase(program.getExecutableSHA256()))
                 throw new IllegalStateException("Unexpected analyzed binary SHA256: " + program.getExecutableSHA256());
             Map<String,Object> result = new LinkedHashMap<>();
@@ -39,7 +46,9 @@ public class ZoneGoSpawnerFrontier extends GhidraScript {
             result.put("language", program.getLanguageID().toString());
             result.put("base", program.getImageBase().toString());
             result.put("function_count", program.getFunctionManager().getFunctionCount());
-            result.put("project_read_only", true);
+            result.put("project_read_only", !engineImport);
+            result.put("engine_import", engineImport);
+            result.put("owned_engine_project", engine);
             if (args[1].equals("symbols")) {
                 List<Object> matches = new ArrayList<>();
                 SymbolIterator symbols = program.getSymbolTable().getAllSymbols(true);
@@ -49,7 +58,12 @@ public class ZoneGoSpawnerFrontier extends GhidraScript {
                     String lower = name.toLowerCase(Locale.ROOT);
                     Data data = program.getListing().getDataAt(s.getAddress());
                     String literal = data != null && data.getValue() instanceof String ? (String) data.getValue() : "";
-                    if (lower.contains("npcspawner") || lower.contains("npcgroup") || lower.contains("zwspawnnpc") || lower.contains("wznpcstate") || lower.contains("npc_group") || lower.contains("formation_offset") || lower.contains("is_move_leader") || lower.contains("is_leader") || literal.contains("FROM npc_spawners")) {
+                    boolean selected = lower.contains("npcspawner") || lower.contains("npcgroup") || lower.contains("zwspawnnpc") || lower.contains("wznpcstate") || lower.contains("npc_group") || lower.contains("formation_offset") || lower.contains("is_move_leader") || lower.contains("is_leader") || literal.contains("FROM npc_spawners");
+                    if (args.length > 2) {
+                        selected = false;
+                        for (int i=2; i<args.length; i++) if (lower.contains(args[i].toLowerCase(Locale.ROOT)) || literal.toLowerCase(Locale.ROOT).contains(args[i].toLowerCase(Locale.ROOT))) selected = true;
+                    }
+                    if (selected) {
                         Map<String,Object> match = new TreeMap<>();
                         match.put("address", s.getAddress().toString());
                         match.put("name", name);
@@ -71,7 +85,7 @@ public class ZoneGoSpawnerFrontier extends GhidraScript {
                     }
                 }
                 result.put("symbols", matches);
-            } else if (args[1].equals("decompile")) {
+            } else if (args[1].equals("decompile") || engine) {
                 List<Object> functions = new ArrayList<>();
                 DecompInterface decompiler = new DecompInterface();
                 try {
@@ -102,9 +116,16 @@ public class ZoneGoSpawnerFrontier extends GhidraScript {
                             }
                         }
                         List<String> callees = f.getCalledFunctions(monitor).stream().map(c -> c.getEntryPoint().toString()).sorted().toList();
+                        List<Object> callers = new ArrayList<>();
+                        ReferenceIterator incoming = program.getReferenceManager().getReferencesTo(f.getEntryPoint());
+                        while (incoming.hasNext()) {
+                            Reference ref = incoming.next();
+                            Function caller = program.getFunctionManager().getFunctionContaining(ref.getFromAddress());
+                            if (caller != null) callers.add(new TreeMap<>(Map.of("from",ref.getFromAddress().toString(),"function",caller.getEntryPoint().toString(),"type",ref.getReferenceType().toString())));
+                        }
                         functions.add(new TreeMap<>(Map.of("entry",f.getEntryPoint().toString(),
                             "rva",Long.toHexString(f.getEntryPoint().subtract(program.getImageBase())),
-                            "name",f.getName(true),"pseudo",d.getDecompiledFunction().getC(),"instructions",assembly,"strings",strings,"callees",callees,"referenced_bytes",referencedBytes)));
+                            "name",f.getName(true),"pseudo",d.getDecompiledFunction().getC(),"instructions",assembly,"strings",strings,"callees",callees,"referenced_bytes",referencedBytes,"callers",callers)));
                     }
                 } finally { decompiler.dispose(); }
                 result.put("functions", functions);
@@ -112,8 +133,10 @@ public class ZoneGoSpawnerFrontier extends GhidraScript {
             Files.writeString(Path.of(args[0]), new GsonBuilder().serializeNulls().setPrettyPrinting().create().toJson(result)+"\n", StandardCharsets.UTF_8);
             println("ZONEGO_NATIVE_IDENTITY sha256=" + expected);
         } finally {
-            if (program != null) program.release(this);
-            view.close();
+            if (view != null) {
+                if (program != null) program.release(this);
+                view.close();
+            }
         }
     }
 }

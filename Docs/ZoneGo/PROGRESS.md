@@ -1,6 +1,6 @@
 # Continuidad ZoneGo
 
-Actualización: 2026-12-06. Objetivo autónomo activo por petición del usuario.
+Actualización: 2026-12-06. Pausa solicitada por el usuario al cerrar el incremento actual; no reanudar sin su indicación.
 
 ## Entregado en el primer incremento
 
@@ -271,6 +271,24 @@ contabilizados, cero sesiones o mirrors huérfanos. Worker de laboratorio
 World privado conserva su imagen `8f24dfdc…`. No se reinició el World ni el stack
 normal. El pase anterior fue descartado por una edición de test durante el replay;
 el pase final se hizo con fuentes estables y trazabilidad verificada.
+
+## Decimocuarto incremento: codec y frontera del reloj antes de la pausa
+
+Se cerró el codec de tres mensajes WZ de reloj y dos cuerpos ZW, con fixtures C#,
+truncados/no finitos y un duodécimo fuzzer (189.815 casos). Tests/vet de todo el
+módulo Go pasaron en Docker. El codec aún no tiene consumidor en el worker.
+
+Se siguieron callbacks nativos hasta setters/getters, corrección de hora simple,
+aplicación detallada y el constructor del spawner (hora anterior inicial cero).
+La autoridad consultada por x2game es `TimeOfDayManager`, separada de los perfiles
+visuales `CTimeOfDay`. El motor de servidor exacto se analizó en Linux Docker;
+su índice propio de un solo módulo ocupa unos 47,5 MiB y se reutiliza de sólo
+lectura. No se ejecutaron DLL ni se copió el proyecto original ni el runtime.
+Véase [frontera, evidencias y punto de reanudación](clock-contract-frontier.v1.md).
+
+Falta cerrar avance/tick del manager, timers, señales y la integración de los
+ciclos temporales. No se despliegan esos huecos como capacidad aceptada. Se
+conserva el runtime de laboratorio previo; no se reinicia el stack normal.
 
 ## Fronteras pendientes de aceptación
 
