@@ -92,6 +92,10 @@ de GC. Excluye los arrays preexistentes y memoria nativa del proceso. No es
 un A/B comparable con B/op del loader Go; no se calcula un porcentaje de ahorro
 ni RAM de una Zone a partir de esos números.
 
+Después se añadió un [experimento de heap retenido con alcance alineado](area-reader-memory.v1.md),
+en probes separados y con tres procesos nuevos por lenguaje. No sustituye los
+resultados históricos anteriores ni mide el coste de una Zone funcional.
+
 ## Despliegue y fronteras
 
 La corrección C# se construyó y desplegó sólo en World privado, imagen

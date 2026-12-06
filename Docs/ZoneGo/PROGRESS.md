@@ -889,6 +889,40 @@ Los dos bloques reales asignan 77.464 y 60.696 B/op al cargarse en Go. Son
 asignaciones del lector, no RSS ni RAM por Zone; la medición C# usa otro alcance
 y no autoriza calcular un ahorro porcentual. Sigue pendiente el A/B funcional.
 
+## Incremento 29: heap retenido de los lectores y cierre físico estático
+
+Se añadió una medición separada con el mismo alcance para ambos lectores
+correctos: carga desde disco después del baseline, inputs y lectores vivos,
+warmup fuera de la función de medida y GC forzado. Tres procesos nuevos por
+lenguaje validan ambos SHA, 349 registros, 9.404 puntos y 13 modifiers.
+
+C# retuvo un delta de 344.624 bytes en las tres ejecuciones; Go, entre 137.248
+y 142.568 bytes, con mediana de 137.264. Se conserva la dispersión y el coste
+de los pequeños wrappers de retención. Son contadores de heap de estos dos
+lectores y este dataset, no RSS, memoria nativa ni coste de una Zone funcional.
+No se extrapolan al inventario mundial ni se calcula un ahorro porcentual.
+[Método, seis resultados y reproducción](area-reader-memory.v1.md).
+
+Los probes están aislados bajo Tools: C# referencia la assembly enlazada ya
+verificada y el módulo Go importa el loader real mediante replace, sin copiar
+sus fuentes. No alteran los lectores, servicios ni capacidades del worker.
+El incremento 28 conserva sus 36 etapas completas y su checkpoint inmutable;
+este experimento tiene manifiesto y binarios propios.
+
+El [backend físico](navigation-physics-backend.v1.md) quedó enlazado por
+inicializadores, factory, constructores y RTTI: variante dedicada de
+IPhysicalWorld/CPhysicalWorld, slots de ray e intersección, y primitivos box
+y sphere. Los loaders de modelos y brush distinguen la geometría física de la
+visual. La selección runtime de DLL, filtros, terreno registrado y parte de
+la importación de CGF siguen pendientes. CrySystem actual es una variante local
+modificada; sólo se usaron rangos comprobados y contrastados, sin restaurar DLL.
+
+El [contrato de consulta de un polígono](native-area-query-contract.v1.md)
+confirma bbox, ray crossing, orden de puntos y copia exacta de XYZ. Sus vectores
+son propuestas derivadas del análisis, no capturas de ejecución nativa. El
+estado MXCSR runtime y la selección entre áreas solapadas no quedan aceptados.
+Esto todavía no habilita consultas de waypoint ni gameplay.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se
