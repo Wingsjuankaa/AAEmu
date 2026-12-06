@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="AAEmu.Commons"><HintPath>../../AAEmu.Commons/bin/Release/net10.0/AAEmu.Commons.dll</HintPath></Reference>
+    <Reference Include="NLog"><HintPath>../../AAEmu.Game/bin/Release/net10.0/NLog.dll</HintPath></Reference>
+    <Compile Include="../../AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneNpcSpawnerCatalog.cs" Link="Production/ZoneNpcSpawnerCatalog.cs" />
+    <Compile Include="../../AAEmu.WorldServer/AAEmu.World/Core/Relay/ZwSpawnNpcParser.cs" Link="Production/ZwSpawnNpcParser.cs" />
+    <Compile Include="../../AAEmu.WorldServer/AAEmu.World/Core/Packets/ZonePacket.cs" Link="Production/ZonePacket.cs" />
+    <Compile Include="../../AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs" Link="Production/WzOpcodes.cs" />
+    <Compile Include="../../AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WZSpawnerListPacket.cs" Link="Production/WZSpawnerListPacket.cs" />
+    <Compile Include="../../AAEmu.Game/Models/Game/Units/BaseUnitType.cs" Link="Production/BaseUnitType.cs" />
+  </ItemGroup>
+</Project>

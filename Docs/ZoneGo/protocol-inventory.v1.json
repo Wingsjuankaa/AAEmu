@@ -85,7 +85,7 @@
     "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneDoodadPlacementCatalog.cs": "db040a1e5748ed0a0ddbf0f9ae136e2fe768d5dcd6cbb2eb05962dfb63b8f649",
     "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneGameDataRootResolver.cs": "e38215e0560179e402d4091ebfa2ece0475d79fb6cd672c3bd799f0270c8fde4",
     "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneMoveOwnershipRules.cs": "3e8785cc3dfa4cc1c62b24125710ddc6fbdf44ceb9e6cd7dac251872fc71efdd",
-    "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneNpcSpawnerCatalog.cs": "a9bd3814c32e7d60a908abc05634236ab14a115f495d682e0b1573ca760fa7b2",
+    "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneNpcSpawnerCatalog.cs": "e84c9e32f41c9e19557ee40b06d83d9f329cb60f200eed644955db4933b56312",
     "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSimRelay.cs": "23a6610b19e47e82fab761b6f3380ab321538932557c5692e229222626c6a08c",
     "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneSpawnerPlacementCatalog.cs": "8db7c85fc48782a7ff2d764b579ee6833d4add346a1f2e566961104e014cd387",
     "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneStaticGimmickAuthority.cs": "d2e498a45a51b9c209955145ecef5aedaf44418fbdf777cffca313c3537f660f",

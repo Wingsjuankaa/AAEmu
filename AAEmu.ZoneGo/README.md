@@ -176,3 +176,8 @@ Los movimientos World-owned recibidos antes de `ZoneLoaded` se decodifican y
 retienen como poses pendientes; todavía no crean objetos ni colisiones.
 El stack de laboratorio tiene base nueva propia, red interna y ningún puerto
 publicado. No puede sustituir al motor nativo ni anunciar disponibilidad de juego.
+
+La lista persistente conserva orden y ownership, libera su índice al terminar
+y distingue el NPC guardado del descriptor del spawner. La restauración de
+actores aún está cerrada; véase
+[identidad, evidencia y pruebas](../Docs/ZoneGo/persistent-spawner-identity.v1.md).

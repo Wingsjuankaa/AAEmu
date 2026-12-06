@@ -669,6 +669,55 @@ su reserva de capacidad sin duplicar buffers por todos los placements.
 El objetivo completo sigue activo: 3/9, retirada protegida, calendarios, AI,
 colisión y medición con carga funcional equivalente siguen pendientes.
 
+## Vigésimo quinto incremento: identidad persistente y lista ordenada
+
+Se cerró el trayecto WZ 0x005 desde vtables/functors y serializador hasta
+AddPersistentSpawners, ApplyPersistentSpawners y selección de miembro NPC.
+El campo wire `type` identifica el NPC elegido, no el descriptor del spawner.
+World ahora separa ambos, valida el miembro y conserva su identidad al morir.
+El estado inicial NPC=0 deja la selección habitual sin forzar un descriptor
+de aparición como NPC. Los miembros se comparten por descriptor en el catálogo.
+
+El probe enlaza catálogo, parser y encoder de producción con datos/conexiones
+sustitutos explícitos. Pasó 233 comprobaciones, incluidas muerte por raw,
+aislamiento, reciclado, invalidación y 201 filas en tres chunks. El mismo probe
+reproduce el fallo de identidad con el catálogo anterior. No prueba aún una
+restauración completa de actores dentro de una instancia real.
+
+Go retiene el orden de chunks/filas, entrega snapshots separados sólo al
+finalizar y libera el índice temporal de IDs. Prueba atomicidad, ownership,
+duplicados, límites y recuperación tras rechazo; añadió un fuzzer de secuencias.
+La regresión pasó 28 etapas y 23 fuzzers. Un pase adicional cubrió los 45 tests
+Python de ZoneGo. Se repitieron las 233 comprobaciones y el test Go tras corregir
+la descripción de un offset; los bytes de los fixtures permanecieron iguales.
+
+Se desplegó el World privado corregido, con sus 37 configuraciones intactas.
+El primer intento positivo de bootstrap persistente 241 detectó otro problema:
+World usa `XmlWorld.IsInstance`, pero los XML retail de Hadir normal/difícil
+traen cero. Aunque hay 172 placements candidatos, World envía una lista vacía.
+La extracción fue dispersa y de sólo lectura: 16.106 bytes, sin copiar el PAK.
+Se conservó la auditoría del fallo y se probó el gate negativo con lector TCP
+independiente y dos sesiones Go. **No se acepta aún bootstrap persistente
+positivo con World real ni restauración de actores.**
+
+Imágenes de este incremento: worker
+`sha256:64a248a58547346ea59ce68c72968d8ae3df5b0b4e9523bf63e02a6cfd0630b8`,
+World privado
+`sha256:2d19cf9c98e6f6b9e89f7e0750db1c20ffc637f05ee240648283ba72f441579e`.
+Tras el despliegue pasaron otra vez bootstrap 178/179 y las trece señales
+inmediatas: cuatro apariciones observadas del objetivo y 515 creaciones/retiradas,
+sin rechazos ni huérfanos. No quedaron sesiones ni mirrors de prueba.
+Los 58 archivos ajenos conservan sus hashes y ambos workflows de CI siguen
+deshabilitados manualmente. Checkpoint:
+`artifacts/zonego/persistence/acceptance-checkpoint-latest.json`.
+
+La investigación identifica el gate `+0x8C == 2` en **ZoneClient**, no en un
+objeto World. Su productor/significado exacto sigue pendiente; no se deriva
+de un ID de instancia no nulo ni de una lista poblada. La rama 3 permanece
+cerrada en Go, y el estado guardado de World sigue siendo una caché en memoria,
+sin recuperación nueva desde base de datos. Véase
+[evidencia, pruebas y fronteras](persistent-spawner-identity.v1.md).
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

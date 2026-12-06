@@ -48,6 +48,7 @@ type Relation struct {
 	ConfirmerName          string
 }
 type Spawner struct {
+	// Type is the saved NPC template, not the placement's spawner descriptor.
 	ID, Type uint32
 	State    byte
 }
@@ -72,8 +73,9 @@ type PendingMovement struct {
 }
 type State struct {
 	factions                                             map[uint32]Faction
-	relations                                            []Relation // Preserve source rows/order, including directed-pair aliases.
-	spawners                                             map[uint32]Spawner
+	relations                                            []Relation          // Preserve source rows/order, including directed-pair aliases.
+	spawners                                             []Spawner           // Native application preserves chunk/row order.
+	spawnerIDs                                           map[uint32]struct{} // Released after the final chunk.
 	factionTotal, relationTotal                          uint32
 	factionsSeen, relationsSeen, spawnerFinal, clockSeen bool
 	hour                                                 float32
@@ -83,7 +85,16 @@ type State struct {
 }
 
 func New() *State {
-	return &State{factions: map[uint32]Faction{}, spawners: map[uint32]Spawner{}, pendingMovements: map[uint32]PendingMovement{}}
+	return &State{factions: map[uint32]Faction{}, spawnerIDs: map[uint32]struct{}{}, pendingMovements: map[uint32]PendingMovement{}}
+}
+
+// PersistentSpawners exposes a detached, ordered snapshot only after last=1.
+// Reading it does not apply restoration or grant simulation capabilities.
+func (s *State) PersistentSpawners() ([]Spawner, bool) {
+	if !s.spawnerFinal {
+		return nil, false
+	}
+	return append([]Spawner(nil), s.spawners...), true
 }
 func (s *State) Complete() bool {
 	return s.factionsSeen && uint32(len(s.factions)) == s.factionTotal && s.relationsSeen &&
@@ -207,7 +218,7 @@ func (s *State) Apply(frame wire.Frame) error {
 		seen := map[uint32]bool{}
 		for i := range rows {
 			rows[i] = Spawner{r.u32(), r.u32(), r.u8()}
-			if _, exists := s.spawners[rows[i].ID]; exists || seen[rows[i].ID] {
+			if _, exists := s.spawnerIDs[rows[i].ID]; exists || seen[rows[i].ID] {
 				return ErrBootstrap
 			}
 			seen[rows[i].ID] = true
@@ -216,9 +227,13 @@ func (s *State) Apply(frame wire.Frame) error {
 			return ErrBootstrap
 		}
 		for _, row := range rows {
-			s.spawners[row.ID] = row
+			s.spawnerIDs[row.ID] = struct{}{}
 		}
+		s.spawners = append(s.spawners, rows...)
 		s.spawnerFinal = last == 1
+		if s.spawnerFinal {
+			s.spawnerIDs = nil
+		}
 	case TimeOfDay:
 		value := math.Float32frombits(r.u32())
 		if !r.done() || !finite(value) {

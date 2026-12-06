@@ -22,6 +22,7 @@ SOURCE_PATHS = ["Directory.Build.props", "Directory.Packages.props", "AAEmu.Comm
 OVERLAYS = ["AAEmu.Commons/Network/Core/Server.cs", "AAEmu.Game/WorldIntegration.cs", "AAEmu.Game/WorldZoneUnitSnapshot.cs",
             "AAEmu.Game/Services/WebApi/Controllers/WorldController.cs", "AAEmu.WorldServer/AAEmu.World/Program.cs",
             "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneUnitDiagnostics.cs",
+            "AAEmu.WorldServer/AAEmu.World/Core/Relay/ZoneNpcSpawnerCatalog.cs",
             "AAEmu.WorldServer/AAEmu.World/Core/Network/ZoneConnection.cs",
             "AAEmu.WorldServer/AAEmu.World/Core/Zone/ZoneNpcLifetime.cs",
             "AAEmu.WorldServer/AAEmu.World/Core/Relay/NpcSpawnRelay.cs"]

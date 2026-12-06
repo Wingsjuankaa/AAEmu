@@ -114,6 +114,18 @@ try {
     Invoke-DockerChecked -DockerArguments ($sessionSdk + @('dotnet',
         '/out/bin/AA10ZoneGoSessionProbe/release/AA10ZoneGoSessionProbe.dll'))
     $stages.Add('production-csharp-session-registry-concurrency-stable-snapshots-and-reentrant-predicates')
+    $persistenceRoot = Join-Path $artifactRoot 'persistence'
+    New-Item -ItemType Directory -Force -Path $persistenceRoot | Out-Null
+    $persistenceSdk = @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '512m',
+        '-e', 'DOTNET_CLI_TELEMETRY_OPTOUT=1', '-e', 'DOTNET_PROCESSOR_COUNT=2',
+        '-v', "${repoRoot}:/src:ro", '-v', "${persistenceRoot}:/out", '-w', '/src', $sdkImage)
+    Invoke-DockerChecked -DockerArguments ($persistenceSdk + @('dotnet', 'build',
+        'Tools/AA10ZoneGoPersistenceProbe/AA10ZoneGoPersistenceProbe.csproj', '-c', 'Release', '--artifacts-path', '/out',
+        '--configfile', '/src/Tools/AA10ZoneGoWireFixtures/NuGet.Config'))
+    Invoke-DockerChecked -DockerArguments ($persistenceSdk + @('dotnet',
+        '/out/bin/AA10ZoneGoPersistenceProbe/release/AA10ZoneGoPersistenceProbe.dll', '/src', '/out/persistence-fixtures.json'))
+    Copy-Item -LiteralPath (Join-Path $persistenceRoot 'persistence-fixtures.json') -Destination (Join-Path $moduleRoot 'internal\bootstrap\testdata\persistence-fixtures.json')
+    $stages.Add('production-csharp-persistent-npc-identity-death-instance-isolation-and-201-row-wire-chunks')
     $entityRoot = Join-Path $artifactRoot 'entities'
     New-Item -ItemType Directory -Force -Path $entityRoot | Out-Null
     $entitySdk = @('run', '--rm', '--pull', 'never', '--network', 'none', '--cpus', '2', '--memory', '1g',

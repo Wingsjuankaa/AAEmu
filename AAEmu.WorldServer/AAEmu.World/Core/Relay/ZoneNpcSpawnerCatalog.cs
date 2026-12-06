@@ -17,9 +17,11 @@ namespace AAEmu.World.Core.Relay;
 /// <c>incompatible</c> counter and is discarded.
 ///
 /// <c>NpcSpawner+0x158</c> is written in exactly one place —
-/// the world is an indun (<c>world+0x8C == 2</c>), the desc carries <c>save_indun</c>
-/// and no member is an npc group. Seamless open-world zones therefore never accept a single
-/// entry, and the empty <c>last=1</c> chunk is the correct payload for them.
+/// <c>CanSaveInstanceSpawner</c> requires <c>ZoneClient+0x8C == 2</c>, a desc carrying
+/// <c>save_indun</c>, maximum population 1 and no npc group. World currently supplies
+/// catalogs only for authored instance worlds and an empty <c>last=1</c> chunk for
+/// seamless zones. The producer of that native ZoneClient field remains a separate
+/// contract; do not infer it solely from a nonzero instance ID or a populated list.
 ///
 /// This channel is unrelated to arming autoCreated/quest NPCs; those come up through
 /// <c>WZActivateNpcSpawnersInArea</c> (0x042).
@@ -27,15 +29,17 @@ namespace AAEmu.World.Core.Relay;
 public static partial class ZoneNpcSpawnerCatalog
 {
     private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
-    private static readonly ConcurrentDictionary<uint, IReadOnlyList<PersistentSpawnerEntry>> CatalogCache = new();
+    private static readonly ConcurrentDictionary<uint, IReadOnlyList<PersistentSpawnerDefinition>> CatalogCache = new();
     private static readonly ConcurrentDictionary<PersistentSpawnerKey, PersistentSpawnerState> InstanceStates = new();
 
     private static readonly Regex SpawnerIdRegex = SpawnerIdPattern();
     private static readonly Regex SpawnerTypeRegex = SpawnerTypePattern();
 
+    // Native WZSpawnerList.type selects an NPC member, not the spawner descriptor.
     public readonly record struct PersistentSpawnerEntry(uint Id, uint Type, byte State);
+    private sealed record PersistentSpawnerDefinition(uint Id, uint SpawnerType, byte InitialState, uint[] NpcTypes);
     private readonly record struct PersistentSpawnerKey(uint InstanceId, uint ZoneId, uint SpawnerId);
-    private readonly record struct PersistentSpawnerState(uint Type, byte State);
+    private readonly record struct PersistentSpawnerState(uint SpawnerType, uint NpcType, byte State);
 
     public static IReadOnlyList<PersistentSpawnerEntry> GetPersistentSpawners(uint zoneId, uint instanceId)
     {
@@ -47,7 +51,7 @@ public static partial class ZoneNpcSpawnerCatalog
 
         var catalog = CatalogCache.GetOrAdd(zoneId, LoadPersistentSpawners);
         if (catalog.Count == 0)
-            return catalog;
+            return [];
 
         var result = new PersistentSpawnerEntry[catalog.Count];
         for (var i = 0; i < catalog.Count; i++)
@@ -56,11 +60,12 @@ public static partial class ZoneNpcSpawnerCatalog
             var key = new PersistentSpawnerKey(instanceId, zoneId, entry.Id);
             var state = InstanceStates.AddOrUpdate(
                 key,
-                new PersistentSpawnerState(entry.Type, entry.State),
-                (_, current) => current.Type == entry.Type
+                new PersistentSpawnerState(entry.SpawnerType, 0, entry.InitialState),
+                (_, current) => current.SpawnerType == entry.SpawnerType
+                    && (current.NpcType == 0 || entry.NpcTypes.Contains(current.NpcType))
                     ? current
-                    : new PersistentSpawnerState(entry.Type, entry.State));
-            result[i] = entry with { State = state.State };
+                    : new PersistentSpawnerState(entry.SpawnerType, 0, entry.InitialState));
+            result[i] = new PersistentSpawnerEntry(entry.Id, state.NpcType, state.State);
         }
 
         return result;
@@ -92,10 +97,11 @@ public static partial class ZoneNpcSpawnerCatalog
             return false;
 
         var catalog = CatalogCache.GetOrAdd(connection.ZoneId, LoadPersistentSpawners);
-        PersistentSpawnerEntry? matched = null;
+        PersistentSpawnerDefinition? matched = null;
         foreach (var candidate in catalog)
         {
-            if (candidate.Id != spawn.SpawnerId || candidate.Type != spawn.SpawnerType)
+            if (candidate.Id != spawn.SpawnerId || candidate.SpawnerType != spawn.SpawnerType
+                || spawn.TemplateId == 0 || !candidate.NpcTypes.Contains(spawn.TemplateId))
                 continue;
             matched = candidate;
             break;
@@ -105,13 +111,13 @@ public static partial class ZoneNpcSpawnerCatalog
             return false;
 
         var key = new PersistentSpawnerKey(connection.InstanceId, connection.ZoneId, entry.Id);
-        var next = new PersistentSpawnerState(entry.Type, active ? (byte)1 : (byte)0);
+        var next = new PersistentSpawnerState(entry.SpawnerType, spawn.TemplateId, active ? (byte)1 : (byte)0);
         var changed = false;
         InstanceStates.AddOrUpdate(
             key,
             _ =>
             {
-                changed = entry.State != next.State;
+                changed = entry.InitialState != next.State || next.NpcType != 0;
                 return next;
             },
             (_, current) =>
@@ -123,8 +129,8 @@ public static partial class ZoneNpcSpawnerCatalog
         if (changed)
         {
             Logger.Info(
-                "Persistent NPC spawner instanceId={0} zoneId={1} id={2} type={3} state={4}",
-                connection.InstanceId, connection.ZoneId, entry.Id, entry.Type, next.State);
+                "Persistent NPC spawner instanceId={0} zoneId={1} id={2} spawnerType={3} npcType={4} state={5}",
+                connection.InstanceId, connection.ZoneId, entry.Id, entry.SpawnerType, next.NpcType, next.State);
         }
 
         return true;
@@ -157,7 +163,7 @@ public static partial class ZoneNpcSpawnerCatalog
             Logger.Info("Cleared {0} persistent NPC spawner states for World instanceId={1}", removed, instanceId);
     }
 
-    private static IReadOnlyList<PersistentSpawnerEntry> LoadPersistentSpawners(uint zoneId)
+    private static IReadOnlyList<PersistentSpawnerDefinition> LoadPersistentSpawners(uint zoneId)
     {
         var world = WorldManager.Instance.GetWorldTemplateByZoneKey(zoneId);
         if (world is not { XmlWorld.IsInstance: > 0 })
@@ -184,7 +190,9 @@ public static partial class ZoneNpcSpawnerCatalog
             return [];
         }
 
-        var result = new List<PersistentSpawnerEntry>(placements.Count);
+        var result = new List<PersistentSpawnerDefinition>(placements.Count);
+        // Placements of the same descriptor share their member IDs, not duplicate templates.
+        var memberIds = new Dictionary<uint, uint[]>();
         var skippedNoTpl = 0;
         var skippedNotSaved = 0;
         var skippedPopulation = 0;
@@ -219,7 +227,14 @@ public static partial class ZoneNpcSpawnerCatalog
             // persistent-spawn event 3; state==0 dispatches clear event 4. The desc activation
             // state is only the initial value. GetPersistentSpawners overlays the live instance.
             var state = template.ActivationState ? (byte)1 : (byte)0;
-            result.Add(new PersistentSpawnerEntry(id, type, state));
+            if (!memberIds.TryGetValue(type, out var npcTypes))
+            {
+                npcTypes = template.Npcs?.Where(npc => npc.MemberId != 0
+                    && string.Equals(npc.MemberType, "Npc", StringComparison.OrdinalIgnoreCase))
+                    .Select(npc => npc.MemberId).Distinct().ToArray() ?? [];
+                memberIds.Add(type, npcTypes);
+            }
+            result.Add(new PersistentSpawnerDefinition(id, type, state, npcTypes));
         }
 
         Logger.Info(
