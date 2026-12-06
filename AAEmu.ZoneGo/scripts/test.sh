@@ -21,3 +21,4 @@ go test '-run=^$' -fuzz=FuzzUnitMoves -fuzztime="${fuzz_seconds}s" ./internal/wi
 go test '-run=^$' -fuzz=FuzzScene -fuzztime="${fuzz_seconds}s" ./internal/placement
 go test '-run=^$' -fuzz=FuzzSpawnerTime -fuzztime="${fuzz_seconds}s" ./internal/entity
 go test '-run=^$' -fuzz=FuzzClockDecode -fuzztime="${fuzz_seconds}s" ./internal/gametime
+go test '-run=^$' -fuzz=FuzzClockState -fuzztime="${fuzz_seconds}s" ./internal/gametime

@@ -12,6 +12,7 @@ param(
     [switch]$WithNpcPopulation,
     [switch]$WithNpcBirth,
     [switch]$WithSpawnerTime,
+    [switch]$WithWorldClock,
     [switch]$WithWorldIntegration
 )
 
@@ -260,6 +261,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Source spawner time predicate proof failed.' }
         $stages.Add('all-source-spawner-time-predicates-offline-no-gameplay-acceptance')
     }
+    if ($WithWorldClock) {
+        & python -B (Join-Path $PSScriptRoot 'RunAa10ZoneGoClockProof.py')
+        if ($LASTEXITCODE -ne 0) { throw 'World clock independent TCP capture proof failed.' }
+        $stages.Add('world-authoritative-clock-two-zones-independent-tcp-capture')
+    }
     $succeeded = $true
 }
 finally {
@@ -281,6 +287,7 @@ finally {
         with_source_npc_population = [bool]$WithNpcPopulation
         with_source_initial_birth = [bool]$WithNpcBirth
         with_offline_spawner_time_predicates = [bool]$WithSpawnerTime
+        with_world_clock_and_independent_capture = [bool]$WithWorldClock
         copied_full_clients_or_databases = 0; changed_existing_service_lifecycle = $false
     }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding utf8

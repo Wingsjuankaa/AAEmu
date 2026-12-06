@@ -1,6 +1,6 @@
 # Continuidad ZoneGo
 
-Actualización: 2026-12-06. Pausa solicitada por el usuario al cerrar el incremento actual; no reanudar sin su indicación.
+Actualización: 2026-12-06. Objetivo autónomo reanudado por indicación explícita del usuario.
 
 ## Entregado en el primer incremento
 
@@ -289,6 +289,35 @@ Véase [frontera, evidencias y punto de reanudación](clock-contract-frontier.v1
 Falta cerrar avance/tick del manager, timers, señales y la integración de los
 ciclos temporales. No se despliegan esos huecos como capacidad aceptada. Se
 conserva el runtime de laboratorio previo; no se reinicia el stack normal.
+
+## Decimoquinto incremento: reloj World integrado en un perfil Go
+
+`world-clock-lab-v1` aplica los tres mensajes de reloj y avanza desde un ancla
+monotónica, con hora/velocidad de World como autoridad. Se conservaron corrección
+simple, reseed detallado, pausa y UTC independiente. Hay pruebas de atomicidad,
+medianoche, frecuencia de muestreo y cero asignaciones por muestra, además de
+consumo/cancelación en el bucle TCP del worker. El nuevo fuzzer de estado se suma
+a los doce previos. La integración no crea NPC ni publica readiness/reportes ZW.
+
+Validación final: 17 etapas verdes, trece fuzzers, bootstrap privado 178/179 y
+regresión de 527 solicitudes (511 creados/retirados, 16 rechazos, cero huérfanos).
+La captura independiente final utilizó el ELF de la imagen de laboratorio
+`sha256:d4dea3762fbef551599749f56b0fd8ba6a28707196512d2d7cfc8ef82fc85a92`.
+Las fuentes quedaron estables durante las pruebas. El World privado anterior
+se inició después de comprobar su imagen y su base, sin reconstruirlo ni tocar
+el stack normal. Artefactos en `zonego/clock-world`; objetivo completo activo.
+
+La captura TCP independiente pasó con dos Zones reales de laboratorio: 178/179.
+Se verificaron cuerpos WZ, velocidades, identidad de sesión, salida limitada a
+Join/heartbeat y cierre limpio. El capturador rechaza huecos/retransmisiones
+contradictorias; sus dos fallos iniciales de tooling no se aceptaron como evidencia.
+Véase [contrato, decisiones y alcance](world-game-clock-lab.v1.md).
+
+El avance Go se define desde el contrato World actual (período 0..24), con
+redondeos explícitos y sin integrador de presentación. El nuevo análisis nativo
+de seis funciones mostró que el slot `+0x20` del manager restaura su hora después
+de presentar: no cierra el tick nativo. Esa frontera y los demás períodos siguen
+pendientes; no se presenta el modelo Go como réplica de ese integrador.
 
 ## Fronteras pendientes de aceptación
 

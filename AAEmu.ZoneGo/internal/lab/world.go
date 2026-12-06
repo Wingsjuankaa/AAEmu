@@ -71,7 +71,7 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 	populationProfile := config.Profile == "world-npc-population-lab-v1" || birthProfile
 	motionProfile := config.Profile == "world-npc-motion-lab-v1" || pathProfile
 	npcProfile := config.Profile == "world-npc-lab-v1" || motionProfile || populationProfile
-	if (!npcProfile && config.Profile != "world-bootstrap-lab-v1") || config.Endpoint != "world:1240" || len(config.Zones) < 1 || len(config.Zones) > 32 {
+	if (!npcProfile && config.Profile != "world-bootstrap-lab-v1" && config.Profile != "world-clock-lab-v1") || config.Endpoint != "world:1240" || len(config.Zones) < 1 || len(config.Zones) > 32 {
 		return errors.New("only isolated World lab profiles with world:1240 are supported")
 	}
 	var content *entity.Content
@@ -109,6 +109,7 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 	complete := map[[2]uint32]bool{}
 	beats := map[[2]uint32]int{}
 	retired := map[[2]uint32]entity.Summary{}
+	clockReady := map[[2]uint32]bool{}
 	observer := func(event worker.Event) {
 		key := [2]uint32{uint32(event.ZoneID), event.InstanceID}
 		counters.Lock()
@@ -117,6 +118,9 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 		}
 		if event.Kind == "heartbeat_sent" && complete[key] {
 			beats[key]++
+			if event.Clock != nil && event.Clock.HourSeeded && event.Clock.SettingsSeeded && event.Clock.WorldSeeded {
+				clockReady[key] = true
+			}
 		}
 		if event.Kind == "npc_lab_retired" {
 			retired[key] = event.Entities
@@ -187,6 +191,9 @@ func ConnectWorld(ctx context.Context, path string, runFor time.Duration, observ
 			return errors.New("World bootstrap incomplete at test deadline")
 		}
 		for key := range complete {
+			if config.Profile == "world-clock-lab-v1" && !clockReady[key] {
+				return errors.New("World game clock was not fully seeded and sampled")
+			}
 			if beats[key] < 1 {
 				return errors.New("no post-bootstrap heartbeat observed")
 			}

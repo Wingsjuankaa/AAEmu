@@ -12,6 +12,7 @@ import (
 
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/bootstrap"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/gametime"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 )
 
@@ -45,9 +46,14 @@ type Event struct {
 	RejectedSpawn *entity.Spawn              `json:",omitempty"`
 	CreatedSpawn  *entity.Spawn              `json:",omitempty"`
 	RequestSlot   *int                       `json:",omitempty"`
+	Clock         *gametime.Snapshot         `json:",omitempty"`
+	ClockUpdate   *gametime.Update           `json:",omitempty"`
 }
 
 func (o Options) validate() error {
+	if o.Profile == "world-clock-lab-v1" && (!o.WorldBootstrap || len(o.AmbientSpawns) != 0 || o.LabMotion != nil || o.Population != nil) {
+		return errors.New("clock lab requires World bootstrap without NPC or movement capabilities")
+	}
 	if o.Population != nil && o.Profile != "world-npc-population-lab-v1" && o.Profile != "world-npc-birth-lab-v1" {
 		return errors.New("population planning requires its explicit lab profile")
 	}
@@ -99,6 +105,24 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	boot := bootstrap.New()
+	var clock *gametime.Clock
+	var clockSample *gametime.Snapshot
+	var clockUpdate *gametime.Update
+	clockOrigin := time.Now()
+	if opts.Profile == "world-clock-lab-v1" {
+		clock = &gametime.Clock{}
+	}
+	sampleClock := func() error {
+		if clock == nil {
+			return nil
+		}
+		s, err := clock.Sample(time.Since(clockOrigin).Nanoseconds())
+		if err != nil {
+			return err
+		}
+		clockSample = &s
+		return nil
+	}
 	var actors *entity.Registry
 	if len(opts.AmbientSpawns) > 0 {
 		var err error
@@ -110,6 +134,14 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 	emit := func(kind string) {
 		if opts.Observe != nil {
 			e := Event{Kind: kind, ZoneID: opts.Join.ZoneID, InstanceID: opts.Join.InstanceID, Bootstrap: boot.Summary(), Profile: opts.Profile}
+			if clockSample != nil {
+				s := *clockSample
+				e.Clock = &s
+			}
+			if kind == "world_clock_updated" && clockUpdate != nil {
+				u := *clockUpdate
+				e.ClockUpdate = &u
+			}
 			if actors != nil {
 				e.Entities = actors.Summary()
 				if kind == "npc_spawn_rejected" || kind == "npc_snapshot_created" {
@@ -280,6 +312,20 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 				if err := boot.Apply(next.frame); err != nil {
 					return err
 				}
+				if clock != nil && gametime.IsClockOpcode(next.frame.Opcode) {
+					if err := clock.Apply(next.frame, time.Since(clockOrigin).Nanoseconds()); err != nil {
+						return err
+					}
+					u, err := gametime.Decode(next.frame)
+					if err != nil {
+						return err
+					}
+					clockUpdate = &u
+					if err := sampleClock(); err != nil {
+						return err
+					}
+					emit("world_clock_updated")
+				}
 				if boot.Complete() && !bootstrapReported {
 					bootstrapReported = true
 					joinTimer.Stop()
@@ -323,6 +369,9 @@ func Run(ctx context.Context, conn net.Conn, opts Options) error {
 			heartbeatDue = heartbeat.C
 			emit("transport_joined")
 		case <-heartbeatDue:
+			if err := sampleClock(); err != nil {
+				return err
+			}
 			if err := write(wire.Frame{Opcode: wire.ZWHeartbeat}); err != nil {
 				if ctx.Err() != nil {
 					return ctx.Err()

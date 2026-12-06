@@ -514,8 +514,12 @@
     "live_spawner_clock_or_events_accepted": false,
     "clock_protocol_frontier": "clock-contract-frontier.v1.md",
     "clock_codec_implemented": true,
-    "clock_codec_worker_consumer_implemented": false,
+    "clock_codec_worker_consumer_implemented": true,
     "clock_advance_tick_contract_closed": false,
-    "pause_requested_after_current_increment": true
+    "pause_requested_after_current_increment": false,
+    "world_authoritative_clock_profile": "world-game-clock-lab.v1.md",
+    "world_authoritative_monotonic_clock_implemented": true,
+    "world_clock_independent_tcp_capture_verified": true,
+    "clock_connected_to_npc_lifecycle": false
   }
 }

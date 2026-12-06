@@ -60,6 +60,7 @@ Desde el repositorio, en PowerShell:
 # Nacimiento estático: áreas, pesos y grupos completos de este perfil:
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithNpcBirth -WithNpcPath -WithWorldIntegration
 ./Scripts/Test-Aa10ZoneGo.ps1 -WithSpawnerTime
+./Scripts/Test-Aa10ZoneGo.ps1 -WithWorldClock -WithNpcBirth -WithWorldIntegration
 ```
 
 El script verifica el inventario, genera fixtures de transporte y ocho de bootstrap usando el encoder
@@ -84,6 +85,13 @@ El evaluador offline de [horarios de spawner](../Docs/ZoneGo/spawner-time-predic
 contrasta aparición y retirada float32 con todos los registros fuente. No ejecuta
 todavía el reloj, las señales ni las colas del worker; las exclusiones temporales
 de los perfiles anteriores se conservan. `-WithSpawnerTime` no conecta a World.
+
+El perfil [de reloj World](../Docs/ZoneGo/world-game-clock-lab.v1.md) aplica la
+hora/velocidad publicadas y avanza desde un ancla monotónica. La prueba contrasta
+dos sesiones con captura TCP independiente, sin publicar readiness ni conectar
+todavía ese reloj al nacimiento/retirada de NPC. La captura tiene su propio
+namespace compartido con el worker y permisos acotados de diagnóstico; no cambia
+sysctls globales ni publica puertos.
 
 El wrapper está pensado para este checkout de desarrollo: requiere las assemblies
 Release existentes de Commons/NLog y las imágenes indicadas por hash. El inventario
