@@ -35,8 +35,9 @@ public sealed class GoZoneBackendRegistry : IAsyncDisposable
             throw new ArgumentOutOfRangeException(nameof(mapping));
         VerifyMapping(exactWorld, mapping);
         // Never appropriate an existing native population or allocator state.
-        if (_sessions.All.Any(c => c.ZoneId == key.OwnerZoneId && c.InstanceId == key.JoinInstanceId &&
-            c.GoBackendSelection == null && c.Units.Count != 0))
+        if (_sessions.All.Any(c => c.ZoneId == key.OwnerZoneId && c.GoBackendSelection == null && c.Units.Count != 0 &&
+            (c.InstanceId == key.JoinInstanceId || (c.InstanceId != 0 ? c.InstanceId == mapping.RuntimeWorldId :
+                ReferenceEquals(WorldIntegration.ResolveWorldForZone(c.ZoneId, 0), exactWorld)))))
             throw new InvalidOperationException("Existing native population must be deprovisioned before opt-in selection");
         lock (_gate)
         {
@@ -44,6 +45,12 @@ public sealed class GoZoneBackendRegistry : IAsyncDisposable
                 (!_entries.ContainsKey(key) && _entries.Count >= _maxKeys) ||
                 _generation >= long.MaxValue || _control >= long.MaxValue)
                 throw new InvalidOperationException("Go backend key is active/full or generation exhausted");
+            // Join 0 may name the same actual World as its positive runtime id.
+            // Distinct wire keys must not create two owners of that population.
+            foreach (var prior in _entries.Values)
+                if (!prior.Closed && prior.Mapping.SpatialZoneId == mapping.SpatialZoneId &&
+                    prior.Mapping.RuntimeWorldId == mapping.RuntimeWorldId && ReferenceEquals(prior.World, exactWorld))
+                    throw new InvalidOperationException("Go backend runtime scope already reserved through another join key");
             var reservation = new GoZoneBackendReservation(this, key, exactWorld, mapping,
                 ++_generation, ++_control, dispatchWorld, options);
             _entries[key] = reservation;
@@ -113,6 +120,36 @@ public sealed class GoZoneBackendRegistry : IAsyncDisposable
             normal.ZoneId == r.Key.OwnerZoneId && normal.InstanceId == r.Key.JoinInstanceId && normal.State == ZoneConnectionState.Joined;
     }
     public bool IsKeyFenced(GoZoneBackendKey key) { lock (_gate) return !_detached && _entries.ContainsKey(key); }
+    // Routing fence, not actor identity or gameplay readiness. Revoked/Closed
+    // entries keep fencing until successful registry disposal joins cleanup.
+    public bool IsRuntimeScopeFenced(uint spatialZoneId, uint runtimeWorldId)
+    {
+        lock (_gate)
+        {
+            if (_detached) return false;
+            bool Matches(GoZoneBackendKey key) => _entries.TryGetValue(key, out var r) &&
+                r.Mapping.SpatialZoneId == spatialZoneId && r.Mapping.RuntimeWorldId == runtimeWorldId;
+            return Matches(new(spatialZoneId, runtimeWorldId)) || Matches(new(spatialZoneId, 0));
+        }
+    }
+    public bool IsLegacyKeyFenced(GoZoneBackendKey key)
+    {
+        lock (_gate)
+        {
+            if (_detached || _entries.Count == 0) return false;
+            if (_entries.ContainsKey(key)) return true;
+        }
+        // Only Join 0 is an alias. Resolving a missing positive copy through
+        // ResolveWorldForZone would incorrectly fall back to the main World.
+        var runtime = key.JoinInstanceId;
+        if (runtime == 0)
+        {
+            var world = WorldIntegration.ResolveWorldForZone(key.OwnerZoneId, 0);
+            if (world == null) return false;
+            runtime = world.Id;
+        }
+        return IsRuntimeScopeFenced(key.OwnerZoneId, runtime);
+    }
     internal GoZoneBackendOwner? BoundOwner(GoZoneBackendReservation r)
     { lock (_gate) return ReservedLocked(r) ? r.Owner : null; }
     internal bool AllowsReceive(GoZoneBackendReservation r, ZoneConnection exact)
@@ -122,7 +159,13 @@ public sealed class GoZoneBackendRegistry : IAsyncDisposable
     {
         GoZoneBackendReservation? prior;
         lock (_gate) _entries.TryGetValue(new(connection.ZoneId, connection.InstanceId), out prior);
-        if (prior == null || ReferenceEquals(prior.Normal, connection)) return;
+        if (prior == null)
+        {
+            if (!connection.IsGoBackendSelected && IsLegacyKeyFenced(new(connection.ZoneId, connection.InstanceId)))
+                connection.Close(); // A different Join key can still alias a reserved runtime scope.
+            return;
+        }
+        if (ReferenceEquals(prior.Normal, connection)) return;
         if (prior.Normal != null) NormalLost(prior.Normal, "normal logical index replaced");
         if (!ReferenceEquals(connection.GoBackendSelection, prior)) connection.Close();
     }

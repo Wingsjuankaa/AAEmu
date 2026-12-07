@@ -23,10 +23,13 @@ Al cerrar cada incremento, informar qué comportamiento del recorrido ya funcion
 guardia8172 detecta al Character, persigue por geometría original, usa Basic2
 en World/Game, observa HP1000→0 y regresa tras retirar la réplica del jugador.
 Se preservan las vidas y se verifica el cierre. La aceptación queda acotada a
-esta cohorte: ver el incremento69 en [continuidad](ZoneGo/PROGRESS.md). Siguen
-pendientes la cancelación durante una aplicación diferida, los relays de
-producción y la medición funcional equivalente de RAM; el objetivo global
-permanece activo. Se reutilizan los componentes actuales para cerrar esos riesgos.
+esta cohorte: ver los incrementos69–70 en [continuidad](ZoneGo/PROGRESS.md).
+El70 protege el routing legacy del scope Go y conserva el recorrido. Basic2
+actual aplica inline en World/Game; no acredita cancelación de efectos diferidos.
+Siguen abiertos la ejecución de relays productivos, el ingreso y la medición
+funcional equivalente de RAM. El siguiente paso comprueba movimiento del Player
+por su paquete original y replanificación NPC en los mismos componentes.
+El objetivo global permanece activo.
 
 La elección de Go está tomada. El ahorro todavía es una hipótesis: vendrá de compartir datos, reducir duplicaciones y representar/simular el estado con menos coste. Docker aporta distribución y límites de recursos; no reduce por sí solo la memoria de una simulación.
 

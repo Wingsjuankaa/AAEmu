@@ -13,6 +13,12 @@ public static partial class WorldIntegration
 {
     [ThreadStatic] private static GoZoneCreationScope? _goZoneCreation;
 
+    // Spawn buffs can be announced before AddObject indexes the NPC. Only the
+    // exact reserved factory id on this synchronous thread is known here;
+    // this query is not a live actor binding or a gameplay authority token.
+    public static bool IsGoZoneBackendCreationId(uint objId) =>
+        _goZoneCreation is { } creation && creation.Id == objId;
+
     public static void ValidateGoZoneBackendMappingLab(WorldInstance world, uint ownerZone, uint joinInstance,
         uint runtimeWorld, uint transformInstance, uint spatialZone, uint worldSpawnRoute)
     {

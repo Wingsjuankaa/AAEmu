@@ -214,3 +214,25 @@ El laboratorio deja esos delegates legacy sin instalar. La muerte produce daño
 real, pero el drop de mochila falla por DI DoodadManager y no acepta loot; los
 gates quest/sphere quedan sin filas. Nada de esto acepta un
 despliegue productivo, ahorro funcional de RAM ni el objetivo global terminado.
+
+### Frontera de routing verificada en el incremento70
+
+El Registry existente protege el scope espacial/runtime y el alias Join0;
+Revoked/Closed sigue protegido hasta Dispose exitoso. Los helpers legacy no
+convierten un rechazo Go en un fallback a otra copia Native. Las reservas
+superpuestas y la población Native por alias impiden una admisión Go. El
+contexto síncrono de la fábrica protege sus SpawnBuff antes de indexar el NPC.
+El SDK PASS404 del run `run-20261207T230839348756Z` conserva el recorrido y
+comprueba esos límites con sinks Native de captura, incluidos dos callbacks
+originales preíndice y tres fronteras de lifecycle. Program sólo está compilado
+y revisado; sus delegates productivos no se ejecutan en este laboratorio.
+Esto no acredita identidad de vida de callbacks heredados por ID ni handoff,
+convivencia de gameplay mixto o serialización de todos los escritores productivos.
+
+La ruta World/Game actual de Basic2 aplica inline: EffectDelay/EffectSpeed0,
+animación NPC automática1/2 y delay wire10 convertido a0ms. Los2s del bucle Go
+son gracia de observación posterior al receipt, no tiempo de casteo ni efecto
+diferido. El intento de interrupción diferida `run-20261207T223830017998Z`
+falló sin alcanzar el hold; su candidato se retiró conservando el fallo. La
+cancelación de habilidades que sí programen efectos permanece sin aceptación.
+No se modifica timing original para fabricar ese caso.

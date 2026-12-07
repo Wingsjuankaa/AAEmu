@@ -169,9 +169,7 @@ public static class Program
         WorldIntegration.OnGameTimeAdvanced = TowerDefScheduler.OnGameTimeAdvanced;
         WorldIntegration.RelayUnitStateToZone = (zoneId, objId, body) =>
         {
-            var zone = PlayerEnterService.ForZoneId(zoneId)
-                       ?? (Environment.GetEnvironmentVariable("AAEMU_ZONE_PRIMARY_FALLBACK") == "1"
-                           ? PlayerEnterService.PrimaryZone() : null);
+            var zone = PlayerEnterService.ForZoneOrPrimary(zoneId);
             if (zone == null || body == null || body.Length == 0)
                 return;
 
@@ -705,9 +703,7 @@ public static class Program
                 return;
             // Only after ZoneLoaded — Joined-only was letting phase/create race join gate.
             var zoneId = doodad.Transform?.ZoneId ?? 0;
-            var zone = PlayerEnterService.ForZoneId(zoneId)
-                       ?? (Environment.GetEnvironmentVariable("AAEMU_ZONE_PRIMARY_FALLBACK") == "1"
-                           ? PlayerEnterService.PrimaryZone() : null);
+            var zone = PlayerEnterService.ForZoneOrPrimary(zoneId);
             if (zone == null)
                 return;
             if (!ShouldSendWzCreateDoodad(doodad, out var modelId))
@@ -932,6 +928,8 @@ public static class Program
         {
             if (Environment.GetEnvironmentVariable("AAEMU_WZ_BUFF") == "0")
                 return;
+            if (PlayerEnterService.IsUnitRuntimeScopeFenced(targetId))
+                return;
             if (!ObjectIdManager.IsZoneUnitId(targetId))
             {
                 Logger.Warn("Not relaying buff remove to zone: target {0} is not a zone unit id", targetId);
@@ -955,7 +953,9 @@ public static class Program
         {
             if (Environment.GetEnvironmentVariable("AAEMU_WZ_BUFF") == "0")
                 return;
-            var zone = PlayerEnterService.ForZoneInstance(zoneKey, (uint)instanceId) ?? PlayerEnterService.ForZoneId(zoneKey);
+            if (PlayerEnterService.IsUnitRuntimeScopeFenced(targetId))
+                return;
+            var zone = PlayerEnterService.ForZoneInstanceOrZone(zoneKey, (uint)instanceId);
             if (zone == null || body == null)
                 return;
             // The registry dedupe makes a replay safe on overlap paths where the same Create may
@@ -1275,6 +1275,8 @@ public static class Program
         {
             if (Environment.GetEnvironmentVariable("AAEMU_WZ_BUFF") == "0")
                 return;
+            if (PlayerEnterService.IsUnitRuntimeScopeFenced(unitId))
+                return;
             foreach (var zone in PlayerEnterService.JoinedZones())
             {
                 // Change on an unregistered index warns "invalid buff id" zone-side and does
@@ -1300,7 +1302,7 @@ public static class Program
         WorldIntegration.RelayDropBackpackToZone = (unitId, item, doodadTpl, zoneId, x, y, z, removeItem, hackAttempt, userDrop) =>
         {
             var itemUid = item.Id;
-            var zone = PlayerEnterService.ForUnit(unitId) ?? PlayerEnterService.ForZoneId(zoneId);
+            var zone = PlayerEnterService.ForUnitOrZone(unitId, zoneId);
             if (zone == null)
                 return;
             var local = ZoneCoordBoundary.ToZoneLocal(zoneId, new System.Numerics.Vector3(x, y, z));
@@ -1383,9 +1385,7 @@ public static class Program
         {
             if (Environment.GetEnvironmentVariable("AAEMU_WZ_HOUSE") == "0")
                 return;
-            var zone = PlayerEnterService.ForZoneId(zoneId)
-                       ?? (Environment.GetEnvironmentVariable("AAEMU_ZONE_PRIMARY_FALLBACK") == "1"
-                            ? PlayerEnterService.PrimaryZone() ?? PlayerEnterService.AnyJoinedZone() : null);
+            var zone = PlayerEnterService.ForZoneOrPrimary(zoneId, allowJoined: true);
             if (zone == null || unitStateBody == null || houseStateBody == null)
                 return;
             zone.SendPacket(new WZUnitStatePacket(unitStateBody));
@@ -1395,25 +1395,19 @@ public static class Program
         {
             if (Environment.GetEnvironmentVariable("AAEMU_WZ_HOUSE") == "0")
                 return;
-            var zone = PlayerEnterService.ForZoneId(zoneId)
-                       ?? (Environment.GetEnvironmentVariable("AAEMU_ZONE_PRIMARY_FALLBACK") == "1"
-                           ? PlayerEnterService.PrimaryZone() : null);
+            var zone = PlayerEnterService.ForZoneOrPrimary(zoneId);
             zone?.SendPacket(new WZHouseBuildProgressPacket(tl, type, allStep, curStep));
         };
         WorldIntegration.RelayHouseBuildDoneToZone = (zoneId, tl) =>
         {
             if (Environment.GetEnvironmentVariable("AAEMU_WZ_HOUSE") == "0")
                 return;
-            var zone = PlayerEnterService.ForZoneId(zoneId)
-                       ?? (Environment.GetEnvironmentVariable("AAEMU_ZONE_PRIMARY_FALLBACK") == "1"
-                           ? PlayerEnterService.PrimaryZone() : null);
+            var zone = PlayerEnterService.ForZoneOrPrimary(zoneId);
             zone?.SendPacket(new WZHouseBuildDonePacket(tl));
         };
         WorldIntegration.RelayDominionClaimedToZone = (rawZoneId, dominion, diagnosticPaddingBytes) =>
         {
-            var zone = PlayerEnterService.ForZoneId(rawZoneId)
-                       ?? (Environment.GetEnvironmentVariable("AAEMU_ZONE_PRIMARY_FALLBACK") == "1"
-                           ? PlayerEnterService.PrimaryZone() ?? PlayerEnterService.AnyJoinedZone() : null);
+            var zone = PlayerEnterService.ForZoneOrPrimary(rawZoneId, allowJoined: true);
             var packet = new WZDominionDataPacket(dominion, diagnosticPaddingBytes);
             // Diagnostic aid for post-mortem if this crashes Zone again: the encoded byte length pins down
             // exactly how many bytes were actually sent, independent of any field-content question.
@@ -1426,9 +1420,7 @@ public static class Program
             var packet = new WZDominionDeletedPacket(zoneGroupId);
             if (rawZoneId != 0)
             {
-                var zone = PlayerEnterService.ForZoneId(rawZoneId)
-                           ?? (Environment.GetEnvironmentVariable("AAEMU_ZONE_PRIMARY_FALLBACK") == "1"
-                               ? PlayerEnterService.PrimaryZone() ?? PlayerEnterService.AnyJoinedZone() : null);
+                var zone = PlayerEnterService.ForZoneOrPrimary(rawZoneId, allowJoined: true);
                 zone?.SendPacket(packet);
                 return;
             }
@@ -1438,10 +1430,7 @@ public static class Program
         };
         WorldIntegration.RelayGimmickCreatedToZone = (data, ownerZoneId) =>
         {
-            var zone = ownerZoneId >= 0 ? ZoneSession.Instance.GetJoinedByZoneId((uint)ownerZoneId) : null;
-            zone ??= Environment.GetEnvironmentVariable("AAEMU_ZONE_PRIMARY_FALLBACK") == "1"
-                ? PlayerEnterService.PrimaryZone() ?? PlayerEnterService.AnyJoinedZone()
-                : null;
+            var zone = PlayerEnterService.ForZoneOrPrimary(ownerZoneId >= 0 ? (uint)ownerZoneId : 0, allowJoined: true, preferJoined: true);
             if (zone == null)
                 return;
             zone.SendPacket(new WZGimmickCreatedPacket(data, ownerZoneId));
@@ -1465,9 +1454,7 @@ public static class Program
         };
         WorldIntegration.RelayGimmickGraspedToZone = (ownerZoneId, id, grasperUnitId, grasped) =>
         {
-            var zone = PlayerEnterService.ForZoneId(ownerZoneId)
-                       ?? (Environment.GetEnvironmentVariable("AAEMU_ZONE_PRIMARY_FALLBACK") == "1"
-                           ? PlayerEnterService.PrimaryZone() ?? PlayerEnterService.AnyJoinedZone() : null);
+            var zone = PlayerEnterService.ForZoneOrPrimary(ownerZoneId, allowJoined: true);
             if (zone == null)
                 return;
             zone.SendPacket(new WZGimmickGraspedPacket((int)id, (int)grasperUnitId, grasped));
@@ -1477,7 +1464,7 @@ public static class Program
         };
         WorldIntegration.RelayGimmickMovementToZone = (data, ownerZoneId) =>
         {
-            var zone = ZoneSession.Instance.GetJoinedByZoneId(ownerZoneId);
+            var zone = PlayerEnterService.ForJoinedZoneId(ownerZoneId);
             if (zone == null)
                 return;
             zone.SendPacket(new WZGimmickMovementPacket(
@@ -1704,8 +1691,7 @@ public static class Program
 
     private static void FlushWorldGimmicksToZone(uint zoneId, uint instanceId)
     {
-        var zone = PlayerEnterService.ForZoneInstance(zoneId, instanceId)
-                   ?? PlayerEnterService.ForZoneId(zoneId);
+        var zone = PlayerEnterService.ForZoneInstanceOrZone(zoneId, instanceId);
         if (zone == null)
         {
             Logger.Warn("Gimmick flush skipped — no ZoneLoaded for zoneId={0} instanceId={1}", zoneId, instanceId);
@@ -1777,8 +1763,7 @@ public static class Program
         try
         {
             await Task.Delay(250).ConfigureAwait(false); // let ActivateNpcSpawners go first
-            var zone = PlayerEnterService.ForZoneInstance(zoneId, instanceId)
-                       ?? PlayerEnterService.ForZoneId(zoneId)
+            var zone = PlayerEnterService.ForZoneInstanceOrZone(zoneId, instanceId)
                        ?? (zoneId == 0 ? PlayerEnterService.PrimaryZone() : null);
             if (zone == null || zone.State < AAEmu.World.Core.Zone.ZoneConnectionState.ZoneLoaded)
             {
@@ -1811,8 +1796,7 @@ public static class Program
                 zone.ZoneId, world.Template?.Name, all.Count, batch);
             for (var i = 0; i < all.Count; i++)
             {
-                zone = PlayerEnterService.ForZoneInstance(zoneId, instanceId)
-                       ?? PlayerEnterService.ForZoneId(zoneId)
+                zone = PlayerEnterService.ForZoneInstanceOrZone(zoneId, instanceId)
                        ?? (zoneId == 0 ? PlayerEnterService.PrimaryZone() : null);
                 if (zone == null || zone.State < AAEmu.World.Core.Zone.ZoneConnectionState.ZoneLoaded)
                 {

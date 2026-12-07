@@ -55,6 +55,7 @@ public class PlayerEnterService
 
     public void LeaveZone(uint bcId)
     {
+        if (IsUnitRuntimeScopeFenced(bcId)) return;
         var zone = ForCharacter(bcId) ?? FindZoneTrackingUnit(bcId);
         if (zone == null)
             return;
@@ -72,6 +73,11 @@ public class PlayerEnterService
         var character = FindActiveCharacter(bcId);
         var newInstanceId = ResolveInstanceId(character, bcId);
 
+        // A rejected Go scope is not a missing native host. Do not remove a
+        // legacy copy or fall back to another copy while a Go key is fenced.
+        if (IsUnitRuntimeScopeFenced(bcId) || IsRuntimeScopeFenced(oldZoneId, newInstanceId) ||
+            IsRuntimeScopeFenced(newZoneId, newInstanceId)) return false;
+
         // Old host is whoever currently tracks this unit — not the destination instance id
         // (enter-dungeon already set ParentWorld to the copy).
         var oldZone = FindZoneTrackingUnit(bcId) ?? ForZoneId(oldZoneId);
@@ -88,7 +94,7 @@ public class PlayerEnterService
             Logger.Warn("Zone handoff: no old zone connection zoneId={0} bcId={1}", oldZoneId, bcId);
         }
 
-        var newZone = ForZoneInstance(newZoneId, newInstanceId) ?? ForZoneId(newZoneId);
+        var newZone = ForZoneInstanceOrZone(newZoneId, newInstanceId);
         if (newZone == null)
         {
             Logger.Warn(
@@ -203,10 +209,12 @@ public class PlayerEnterService
     /// </summary>
     public static ZoneConnection? ForUnit(uint unitObjId)
     {
+        if (AAEmu.Game.WorldIntegration.IsGoZoneBackendCreationId(unitObjId)) return null;
         var zoneId = ResolveUnitZoneId(unitObjId);
         if (zoneId != 0)
         {
             var instanceId = ResolveInstanceId(null, unitObjId);
+            if (IsRuntimeScopeFenced(zoneId, instanceId)) return null;
             var byCopy = ForZoneInstance(zoneId, instanceId) ?? ForZoneId(zoneId);
             if (byCopy != null)
                 return byCopy;
@@ -241,10 +249,12 @@ public class PlayerEnterService
     /// </summary>
     public static ZoneConnection? ForCharacter(uint unitObjId)
     {
+        if (AAEmu.Game.WorldIntegration.IsGoZoneBackendCreationId(unitObjId)) return null;
         var zoneId = ResolveCharacterZoneId(unitObjId);
         if (zoneId != 0)
         {
             var instanceId = ResolveInstanceId(FindActiveCharacter(unitObjId), unitObjId);
+            if (IsRuntimeScopeFenced(zoneId, instanceId)) return null;
             var byCopy = ForZoneInstance(zoneId, instanceId) ?? ForZoneId(zoneId);
             if (byCopy != null)
                 return byCopy;
@@ -256,29 +266,62 @@ public class PlayerEnterService
 
     /// <summary>ZoneLoaded connection for a zone key (unique host, or instance 0 among copies).</summary>
     public static ZoneConnection? ForZoneId(uint zoneId) =>
-        ZoneSession.Instance.GetByZoneId(zoneId);
+        IsLegacyKeyFenced(zoneId, 0) ? null : LegacyDestination(ZoneSession.Instance.GetByZoneId(zoneId));
+
+    public static ZoneConnection? ForJoinedZoneId(uint zoneId) =>
+        IsLegacyKeyFenced(zoneId, 0) ? null : LegacyDestination(ZoneSession.Instance.GetJoinedByZoneId(zoneId));
+
+    // The caller knows a default zone scope. A fence must survive an absent
+    // Loaded/Joined destination and the optional single-zone debug fallback.
+    public static ZoneConnection? ForZoneOrPrimary(uint zoneId, bool allowJoined = false, bool preferJoined = false)
+    {
+        if (IsLegacyKeyFenced(zoneId, 0)) return null;
+        var zone = preferJoined ? ForJoinedZoneId(zoneId) : ForZoneId(zoneId);
+        if (zone != null || Environment.GetEnvironmentVariable("AAEMU_ZONE_PRIMARY_FALLBACK") != "1") return zone;
+        return PrimaryZone() ?? (allowJoined ? AnyJoinedZone() : null);
+    }
 
     /// <summary>ZoneLoaded connection for one dungeon copy.</summary>
     public static ZoneConnection? ForZoneInstance(uint zoneId, uint instanceId) =>
-        ZoneSession.Instance.GetByZoneInstance(zoneId, instanceId);
+        IsLegacyKeyFenced(zoneId, instanceId) ? null : LegacyDestination(ZoneSession.Instance.GetByZoneInstance(zoneId, instanceId));
+
+    private static ZoneConnection? LegacyDestination(ZoneConnection? connection) =>
+        connection is { AllowsLegacyMutation: true } ? connection : null;
+    private static bool IsLegacyKeyFenced(uint zoneId, uint instanceId) =>
+        ZoneSession.Instance.GoBackends?.IsLegacyKeyFenced(new(zoneId, instanceId)) ?? false;
+    private static bool IsRuntimeScopeFenced(uint zoneId, uint runtimeWorldId) =>
+        ZoneSession.Instance.GoBackends?.IsRuntimeScopeFenced(zoneId, runtimeWorldId) ?? false;
+
+    // Uses the inherited ID resolver; this is a destination fence, never proof
+    // of a full actor life or permission to mutate that actor.
+    public static bool IsUnitRuntimeScopeFenced(uint unitObjId)
+    {
+        if (AAEmu.Game.WorldIntegration.IsGoZoneBackendCreationId(unitObjId)) return true;
+        var zoneId = ResolveUnitZoneId(unitObjId);
+        return zoneId != 0 && IsRuntimeScopeFenced(zoneId, ResolveInstanceId(null, unitObjId));
+    }
+    public static ZoneConnection? ForUnitOrZone(uint unitObjId, uint fallbackZoneId) =>
+        IsUnitRuntimeScopeFenced(unitObjId) ? null : ForUnit(unitObjId) ?? ForZoneId(fallbackZoneId);
+    public static ZoneConnection? ForZoneInstanceOrZone(uint zoneId, uint instanceId) =>
+        IsLegacyKeyFenced(zoneId, instanceId) ? null : ForZoneInstance(zoneId, instanceId) ?? ForZoneId(zoneId);
 
     /// <summary>First zone that finished bring-online (legacy / doodad flush without zone context).</summary>
     public static ZoneConnection? PrimaryZone()
     {
         return ZoneSession.Instance.All
-            .FirstOrDefault(z => z.State >= ZoneConnectionState.ZoneLoaded);
+            .FirstOrDefault(z => z.AllowsLegacyMutation && z.State >= ZoneConnectionState.ZoneLoaded);
     }
 
     /// <summary>Joined but not yet loaded — still not enter-ready.</summary>
     public static ZoneConnection? AnyJoinedZone()
     {
         return ZoneSession.Instance.All
-            .FirstOrDefault(z => z.State >= ZoneConnectionState.Joined);
+            .FirstOrDefault(z => z.AllowsLegacyMutation && z.State >= ZoneConnectionState.Joined);
     }
 
     /// <summary>All ZoneLoaded dedicades (siege / mole / gimmick-remove fan-out).</summary>
     public static IEnumerable<ZoneConnection> AllLoadedZones() =>
-        ZoneSession.Instance.All.Where(z => z.State >= ZoneConnectionState.ZoneLoaded);
+        ZoneSession.Instance.All.Where(z => z.AllowsLegacyMutation && z.State >= ZoneConnectionState.ZoneLoaded);
 
     private static ZoneConnection? PrimaryFallback()
     {
@@ -412,7 +455,7 @@ public class PlayerEnterService
     {
         foreach (var zone in ZoneSession.Instance.All)
         {
-            if (zone.State >= ZoneConnectionState.Joined)
+            if (zone.AllowsLegacyMutation && zone.State >= ZoneConnectionState.Joined)
                 yield return zone;
         }
     }
@@ -434,7 +477,7 @@ public class PlayerEnterService
     {
         foreach (var z in ZoneSession.Instance.All)
         {
-            if (z.State >= ZoneConnectionState.Joined && z.Units.Contains(bcId))
+            if (z.AllowsLegacyMutation && z.State >= ZoneConnectionState.Joined && z.Units.Contains(bcId))
                 return z;
         }
 

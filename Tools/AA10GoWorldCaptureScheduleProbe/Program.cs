@@ -216,17 +216,18 @@ static partial class Probe
     static async Task<int> Main(string[] args)
     {
         if (args.Length is not (3 or 4 or 6)) throw new ArgumentException("production Go ELF, output directory, mode, optional selected DATA roots required");
-        if ((args[2] is "guard-setup" or "guard-scene") && args.Length != 6) throw new ArgumentException("guard modes require content, extracted assets and route paths");
+        if ((args[2] is "guard-setup" or "guard-scene" or "guard-routing") && args.Length != 6) throw new ArgumentException("guard modes require content, extracted assets and route paths");
         if (Environment.GetEnvironmentVariable("AAEMU_ZONE_OBJID_HOLD_MS") != "0") throw new Exception("lab hold0 explicit; default60s not accepted");
         System.IO.Directory.CreateDirectory(args[1]);
-        if (args[2] == "guard-scene") await RunGuardScene(args[0], args[1], args[3], args[4]);
+        if (args[2] is "guard-scene" or "guard-routing") await RunGuardScene(args[0], args[1], args[3], args[4], routingChecks: args[2] == "guard-routing");
         else if (args[2] == "guard-setup") await RunOriginalGuardSetup(args[0], args[1], args[3], args[4], args[5]);
         else if (args[2] == "player-scene") await RunPlayerScene(args[0], args[1]);
         else if (args[2] is "eligibility" or "stop-drain") await RunSupplement(args[0], args[1], args[2], args.Length == 4 ? args[3] : "");
         else await Run(args[0], args[1], args[2]);
         Save(Path.Combine(args[1], "result.json"), new { passed = true, mode = args[2], checks,
-            geometry_positive = args[2] == "guard-scene" ? "ConfiguredStaticSourceOnly" : "BlockedGeometry",
-            autonomous_movement = args[2] == "guard-scene", synthetic_DATA129 = args[2] is not ("guard-setup" or "guard-scene"),
+            geometry_positive = args[2] is "guard-scene" or "guard-routing" ? "ConfiguredStaticSourceOnly" : "BlockedGeometry",
+            autonomous_movement = args[2] is "guard-scene" or "guard-routing", synthetic_DATA129 = args[2] is not ("guard-setup" or "guard-scene" or "guard-routing"),
+            routing_APIs_tested = args[2] == "guard-routing", Native_TCP_server_tested = false, Program_executed = false,
             gameplay_ready = false, no_manual_movement_control = true });
         Console.WriteLine("PASS World capture producer " + args[2] + ": " + checks); return 0;
     }

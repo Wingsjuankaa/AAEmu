@@ -59,7 +59,7 @@ def main():
     parser.add_argument('--base-commit', default=DEFAULT_BASE)
     parser.add_argument('--go-published-snapshot', action='store_true')
     parser.add_argument('--supplement', action='store_true')
-    parser.add_argument('--mode', choices=('eligibility', 'stop-drain', 'player-scene', 'guard-setup', 'guard-scene'))
+    parser.add_argument('--mode', choices=('eligibility', 'stop-drain', 'player-scene', 'guard-setup', 'guard-scene', 'guard-routing'))
     parser.add_argument('--eligibility-slice', type=Path)
     parser.add_argument('--guard-db', type=Path)
     parser.add_argument('--extracted-assets', type=Path)
@@ -72,9 +72,9 @@ def main():
     BASE = args.base_commit
     assert len(BASE) == 40 and all(c in '0123456789abcdef' for c in BASE)
     assert subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO).decode().strip() == BASE
-    assert not args.supplement or args.mode not in ('player-scene', 'guard-setup', 'guard-scene')
+    assert not args.supplement or args.mode not in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing')
     private_inputs = {}
-    assert not args.mode or args.supplement or args.mode in ('player-scene', 'guard-setup', 'guard-scene'), '--mode requires --supplement or a focused scene mode'
+    assert not args.mode or args.supplement or args.mode in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing'), '--mode requires --supplement or a focused scene mode'
     if args.supplement:
         assert args.eligibility_slice
         p = args.eligibility_slice
@@ -84,7 +84,7 @@ def main():
     catalog_path = REPO / 'AAEmu.ZoneGo/internal/entity/testdata/content.zgpack'
     catalog_expected = CATALOG_SHA
     guard_mounts = []
-    if args.mode in ('guard-setup', 'guard-scene'):
+    if args.mode in ('guard-setup', 'guard-scene', 'guard-routing'):
         assert args.guard_db and args.extracted_assets and args.guard_catalog and args.movement_catalog and args.route_witness and args.combat_sync
         assets = args.extracted_assets.resolve()
         assert assets.is_relative_to(ROOT / 'artifacts/zonego') and assets.is_dir()
@@ -100,7 +100,7 @@ def main():
             args.movement_catalog.resolve(): 'ad8e9c4483a7817c51452b6e4b5a83a91451aa4a42845cc66de61418b5f61d61',
             args.route_witness.resolve(): '7264f91dcd49ae71cb9bb76170a656ff3c057c904a7950c25daf5d22c2bf0c1c',
         }
-        if args.mode == 'guard-scene':
+        if args.mode in ('guard-scene', 'guard-routing'):
             assert args.scene_static
             static_path = (ROOT / 'artifacts/zonego/npc-autonomous-owner-frontier/cell-015014-lot2/route-static-enclosure-admission.v1.json').resolve()
             assert args.scene_static.resolve() == static_path
@@ -123,13 +123,15 @@ def main():
             '--mount', f'type=bind,source={args.route_witness.resolve()},target=/guard-route.json,readonly',
             '--mount', f'type=bind,source={args.movement_catalog.resolve()},target=/movement.zgpack,readonly',
         ]
-    if args.mode == 'guard-scene':
+    if args.mode in ('guard-scene', 'guard-routing'):
         guard_mounts += ['--mount', f'type=bind,source={args.scene_static.resolve()},target=/guard-static.json,readonly']
     go_proof = args.go_proof.resolve()
     assert go_proof.is_relative_to(ROOT / 'artifacts/zonego')
     go_proof_bytes = go_proof.read_bytes()
     worker = json.loads(go_proof_bytes.decode('utf-8-sig'))
     assert worker['succeeded'] and worker['exit_code'] == 0
+    if args.mode == 'guard-routing':
+        assert args.go_published_snapshot, 'routing reuse requires BASE blobs and all current accepted Go inputs'
     if not args.go_published_snapshot:
         assert worker['source_base_commit'] == BASE
     assert Path(worker['run_relative']).name == worker['run_relative']
@@ -156,6 +158,8 @@ def main():
         return cursor == len(raw)
     assert verify_go_snapshot()
     go_current_differences_before = [p for p, s in go_sources.items() if H(repo_path(p).read_bytes()) != s]
+    if args.mode == 'guard-routing':
+        assert not go_current_differences_before, 'routing proof excludes divergent current Go WIP'
 
     assert H(catalog_path.read_bytes()) == catalog_expected
     freeze_bytes = args.csharp_freeze.read_bytes()
@@ -274,18 +278,18 @@ def main():
         default_object_id_hold_60000ms_acceptance=False,
         compiled_foreign_handler_base_sha256=handler_base_sha,
         foreign_handler_current_sha256=H(repo_path(FOREIGN_HANDLER).read_bytes()))
-    manifest['Go_source_authority'] = 'published_git_snapshot' if args.go_published_snapshot else 'current_working_inputs'
+    manifest['Go_source_authority'] = ('published_BASE_blobs_and_exact_current_working_inputs' if args.mode == 'guard-routing' else ('published_git_snapshot' if args.go_published_snapshot else 'current_working_inputs'))
     manifest['Go_proof_source_base_commit'] = worker['source_base_commit']
     manifest['Go_current_differing_inputs_before'] = go_current_differences_before
     manifest['declared_dependency_source_hashes'] = declared_dependencies
     manifest['declared_dependency_compiled_hashes'] = dependency_compiled
     manifest['declared_dependency_EOL_only_differences'] = dependency_eol_only
     manifest['private_input_sha256'] = private_inputs
-    manifest['scene_transcript_budgets'] = {'frames_per_channel': 16384, 'bytes_per_channel': 4 * 1024 * 1024, 'worker_events': 16384, 'worker_bytes': 16 * 1024 * 1024} if args.mode == 'guard-scene' else None
-    manifest['mode_group'] = args.mode if args.mode in ('player-scene', 'guard-setup', 'guard-scene') else ('supplement' if args.supplement else 'producer')
+    manifest['scene_transcript_budgets'] = {'frames_per_channel': 16384, 'bytes_per_channel': 4 * 1024 * 1024, 'worker_events': 16384, 'worker_bytes': 16 * 1024 * 1024} if args.mode in ('guard-scene', 'guard-routing') else None
+    manifest['mode_group'] = args.mode if args.mode in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing') else ('supplement' if args.supplement else 'producer')
     manifest['additional_csharp_freeze_sha256'] = {str(p): H(b) for p, b in freeze_inputs[1:]}
     manifest['catalog_input_sha256'] = catalog_expected
-    manifest['movement_catalog_consumed_by_setup'] = args.mode == 'guard-scene' # Only the explicit H6 journey consumes the shared planner inputs.
+    manifest['movement_catalog_consumed_by_setup'] = args.mode in ('guard-scene', 'guard-routing') # Only the explicit H6 journey consumes the shared planner inputs.
     manifest['selected_mode'] = args.mode
     manifest['method_source_path'] = str(Path(__file__).resolve())
     save(run / 'source-manifest.json', manifest)
@@ -310,7 +314,7 @@ done
         shell = shell.replace('MODE_LIST', modes)
     if args.mode == 'player-scene':
         shell = shell.replace('for mode in healthy clock-phase slow-dispatch timeout peer-loss;', 'for mode in player-scene;')
-    if args.mode in ('guard-setup', 'guard-scene'):
+    if args.mode in ('guard-setup', 'guard-scene', 'guard-routing'):
         shell = shell[:shell.index('for mode in healthy')] + f'test ! -e /src/Data\nln -s /src/AAEmu.Game/Data /src/Data\nmkdir -p /out/{args.mode}\ndotnet /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll /zoneworker /out/{args.mode} {args.mode} /guard-content /guard-assets /guard-route.json\n'
     (run / 'run.sh').write_text(shell, encoding='utf-8', newline='\n')
     command = ['docker', 'run', '--rm', '-i', '--pull', 'never', '--network', 'none', '--read-only',
@@ -336,6 +340,8 @@ done
     go_stable = (verify_go_snapshot() and H(binary.read_bytes()) == worker['CLI_ELF_SHA256'] and
                  go_proof.read_bytes() == go_proof_bytes)
     go_current_differences_after = [p for p, s in go_sources.items() if H(repo_path(p).read_bytes()) != s]
+    if args.mode == 'guard-routing':
+        go_stable = go_stable and not go_current_differences_after
     foreign_stable = all(H(repo_path(p).read_bytes()) == s for p, s in foreign_before.items())
     same_tool_set = own == sorted(p.relative_to(REPO).as_posix() for p in tool_directory.iterdir()
         if p.is_file() and p.suffix.lower() in ('.cs', '.csproj', '.config'))
@@ -347,11 +353,12 @@ done
         Go_proof_sha256=H(go_proof_bytes), source_manifest_sha256=H((run / 'source-manifest.json').read_bytes()),
         csharp_freeze_inputs_before_after_equal=freeze_stable, additional_csharp_freeze_sha256=manifest['additional_csharp_freeze_sha256'], catalog_input_sha256=catalog_expected,
         method_sha256=method_before, method_before_after_equal=method_stable, method_source_path=str(Path(__file__).resolve()),
-        mode_group=args.mode if args.mode in ('player-scene', 'guard-setup', 'guard-scene') else ('supplement' if args.supplement else 'producer'),
-        Go_source_authority=manifest['Go_source_authority'], Go_current_working_tree_asserted_equal=not args.go_published_snapshot,
+        mode_group=args.mode if args.mode in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing') else ('supplement' if args.supplement else 'producer'),
+        Go_source_authority=manifest['Go_source_authority'], Go_current_working_tree_asserted_equal=(not args.go_published_snapshot or args.mode == 'guard-routing'),
         Go_current_differing_inputs_before=go_current_differences_before, Go_current_differing_inputs_after=go_current_differences_after, selected_mode=args.mode, private_input_sha256=private_inputs, private_inputs_before_after_equal=private_stable, Go_rebuilt=False,
         test_environment={'AAEMU_ZONE_OBJID_HOLD_MS': '0'}, default_object_id_hold_60000ms_acceptance=False,
-        scope=('Integrated original NPC8172/visible Character/World179 through one H6 owner: Go autonomous target/chase, original World basic skill, counterpart replica retirement and return; configured static source only, no native flag/global physics/login/functional RAM parity.' if args.mode == 'guard-scene' else ('Original NPC8172/World179 provision, equipment/passive/getters and Player presence in same H5 owner; side-effect-free original heading primitives only; no movement/AI/attack/clearance.' if args.mode == 'guard-setup' else ('Player prerequisite: original Character admission, observations and ReplicaOnly lifecycle in the same existing H5 owner as a factory NPC; no detection/chase/attack/navigation claim.' if args.mode == 'player-scene' else (('Eligibility-only: eight direct World owner policy calls, real H4 baselines; no H5 request TCP/Go planner or navigation clearance.' if args.mode == 'eligibility' else 'Supplement: Stop+Drain without Dispose and eight direct World eligibility API calls, real H4 baselines but no H5 request TCP/Go planner or navigation clearance.') if args.supplement else 'Producer-only periodic capture through real TCP/World, DATA129 copies7/8; no autonomous movement.')))))
+        routing_scope=('Real PlayerEnterService routing APIs and registry alias/population fences, simulated Loaded Native0/9 sinks only; Program not executed and native TCP/gameplay not proven.' if args.mode == 'guard-routing' else None),
+        scope=('Integrated original NPC8172/visible Character/World179 through one H6 owner: Go autonomous target/chase, original World basic skill, counterpart replica retirement and return; configured static source only, no native flag/global physics/login/functional RAM parity.' if args.mode in ('guard-scene', 'guard-routing') else ('Original NPC8172/World179 provision, equipment/passive/getters and Player presence in same H5 owner; side-effect-free original heading primitives only; no movement/AI/attack/clearance.' if args.mode == 'guard-setup' else ('Player prerequisite: original Character admission, observations and ReplicaOnly lifecycle in the same existing H5 owner as a factory NPC; no detection/chase/attack/navigation claim.' if args.mode == 'player-scene' else (('Eligibility-only: eight direct World owner policy calls, real H4 baselines; no H5 request TCP/Go planner or navigation clearance.' if args.mode == 'eligibility' else 'Supplement: Stop+Drain without Dispose and eight direct World eligibility API calls, real H4 baselines but no H5 request TCP/Go planner or navigation clearance.') if args.supplement else 'Producer-only periodic capture through real TCP/World, DATA129 copies7/8; no autonomous movement.')))))
     save(run / 'proof.json', proof)
     if proof['passed']:
         save(OUT / ((args.mode + '-proof-latest.json') if args.mode else ('supplement-proof-latest.json' if args.supplement else 'proof-latest.json')), proof)

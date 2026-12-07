@@ -29,7 +29,7 @@ public class ZoneConnection
         return reservation;
     }
     public bool AllowsLegacyMutation => !IsGoBackendSelected &&
-        !(ZoneSession.Instance.GoBackends?.IsKeyFenced(new(ZoneId, InstanceId)) ?? false);
+        !(ZoneSession.Instance.GoBackends?.IsLegacyKeyFenced(new(ZoneId, InstanceId)) ?? false);
     internal bool SelectGoBackend(GoZoneBackendReservation reservation)
         => Interlocked.CompareExchange(ref _goSelection, reservation, null) == null;
 

@@ -2496,6 +2496,59 @@ sin una fase previa ni reiniciar lo aceptado. Después se amplía por capacidade
 y se mide el coste con contenido y carga equivalentes; el objetivo global y
 las20 tareas permanecen abiertos en sus alcances completos.
 
+## Incremento70: aislamiento del routing legacy por scope Go
+
+Se corrige un desvío real: al no estar Go en ZoneLoaded, la búsqueda legacy
+podía elegir otra copia Native cargada mediante fallback. El Registry existente
+ahora protege el scope espacial/runtime y sus alias Join0, incluso Revoked/Closed
+hasta su disposición. Rechaza reservas superpuestas y población Native previa.
+PlayerEnter filtra destinos y conserva el rechazo a través de los fallbacks;
+Program usa esos helpers también en buffs, gimmicks y flushes. La fábrica
+original protege sus callbacks de buffs anteriores al índice World mediante
+su contexto síncrono existente. No añade otro almacén de actores ni estado por Unit.
+
+El mismo recorrido original sigue completándose: detección, persecución por
+la geometría admitida, Basic2 World/Game, HP1000→0, retirada del Player, regreso
+a1,980m y limpieza. El SDK Linux de
+`world-capture-schedule-probe/run-20261207T230839348756Z` pasa404 comprobaciones,
+con0 errores/154 warnings y fuentes estables. La auditoría enlaza542 requests/ACK,
+365 movimientos aplicados con poses H4 y535 segmentos propuestos. Conserva
+las vidas originales, targets nulos, aggro vacío y ambos owners Go vacíos;
+World vacío sigue acreditado por la aserción ejecutada tras ambos Drain.
+
+Con un destino Native de captura disponible y fallback habilitado, las rutas
+Go permanecen nulas al admitir, retirar la réplica y cerrar. Se observan dos
+callbacks reales SpawnBuff antes de indexar el NPC: ambos quedan protegidos.
+Los controles también distinguen alias poblado, reserva duplicada, copia Native
+permitida y Joined frente a Loaded. Los sinks Native son ISession de captura;
+no son servidores Native reales. Program compila y se revisan sus consumidores,
+pero Main y los delegates productivos de daño/points/stop no se instalan en el
+probe. Es aislamiento de destino conocido, no prueba de fullLife para callbacks
+heredados por ID, gameplay mixto ni handoff. Ver el
+[dossier vigente](world-capture-schedule-probe-lab.v1.md).
+
+Se corrige además la hipótesis del siguiente paso del incremento69: Basic2
+actual aplica inline en World/Game. Su delay wire10 se convierte a0ms; las
+animaciones automáticas1/2 no añaden demora. El intento de retener un callback
+diferido no alcanzó ese punto y falló por timeout en
+`run-20261207T223830017998Z`; se conserva y se retiró su candidato de código.
+No se fuerza una demora para fabricar aceptación. La cancelación diferida queda
+pendiente para una habilidad original que realmente programe efectos.
+
+Go no cambia: se reutilizan PASS235, vet y CLI con los349 inputs idénticos al
+build y al Git publicado69. No se suman esos235 al404 del SDK. Persisten los
+4 ERROR/34 WARN de la fixture y el timeout de cierre por duración; muerte/loot,
+quests, AI completa, geometría dinámica/global, ingreso productivo y ahorro de
+RAM funcional no quedan aceptados. Las58 fuentes ajenas permanecen intactas.
+
+Siguiente acción concreta: mover el Player vivo mediante CSMoveUnitPacket.Decode
+original en este mismo Tool y comprobar Transform World→H4 de la misma vida→
+replanificación NPC hacia el destino nuevo, sin control manual del NPC. La lectura
+del handler publicado confirma que escribe Transform aunque no envíe un relay
+WZ. Quedan por demostrar esa interacción y la serialización productiva; no se
+atribuye al handler una validación de velocidad/fullLife que hoy no tiene.
+El objetivo global y las20 tareas conservan su alcance; el CI remoto sigue pausado.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

@@ -359,3 +359,69 @@ overlay explícito para cualquier diferencia de cuerpo. No importa WIP de forma
 implícita. Ni los392 checks ni los235 Go incorporan27/33/158/25/87 históricos.
 La escena privada conectada queda probada en este perfil; el objetivo completo,
 la activación productiva, la cobertura general y el ahorro RAM siguen abiertos.
+
+
+## Routing del owner y regresión de la escena, base 69
+
+El modo `guard-routing` del mismo Tool terminó con 404 checks, exit0 y
+157,806s en `run-20261207T230839348756Z`. La compilación tiene cero errores y
+154 warnings. Es una ejecución actual de este modo; no suma los 235 tests Go
+históricos ni los 392 checks del recorrido publicado en69. Los cinco cambios
+productivos de routing y los cambios del Tool/método permanecieron idénticos
+antes y después. El ELF V15 no se reconstruyó: sus 349 inputs se verificaron
+tanto contra los blobs Git de base69 como contra el árbol actual; su proof de
+compilación sigue declarando la base68 original.
+
+Las APIs originales de PlayerEnterService y Registry se ejercitan con un sink
+PacketCapture simulado, no con un servidor Native real. MainWorld resuelve a
+runtime7: Native179/copy0 es alias de Go7 y queda bloqueado. El control permitido
+es Native179/copy9, sin crear World9 ni otro actor. El probe comprueba el fence
+de NPC/Character mientras ambas vidas están admitidas, después del retiro
+ReplicaOnly del Player y después del cierre/drain de los owners, conservando
+el Character indexado hasta terminar la observación. Aun con primary fallback1,
+ForUnit/ForCharacter y las cadenas de fallback no eligen el sink. Los controles
+explícitos de copy9/Primary/AnyJoined permanecen disponibles; ForZoneId179 y sus
+variantes Joined no atraviesan el fence del destino por defecto Go.
+
+En Zone129 real del XML, una entrada UnitRegistry de conteo sin Game Unit ni
+ID asignado impide apropiarse de la población Native7 mediante una reserva
+join0. Tras quitar sólo esa metadata se admite la reserva unbound y se verifica
+fence runtime7, no8. Otra zona real,133, sirve para contrastar Loaded frente a
+Joined: el destino sólo Joined no satisface la ruta Loaded por defecto; el
+preferJoined explícito y el fallback allowJoined con env1 conservan su contrato.
+El cierre del sink no se presenta como un EOF Native ni como StateClosed real.
+
+El sink y env1 se instalan antes del nacimiento original. Dos callbacks
+RelayBuffCreatedToZone del NPC256 se observaron antes de AddObject: ambos
+registran factory creation query=true, Indexed=false, RuntimeFenceQuery=true,
+destino null y body original39B con SHA. No se reenvía el callback ni se copian
+las lambdas de Program. El delegate y la variable de entorno se restauran en
+finally. Program se compiló y revisó; su Main no se ejecutó en este laboratorio.
+Tampoco se acredita autorización de actores desconocidos por ID ni cobertura
+general de consumidores legacy.
+
+La regresión conectada conserva la fábrica8172, Character visible original,
+H6, captura periódica y el driver Go autónomo sin comandos Tool por paso. Hay
+315 muestras World, 3441 frames (3244actor/197normal) y1948 eventos Go;780 pares
+H4/ACK,578 mobility facts y5 pares H3/ACK. Las542 peticiones H6 incluyen536 Move,
+un Target, un Clear y cuatro Basic2. Se alcanza returned con los targets y aggro
+vacíos, IsInBattle=false y source Capturing/sin Unsynced/Pending0; los owners
+terminan cerrados y vacíos antes del cleanup fixture del Character. Los dos
+eventos runtime_closed conservan i/o timeout en las lecturas al terminar el
+proceso: no se presenta ese cierre como un EOF limpio. Los535
+segmentos propuestos reportados por Go no son535 commits ni física global.
+
+Los dos SCSkillFired capturados tienen delay wire10, que el writer original
+representa como EffectDelayMs0. Basic2 autoattack original selecciona ExecuteInline:
+UseAnimTime no arma por sí solo una aplicación diferida. El intento anterior
+`run-20261207T223830017998Z` esperó un callback que nunca se admitió y terminó
+fallido; su caso de desconexión no se ejecutó. Se preserva sin aceptar CancelAndDrain
+con body pendiente, sin alterar duración/RNG/kit y sin atribuir timing nativo
+completo. El modo/getter de aquel intento no forma parte de esta entrega.
+
+Persisten34WARN/4ERROR del entorno:33 ItemSets ajenos al equipo probado y un
+LootOwner None; catálogos Temper/Lunagem/unit_reqs incompletos y el death-drop
+atrapado por DoodadManager DI ausente. No se aceptan loot, backpack, corpse,
+quests, recompensas completas, login, paridad de flags/física nativa ni ahorro
+RAM funcional. Esta ampliación prueba el routing y su regresión privada en la
+escena configurada; el objetivo completo sigue abierto.
