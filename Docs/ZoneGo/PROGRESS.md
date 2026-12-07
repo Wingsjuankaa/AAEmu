@@ -1542,6 +1542,36 @@ quedan envelope/loader V3, binding explícito, composición y la integración
 funcional World/AI/terreno/filtros. No se habilita gameplay ni ZoneLoaded, y
 la medición equivalente de RAM/CPU sigue pendiente.
 
+## Incremento 50: catálogo V3 y consultas de escena sin CGF
+
+El [catálogo V3](archived-physical-catalog-v3-lab.v1.md) conserva el V2 byte a byte
+y añade metadata/payloads de su, shield y magma.22modelos ocupan434.033B;
+los alias adicionales comparten pruebas y geometría, sin CGF visual retenido.
+Los ejes DataKind/SourceProfile/SourceStage/NativeEligibility siguen separados.
+La [ausencia compiled-single](portable-compiled-simple-no-geometry.v1.md) acepta
+magma sin transformar su Node; bit0 exige material único y V2 conserva máscara4.
+Los [payloads](compiled-model-payload.v1.md) distinguen Physical y External,
+manteniendo Slot.Present y registro por referencia en los alias.
+
+La escena crece de84/22/10 a89brushes con datos/23ausencias condicionales/4pendientes:
+88embebidos y1externo,60Mesh y29Box. Conserva181records/65decals. Un helper común
+mantiene los frames V2/V3 sin segundo Node transform. Las consultas V3 conservan
+budgets globales, errores parciales y Box en world; el fallo externo tardío
+verifica2LeafHits/1HitsDelivered sin convertirse en interrupción del visitante.
+
+Build completo HEAD49+14overlays; productor1/consumidor24focalizadas sin SKIP,
+vet y2smokes fuzz de raíz2.571/123.931. Los autores conservan10focalizadas
+NoGeometry con fuzz16.028 y5payload con fuzz3.421. Hay57targets registrados,
+sin nueva campaña completa.89frames y3consultas/32.379hojas/15contactos se
+contrastan con lectores e intérpretes independientes. Las5instancias añadidas
+no reciben hits con esos3rayos; positivos externos anteriores9/666/12 y tests
+sintéticos V3 tienen evidencia separada. Regresión V2:348poses/32.013hojas/15hits.
+
+Evidencia `artifacts/zonego/accepted-increment-50`. Se conservan intentos de
+desarrollo fallidos. Siguen pendientes el modelo compuesto, admisión/filtros
+World, AI, navegación completa y RAM/CPU con capacidades/carga equivalentes.
+El worker no anuncia ZoneLoaded ni colisión; el objetivo permanece activo.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

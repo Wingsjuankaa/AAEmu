@@ -101,18 +101,40 @@ func (p ArchivedPhysicalInstancesLab) Candidate(row int) (ArchivedBrushCandidate
 		c.State = ArchivedBrushCandidateUnresolved
 		return c, nil
 	}
-	for i, word := range ref.Placement.TransformBits {
+	frame, err := deriveArchivedBrushFrameLab(ref.Placement.TransformBits, p.cellX, p.cellY, row)
+	c.Matrix, c.Pose, c.Composition = frame.Matrix, frame.Pose, frame.Composition
+	c.PoseAvailable, c.FrameAvailable = frame.PoseAvailable, frame.FrameAvailable
+	if err != nil {
+		c.State = ArchivedBrushCandidateNumericError
+		return c, err
+	}
+	c.State = ArchivedBrushCandidateGeometry
+	return c, nil
+}
+
+// Shared numerical recipe for the V2 and explicit compiled-single V3 profiles.
+// This helper neither evaluates Node matrices nor decides native admission.
+type archivedBrushFrameLab struct {
+	Matrix                        RawBrushMatrix34
+	Pose                          BrushPoseIEEEResult
+	Composition                   PhysicalFrameIEEEComposition
+	PoseAvailable, FrameAvailable bool
+}
+
+func deriveArchivedBrushFrameLab(words [12]uint32, cellX, cellY int32, row int) (archivedBrushFrameLab, error) {
+	var c archivedBrushFrameLab
+	var err error
+	for i, word := range words {
 		c.Matrix[i] = math.Float32frombits(word)
 	}
 	// Native caller applies 32-bit SHL10 then CVTDQ2PS (signed low lane), and ADDSS on
 	// all three translations. Z receives +0, which changes archived -0 to +0.
 	// Go int32 left shift has the same low-32-bit result, including overflow.
-	c.Matrix[3] = float32(c.Matrix[3] + float32(p.cellX<<10))
-	c.Matrix[7] = float32(c.Matrix[7] + float32(p.cellY<<10))
+	c.Matrix[3] = float32(c.Matrix[3] + float32(cellX<<10))
+	c.Matrix[7] = float32(c.Matrix[7] + float32(cellY<<10))
 	c.Matrix[11] = float32(c.Matrix[11] + float32(0))
 	c.Pose, err = ExtractBrushPoseIEEELab(c.Matrix)
 	if err != nil {
-		c.State = ArchivedBrushCandidateNumericError
 		return c, fmt.Errorf("%w: brush %d pose: %w", ErrArchivedPhysicalInstancesLab, row, err)
 	}
 	c.PoseAvailable = true
@@ -122,10 +144,8 @@ func (p ArchivedPhysicalInstancesLab) Candidate(row int) (ArchivedBrushCandidate
 		PhysicalPoseIEEE{c.Pose.EntityPose.Position, c.Pose.EntityPose.Quaternion},
 		PhysicalPartPoseIEEE{Quaternion: [4]float32{0, 0, 0, 1}, Scale: c.Pose.Scale})
 	if err != nil {
-		c.State = ArchivedBrushCandidateNumericError
 		return c, fmt.Errorf("%w: brush %d frame: %w", ErrArchivedPhysicalInstancesLab, row, err)
 	}
 	c.FrameAvailable = true
-	c.State = ArchivedBrushCandidateGeometry
 	return c, nil
 }

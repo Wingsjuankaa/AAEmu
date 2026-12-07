@@ -294,6 +294,14 @@ provenance explícita; la unión al catálogo ampliado mantiene un paso separado
 `python Scripts/RunAa10ZoneGoCompactModelProof.py` prueba productor y consumidor
 en procesos Linux distintos.
 
+El [catálogo y escena V3](../Docs/ZoneGo/archived-physical-catalog-v3-lab.v1.md)
+unen esa evidencia al V2 sin cambios y comparten22modelos en434.033B. La escena
+conserva89brushes con datos,23ausencias condicionales y4referencias compuestas
+pendientes; verifica89frames y32.379hojas sin CGFs en el consumidor.
+`python Scripts/RunAa10ZoneGoArchivedCatalogV3Proof.py` reproduce la integración.
+La geometría externa sigue en estado PostRenderUnknown; no habilita colisión
+World ni demuestra ahorro RSS de una Zone funcional.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.

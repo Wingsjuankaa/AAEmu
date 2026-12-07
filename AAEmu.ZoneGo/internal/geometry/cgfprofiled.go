@@ -318,16 +318,30 @@ func (b *CGFProfiledBinding) NoGeometrySubset(row int) (CGFNoGeometrySubset, err
 	}
 	return cgfProfiledSubset(b.binding.container, b.binding.node, b.evidence, row)
 }
-func validateNoGeometrySource(c noGeometrySource, key string) (noGeometryValidation, error) {
-	fail := func(s string) (noGeometryValidation, error) {
-		return noGeometryValidation{}, cgfBindingUnsupported("NoGeometryInInitialSimpleLoadProfile: " + s)
-	}
+func validateNoGeometryPrimaryKey(key string) error {
 	if len(key) == 0 || len(key) > MaxPhysicalCatalogKeyBytes || !utf8.ValidString(key) || bytes.IndexByte([]byte(key), 0) >= 0 || cgfBindingASCIIContains([]byte(key), "_lod") {
-		return fail("bounded primary key without LOD selector required")
+		return cgfBindingUnsupported("NoGeometryInInitialSimpleLoadProfile: bounded primary key without LOD selector required")
+	}
+	return nil
+}
+func validateNoGeometrySource(c noGeometrySource, key string) (noGeometryValidation, error) {
+	if e := validateNoGeometryPrimaryKey(key); e != nil {
+		return noGeometryValidation{}, e
 	}
 	node, e := noGeometryNode(c)
 	if e != nil {
 		return noGeometryValidation{}, e
+	}
+	// V2 retains its original exact identity/empty-properties Node predicate and
+	// permits only its original export mask4. No compiled-Node opt-in occurs here.
+	return validateNoGeometryPostNodeSource(c, node, 4)
+}
+
+// The two callers supply fixed profile masks: V2=4, compiled simple Node=5.
+// This shared post-Node kernel does not establish live World collision state.
+func validateNoGeometryPostNodeSource(c noGeometrySource, node CGFNodeBinding, allowedExportMask uint32) (noGeometryValidation, error) {
+	fail := func(s string) (noGeometryValidation, error) {
+		return noGeometryValidation{}, cgfBindingUnsupported("NoGeometryInInitialSimpleLoadProfile: " + s)
 	}
 	ev := CGFNoGeometryEvidence{}
 	exports, meshes, subsets := 0, 0, 0
@@ -367,7 +381,7 @@ func validateNoGeometrySource(c noGeometrySource, key string) (noGeometryValidat
 			if e != nil {
 				return noGeometryValidation{}, e
 			}
-			if len(raw) < 20 || catalogWord(raw, 16)&^uint32(4) != 0 {
+			if len(raw) < 20 || catalogWord(raw, 16)&^allowedExportMask != 0 {
 				return fail("export flags outside observed no-override profile")
 			}
 			ev.ExportFlagsChunk = ch
