@@ -72,7 +72,7 @@ func TestVoxelPhysicalMeshLabReferencesProvenanceAndSingleCompactCopy(t *testing
 	if v.NodeChunk.ID != 93 || v.NodeChunk.TableRow != 0 || v.NodeChunkRow != 4 || v.MeshChunk.ID != 47 || v.PhysicalChunk.ID != 81 || v.ArchivedSlotIDs != [4]int32{81, 0, 0, 0} || v.ArchivedMaterialID != 0 || v.ArchivedParentID != -1 || v.NativeEligibility != PhysicalNativeEligibilityUnknown {
 		t.Fatal("reference order/material/eligibility", v)
 	}
-	if v.SourceCGFSHA256 != sha256.Sum256(c.data) || v.SourceCGFBytes != uint32(c.InputBytes()) || v.SourceHeader != c.Header() || v.MeshVertexCountRaw != 4 || v.MeshIndexCountRaw != 6 || v.MatrixRaw16Bits[15] != 0 {
+	if v.SourceCGFSHA256 != sha256.Sum256(c.data) || v.SourceCGFBytes != uint32(c.InputBytes()) || v.SourceCGFChunkCount != uint32(c.ChunkCount()) || v.SourceHeader != c.Header() || v.MeshVertexCountRaw != 4 || v.MeshIndexCountRaw != 6 || v.MatrixRaw16Bits[15] != 0 {
 		t.Fatal("source provenance")
 	}
 	if v.PhysicalStream != (PhysicalSpan{v.PhysicalChunk.Offset + 40, uint32(p.InputBytes())}) || v.PhysicalChunkSuffixBytes != 3 || v.PhysicalStreamSHA256 != sha256.Sum256(p.data) || v.PhysicalStreamSHA256 != sha256.Sum256(c.data[v.PhysicalStream.Offset:v.PhysicalStream.Offset+v.PhysicalStream.Size]) {

@@ -359,6 +359,15 @@ contrasta419bloques y238poses; el suplemento comprueba nueve rayos sobre tres
 mallas originales representativas. El propietario físico no retiene el CGF
 visual que se utilizó para compilarlo.
 
+El [catálogo voxel compartido](../Docs/ZoneGo/voxel-physical-catalog-lab.v1.md)
+guarda una copia de cada stream físico y un descriptor fijo por stream.
+Varias vistas de un mismo catálogo reutilizan esos descriptores. La
+[prueba de consumidor compacto](../Docs/ZoneGo/voxel-physical-catalog-proof.v1.md)
+lee419referencias/238streams sin montar Pak, celdas ni CGF. El pack mide7512995B;
+sus47600B de índice son una cuenta de descriptores, no la RAM de una Zone.
+Los [nombres archivados y la resolución de materiales](../Docs/ZoneGo/voxel-material-resolution.v1.md)
+mantienen separados los datos raw, los matches nominales y los SurfaceID de World.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.

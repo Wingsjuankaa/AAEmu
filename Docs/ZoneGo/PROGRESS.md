@@ -1800,6 +1800,57 @@ materiales/superficies, admisión de World, manifiesto runtime completo,
 navegación/AI, operación/escala y RAM/CPU de Zones funcionales. Sin lifecycle
 ni ZoneLoaded y sin reactivar CI remoto.
 
+## Incremento 56: catálogo voxel compartido sin CGF en el consumidor
+
+El [catálogo portátil](voxel-physical-catalog-lab.v1.md) conserva una copia de
+cada stream físico y un descriptor fijo por stream. Version1 contiene header32,
+provenance488B/modelo, directorio40B/stream y payload contiguo. El writer
+deduplica por SHA más igualdad de bytes; el lector verifica rangos/EOF,
+primera referencia, streams sin usar, source overlaps y eligibilityUnknown
+antes del cast. No retiene modelos de entrada, CGF o cabeceras de celdas.
+
+`SourceCGFChunkCount` se obtiene durante la importación y se conserva para
+acotar el directorio original. No altera geometría ni el perfil100040. El
+accesor [raw de materiales](compiled-voxel-material-names-lab.v1.md) devuelve
+32×64bytes enbody0x10047, sin expandir el header, modificar NUL/padding o
+asignar SurfaceID. Cada array devuelto es independiente del propietario.
+
+La [prueba original de compilador/consumidor](voxel-physical-catalog-proof.v1.md)
+compila419referencias en un pack de7512995B, SHA
+`d019e85107762c745683b0011d810dac937a5658311780e0f311d425b37702b6`.
+Sus238streams únicos tienen7298971B de payload; el índice retenido mide47600B
+en linux/amd64. No hay tablas expandidas por vértice, triángulo o instancia.
+La lectura de fuentes fue107403315B más1024B de footer, una celda/CGF por vez;
+los modelos físicos temporales del productor se descartan tras la compilación.
+
+Otro proceso, con sólo pack y oráculos, verifica las419provenances completas,
+typed accessors/hashes y SourceCount11. Reutiliza238punteros físicos para
+vistas repetidas, sin Pak, cell o CGF mounts. Reproduce los nueve rayos y sus
+28431hojas/seis contactos/orden del incremento55, sin una nueva lectura de
+celdas. Fue el primer intento, sin retries ni rebuild del suplemento.
+InputBytes/IndexBytes describen almacenamiento retenido; no equivalen a RSS
+ni prueban todavía el ahorro de una Zone funcional completa.
+
+La integración usa HEAD55+8overlays explícitos y pasa74focales sinSKIP,
+vet./... y72targets de fuzz registrados frente a sus fuentes. Conserva
+V2/V3/compuesto byteexact y75579evaluaciones anteriores. Autorcatálogo:
+3focales/24gates+truncaciones/owner/writers y fuzz estructurado92190ejecuciones.
+AutorNames/Count:8focales, vet y fuzzNames20081; sin repetir fuzzImporter.
+
+El [contrato de materiales](voxel-material-resolution.v1.md) cierra la tabla
+8×8×32 y el truncado/1024, sin módulo u origen inferido del filename. El
+inventario de238tablas/42XML leyó706945B incluidos footers:789slots no vacíos,
+679matches nominales únicos,14duplicados y96ausencias. Esos cotejos no prueban
+los SurfaceID ni un collider perdido; faltan contexto de región/config y
+productores de materiales runtime. Los nombres vacíos no se sustituyen por0.
+
+Los expedientes y revisiones se archivan en `artifacts/zonego/accepted-increment-56`
+al publicar. Player presence/stats continúa como unidad independiente; sus
+fixtures preparatorios no habilitan actores, aggro o readiness en este perfil.
+Permanecen abiertos el manifiesto runtime, materiales/colisión World,
+navegación/AI, operación/escala y el A/B RAM/CPU con capacidades equivalentes.
+Sin cambios de lifecycle, ZoneLoaded o CI remoto.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

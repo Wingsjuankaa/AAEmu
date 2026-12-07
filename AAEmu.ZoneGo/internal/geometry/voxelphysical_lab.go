@@ -16,6 +16,7 @@ var ErrVoxelPhysicalMesh = errors.New("invalid or unsupported voxel CGF physical
 type VoxelPhysicalMeshProvenance struct {
 	SourceCGFSHA256                                      [32]byte
 	SourceCGFBytes                                       uint32
+	SourceCGFChunkCount                                  uint32
 	SourceHeader                                         CGFHeader
 	NodeChunkRow                                         uint32
 	NodeChunk, MeshChunk, PhysicalChunk                  CGFChunk
@@ -50,6 +51,7 @@ func CompileVoxelPhysicalMeshLab(c *CGF, nodeChunkRow int) (*VoxelPhysicalMeshLa
 	}
 	var v VoxelPhysicalMeshProvenance
 	v.SourceCGFSHA256, v.SourceCGFBytes, v.SourceHeader = c.inputSHA, uint32(len(c.data)), c.header
+	v.SourceCGFChunkCount = uint32(c.ChunkCount())
 	v.NodeChunkRow = uint32(nodeChunkRow)
 	nodes, meshes := 0, 0
 	for i := 0; i < c.ChunkCount(); i++ {

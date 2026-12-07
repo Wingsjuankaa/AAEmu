@@ -28,19 +28,20 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def main():
-    OUT.mkdir(exist_ok=True)
+def main(*, output=None, overlays=None, new_geometry=None, additional_methods=()):
+    out = OUT if output is None else output
+    out.mkdir(exist_ok=True)
     method = 'Scripts/RunAa10ZoneGoVoxelPhysicalIntegrationProof.py'
     initial_method = sha(REPO / method)
     matrix = NAV / 'voxel-matrix-and-flags-frontier/matrix-adapter-vectors.v1.json'
     # The exact original-derived oracle is also pinned by the Go test itself.
     matrix_sha = sha(matrix)
-    baseline = run_profile(output=OUT / 'legacy', overlays=OVERLAYS, voxel_inputs={
+    baseline = run_profile(output=out / 'legacy', overlays=OVERLAYS if overlays is None else overlays, voxel_inputs={
         'boundary': NAV / 'compiled-placement-type6-14-frontier/static-boundary-vectors.v1.json',
         'original': NAV / 'compiled-placement-type6-14-frontier/original-record-vectors.v1.json',
-    }, additional_methods=[method])
+    }, additional_methods=[method, *additional_methods])
     names = []
-    for name in NEW_GEOMETRY:
+    for name in NEW_GEOMETRY if new_geometry is None else new_geometry:
         if name.endswith('_test.go'):
             names.extend(re.findall(r'^func (Test\w+)\(t \*testing.T\)',
                                     (REPO / 'AAEmu.ZoneGo/internal/geometry' / name).read_text(encoding='utf-8'), re.M))
@@ -49,7 +50,7 @@ def main():
     names.remove('TestVoxelBlockCGFRetailSealedCellCorpus')
     assert names and len(names) == len(set(names))
     pattern = '^(' + '|'.join(names) + ')$'
-    run = OUT / dt.datetime.now(dt.timezone.utc).strftime('run-%Y%m%dT%H%M%S%fZ')
+    run = out / dt.datetime.now(dt.timezone.utc).strftime('run-%Y%m%dT%H%M%S%fZ')
     run.mkdir()
     script = 'set -eu\ngo version\ngo test ./internal/geometry -run ' + repr(pattern) + ' -count=1 -v\ngo vet ./...\n'
     (run / 'numeric-and-archive.sh').write_text(script, encoding='utf-8', newline='\n')
@@ -93,7 +94,7 @@ def main():
                  runtime_lifecycle_changed=False, functional_zone_memory_saving_measured=False,
                  full_goal_complete=False)
     (run / 'proof.json').write_text(json.dumps(proof, indent=2) + '\n', encoding='utf-8')
-    (OUT / 'proof-latest.json').write_text(json.dumps({**proof, 'run_relative':run.relative_to(OUT).as_posix()}, indent=2) + '\n', encoding='utf-8')
+    (out / 'proof-latest.json').write_text(json.dumps({**proof, 'run_relative':run.relative_to(out).as_posix()}, indent=2) + '\n', encoding='utf-8')
     print(json.dumps({k:proof[k] for k in ['succeeded', 'total_focal_tests_passed', 'registered_fuzz_targets']}))
     return proof
 
