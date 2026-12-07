@@ -1,0 +1,206 @@
+# Material CGF, surface runtime y flags físicos
+
+Se cierra una unidad de selección: el word físico del material CGF que usa un
+subset, la tabla de surface IDs que produce CMatInfo, el índice que aporta la
+geometría y los bits derivados que CStatObj/CBrush entregan a Physics. **No se
+resuelven surface IDs concretos de las fixtures ni se habilitan colliders.**
+
+## Fuentes y alcance
+
+3dEngine dedicado SHA
+`5e22f8338d6e146939f4f22fc0531d78c7c2313547a1863cadb2cb5e3b8d3caf`,
+base 30000000; Physics dedicado SHA
+`b558cd33b93177d3163ecf483368e3c7a0612507257ad73bc87a73ee872e2e20`,
+base 35000000. Se reutilizaron índices RO existentes, sin importaciones ni copias
+de índices. Todas las consultas/analizadores corrieron en Linux Docker; no se
+ejecutaron DLL, Go, Java modificado, Git o runtime.
+
+Evidencia propia: `artifacts/zonego/native-navigation/physical-material-mapping`.
+
+| Evidencia | Consumidores cerrados |
+| --- | --- |
+| engine-1c1e95f1e4, export inicial del coordinador |301cf6c0, selector de subsets |
+| engine-a522edce47 |3010f9e0, actualización de material del brush;300400d0, asociación al StatObj |
+| engine-c36264283f |301c05c0, tabla de surface IDs;30157300 es auxiliar terreno y no se interpreta aquí |
+| material-vtables-pe.v1.json |RTTI, COL, punteros y prefijos de getters CMatInfo/CMaterialSurfaceType |
+| physics-query/view-8c96da071f, export del coordinador |sólo 350770a0, getter de parámetros de surface |
+
+Cada export se conserva con manifest de verificación PE o se referencia por su
+SHA original. El getter Physics comparte un batch con otras funciones: no se
+promueve aquí su análisis. La vtable351f0af8+f8→350770a0 está probada además
+en `physics-ray-kernels/geometry-vtables-pe.v1.json` del coordinador.
+Java permaneció SHA 16ba11f9caabce20946ed1c62021d97cae0db3e567b408eb9991f52a177d4664.
+
+## Cinco dominios que no se confunden
+
+1. **MatID visual:** entero en subset CMesh+20. Es un índice de submaterial
+   dentro del material CGF cuando existe esa lista.
+2. **Selector CGF:** word del material-name 800 en archivo+98, copiado a
+   CMaterialCGF+9c. 301cf6c0 puede copiarlo a subset runtime+28. No es surface ID.
+3. **Índice de geometría física:** byte por triángulo embebido/externo, o entero
+   del descriptor para una primitiva. Selecciona una entrada de otra tabla.
+4. **Surface ID runtime:** valor que proporciona IMaterial/CMatInfo y que indexa
+   las tablas de parámetros Physics. No se obtiene sumando un offset al MatID.
+5. **Flags/índice derivados:** bits en StatObj+1d8 y word+1dc, más words de los
+   parámetros transmitidos a Physics. No se renombran por una enum genérica.
+
+Los tipos de registro 0x1000+i de los cuatro slots físicos también son distintos
+del kind 0/1 CBoxGeom/CTriMesh y de todos los dominios anteriores.
+
+## Selector del subset:301cf6c0
+
+301d4340 ya demostró archivo material-name+98→CMaterialCGF+9c. 301cf6c0 recibe
+CMesh y su material CGF. Para cada subset:
+
+- Si el material no tiene submateriales, asigna su word+9c a subset+28.
+- Si hay submateriales y 0<=subset.MatID<submaterialCount, asigna el word+9c
+  del hijo correspondiente.
+- Si el índice no entra en la lista, no realiza esa asignación. No introduce
+  un material 0 ni un default nuevo: permanece el valor anterior del subset.
+
+En Mesh 800,301cf8b0 inicializa ese campo a 0x1000. Existe además una rama previa
+en 301cf6c0 para Mesh no compilado sin subsets, que construye subsets desde los
+MatIDs del contenido con selector inicial 0xffffffff. Ambas inicializaciones
+pertenecen a sus rutas y no se intercambian.
+
+El consumidor no compilado300483b0 selecciona subsets por ese selector para
+los grupos 0x1000/1001/1002; acepta 0x1100 como alternativa al grupo0x1000.
+Esto no convierte 0x1100 en surface ni en el valor de un byte por triángulo.
+La física compilada puede traer sus propios materiales dentro del blob.
+
+## Tabla runtime de surface IDs
+
+Los callers 300400d0 y 3010f9e0 invocan virtual IMaterial+f0 con un array temporal
+de 32 words. La implementación concreta CMatInfo está probada por RTTI:
+vtable30297378+f0→301c05c0. Su algoritmo es:
+
+```text
+si children no vacío y (runtimeFlags+3c & 0x100) != 0:
+    table[i] = child[i] ? child[i].word28 : 0
+    count = número de hijos
+si no:
+    table[0] = root.word28
+    count = 1
+```
+
+El getter CMatInfo+50→301c4030 tiene bytes `8b4128c3`: devuelve word32 de+28.
+No hay límite 32 dentro de301c05c0; son sus callers los que reservan 32 elementos.
+Un port debe validar count1..32 antes de almacenar, no reproducir un overflow.
+Un hijo nulo aporta surface ID 0 de manera explícita; eso no significa que la
+ausencia de un stream físico de materiales permita fabricar índices 0.
+
+CMatInfo runtime no es CMaterialCGF: su flag+3c/0x100 y sus IDs+28 no equivalen
+a los flags/name/submaterialCount archivados en el CGF. CBrush puede tener un
+material de override procedente de la tabla de celda. Por eso tampoco se asume
+que la tabla usada por el brush sea siempre la del material original del modelo.
+No se observó un objeto runtime CMatInfo ni se cerró aquí el setter XML/name→+28.
+
+## Índice físico y flags del StatObj
+
+300400d0 obtiene la tabla anterior del material del StatObj+f8. Para grupo 1000
+construye un word temporal E por cada surface ID S:
+
+```text
+E = PhysicsFlags[S] >> 16
+si SurfaceTypeFlags[S] & 8: E |= 0x10000
+si PhysicsFlags[S] & 0x400: E |= 0x20000
+```
+
+El getter concreto SurfaceType+20→301cd8c0 tiene bytes `8b411cc3` y devuelve
+word32 de+1c. El manager se consulta por ID; si devuelve NULL, esa prueba de
+bit 8 no añade 0x10000. No se asigna un nombre oficial a ese bit por analogía.
+
+Para geometría cuyo GetType devuelve 1 o 7, recorre los bytes de material de su
+GetData (puntero+8, count+40). Para cada byte M usa la entrada M si M<count;
+en caso contrario usa la entrada 0. **El load es signed:** instrucción30040354
+`420fbe1401` es MOVSX EDX,byte ptr[RCX+R8]. Los bytes 128..255 pueden producir
+índices negativos en la secuencia original. Una política portable segura debe
+rechazarlos para esta etapa, conservándolos raw en el lector de stream.
+
+Para cada entrada E efectivamente usada:
+
+- StatObj+1d8 bit0x80 acumula si E tiene 0x10000.
+- StatObj+1d8 bit0x100 acumula si E tiene 0x20000.
+- StatObj+1dc acumula máximo de `(E & 0xffff)-1`, empezando en−1.
+
+El campo+1dc **no es el surface ID**; procede de bits altos de PhysicsFlags.
+En la rama de primitivas, si el entero del descriptor+38 es no negativo,
+selecciona tabla[index] o tabla[0] si excede count, y actualiza los dos bits.
+El entero viene de metadata archivada+34 por3514b340, no del MatID visual.
+Los otros tipos/rutas y materiales ausentes del mesh quedan fuera del perfil
+seguro de este mapeo hasta cerrar su GetData/defaults concretos.
+
+Al final, para cualquier grupo con material,300400d0 pasa el descriptor físico,
+la tabla y count a IGeomManager+60. El PE Physics identifica ese slot en
+351f09e8+60→3514a950 (bytes 50a9143500000000). Su cuerpo y ownership no se
+siguieron en esta unidad; no se afirma que retenga el puntero temporal ni que
+lo copie. `material-index-proof.v1.json` conserva la referencia exacta.
+
+## Parámetros Physics y actualización del brush
+
+350770a0, IPhysicalWorld+f8, admite índice unsigned 0..511. Copia tres words
+desde world+1168+i*4,+1968+i*4 y+4968+i*4; el último es el word flags usado
+arriba. Devuelve 1. Para index>=512 devuelve 0 sin escribir outputs. 300400d0 no
+comprueba ese retorno: el último output estaba inicializado antes del loop,
+por lo que una entrada inválida no autoriza asumir defaults independientes.
+Un port debe resolver/validar todos los surface IDs antes de calcular flags.
+
+30111970 entrega al AddGeometry del brush un record cuyo word+44 toma:
+
+- Grupo 1000: 0x18fff, o 0x10fff si hay además geometría 1001.
+- Si brush+bc o StatObj+1d8/0x80 están activos, sustituye por0x40.
+- Según gates adicionales puede añadir0x800000 por StatObj+1d8/0x100,
+  o0xa por un bit archivado del brush. El cvar+4b4 cambia esa ruta.
+- Para los registros 1001 y 1002 usa respectivamente0x8000 y0x4000.
+
+Son words y predicados observados; no se introduce una taxonomía de bits sin
+el consumidor Physics correspondiente. El word+50 de ese record puede recibir
+StatObj+1dc o−1 según configuración: no se sustituye por una surface.
+
+Después,3010f9e0 puede aplicar el material de override del brush. Vuelve a
+obtener su tabla 32 y consulta SurfaceTypeFlags por **todos sus IDs**, no sólo
+por los materiales usados por triángulos. Si alguno tiene bit 8, marca brush+bc.
+Pasa a Entity.SetParams+38 un record de tipo 6 con tabla en+88 y count en+90;
+los words+44/+48 de ese record son 0 y (0x40 o 0xffffffff) según esa marca.
+Hay otras rutas para materialNULL y flags del brush. No se equiparan esos
+words al record AddGeometry anterior ni se afirma su combinación final AND/OR
+sin seguir el SetParams/type6. Esta es una frontera concreta pendiente.
+
+## Datos reales y vectores reproducibles
+
+`analyze-material-mapping.py` reutiliza las referencias congeladas del binder y
+los vectores Physics, sin cargar nuevos assets. Proyecta301cf6c0 en siete
+subsets visuales y conserva 296 bytes de material físico de dos CTriMesh.
+
+| Modelo | Selector CGF raíz+98 | Subsets visuales | Material físico observado |
+| --- | --- | --- | --- |
+| proxy_box |0x100 |0 |primitiva; índice de metadata preservado |
+| arena_proxy |0x1100 |0 |172 triángulos con byte 0 |
+| arena_wall_a |0x1000 |7 |124 triángulos con byte 0 |
+
+En wall, los MatIDs visuales 1,4,3,7,2,5,6 eligen hijos cuyos selectors son
+todos 0xffffffff. El hijo 0, llamado proxy, tiene selector 0x1100 y no está entre
+esos subsets. Sus nombres no resuelven SurfaceTypeFlags ni un surface ID.
+El byte 0 físico seleccionaría table[0] **de la tabla runtime realmente usada**;
+no se lo reemplaza por un MatID visual ni se afirma surface 0 sin conocer table.
+
+Los ejemplos sintéticos están separados: tabla raíz frente a multi-material,
+hijo NULL, índice fuera de count que cae a 0, agregación de bits/word derivados.
+Los IDs 9/11/33 son ejemplos, no datos retail. Cinco negativos rechazan tabla>32,
+tabla vacía, byte signed alto, materiales ausentes e ID de surface>511.
+El analizador no instala materiales ni ejecuta Physics; no valida colliders.
+
+## Unidad cerrada y gates que permanecen
+
+Queda cerrado el flujo de selección y sus predicados/offsets en Engine, más el
+getter Physics que produce sus flags. Para un consumidor portable con datos
+resueltos se necesitan explícitamente: tabla CMatInfo válida 1..32, IDs 0..511,
+PhysicsFlags y SurfaceTypeFlags, fuente de índices válida y contexto de grupo.
+No alcanza con un CGF y sus nombres.
+
+Permanecen pendientes: catálogo/setter del material runtime→surface IDs, posibles
+implementaciones IMaterial distintas de CMatInfo, ramas GetData sin materiales,
+IGeomManager+60→3514a950 (instalación/ownership), Entity.SetParams/type6 (efecto final de
+los words de flags/mapping) y consumo de la tabla durante ray/contacto.
+Los datos concretos de surfaces del donor no se declaran resueltos. No se
+modificaron Go/Java/Git/runtime ni los dossiers aceptados anteriores.

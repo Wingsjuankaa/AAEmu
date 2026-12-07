@@ -1089,6 +1089,50 @@ focalizado no es otro pase general de todos ellos. World y servicios no cambian.
 Siguiente entrega de datos: catálogo físico que descarte chunks visuales al
 cargar, manteniendo metadatos y streams compartidos del mismo perfil de consumo.
 
+## Incremento 36: catálogo físico compacto y compilación aislada
+
+El nuevo catálogo conserva sólo metadatos y streams físicos de los modelos;
+el loader retiene un buffer privado del pack y descriptores por stream único.
+No necesita ni retiene los CGF fuente. Conserva el contrato Node/Slot/Physical
+del binder, incluidos IDs, nombres, matrices y offsets originales; los offsets
+de almacenamiento en pack son un dominio separado. No ofrece acceso arbitrario
+a chunks visuales eliminados. [Contrato](physical-model-catalog.v1.md).
+
+La revisión cerró NodeID firmado, identidades incompatibles y contradicciones
+entre modelos de un mismo SHA fuente. Una observación sobre FileType se retiró
+al confirmar que el binder ya rechazaba esa variante. Pasan siete tests,
+35 corrupciones, positivos NodeID0/-1/INT_MIN, vet y 12.217 casos fuzz finales.
+Hay revisión independiente sin bloqueos. Los tiempos del microbenchmark inicial
+permanecen como historia; las seis mediciones de memoria sí usan el binario final.
+
+Para tres modelos originales, los 114.108 bytes de CGF se compilan en un pack
+de 48.670 bytes con 46.478 bytes físicos. Sus tres streams son diferentes; esta
+muestra no aprovecha deduplicación. Se cotejan todas las proyecciones comunes y
+cada stream byte a byte contra los originales. En tres procesos por modo,
+el delta HeapAlloc retenido es 118.616/118.616/118.616 bytes para CGF y
+49.896/49.896/49.896 para pack. Son 68.720 bytes menos para esa cohorte física,
+con holders e índices; no es ahorro medido de Zone, RSS ni pico de compilación.
+El proceso pack no monta CGF. Se excluyen manifiesto/stat previos y reportes
+posteriores, topología/normales, colliders y entidades vivas.
+
+La imagen scratch final usa UID65532. Su primer comparador Python falló por
+leer un archivo0600 de ese usuario con otro UID sin capabilities; se conserva
+el fallo y el pase corregido usa el mismo UID, sin ampliar permisos. El pase
+correcto verifica dos compilaciones deterministas, seis consumidores frescos,
+negativos y bytes originales. No cambia World ni servicios.
+
+`BuildAa10ZoneGoImage.py` genera sólo en RAM el contexto de 1.064.960 bytes:
+fuente comprometida más cuatro overlays propios. Excluye los tres archivos Go
+del frente NativeTerrain y permite validar/publicar este componente sin detener
+ese trabajo ni copiar un checkout. Las fuentes Go publicadas coinciden con ese
+snapshot. Hay 34 fuzzers registrados, no otro pase general de todos ellos.
+
+También se cierran [mapeos de materiales](native-physical-material-mapping.v1.md)
+y [entradas de terreno](native-terrain-inputs.v1.md), sin activar sus consumidores
+de gameplay. Evidencia congelada: `artifacts/zonego/accepted-increment-36`.
+Siguen pendientes colocación/registro físico completo, kernels, AI y la medición
+con carga equivalente de Zones funcionales; el objetivo global permanece abierto.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

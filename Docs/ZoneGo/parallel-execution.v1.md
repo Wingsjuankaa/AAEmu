@@ -45,6 +45,13 @@ revisión horaria se observaron un incremento publicado en la hora previa y
 tres en la hora siguiente; sus complejidades difieren, por lo que ese conteo
 describe entregas y no una aceleración porcentual del modelo.
 
+Para builds Go paralelos, `BuildAa10ZoneGoImage.py` construye un tar de módulo
+en RAM desde HEAD más overlays propios explícitos. El contexto queda acotado a
+16 MiB y el manifiesto conserva todos los hashes de compilación; los archivos
+no incluidos de otros frentes no bloquean ni contaminan esa entrega. Antes del
+commit se contrasta el conjunto Go del índice con el snapshot realmente probado.
+Esto evita crear checkouts o detener todos los escritores para cada build.
+
 Primera ronda: el coordinador corrige e integra el tipo de navegación de 16 bits
 confirmado en el original. `native_navigation_rules` tiene el uso exclusivo del
 lector Ghidra y su documento de reglas; `navigation_data_inventory` implementa

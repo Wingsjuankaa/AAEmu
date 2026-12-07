@@ -193,6 +193,14 @@ ni crea colliders. `RunAa10ZoneGoPlacementsProof.py` coteja 181 registros de una
 celda original. El [perfil](../Docs/ZoneGo/compiled-placement-records.v1.md)
 separa el índice de 8 bytes por registro del buffer de celda compartido.
 
+`physical-catalog` compila un catálogo físico offline con streams deduplicados
+y metadatos archivados; cargarlo no requiere los CGF visuales. Conserva el mismo
+contrato Node/Slot/Physical del binder. `RunAa10ZoneGoPhysicalCatalogProof.py`
+construye desde HEAD y cuatro overlays propios en un tar de módulo sólo en RAM,
+coteja los tres modelos completos y mide tres procesos por modo. El
+[perfil y las mediciones](../Docs/ZoneGo/physical-model-catalog.v1.md) separan
+heap del catálogo de RAM/RSS de una Zone funcional.
+
 Los inspectores `cgf-inspector` y `physical-inspector` leen contenedores CGF
 744/745 y el perfil documentado de streams físicos. Comparten buffers privados
 inmutables y devuelven valores o copias; no registran colliders en el worker.

@@ -450,13 +450,17 @@
   "updated": "2026-12-06",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 35,
+    "accepted_increment": 36,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
       "archived_binding_profile": "portable-cgf-binding.v1.md",
       "compiled_cell_profile": "native-compiled-object-placement.v1.md",
       "placement_records_profile": "compiled-placement-records.v1.md",
+      "physical_catalog_profile": "physical-model-catalog.v1.md",
+      "physical_catalog_cgf_heap_deltas_bytes": [118616, 118616, 118616],
+      "physical_catalog_pack_heap_deltas_bytes": [49896, 49896, 49896],
+      "physical_catalog_measurement_scope": "heap de una cohorte física de tres modelos, sin RSS/Zone funcional",
       "retail_cgf_assets": 3,
       "retail_cgf_chunks": 50,
       "retail_physical_streams": 3,
