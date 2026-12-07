@@ -237,5 +237,11 @@ func (p ArchivedPhysicalInstancesV3Lab) Candidate(row int) (ArchivedBrushCandida
 		return c, e
 	}
 	c.State = ArchivedBrushCandidateGeometry
+	// A compound has several physical frames. Keep the detached entity pose,
+	// but require PartFrame rather than advertising one flattened model frame.
+	if c.Model.SourceProfile() == ArchivedPhysicalCompiledCompoundIdentityBasis {
+		c.FrameAvailable = false
+		c.Composition = PhysicalFrameIEEEComposition{}
+	}
 	return c, nil
 }

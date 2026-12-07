@@ -302,6 +302,16 @@ pendientes; verifica89frames y32.379hojas sin CGFs en el consumidor.
 La geometría externa sigue en estado PostRenderUnknown; no habilita colisión
 World ni demuestra ahorro RSS de una Zone funcional.
 
+La [extensión compuesta](../Docs/ZoneGo/compiled-compound-scene-lab.v1.md) añade
+partes explícitas a V3 mediante opt-in:23modelos,93referencias con datos y23
+ausencias condicionales resuelven la celda de prueba. Sus93frames y7consultas
+independientes pasan sin CGF en runtime; la raíz vacía no oculta el Box del hijo.
+`python Scripts/RunAa10ZoneGoCompiledCompoundProof.py` reproduce el pase.
+El [inventario mundial](../Docs/ZoneGo/open-world-geometry-inventory.v1.md) fija
+fuentes y prioridades; los segmentos de placements aún opacos impiden extender
+esa cobertura a todo main_world. La [frontera de aggro](../Docs/ZoneGo/aggro-command-frontier.v1.md)
+separa cuerpos recibidos de la aplicación AI todavía pendiente.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.

@@ -12,7 +12,9 @@ type ArchivedSceneRayV3LabSelect func(recordRow int, candidate ArchivedBrushCand
 // first canonical source slot. Embedded mesh/Box contact contracts stay exact.
 type ArchivedSceneRayV3LabContact struct {
 	ArchivedSceneRayLabContact
-	DataKind ArchivedPhysicalDataKind
+	DataKind       ArchivedPhysicalDataKind
+	ProfilePartRow uint32
+	ArchivedNodeID int32
 }
 
 // Explicit V3 laboratory enumeration. This preserves V2 budgets, partial-result
@@ -73,95 +75,110 @@ func ScanArchivedSceneRayCandidatesV3Lab(instances ArchivedPhysicalInstancesV3La
 			p.RecordsCompleted++
 			continue
 		}
-		for slot := 0; slot < 4; slot++ {
-			if mask&(1<<slot) == 0 {
-				continue
-			}
-			p.SlotsSelected++
-			blob, present, err := c.Model.Physical(slot)
+		for partRow := 0; partRow < c.Model.PartCount(); partRow++ {
+			part, err := c.Model.Part(partRow)
 			if err != nil {
 				return p, err
 			}
-			ext, external, extErr := c.Model.External(slot)
-			if extErr != nil {
-				return p, extErr
-			}
-			if !present && !external {
-				p.SlotsAbsent++
-				continue
-			}
-			if external {
-				if present {
-					return p, ErrArchivedSceneRayLabProfile
+			var frame PhysicalFrameIEEEComposition
+			frameReady := false
+			for slot := 0; slot < 4; slot++ {
+				if mask&(1<<slot) == 0 {
+					continue
+				}
+				p.SlotsSelected++
+				blob, present, err := part.Physical(slot)
+				if err != nil {
+					return p, err
+				}
+				ext, external, extErr := part.External(slot)
+				if extErr != nil {
+					return p, extErr
+				}
+				if !present && !external {
+					p.SlotsAbsent++
+					continue
+				}
+				if !frameReady {
+					frame, err = c.PartFrame(partRow)
+					if err != nil {
+						return p, fmt.Errorf("%w: record %d part %d: %w", ErrArchivedSceneRayLabProfile, row, partRow, err)
+					}
+					frameReady = true
+				}
+				if external {
+					if present {
+						return p, ErrArchivedSceneRayLabProfile
+					}
+					remaining := q.LeafBudget - p.LeavesProcessed
+					if remaining == 0 {
+						return p, ErrArchivedSceneRayLabLeafBudget
+					}
+					if remaining > MaxPhysicalTriangles {
+						remaining = MaxPhysicalTriangles
+					}
+					p.MeshInstances++
+					mesh, scanErr := ScanFramedExternalMeshRayIEEELab(ext, frame.Frame, FramedMeshRayIEEEQuery{Ray: q.Ray, LocalControl10: q.LocalControl10, TriangleBudget: remaining}, func(hit FramedMeshRayIEEEContact) bool {
+						p.HitsDelivered++
+						return visit(ArchivedSceneRayV3LabContact{ArchivedSceneRayLabContact: ArchivedSceneRayLabContact{RecordRow: row, Slot: uint8(slot), Kind: PhysicalTriMesh, Mesh: hit.Local, World: hit.World}, DataKind: ArchivedPhysicalExternal, ProfilePartRow: uint32(partRow), ArchivedNodeID: part.Node().NodeChunk.ID})
+					})
+					p.LeavesProcessed += mesh.Mesh.TrianglesProcessed
+					p.LeafHits += mesh.Mesh.HitsDelivered
+					if scanErr != nil {
+						if errors.Is(scanErr, ErrMeshRayIEEEBudget) {
+							return p, ErrArchivedSceneRayLabLeafBudget
+						}
+						if errors.Is(scanErr, ErrMeshRayIEEEStopped) {
+							return p, ErrArchivedSceneRayLabStopped
+						}
+						return p, fmt.Errorf("%w: record %d slot %d: %w", ErrArchivedSceneRayLabProfile, row, slot, scanErr)
+					}
+					continue
+				}
+				if blob.Kind() != PhysicalTriMesh && blob.Kind() != PhysicalBox {
+					p.UnsupportedSlots++
+					continue
 				}
 				remaining := q.LeafBudget - p.LeavesProcessed
 				if remaining == 0 {
 					return p, ErrArchivedSceneRayLabLeafBudget
 				}
-				if remaining > MaxPhysicalTriangles {
-					remaining = MaxPhysicalTriangles
-				}
-				p.MeshInstances++
-				mesh, scanErr := ScanFramedExternalMeshRayIEEELab(ext, c.Composition.Frame, FramedMeshRayIEEEQuery{Ray: q.Ray, LocalControl10: q.LocalControl10, TriangleBudget: remaining}, func(hit FramedMeshRayIEEEContact) bool {
-					p.HitsDelivered++
-					return visit(ArchivedSceneRayV3LabContact{ArchivedSceneRayLabContact: ArchivedSceneRayLabContact{RecordRow: row, Slot: uint8(slot), Kind: PhysicalTriMesh, Mesh: hit.Local, World: hit.World}, DataKind: ArchivedPhysicalExternal})
-				})
-				p.LeavesProcessed += mesh.Mesh.TrianglesProcessed
-				p.LeafHits += mesh.Mesh.HitsDelivered
-				if scanErr != nil {
-					if errors.Is(scanErr, ErrMeshRayIEEEBudget) {
-						return p, ErrArchivedSceneRayLabLeafBudget
+				if blob.Kind() == PhysicalTriMesh {
+					p.MeshInstances++
+					if remaining > MaxPhysicalTriangles {
+						remaining = MaxPhysicalTriangles
 					}
-					if errors.Is(scanErr, ErrMeshRayIEEEStopped) {
-						return p, ErrArchivedSceneRayLabStopped
+					mesh, scanErr := ScanFramedMeshRayIEEELab(blob, frame.Frame, FramedMeshRayIEEEQuery{
+						Ray: q.Ray, LocalControl10: q.LocalControl10, TriangleBudget: remaining,
+					}, func(hit FramedMeshRayIEEEContact) bool {
+						p.HitsDelivered++
+						return visit(ArchivedSceneRayV3LabContact{ArchivedSceneRayLabContact: ArchivedSceneRayLabContact{RecordRow: row, Slot: uint8(slot), Kind: PhysicalTriMesh, Mesh: hit.Local, World: hit.World}, DataKind: ArchivedPhysicalEmbedded, ProfilePartRow: uint32(partRow), ArchivedNodeID: part.Node().NodeChunk.ID})
+					})
+					p.LeavesProcessed += mesh.Mesh.TrianglesProcessed
+					p.LeafHits += mesh.Mesh.HitsDelivered
+					if scanErr != nil {
+						if errors.Is(scanErr, ErrMeshRayIEEEBudget) {
+							return p, ErrArchivedSceneRayLabLeafBudget
+						}
+						if errors.Is(scanErr, ErrMeshRayIEEEStopped) {
+							return p, ErrArchivedSceneRayLabStopped
+						}
+						return p, fmt.Errorf("%w: record %d slot %d: %w", ErrArchivedSceneRayLabProfile, row, slot, scanErr)
 					}
-					return p, fmt.Errorf("%w: record %d slot %d: %w", ErrArchivedSceneRayLabProfile, row, slot, scanErr)
-				}
-				continue
-			}
-			if blob.Kind() != PhysicalTriMesh && blob.Kind() != PhysicalBox {
-				p.UnsupportedSlots++
-				continue
-			}
-			remaining := q.LeafBudget - p.LeavesProcessed
-			if remaining == 0 {
-				return p, ErrArchivedSceneRayLabLeafBudget
-			}
-			if blob.Kind() == PhysicalTriMesh {
-				p.MeshInstances++
-				if remaining > MaxPhysicalTriangles {
-					remaining = MaxPhysicalTriangles
-				}
-				mesh, scanErr := ScanFramedMeshRayIEEELab(blob, c.Composition.Frame, FramedMeshRayIEEEQuery{
-					Ray: q.Ray, LocalControl10: q.LocalControl10, TriangleBudget: remaining,
-				}, func(hit FramedMeshRayIEEEContact) bool {
-					p.HitsDelivered++
-					return visit(ArchivedSceneRayV3LabContact{ArchivedSceneRayLabContact: ArchivedSceneRayLabContact{RecordRow: row, Slot: uint8(slot), Kind: PhysicalTriMesh, Mesh: hit.Local, World: hit.World}, DataKind: ArchivedPhysicalEmbedded})
-				})
-				p.LeavesProcessed += mesh.Mesh.TrianglesProcessed
-				p.LeafHits += mesh.Mesh.HitsDelivered
-				if scanErr != nil {
-					if errors.Is(scanErr, ErrMeshRayIEEEBudget) {
-						return p, ErrArchivedSceneRayLabLeafBudget
+				} else {
+					p.BoxInstances++
+					box, hit, err := IntersectFramedBoxRayIEEELab(blob, frame.Frame, q.Ray)
+					if err != nil {
+						return p, fmt.Errorf("%w: record %d slot %d: %w", ErrArchivedSceneRayLabProfile, row, slot, err)
 					}
-					if errors.Is(scanErr, ErrMeshRayIEEEStopped) {
-						return p, ErrArchivedSceneRayLabStopped
-					}
-					return p, fmt.Errorf("%w: record %d slot %d: %w", ErrArchivedSceneRayLabProfile, row, slot, scanErr)
-				}
-			} else {
-				p.BoxInstances++
-				box, hit, err := IntersectFramedBoxRayIEEELab(blob, c.Composition.Frame, q.Ray)
-				if err != nil {
-					return p, fmt.Errorf("%w: record %d slot %d: %w", ErrArchivedSceneRayLabProfile, row, slot, err)
-				}
-				p.LeavesProcessed++
-				if hit {
-					p.LeafHits++
-					p.HitsDelivered++
-					if !visit(ArchivedSceneRayV3LabContact{ArchivedSceneRayLabContact: ArchivedSceneRayLabContact{RecordRow: row, Slot: uint8(slot), Kind: PhysicalBox, Box: box.NativeLeaf,
-						World: PhysicalContactIEEE{Point: box.NativeLeaf.Points[0], Normal: box.NativeLeaf.Normal}}, DataKind: ArchivedPhysicalEmbedded}) {
-						return p, ErrArchivedSceneRayLabStopped
+					p.LeavesProcessed++
+					if hit {
+						p.LeafHits++
+						p.HitsDelivered++
+						if !visit(ArchivedSceneRayV3LabContact{ArchivedSceneRayLabContact: ArchivedSceneRayLabContact{RecordRow: row, Slot: uint8(slot), Kind: PhysicalBox, Box: box.NativeLeaf,
+							World: PhysicalContactIEEE{Point: box.NativeLeaf.Points[0], Normal: box.NativeLeaf.Normal}}, DataKind: ArchivedPhysicalEmbedded, ProfilePartRow: uint32(partRow), ArchivedNodeID: part.Node().NodeChunk.ID}) {
+							return p, ErrArchivedSceneRayLabStopped
+						}
 					}
 				}
 			}

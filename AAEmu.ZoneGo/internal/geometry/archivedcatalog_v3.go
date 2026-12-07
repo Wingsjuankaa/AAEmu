@@ -53,10 +53,11 @@ type ArchivedPhysicalCatalogV3 struct {
 	inputSHA   [32]byte
 }
 type archivedCatalogV3ModelData struct {
-	proof   *compiledModelMetadataProof
-	payload *compiledModelPayload
-	kind    ArchivedPhysicalDataKind
-	stage   ArchivedPhysicalSourceStage
+	proof    *compiledModelMetadataProof
+	payload  *compiledModelPayload
+	compound *compiledCompoundModelPayload
+	kind     ArchivedPhysicalDataKind
+	stage    ArchivedPhysicalSourceStage
 }
 type ArchivedPhysicalCatalogV3Model struct {
 	catalog *ArchivedPhysicalCatalogV3
@@ -85,6 +86,9 @@ func archivedCatalogV3Kinds(payload *compiledModelPayload) (ArchivedPhysicalData
 // base is required; existing V1/V2 loaders and their supported profiles do not
 // change. The result's loader rechecks every compact proof and payload.
 func CompileArchivedPhysicalCatalogV3(base *ProfiledPhysicalCatalog, sources []PhysicalCatalogSource) (*ArchivedPhysicalCatalogV3, error) {
+	return compileArchivedPhysicalCatalogV3(base, sources, false)
+}
+func compileArchivedPhysicalCatalogV3(base *ProfiledPhysicalCatalog, sources []PhysicalCatalogSource, permitCompound bool) (*ArchivedPhysicalCatalogV3, error) {
 	if base == nil || base.ModelCount() == 0 || len(sources) == 0 || uint64(base.ModelCount())+uint64(len(sources)) > MaxPhysicalCatalogModels {
 		return nil, catalogBad("V3 source count/base")
 	}
@@ -100,10 +104,9 @@ func CompileArchivedPhysicalCatalogV3(base *ProfiledPhysicalCatalog, sources []P
 		keys[s.Key] = true
 	}
 	type compiled struct {
-		key     string
-		proof   *compiledModelMetadataProof
-		payload *compiledModelPayload
-		first   int
+		key string
+		archivedCatalogV3ModelData
+		first int
 	}
 	models := make([]compiled, 0, len(sources))
 	hashes := make(map[[32]byte]int, len(sources))
@@ -117,30 +120,22 @@ func CompileArchivedPhysicalCatalogV3(base *ProfiledPhysicalCatalog, sources []P
 		if err != nil {
 			return nil, err
 		}
-		proof, err := compileCompiledModelMetadataProof(c)
+		value, err := compileArchivedV3Source(c, s.Key, permitCompound)
 		if err != nil {
 			return nil, err
 		}
-		payload, err := compileCompiledModelPayload(c, proof)
-		if err != nil {
-			return nil, err
-		}
-		if payload == nil {
-			if _, err = validateCompiledSimpleNoGeometrySource(proof, proof.sourceSHA, s.Key); err != nil {
-				return nil, err
-			}
-		}
-		item := compiled{s.Key, proof, payload, len(models)}
+		proof := value.proof
+		item := compiled{s.Key, value, len(models)}
 		total += uint64(len(s.Key))
 		if previous, ok := hashes[proof.sourceSHA]; ok {
 			old := models[previous]
-			if !bytes.Equal(old.proof.data, proof.data) || !bytes.Equal(archivedCatalogV3PayloadBytes(old.payload), archivedCatalogV3PayloadBytes(payload)) {
+			if !bytes.Equal(old.proof.data, proof.data) || !bytes.Equal(old.rawPayload(), value.rawPayload()) {
 				return nil, catalogBad("V3 contradictory source SHA")
 			}
-			item.proof, item.payload, item.first = old.proof, old.payload, previous
+			item.archivedCatalogV3ModelData, item.first = old.archivedCatalogV3ModelData, previous
 		} else {
 			hashes[proof.sourceSHA] = len(models)
-			total += uint64(len(proof.data)) + uint64(len(archivedCatalogV3PayloadBytes(payload)))
+			total += uint64(len(proof.data)) + uint64(len(value.rawPayload()))
 		}
 		if total > MaxPhysicalCatalogBytes {
 			return nil, catalogBad("V3 byte budget")
@@ -175,20 +170,20 @@ func CompileArchivedPhysicalCatalogV3(base *ProfiledPhysicalCatalog, sources []P
 			catalogPut(out, at+12, uint32(len(m.proof.data)))
 			copy(out[cursor:], m.proof.data)
 			cursor += uint32(len(m.proof.data))
-			if m.payload != nil {
+			if raw := m.rawPayload(); len(raw) != 0 {
 				catalogPut(out, at+16, cursor)
-				catalogPut(out, at+20, uint32(len(m.payload.data)))
-				copy(out[cursor:], m.payload.data)
-				cursor += uint32(len(m.payload.data))
+				catalogPut(out, at+20, uint32(len(raw)))
+				copy(out[cursor:], raw)
+				cursor += uint32(len(raw))
 			}
 		}
-		kind, stage := archivedCatalogV3Kinds(m.payload)
+		kind, stage := m.kind, m.stage
 		catalogPut(out, at+24, uint32(kind))
-		catalogPut(out, at+28, uint32(ArchivedPhysicalCompiledSingle))
+		catalogPut(out, at+28, uint32(m.sourceProfile()))
 		catalogPut(out, at+36, uint32(stage))
 		copy(out[at+40:at+72], m.proof.sourceSHA[:])
-		if m.payload != nil {
-			h := sha256.Sum256(m.payload.data)
+		if raw := m.rawPayload(); len(raw) != 0 {
+			h := sha256.Sum256(raw)
 			copy(out[at+72:at+104], h[:])
 		}
 	}
@@ -238,7 +233,8 @@ func parseArchivedPhysicalCatalogV3Owned(b []byte) (*ArchivedPhysicalCatalogV3, 
 	for i := uint32(0); i < count; i++ {
 		at := int(rows + i*128)
 		keyAt, keyN, proofAt, proofN, payloadAt, payloadN := catalogWord(b, at), catalogWord(b, at+4), catalogWord(b, at+8), catalogWord(b, at+12), catalogWord(b, at+16), catalogWord(b, at+20)
-		if keyAt != cursor || keyN == 0 || keyN > MaxPhysicalCatalogKeyBytes || uint64(keyAt)+uint64(keyN) > uint64(len(b)) || proofN == 0 || proofN > MaxCGFBytes || payloadN > MaxCGFBytes || catalogWord(b, at+28) != uint32(ArchivedPhysicalCompiledSingle) || catalogWord(b, at+32) != 0 || !bytes.Equal(b[at+104:at+128], make([]byte, 24)) {
+		sourceProfile := ArchivedPhysicalSourceProfile(catalogWord(b, at+28))
+		if keyAt != cursor || keyN == 0 || keyN > MaxPhysicalCatalogKeyBytes || uint64(keyAt)+uint64(keyN) > uint64(len(b)) || proofN == 0 || proofN > MaxCGFBytes || payloadN > MaxCGFBytes || (sourceProfile != ArchivedPhysicalCompiledSingle && sourceProfile != ArchivedPhysicalCompiledCompoundIdentityBasis) || catalogWord(b, at+32) != 0 || !bytes.Equal(b[at+104:at+128], make([]byte, 24)) {
 			return bad("key/span/profile/eligibility/reserved")
 		}
 		key := string(b[keyAt : keyAt+keyN])
@@ -255,7 +251,12 @@ func parseArchivedPhysicalCatalogV3Owned(b []byte) (*ArchivedPhysicalCatalogV3, 
 				return bad("source alias must share spans/tags/digest")
 			}
 			out.additional[i] = out.additional[previous]
-			if out.additional[i].payload == nil {
+			if out.additional[i].compound != nil {
+				if err := validateNoGeometryPrimaryKey(key); err != nil {
+					return nil, err
+				}
+			}
+			if out.additional[i].payload == nil && out.additional[i].compound == nil {
 				if _, err := validateCompiledSimpleNoGeometrySource(out.additional[i].proof, sourceSHA, key); err != nil {
 					return nil, err
 				}
@@ -264,7 +265,7 @@ func parseArchivedPhysicalCatalogV3Owned(b []byte) (*ArchivedPhysicalCatalogV3, 
 			if proofAt != cursor || uint64(proofAt)+uint64(proofN) > uint64(len(b)) {
 				return bad("canonical proof span")
 			}
-			p, err := parseCompiledModelMetadataProofOwned(b[proofAt : proofAt+proofN : proofAt+proofN])
+			p, err := parseArchivedV3Metadata(b[proofAt:proofAt+proofN:proofAt+proofN], sourceProfile)
 			if err != nil {
 				return nil, err
 			}
@@ -287,20 +288,14 @@ func parseArchivedPhysicalCatalogV3Owned(b []byte) (*ArchivedPhysicalCatalogV3, 
 			if !bytes.Equal(digest[:], b[at+72:at+104]) {
 				return bad("payload digest")
 			}
-			payload, err := parseCompiledModelPayloadOwned(raw, p)
+			value, err := parseArchivedV3Payload(raw, p, sourceProfile, key)
 			if err != nil {
 				return nil, err
 			}
-			if payload == nil {
-				if _, err = validateCompiledSimpleNoGeometrySource(p, p.sourceSHA, key); err != nil {
-					return nil, err
-				}
-			}
-			kind, stage := archivedCatalogV3Kinds(payload)
-			if catalogWord(b, at+24) != uint32(kind) || catalogWord(b, at+36) != uint32(stage) {
+			if catalogWord(b, at+24) != uint32(value.kind) || catalogWord(b, at+36) != uint32(value.stage) {
 				return bad("data kind/source stage differs from payload")
 			}
-			out.additional[i] = archivedCatalogV3ModelData{p, payload, kind, stage}
+			out.additional[i] = value
 			hashes[sourceSHA] = int(i)
 			if old, ok := baseHashes[sourceSHA]; ok {
 				m, _ := base.Model(old)
@@ -321,6 +316,9 @@ func parseArchivedPhysicalCatalogV3Owned(b []byte) (*ArchivedPhysicalCatalogV3, 
 // bytes are compiler provenance authenticated by the expected outer pack SHA;
 // no compact loader claims to reproduce the entire original CGF digest.
 func validateArchivedCatalogV3BaseAlias(base ProfiledPhysicalCatalogModel, extra archivedCatalogV3ModelData) error {
+	if extra.compound != nil {
+		return catalogBad("V3 cross-base source profile differs")
+	}
 	s, e := base.Source()
 	if e != nil {
 		return e
@@ -420,6 +418,10 @@ func (c *ArchivedPhysicalCatalogV3) IndexBytes() int {
 			continue
 		}
 		n += int(unsafe.Sizeof(compiledModelMetadataProof{})) + x.proof.IndexBytes()
+		if x.compound != nil {
+			n += x.compound.indexBytes()
+			continue
+		}
 		if x.payload != nil {
 			n += int(unsafe.Sizeof(compiledModelPayload{}))
 			for slot, s := range x.payload.slots {
@@ -500,8 +502,8 @@ func (m ArchivedPhysicalCatalogV3Model) SourceProfile() ArchivedPhysicalSourcePr
 	if !m.valid() {
 		return 0
 	}
-	if m.extra() != nil {
-		return ArchivedPhysicalCompiledSingle
+	if x := m.extra(); x != nil {
+		return x.sourceProfile()
 	}
 	return ArchivedPhysicalInitialSimpleV2
 }
@@ -525,6 +527,13 @@ func (m ArchivedPhysicalCatalogV3Model) Node() CGFNodeBinding {
 		return CGFNodeBinding{}
 	}
 	if x := m.extra(); x != nil {
+		if x.compound != nil {
+			node, e := x.compound.metadata.Node(0)
+			if e != nil {
+				return CGFNodeBinding{}
+			}
+			return compiledCompoundBinding(node)
+		}
 		ev, e := x.proof.Evidence()
 		if e != nil {
 			return CGFNodeBinding{}
@@ -538,6 +547,9 @@ func (m ArchivedPhysicalCatalogV3Model) NodeEvidence() (CGFCompiledSimpleNodeEvi
 		return CGFCompiledSimpleNodeEvidence{}, false, ErrPhysicalCatalog
 	}
 	if x := m.extra(); x != nil {
+		if x.compound != nil {
+			return CGFCompiledSimpleNodeEvidence{}, false, nil
+		}
 		ev, e := x.proof.Evidence()
 		return ev, e == nil, e
 	}
@@ -548,6 +560,10 @@ func (m ArchivedPhysicalCatalogV3Model) Slot(slot int) (CGFPhysicsSlot, error) {
 		return CGFPhysicsSlot{}, ErrPhysicalCatalog
 	}
 	if x := m.extra(); x != nil {
+		if x.compound != nil {
+			return CGFPhysicsSlot{}, catalogBad("compound model requires explicit Part")
+		}
+
 		return compiledModelSourceSlot(x.proof, slot)
 	}
 	return m.baseModel().Slot(slot)
@@ -560,6 +576,10 @@ func (m ArchivedPhysicalCatalogV3Model) Physical(slot int) (*PhysicalBlob, bool,
 		return nil, false, ErrPhysicalCatalog
 	}
 	if x := m.extra(); x != nil {
+		if x.compound != nil {
+			return nil, false, catalogBad("compound model requires explicit Part")
+		}
+
 		if x.payload == nil {
 			return nil, false, nil
 		}
@@ -573,6 +593,10 @@ func (m ArchivedPhysicalCatalogV3Model) External(slot int) (*ExternalPhysicalMes
 		return nil, false, ErrPhysicalCatalog
 	}
 	x := m.extra()
+	if x != nil && x.compound != nil {
+		return nil, false, catalogBad("compound model requires explicit Part")
+	}
+
 	if x == nil || x.payload == nil {
 		return nil, false, nil
 	}

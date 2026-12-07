@@ -46,11 +46,32 @@ func compileCompiledModelMetadataProof(c *CGF) (*compiledModelMetadataProof, err
 	if c == nil || len(c.data) < 20 || len(c.data) > MaxCGFBytes || c.ChunkCount() == 0 || c.ChunkCount() > MaxCGFChunks {
 		return nil, compiledModelProofBad("verified CGF/count/byte budget required")
 	}
+	if _, e := inspectCGFCompiledSimpleNodeMetadata(c, c.inputSHA); e != nil {
+		return nil, e
+	}
+	p, e := compileCompiledModelMetadataLedger(c)
+	if e != nil {
+		return nil, e
+	}
+	if e = p.validateSimpleMetadataProfile(); e != nil {
+		return nil, e
+	}
+	return p, nil
+}
+
+// The ledger preserves source metadata independently of a Node selection
+// profile. Callers must validate an explicit supported binding before exposing
+// it as a model. In particular the existing single-Node proof wrappers retain
+// their original predicate and continue to reject compound inputs.
+func compileCompiledModelMetadataLedger(c *CGF) (*compiledModelMetadataProof, error) {
+	if c == nil || len(c.data) < 20 || len(c.data) > MaxCGFBytes || c.ChunkCount() == 0 || c.ChunkCount() > MaxCGFChunks {
+		return nil, compiledModelProofBad("verified CGF/count/byte budget required")
+	}
 	if sha256.Sum256(c.data) != c.inputSHA {
 		return nil, compiledModelProofBad("original source SHA changed")
 	}
-	if _, e := inspectCGFCompiledSimpleNodeMetadata(c, c.inputSHA); e != nil {
-		return nil, e
+	if c.header.FileType != 0xffff0000 {
+		return nil, compiledModelProofBad("geometry source file type required")
 	}
 	width := uint32(16)
 	if c.header.Version == 0x745 {
@@ -105,7 +126,7 @@ func compileCompiledModelMetadataProof(c *CGF) (*compiledModelMetadataProof, err
 		cursor += n
 		payload++
 	}
-	return parseCompiledModelMetadataProofOwned(out)
+	return parseCompiledModelMetadataLedgerOwned(out)
 }
 
 func (p *compiledModelMetadataProof) Header() CGFHeader {
@@ -256,6 +277,19 @@ func (p *compiledModelMetadataProof) Evidence() (CGFCompiledSimpleNodeEvidence, 
 // parseCompiledModelMetadataProofOwned accepts one privately owned or shared
 // immutable cap-clipped pack span. It never mutates b or reconstructs a CGF.
 func parseCompiledModelMetadataProofOwned(b []byte) (*compiledModelMetadataProof, error) {
+	p, e := parseCompiledModelMetadataLedgerOwned(b)
+	if e != nil {
+		return nil, e
+	}
+	if e = p.validateSimpleMetadataProfile(); e != nil {
+		return nil, e
+	}
+	return p, nil
+}
+
+// This lower layer proves storage/source consistency, not a Node binding or
+// native admission. It retains the same byte format and no alternate/sparse CGF.
+func parseCompiledModelMetadataLedgerOwned(b []byte) (*compiledModelMetadataProof, error) {
 	bad := func(s string) (*compiledModelMetadataProof, error) { return nil, compiledModelProofBad(s) }
 	if len(b) < 80 || len(b) > MaxCGFBytes || !bytes.Equal(b[:8], compiledModelProofMagic[:]) || catalogWord(b, 8) != 1 || catalogWord(b, 76) != uint32(len(b)) {
 		return bad("magic/version/EOF/budget")
@@ -357,9 +391,6 @@ func parseCompiledModelMetadataProofOwned(b []byte) (*compiledModelMetadataProof
 	if e := p.validateMetadataChunks(); e != nil {
 		return nil, e
 	}
-	if _, e := p.Evidence(); e != nil {
-		return nil, e
-	}
 	return p, nil
 }
 
@@ -454,6 +485,10 @@ func (p *compiledModelMetadataProof) validateMetadataChunks() error {
 			}
 		}
 	}
+	return nil
+}
+
+func (p *compiledModelMetadataProof) validateSimpleMetadataProfile() error {
 	ev, e := p.Evidence()
 	if e != nil {
 		return e

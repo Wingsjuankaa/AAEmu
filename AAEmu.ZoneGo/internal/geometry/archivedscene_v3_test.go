@@ -260,6 +260,7 @@ func TestArchivedPhysicalSceneV3LegacyParitySharedFramesAndNoAlloc(t *testing.T)
 
 func FuzzArchivedSceneRayV3Lab(f *testing.F) {
 	p, _ := sceneV3Fixture(f, []int32{0, 1, 2, 3, 4, 4}, nil, true)
+	compound, _ := compoundSceneFixture(f)
 	seed := make([]byte, 33)
 	for i, v := range [6]float32{.25, .25, 3, 0, 0, -4} {
 		binary.LittleEndian.PutUint32(seed[4*i:], math.Float32bits(v))
@@ -268,6 +269,9 @@ func FuzzArchivedSceneRayV3Lab(f *testing.F) {
 	seed[29] = 20
 	seed[32] = 1
 	f.Add(seed)
+	compoundSeed := append([]byte(nil), seed...)
+	compoundSeed[31] = 1
+	f.Add(compoundSeed)
 	f.Add([]byte{})
 	f.Fuzz(func(t *testing.T, b []byte) {
 		if len(b) < 33 {
@@ -275,7 +279,11 @@ func FuzzArchivedSceneRayV3Lab(f *testing.F) {
 		}
 		v := func(i int) float32 { return math.Float32frombits(binary.LittleEndian.Uint32(b[4*i:])) }
 		q := ArchivedSceneRayLabQuery{Ray: PhysicalRayIEEE{Vec3{v(0), v(1), v(2)}, Vec3{v(3), v(4), v(5)}}, LocalControl10: v(6), RecordBudget: int(b[28] % 10), LeafBudget: int(b[29] % 40)}
-		progress, e := ScanArchivedSceneRayCandidatesV3Lab(p, q, func(int, ArchivedBrushCandidateV3Lab) (uint8, error) { return b[32] & 31, nil }, sceneV3Continue)
+		instances := p
+		if b[31]&1 != 0 {
+			instances = compound
+		}
+		progress, e := ScanArchivedSceneRayCandidatesV3Lab(instances, q, func(int, ArchivedBrushCandidateV3Lab) (uint8, error) { return b[32] & 31, nil }, sceneV3Continue)
 		if progress.LeavesProcessed > q.LeafBudget || progress.RecordsVisited > q.RecordBudget || progress.HitsDelivered > progress.LeafHits || progress.Complete && (e != nil || !progress.EnumerationComplete || progress.Unresolved != 0 || progress.UnsupportedSlots != 0) {
 			t.Fatal("invalid progress", progress, e)
 		}

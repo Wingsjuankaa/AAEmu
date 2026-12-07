@@ -1,0 +1,51 @@
+# Compiled compound identity-basis Node — laboratorio v1
+
+El inspector separa una raíz visual sin geometría producida bajo condiciones explícitas de los hijos con slots físicos. No aplana matrices Node, no fabrica CGF ni presenta el modelo compuesto como NoGeometry global. NativeEligibility permanece Unknown. El helper numérico deriva una pose de parte explícita; no crea entidades ni selecciona PhysicalWorld.
+
+## API y ownership
+
+InspectCGFCompiledCompound(*CGF) y el predicado privado inspectCGFCompiledCompoundMetadata(c noGeometrySource, sourceSHA [32]byte) devuelven *CGFCompiledCompoundMetadata. La vista comparte el propietario inmutable y un índice compacto de4B/Node; no copia el CGF ni almacena matrices por brush. El propietario runtime puede ser un ledger metadata ya validado.
+
+La summary conserva SourceCGFSHA256, SourceCGFBytes y SourceHeader originales. NodeCount, Node(row), RootNoGeometryEvidence y RootSubset(row) devuelven valores. Cada Node conserva chunks/SHAs completos Node/Mesh/material, nombre, IDs/ParentID/childcount, doce words raw, propiedades, MeshHeaderRaw y cuatro slots. ProfilePartRow es raíz0 y luego hijos ordenados por SourceTableRow original: política del perfil, nunca NativePartID ni afirmación de orden loader. SourceTableRow permanece en NodeChunk.TableRow.
+
+La fuente parcial debe validar primero schema, directorio original completo, IDs signed únicos/ordenados, rangos, headers/prefixes y bytes retenidos. El inspector contrasta además sus intervalos conocidos. SourceSHA es provenance del archivo completo, no un hash recalculado desde el subconjunto. Propietario y summary se comparten para lectura; cambiar evidencia Node devuelta no cambia la fuente.
+
+## Gates
+
+CGF geometry744/745, entre2 y1024 Nodes y el mismo número de Mesh, relación1:1. Una raíz de ID positivo, ParentID no positivo, childcount=N−1, matriz identidad positiva completa y props vacías. Hijos planos de esa raíz, sin hijos, base identidad positiva exacta y traducción f32 finita. El gate de base rechaza−0 en sus ceros; la traslación admite ambos signos de cero. No se redondean bases casi identidad.
+
+Nombres ASCII imprimibles terminados y no vacíos: restricción adicional lab. Se rechazan ramas especiales $, PhysicsProxy, shadowproxy, colltype_player, childof_, group y main. Propiedades hijas vacías o tokenbox casefold:3002ff60 lo ignora, no fabrica una caja. Mesh800 completo276B, flags0 y counts acotados. Todos los Nodes conservan la misma referencia material raíz800. ExportFlagsRaw0: sin inferir sustitución CommonMaterial.
+
+La raíz exige cuatro slots exactamente0 y ausencia SCOPED a su Mesh: árbol material acotado sin ciclos, subsets/rangos completos; cada subset con numIndices>0 resuelveFFFFFFFF. Cero índices conserva selector raw opaco. No se atribuye semántica física a00000100.
+
+Cada hijo exige slot0 positivo y slots1..3 exactamente0. La referencia resuelve descriptorCCCC0018/800, tamaño≥40B; cualquier chunk físico del directorio debe estar referido por un hijo. Se valida enlace/versión/span/count/flags y selección material por MatID de subsets hijos, sin correr el kernel visual de la raíz sobre placeholdersNv0. La inspección NO decodifica el blob ni certifica streams visuales/outcomeCMesh mutable. Un descriptor físico referenciado no equivale a PhysicalBlob válido; cada payload se valida aparte.
+
+## Trayecto nativo
+
+compiled-composite-frontier/verified-native-and-source.v1.json contrasta quince funciones con PE: instrucciones/datos/strings/SHA/VA/RVA. Engine SHA5e22f8338d6e146939f4f22fc0531d78c7c2313547a1863cadb2cb5e3b8d3caf, base30000000; Physics SHAb558cd33b93177d3163ecf483368e3c7a0612507257ad73bc87a73ee872e2e20, base35000000. Sólo tres consultas RO nuevas:30049da0/300347e0 Engine y35023eb0 Physics. Cero DLL ejecutadas.
+
+301db9a0 convierte sólo traducciones Node por factor f32bits3c23d70a.301d1b70 compone por ParentID y conserva acumulada+98.30030d90 selecciona compuesto para dos Mesh ordinarios, crea los CStatObj de subobjetos y copia acumulada a subobject+1c;300347e0 prueba memcpy30h de acumulada/local.30047f40 registra streams por Node/CStatObj sin otra matriz sobre el blob. La raíz vacía no toma fallback visual implícito.
+
+CBrush30111970 llama300442f0 con matriz identidad. Éste copia la matriz de subobjeto, ortonormaliza columnas con30049da0, restaura escala de columna0 ORIGINAL y compone el argumento. El puntero matriz llega a geomParams+30 de AddGeometry35055ff0.35135ab0 deriva posición, escala por fila0 y quaternion con Physics35023eb0, NO Engine300237e0.
+
+30049da0 tiene rama DPPS/SQRTPS/DIVPS y rama escalar CRT con epsilon00800000. Con base identidad positiva ambas reducen a identidad RNE: longitudes unitarias más epsilon redondean a1 y los cross siguen siendo ejes. No se cerró la política300494e0 para otras bases.35023eb0 usa SQRTSS: identidad→trace3/sqrt4=2/qXYZ+0,W1. No se afirma equivalencia general entre conversores Engine/Physics.
+
+## Pose de parte y ejemplo original
+
+CompiledCompoundPartPoseIEEELab(nodeEvidence, entityScale) devuelve PhysicalPartPoseIEEE porvalor. Es aritmética explícita, no validador de provenance. Comprueba base/entradas finitas; aplica factorNode una vez y reducciones identidad del padre/caller con redondeos f32 explícitos. Incorpora escala por actualización newScale/oldScale, oldScale1. Position/Scale ya contienen ese factor: el caller usa ComposePhysicalFrameIEEELab con la pose de entidad, sin multiplicarlo otra vez.
+
+Escalas explícitas finitas negativas/cero se preservan como aritmética, sin certificar admisión nativa. Los errores de entrada/intermedio no finito y perfil son restricciones lab. Sin renormalización final. RNE no promete MXCSR FTZ/DAZ nativo universal.
+
+illuminator01 CGF38397B SHA639fc9ddb336263df7dedf52633f331a53a01caa0b06d60300cba1079e176e02: raízNode19/Mesh18 y childNode28/Mesh27/Parent19. La raíz conserva650vertices/1377indices, slots0; subsets417idx→Mat6/FFFFFFFF,960idx→Mat5/FFFFFFFF y0idx→Mat7/00000100 prueban ausencia scoped sin borrar chunk26. Export0, ambosNodesMat4, sin CommonMaterial override.
+
+El hijo preserva box y Tzrawc0322000. Loader/parentidentidad→Tzbce40000. Slot0/chunk26 contieneBox204 SHAb584c1d4594da4b23dc2f3138057203297dbb1a24ebc2bdeb62544c41e65de0c. Las cuatro colocaciones tienen escala3f4ccccd: part.pos.Z=bcb66667 ypart.scale=3f4ccccd. Derivaciones de instrucciones, NO capturas DLL. No se sumaCellXY aNode ni se fabrica posiciónWorld sin celda explícita.
+
+## Pruebas y límites
+
+AutorHEAD50b7d8444b72d063a1ba4e52b969a5cc14f58742ca+exactamente2overlays propios,227archivos/1730560B; Root/DataWIP excluidos. LinuxGo1.27.4 por digest,CPU2/RAM1GiB,fuenteRAM,sinred. Cinco focales sinSKIP,vetGeometry yFuzz225(5s solicitados/6,029s motor) PASS; tiemposUTC y hashes antes/después conservados.
+
+532vectores Fraction/RNE independientes:405 salidas porbits y127 errores adicionales, incluyendo±0/subnormales/escalas/extremos/overflow. Original/sintéticos744/745 prueban CGF vs fuenteparcial, gates/negativos, budget1024, shared-read sinmutación y detachedvalues. Node getter yPartPose midieron0alloc/op en los casos comprobados; constructor usa temporales acotados y no se anuncia0alloc.
+
+Historial conserva fallos de fixtures: IDs cruzados del budget, edición incompleta de ese fixture y count viejo del hijo al ampliar subsetcompartido; también la pasada anterior al gate childSubsets. No son capturas/fallos del motor.
+
+No se modifica singletonV1/V2, formatos previos, catálogos/Scene/World, masks, runtime materiales/surfaces ni collider readiness. Fresh compiledload exitoso, configuración/fallback/defaultCGF/cache/LOD/streaming y callbacks renderer pendientes siguen siendo precondiciones/fronteras. ElegibilidadUnknown. Ledger/payload/catálogo/escena compuestos se integran por separado.

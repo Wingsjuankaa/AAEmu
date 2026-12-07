@@ -1572,6 +1572,43 @@ desarrollo fallidos. Siguen pendientes el modelo compuesto, admisión/filtros
 World, AI, navegación completa y RAM/CPU con capacidades/carga equivalentes.
 El worker no anuncia ZoneLoaded ni colisión; el objetivo permanece activo.
 
+## Incremento 51: partes compuestas y prioridades del mundo abierto
+
+La [escena compuesta](compiled-compound-scene-lab.v1.md) conserva root visual e
+hijo Box por separado. Perfil Source3 opt-in con root identidad, hijos planos
+identity-basis y gates nativos explícitos. La ausencia scoped del root no vuelve
+invisible al modelo completo. El candidato requiere PartFrame; Physical/Slot
+ambiguos en el modelo fallan. Traslación/escala de parte se incorporan una vez.
+El [inspector](portable-cgf-compiled-compound-node.v1.md) no infiere NativePartID.
+
+El ledger y decoder de payload se separan del selector single sin cambiar sus
+wrappers. Se validan overlaps entre todos los cuerpos, incluso si cada uno pasa
+aislado y sus digests se refrescan. Un error del segundo frame conserva1hoja/
+1hit entregado y su error numérico; ni se aplana ni se presenta Complete.
+
+Build HEAD50+16overlays, productor9/consumidor46focalizadas sinSKIP/vet; V2 yV3
+anteriores siguen byteexact.23modelos ocupan439880B+9544Bde índices/descriptores
+declarados; no esRSS. La celda conserva181records/65decals con93geometrías
+archivadas(60Mesh/33Box),23ausencias condicionales y0referencias pendientes.
+El cálculo independiente verifica93frames,7rayos/75579hojas/31contactos,
+incluidos4positivos childBox nuevos. Fuzzpayload15823/catálogo2407/escena123441;
+autorInspector225y532RNEvectores. Hay59targets, sin campaña completa repetida.
+
+El [inventario mundial](open-world-geometry-inventory.v1.md) verifica70XML,
+1225celdasmain+49otrosámbitos, sinextraerCGFcompletos. Mainknownlowerbound:
+242687brushes/5292CGFkeys;73110448Bopacos ytipo2comoprimerabarreraen77785segmentos.
+Esto prioriza placements tipo2 ycompound/proxy/kinds4/5; no afirma que el perfil
+identity-basis cubra toda la categoría compuesta. Se distinguen XMLkey/DBid y
+world discoveryIDs; XMLisInstance0 no clasifica por sísolo mundo abierto.
+Main179esSolzreed; el proofHadir usa241correctamente. No se relabeló historia.
+
+La [frontera aggro](aggro-command-frontier.v1.md) cierra serializers y localiza
+callbacks con13funciones/2276BPE; su mutación sigue desconocida. No hubo nuevo
+journal, combate ni AI aplicada. Evidencia `accepted-increment-51`; origen/
+metadata/corpus/negativos y primeros intentos fallidos preservados. El mundo
+soportado, navegación/filtrosWorld, AI, operación y ahorro funcional siguen
+pendientes; no se habilita ZoneLoaded ni se cierra el objetivo completo.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

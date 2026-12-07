@@ -397,6 +397,8 @@ func TestArchivedPhysicalCatalogV3ConsumerWithoutCGF(t *testing.T) {
 func FuzzArchivedPhysicalCatalogV3(f *testing.F) {
 	c, _ := archivedV3Fixture(f)
 	f.Add(c.data)
+	compound, _ := compoundCatalogFixture(f)
+	f.Add(compound.data)
 	f.Add([]byte{})
 	f.Fuzz(func(t *testing.T, b []byte) {
 		if len(b) > 2*1024*1024 {
@@ -415,15 +417,21 @@ func FuzzArchivedPhysicalCatalogV3(f *testing.F) {
 				t.Fatal(e)
 			}
 			_ = m.Node()
-			for slot := 0; slot < 4; slot++ {
-				if _, e = m.Slot(slot); e != nil {
+			for partRow := 0; partRow < m.PartCount(); partRow++ {
+				part, e := m.Part(partRow)
+				if e != nil {
 					t.Fatal(e)
 				}
-				if _, _, e = m.Physical(slot); e != nil {
-					t.Fatal(e)
-				}
-				if _, _, e = m.External(slot); e != nil {
-					t.Fatal(e)
+				for slot := 0; slot < 4; slot++ {
+					if _, e = part.Slot(slot); e != nil {
+						t.Fatal(e)
+					}
+					if _, _, e = part.Physical(slot); e != nil {
+						t.Fatal(e)
+					}
+					if _, _, e = part.External(slot); e != nil {
+						t.Fatal(e)
+					}
 				}
 			}
 		}

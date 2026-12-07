@@ -53,7 +53,13 @@ func compiledModelSourceSlot(p *compiledModelMetadataProof, slot int) (CGFPhysic
 	return compiledModelSourceSlotEvidence(p, ev, slot)
 }
 func compiledModelSourceSlotEvidence(p *compiledModelMetadataProof, ev CGFCompiledSimpleNodeEvidence, slot int) (CGFPhysicsSlot, error) {
-	out := CGFPhysicsSlot{Slot: uint32(slot), RegistrationType: 0x1000 + uint32(slot), ArchivedChunkID: ev.ArchivedSlotIDs[slot]}
+	if p == nil || slot < 0 || slot >= 4 {
+		return CGFPhysicsSlot{}, ErrCompiledModelPayload
+	}
+	return compiledModelSourceSlotID(p, ev.ArchivedSlotIDs[slot], slot)
+}
+func compiledModelSourceSlotID(p *compiledModelMetadataProof, id int32, slot int) (CGFPhysicsSlot, error) {
+	out := CGFPhysicsSlot{Slot: uint32(slot), RegistrationType: 0x1000 + uint32(slot), ArchivedChunkID: id}
 	if out.ArchivedChunkID <= 0 {
 		return out, nil
 	}
@@ -77,7 +83,7 @@ func compiledModelSourceSlotEvidence(p *compiledModelMetadataProof, ev CGFCompil
 }
 
 func compileCompiledModelPayload(c *CGF, p *compiledModelMetadataProof) (*compiledModelPayload, error) {
-	if c == nil || p == nil || len(c.data) < 20 || len(c.data) > MaxCGFBytes || sha256.Sum256(c.data) != c.inputSHA || c.inputSHA != p.sourceSHA || c.Header() != p.Header() || c.InputBytes() != p.InputBytes() || c.ChunkCount() != p.ChunkCount() {
+	if c == nil || p == nil {
 		return nil, compiledModelPayloadBad("verified CGF/proof source identity")
 	}
 	ev, e := p.Evidence()
@@ -87,6 +93,59 @@ func compileCompiledModelPayload(c *CGF, p *compiledModelMetadataProof) (*compil
 	original, e := InspectCGFCompiledSimpleNode(c)
 	if e != nil || ev != original {
 		return nil, compiledModelPayloadBad("Node evidence differs from original")
+	}
+	return compileCompiledMeshPayload(c, p, ev.ArchivedMeshID)
+}
+
+// A selected Mesh has an explicit source descriptor and four raw references.
+// It is not a fabricated simple Node, nor a substitute for a binding profile.
+type compiledMeshPayloadContext struct {
+	MeshChunk       CGFChunk
+	MeshHeaderRaw   [276]byte
+	ArchivedMeshID  int32
+	ArchivedSlotIDs [4]int32
+}
+
+func compiledMeshPayloadMetadata(p *compiledModelMetadataProof, meshID int32) (compiledMeshPayloadContext, error) {
+	var out compiledMeshPayloadContext
+	if p == nil || meshID <= 0 {
+		return out, compiledModelPayloadBad("positive selected Mesh required")
+	}
+	ch, e := noGeometryFind(p, meshID)
+	if e != nil {
+		return out, e
+	}
+	raw, e := noGeometryChunk(p, ch, 0xcccc0000, 0x800)
+	if e != nil {
+		return out, e
+	}
+	if len(raw) != 276 {
+		return out, compiledModelPayloadBad("selected Mesh800 exact size")
+	}
+	out.MeshChunk = ch
+	out.ArchivedMeshID = meshID
+	copy(out.MeshHeaderRaw[:], raw)
+	for slot := range out.ArchivedSlotIDs {
+		out.ArchivedSlotIDs[slot] = int32(catalogWord(raw, 0x6c+4*slot))
+	}
+	return out, nil
+}
+func compiledMeshSourceSlot(p *compiledModelMetadataProof, ev compiledMeshPayloadContext, slot int) (CGFPhysicsSlot, error) {
+	if p == nil || slot < 0 || slot >= 4 {
+		return CGFPhysicsSlot{}, ErrCompiledModelPayload
+	}
+	return compiledModelSourceSlotID(p, ev.ArchivedSlotIDs[slot], slot)
+}
+
+// The caller separately proves the complete single/compound Node binding. The
+// shared source-authentication and typed geometry kernel remain identical.
+func compileCompiledMeshPayload(c *CGF, p *compiledModelMetadataProof, meshID int32) (*compiledModelPayload, error) {
+	if c == nil || p == nil || len(c.data) < 20 || len(c.data) > MaxCGFBytes || sha256.Sum256(c.data) != c.inputSHA || c.inputSHA != p.sourceSHA || c.Header() != p.Header() || c.InputBytes() != p.InputBytes() || c.ChunkCount() != p.ChunkCount() {
+		return nil, compiledModelPayloadBad("verified CGF/proof source identity")
+	}
+	ev, e := compiledMeshPayloadMetadata(p, meshID)
+	if e != nil {
+		return nil, e
 	}
 	if !bytes.Equal(c.noGeometryHeaderBytes(), p.noGeometryHeaderBytes()) || !bytes.Equal(c.noGeometryDirectoryBytes(), p.noGeometryDirectoryBytes()) {
 		return nil, compiledModelPayloadBad("original header/directory differs")
@@ -111,7 +170,7 @@ func compileCompiledModelPayload(c *CGF, p *compiledModelMetadataProof) (*compil
 	any := false
 	total := uint64(compiledModelPayloadStart)
 	for i := range infos {
-		infos[i], e = compiledModelSourceSlotEvidence(p, ev, i)
+		infos[i], e = compiledMeshSourceSlot(p, ev, i)
 		if e != nil {
 			return nil, e
 		}
@@ -185,7 +244,7 @@ func compileCompiledModelPayload(c *CGF, p *compiledModelMetadataProof) (*compil
 		copy(data[cursor:], bodies[i])
 		cursor += uint32(len(bodies[i]))
 	}
-	return parseCompiledModelPayloadOwned(data, p)
+	return parseCompiledMeshPayloadOwned(data, p, meshID)
 }
 
 // The caller supplies an owned or capacity-clipped immutable V3 subspan. No
@@ -198,10 +257,18 @@ func parseCompiledModelPayloadOwned(data []byte, p *compiledModelMetadataProof) 
 	if e != nil {
 		return nil, e
 	}
+	return parseCompiledMeshPayloadOwned(data, p, ev.ArchivedMeshID)
+}
+
+func parseCompiledMeshPayloadOwned(data []byte, p *compiledModelMetadataProof, meshID int32) (*compiledModelPayload, error) {
+	ev, e := compiledMeshPayloadMetadata(p, meshID)
+	if e != nil {
+		return nil, e
+	}
 	var infos [4]CGFPhysicsSlot
 	any := false
 	for i := range infos {
-		infos[i], e = compiledModelSourceSlotEvidence(p, ev, i)
+		infos[i], e = compiledMeshSourceSlot(p, ev, i)
 		if e != nil {
 			return nil, e
 		}
@@ -299,7 +366,7 @@ type compiledModelPayloadSourceInterval struct {
 	raw    []byte
 }
 
-func compiledModelPayloadExternal(p *compiledModelMetadataProof, ev CGFCompiledSimpleNodeEvidence, slot CGFPhysicsSlot, b []byte) (*ExternalPhysicalMesh, [3]compiledModelPayloadSourceInterval, error) {
+func compiledModelPayloadExternal(p *compiledModelMetadataProof, ev compiledMeshPayloadContext, slot CGFPhysicsSlot, b []byte) (*ExternalPhysicalMesh, [3]compiledModelPayloadSourceInterval, error) {
 	var spans [3]compiledModelPayloadSourceInterval
 	fail := func(s string) (*ExternalPhysicalMesh, [3]compiledModelPayloadSourceInterval, error) {
 		return nil, spans, compiledModelPayloadBad(s)
