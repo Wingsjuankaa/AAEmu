@@ -1,0 +1,109 @@
+#nullable enable
+using System.Diagnostics;
+using AAEmu.Commons.Network;
+using AAEmu.Game.Models.Game.NPChar;
+using AAEmu.Game.Models.Game.Units;
+using AAEmu.Game.Models.StaticValues;
+using AAEmu.World.Core.Relay;
+
+namespace AAEmu.World.Core.Relay.GoActors;
+
+public sealed partial class GoZoneBackendOwner
+{
+    // No new actor store: only this in-flight holder may retain a Unit, and it
+    // is cleared before the transport wait and on every terminal path.
+    private sealed class MobilityCapture(Npc npc) { internal Npc? Unit = npc; }
+    private Task SendConfirmedNpcMobilityAsync(Unit unit, GoWorldDirectLifeHandle life, ulong revision, GoActorObservationValue confirmed)
+        => unit is Npc npc ? SendConfirmedNpcMobilityCoreAsync(new(npc), life, revision, confirmed) : Task.CompletedTask;
+
+    private async Task SendConfirmedNpcMobilityCoreAsync(MobilityCapture operation, GoWorldDirectLifeHandle life,
+        ulong revision, GoActorObservationValue confirmed)
+    {
+        GoNpcMobility? value = null;
+        try
+        {
+            await _reservation.DispatchWorld(() =>
+            {
+                RequireCurrent(); var npc = operation.Unit ?? throw new GoPrivateActorClosedException("mobility capture released");
+                Birth birth;
+                lock (_gate)
+                {
+                    if (!_births.TryGetValue(life.ObjId, out birth!) || birth.Life != life || !ReferenceEquals(birth.Npc, npc))
+                        throw new GoActorProtocolException("mobility exact birth lost");
+                }
+                ValidateActionUnit(birth, npc);
+                if (!_directory.TryGetActorObservationSync(life, out var sync) || sync.State != GoWorldThreatSyncState.Confirmed || sync.WorldStateRevision != revision) return;
+                var wireLife = new GoWorldThreatLife(life.Token, life.ObjId, life.Kind, life.SnapshotSha256);
+                var digest = GoZoneActionProtocolWire.BaselineDigest(life.Assignment.Epoch, life.Assignment.Endpoint, wireLife, revision, confirmed);
+                try
+                {
+                    var current = CaptureActionObservation(npc, Ticket.Mapping);
+                    if (GoZoneActionProtocolWire.BaselineDigest(life.Assignment.Epoch, life.Assignment.Endpoint, wireLife, revision, current) != digest) return;
+                    if (!TryCaptureSceneMobility(npc, wireLife, revision, digest, out var captured)) return;
+                    current = CaptureActionObservation(npc, Ticket.Mapping);
+                    if (GoZoneActionProtocolWire.BaselineDigest(life.Assignment.Epoch, life.Assignment.Endpoint, wireLife, revision, current) != digest) return;
+                    ValidateActionUnit(birth, npc); value = captured;
+                }
+                catch (InvalidOperationException) { } // Unsupported getter/model state is not normalized or sent.
+            }).ConfigureAwait(false);
+            operation.Unit = null;
+            RequireCurrent();
+            if (value is { } captured) await _directory.SendNpcMobilityAsync(life, captured).ConfigureAwait(false);
+            RequireCurrent();
+        }
+        finally { operation.Unit = null; }
+    }
+
+    private static bool SceneMovementAllowed(GameNpcMovementEligibilityLabValue v) => v.KnownActorModel && v.KnownStance && v.GroundModel &&
+        !v.Dead && !v.LifeUnavailable && !v.Stun && !v.Sleep && !v.Root && !v.Knockdown && !v.Fastened && !v.Shackle && !v.Snare && !v.ControllerRunning &&
+        float.IsFinite(v.BaseMoveSpeed) && v.BaseMoveSpeed >= 0 && float.IsFinite(v.MoveSpeedMul) && v.MoveSpeedMul > 0 &&
+        float.IsFinite(v.EffectiveMoveSpeed) && v.EffectiveMoveSpeed > 0;
+
+    private bool TryCaptureSceneMobility(Npc npc, GoWorldThreatLife life, ulong revision, GoActorDigest digest, out GoNpcMobility value)
+    {
+        value = default;
+        var v = GameNpcMovementEligibilityLab.Capture(npc,
+            new(Ticket.Mapping.RuntimeWorldId, Ticket.Mapping.TransformInstanceId, Ticket.Mapping.SpatialZoneId));
+        if (!v.KnownActorModel || !v.KnownStance || v.TemplateModelId != npc.ModelId || (int)v.Stance is < 0 or > 127 ||
+            !float.IsFinite(v.BaseMoveSpeed) || v.BaseMoveSpeed < 0 || !float.IsFinite(v.MoveSpeedMul) || v.MoveSpeedMul <= 0 ||
+            !float.IsFinite(v.EffectiveMoveSpeed) || v.EffectiveMoveSpeed < 0) return false;
+        var raw = npc.CalculateWithBonuses(0, UnitAttribute.AggroRangeMul);
+        var projection = (float)raw;
+        if (!double.IsFinite(raw) || !float.IsFinite(projection) || (double)projection != raw ||
+            Math.Truncate(raw) != raw || projection < -2147483648f || projection >= 2147483648f) return false;
+        value = new(Ticket.ActorAssignment.Epoch, life, revision, digest, npc.ModelId, unchecked((sbyte)v.Stance), (byte)npc.CurrentAlertness,
+            (v.InBattle ? GoNpcMobilityFlags.InBattle : 0) | (SceneMovementAllowed(v) && MovementRelay.SupportsExactWorldUnitMove(npc) ? GoNpcMobilityFlags.MovementAllowed : 0),
+            BitConverter.SingleToUInt32Bits(v.BaseMoveSpeed), BitConverter.SingleToUInt32Bits(v.MoveSpeedMul), BitConverter.SingleToUInt32Bits(v.EffectiveMoveSpeed),
+            BitConverter.SingleToUInt32Bits(projection), (int)projection);
+        GoNpcMobilityProtocolWire.Validate(value); return true;
+    }
+
+    // Explicit Scene policy, not a native cadence claim. Time never accrues a
+    // larger displacement allowance. Comparisons use f64 over actual f32 poses.
+    private bool SceneMoveAllowed(Birth birth, Npc npc, GoZoneActionRequest request, out bool translation, out long now)
+    {
+        translation = false; now = Stopwatch.GetTimestamp();
+        if (!TryCaptureSceneMobility(npc, request.Life, request.BaselineRevision, request.BaselineDigest, out var fresh) ||
+            (fresh.Flags & GoNpcMobilityFlags.MovementAllowed) == 0 || request.Move.Stance != fresh.Stance || request.Move.Alertness != fresh.Alertness ||
+            ((request.Move.Flags & 8) != 0) != ((fresh.Flags & GoNpcMobilityFlags.InBattle) != 0)) return false;
+        var p = npc.Transform.World.Position;
+        var m = request.Move;
+        try { GoZoneActionProtocolWire.ValidateMove(m with { Flags = 4, X = p.X, Y = p.Y, Z = p.Z, WireBody = default }); }
+        catch (GoActorProtocolException) { return false; } // Never quantize an unrepresentable current pose into another location.
+        if ((m.Flags & 7) == 4)
+        {
+            if (m.VelX != 0 || m.VelY != 0 || m.VelZ != 0 || m.DeltaX != 0 || m.DeltaY != 0 || m.DeltaZ != 0) return false;
+            var writer = new PacketStream(); writer.WritePosition(p.X, p.Y, p.Z);
+            var reader = new PacketStream(writer.GetBytes()) { StrictReads = true }; var q = reader.ReadPosition();
+            return BitConverter.SingleToUInt32Bits(m.X) == BitConverter.SingleToUInt32Bits(q.Item1) &&
+                BitConverter.SingleToUInt32Bits(m.Y) == BitConverter.SingleToUInt32Bits(q.Item2) &&
+                BitConverter.SingleToUInt32Bits(m.Z) == BitConverter.SingleToUInt32Bits(q.Item3);
+        }
+        var dx = (double)m.X - p.X; var dy = (double)m.Y - p.Y; var dz = (double)m.Z - p.Z;
+        var squared = dx * dx + dy * dy + dz * dz;
+        var limit = (double)BitConverter.UInt32BitsToSingle(fresh.EffectiveSpeedBits) * .05d;
+        if (squared > limit * limit) return false;
+        translation = squared > 0;
+        return !translation || !birth.HasSceneTranslation || (double)(now - birth.LastSceneTranslation) / Stopwatch.Frequency >= .05d;
+    }
+}

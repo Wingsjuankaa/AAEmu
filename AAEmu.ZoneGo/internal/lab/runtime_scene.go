@@ -1,0 +1,428 @@
+package lab
+
+import (
+	"fmt"
+	"math"
+	"time"
+
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/geometry"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/runtimeowner"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
+)
+
+// This opt-in cohort is one real guard8172 and one observed Character. World
+// guards are explicitly lab integration policy, not native raw flag parity.
+// The AI adapter's live mapping remains open: the source server range is an
+// explicit World61 proxy here, never presented as a captured native AI getter.
+type RuntimeSceneConfig struct {
+	Policy           string                      `json:"policy"`
+	Navigation       *entity.NavigationConfig    `json:"navigation"`
+	StaticSource     entity.NavigationAsset      `json:"static_source"`
+	StaticSpec       geometry.StaticSceneSpecLab `json:"static_spec"`
+	BasicSkillID     uint32                      `json:"basic_skill_id"`
+	BasicMaxRange    float32                     `json:"basic_max_range"`
+	MaxRouteDistance float64                     `json:"max_route_distance"`
+}
+type runtimeSceneEnvironment struct {
+	config *RuntimeSceneConfig
+	scene  *geometry.CompiledStaticSceneLab
+}
+
+func prepareRuntimeScene(c *RuntimeConfig, content *entity.Content) error {
+	if c.Scene == nil {
+		return nil
+	}
+	s := c.Scene
+	if c.Profile != ZoneSceneProfile || s.Policy != "world-basic2-front-guard8172-lab-v1" || s.Navigation == nil || s.BasicSkillID != 2 || s.BasicMaxRange != 4 ||
+		math.IsNaN(s.MaxRouteDistance) || s.MaxRouteDistance <= 0 || s.MaxRouteDistance > 100 || s.StaticSource.SHA256 != s.StaticSpec.SHA256 {
+		return fmt.Errorf("explicit guard8172 scene cohort required")
+	}
+	for _, z := range c.Zones {
+		if z.Capacity != 2 || len(z.Spawns) != 1 || z.Spawns[0].TemplateID != 8172 {
+			return fmt.Errorf("scene requires one guard slot and one Player capacity")
+		}
+	}
+	m := entity.LabMotion{Navigation: s.Navigation}
+	if err := m.PrepareNavigation(content); err != nil {
+		return err
+	}
+	static, err := geometry.LoadCompiledStaticSceneLab(s.StaticSource.Path, s.StaticSpec)
+	if err != nil {
+		return err
+	}
+	c.sceneEnvironment = &runtimeSceneEnvironment{s, static}
+	return nil
+}
+
+type RuntimeSceneEvent struct {
+	Phase                    string `json:"phase"`
+	NPC, Target              entity.GoActorRef
+	NPCRevision              uint64 `json:"npc_revision"`
+	SkillAttempts            int    `json:"skill_attempts"`
+	DamageObserved           bool   `json:"damage_observed"`
+	ConfiguredStaticSegments int    `json:"configured_static_segments"`
+	// This is not global collision, native flag/AI/clock or gameplay readiness.
+}
+
+type runtimeSceneRun struct {
+	env                                 *runtimeSceneEnvironment
+	planner                             *entity.GroundRoutePlannerLab
+	spawn                               entity.Spawn
+	npc, target                         entity.GoActorRef
+	home, homeRotation                  [3]float32 // Immutable observed spawn anchor, never predicted pose.
+	route                               *entity.GroundRouteCandidateLab
+	routeScale                          float32
+	next                                int
+	phase, lastEmitted                  string
+	issuedRevision, skillTargetRevision uint64
+	beforeHP                            int32
+	lastSkillAttempt                    time.Duration
+	skillReceiptAt                      time.Duration
+	attempts, segments                  int
+	acceptedSkills                      int
+	damage, skillAck                    bool
+}
+
+func newRuntimeSceneRun(env *runtimeSceneEnvironment, z RuntimeAssignment) (*runtimeSceneRun, error) {
+	if env == nil {
+		return nil, nil
+	}
+	p, err := env.config.Navigation.NewGroundRoutePlannerLab()
+	if err != nil {
+		return nil, err
+	}
+	return &runtimeSceneRun{env: env, planner: p, spawn: z.Spawns[0], phase: "idle"}, nil
+}
+func sceneAliveVisible(s wire.ActorObservationState) bool {
+	return s.HP > 0 && s.Flags&wire.ActorObservationVisible != 0 && s.Flags&(wire.ActorObservationDead|wire.ActorObservationStealth|wire.ActorObservationNoFight) == 0
+}
+func sceneDistance(a, b [3]float32) float64 {
+	x, y, z := float64(a[0]-b[0]), float64(a[1]-b[1]), float64(a[2]-b[2])
+	return math.Sqrt(x*x + y*y + z*z)
+}
+func (s *runtimeSceneRun) event(revision uint64) *RuntimeSceneEvent {
+	if s == nil || s.phase == s.lastEmitted {
+		return nil
+	}
+	s.lastEmitted = s.phase
+	return &RuntimeSceneEvent{Phase: s.phase, NPC: s.npc, Target: s.target, NPCRevision: revision, SkillAttempts: s.attempts, DamageObserved: s.damage, ConfiguredStaticSegments: s.segments}
+}
+func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
+	if s == nil {
+		return
+	}
+	if a.Life.Token != s.npc.WorldToken || a.Life.ID != s.npc.ID || a.Life.Kind != s.npc.Kind || a.Ticket.ActorEpoch != s.npc.Epoch || a.Ticket.ActorInstanceID != s.npc.InstanceID {
+		return
+	}
+	ok := a.Status == wire.ZoneActionApplied || a.Status == wire.ZoneActionNoChange
+	switch a.Kind {
+	case wire.SceneActionSetTarget:
+		if ok {
+			s.phase = "chasing"
+		} else {
+			s.phase = "idle"
+			s.route = nil
+		}
+	case wire.SceneActionClearTarget:
+		if ok {
+			s.phase = "returning"
+			s.route = nil
+		}
+	case wire.SceneActionUseBasicSkill:
+		if a.Status == wire.ZoneActionApplied && a.Effects == wire.SceneActionSkillAccepted {
+			s.skillAck = true
+			s.acceptedSkills++
+			s.skillReceiptAt = now
+			s.phase = "waiting_damage"
+		} else {
+			s.phase = "chasing"
+		}
+	case wire.ZoneActionMove:
+		if s.phase == "stopping_home" && ok {
+			s.phase = "confirming_return"
+		}
+	}
+}
+
+// Completion of the original World application precedes SkillAccepted, but a
+// capture made before that application may still arrive after the receipt.
+// Keep the request-time HP baseline through a bounded observation grace period.
+// This timeout is lab policy, not a native skill duration or simulated damage.
+func (s *runtimeSceneRun) observeSkillDamage(target entity.GoActorObservationView, now time.Duration) error {
+	if s.phase != "waiting_damage" || !s.skillAck {
+		return nil
+	}
+	if target.WorldStateRevision > s.skillTargetRevision && target.State.HP < s.beforeHP {
+		s.damage = true
+		s.phase = "damage_observed"
+		return nil
+	}
+	if now-s.skillReceiptAt < 2*time.Second {
+		return nil
+	}
+	if s.acceptedSkills >= 16 {
+		return fmt.Errorf("original skill produced no observed damage within accepted-use budget")
+	}
+	s.phase = "chasing"
+	return nil
+}
+
+func (s *runtimeSceneRun) plan(a entity.GoActorView, obs entity.GoActorObservationView, m wire.NPCMobility, goal [3]float32) error {
+	p, err := s.planner.Plan(entity.GroundRouteRequestLab{UnitID: a.Ref.ID, SpawnerID: s.spawn.SpawnerID, TemplateID: a.NPC.TemplateID, ModelID: m.ModelID, Scale: obs.State.Scale, Stance: byte(m.Stance), WorldStart: obs.State.WorldPosition, WorldGoal: geometry.Vec2{X: goal[0], Y: goal[1]}, MaxDistance: s.env.config.MaxRouteDistance})
+	if err != nil {
+		return err
+	}
+	// Admit every source segment before following it; UNKNOWN never becomes a
+	// straight fallback. Per-step quantized segments are checked again below.
+	for i := 1; i < p.PointCount(); i++ {
+		a, e := p.Point(i - 1)
+		if e != nil {
+			return e
+		}
+		b, e := p.Point(i)
+		if e != nil {
+			return e
+		}
+		if s.env.scene.SeparateSegment(s.env.scene.Identity(), geometry.Vec2{X: a[0], Y: a[1]}, geometry.Vec2{X: b[0], Y: b[1]}, p.Agent().Radius) != geometry.StaticEnclosuresSeparatedLab {
+			return fmt.Errorf("scene route static source clearance unknown/overlap")
+		}
+	}
+	s.route, s.next = p, 1
+	s.routeScale = obs.State.Scale
+	return nil
+}
+
+func nativeMoveTime() uint32 {
+	n := time.Now().UTC()
+	return uint32(n.Hour()*3600000 + n.Minute()*60000 + n.Second()*1000 + n.Nanosecond()/1000000)
+}
+func (s *runtimeSceneRun) stop(o *runtimeowner.Owner, t runtimeowner.Ticket, obs entity.GoActorObservationView, m wire.NPCMobility, rotation [3]int8, now time.Duration) (wire.Frame, bool, error) {
+	if m.Flags&wire.NPCMobilityMovementAllowed == 0 {
+		return wire.Frame{}, false, nil
+	}
+	b, err := wire.EncodePosition(obs.State.WorldPosition[0], obs.State.WorldPosition[1], obs.State.WorldPosition[2])
+	if err != nil {
+		return wire.Frame{}, false, err
+	}
+	p := wire.NewDecoder(b[:]).Position()
+	flags := uint8(4)
+	if m.Flags&wire.NPCMobilityInBattle != 0 {
+		flags |= 8
+	}
+	f, err := o.RequestMove(t, s.npc, wire.UnitMove{ID: s.npc.ID, Time: nativeMoveTime(), Flags: flags, ActorFlags: 4, Stance: m.Stance, Alertness: m.Alertness, X: p.X, Y: p.Y, Z: p.Z, Rotation: rotation}, now)
+	if err == nil {
+		s.issuedRevision = obs.WorldStateRevision
+	}
+	return f, err == nil, err
+}
+
+// step runs ONLY in the existing Handle/Expire loop. No secondary simulation,
+// timer, Registry or NPC position/HP prediction is created.
+func (s *runtimeSceneRun) step(o *runtimeowner.Owner, t runtimeowner.Ticket, now time.Duration) (wire.Frame, bool, *RuntimeSceneEvent, error) {
+	if s == nil {
+		return wire.Frame{}, false, nil, nil
+	}
+	var scratch [1]runtimeowner.NPCObservation
+	_, count, err := o.ScanNPCObservations(t, now, 1, scratch[:])
+	if err != nil {
+		return wire.Frame{}, false, nil, err
+	}
+	if count == 0 || !scratch[0].HasObservation {
+		return wire.Frame{}, false, nil, nil
+	}
+	v := scratch[0]
+	obs := v.Observation
+	if s.npc != v.Ref {
+		s.npc = v.Ref
+		s.target = entity.GoActorRef{}
+		s.home = obs.State.WorldPosition
+		s.homeRotation = obs.State.WorldRotationRadians
+		s.route = nil
+		s.phase = "idle"
+		s.lastEmitted = ""
+		s.issuedRevision = 0
+		s.damage = false
+		s.attempts = 0
+		s.acceptedSkills = 0
+		s.segments = 0
+		s.skillAck = false
+		s.skillReceiptAt = 0
+		s.skillTargetRevision = 0
+		s.beforeHP = 0
+		s.lastSkillAttempt = 0
+	}
+	event := s.event(obs.WorldStateRevision)
+	if _, pending := o.ActionDeadline(); pending || obs.WorldStateRevision <= s.issuedRevision || s.phase == "returned" {
+		return wire.Frame{}, false, event, nil
+	}
+	m, present := o.Mobility(s.npc)
+	if !present || !sceneAliveVisible(obs.State) {
+		return wire.Frame{}, false, event, nil
+	}
+	a, ok := o.Lookup(s.npc.ID)
+	if !ok || a.Ref != s.npc {
+		return wire.Frame{}, false, event, nil
+	}
+	issue := func(f wire.Frame, e error, phase string) (wire.Frame, bool, *RuntimeSceneEvent, error) {
+		if e != nil {
+			return wire.Frame{}, false, event, e
+		}
+		s.issuedRevision = obs.WorldStateRevision
+		s.phase = phase
+		return f, true, s.event(obs.WorldStateRevision), nil
+	}
+	if s.phase == "idle" {
+		ref, target, found := o.OnlyObservedScenePlayerLab()
+		if !found || !sceneAliveVisible(target.State) {
+			return wire.Frame{}, false, event, nil
+		}
+		params, e := s.planner.ScenePerceptionLab(a.NPC.TemplateID, m.ModelID, m.AggroRangeGetterInt)
+		if e != nil {
+			return wire.Frame{}, false, event, e
+		}
+		metrics, e := entity.SceneNearAcquisitionLab(obs.State.WorldPosition, target.State.WorldPosition, params, params.AttackStartRange)
+		if e != nil {
+			return wire.Frame{}, false, event, e
+		}
+		if !metrics.NearBranchConditions {
+			return wire.Frame{}, false, event, nil
+		}
+		if e = s.plan(a, obs, m, target.State.WorldPosition); e != nil {
+			return wire.Frame{}, false, event, e
+		}
+		s.target = ref
+		f, e := o.RequestSceneTarget(t, s.npc, ref, now)
+		return issue(f, e, "acquiring")
+	}
+	current, hasTarget := o.SceneTarget(s.npc)
+	if hasTarget {
+		target, live := o.SceneObservation(current)
+		// A fatal original hit is still observed damage. Record the confirmed
+		// HP delta before the alive/visibility condition requests exact cleanup.
+		if current == s.target && live {
+			wasDamage := s.damage
+			if e := s.observeSkillDamage(target, now); e != nil {
+				return wire.Frame{}, false, event, e
+			}
+			if !wasDamage && s.damage {
+				return wire.Frame{}, false, s.event(obs.WorldStateRevision), nil
+			}
+		}
+		if current != s.target || !live || !sceneAliveVisible(target.State) {
+			f, e := o.RequestSceneClearTarget(t, s.npc, current, now)
+			return issue(f, e, "clearing")
+		}
+		if s.phase == "waiting_damage" {
+			return wire.Frame{}, false, event, nil
+		}
+		if s.phase == "damage_observed" {
+			return wire.Frame{}, false, event, nil
+		} // Tool retires counterpart as the controlled return stimulus.
+		if s.phase == "acquiring" || s.phase == "clearing" {
+			return wire.Frame{}, false, event, nil
+		}
+		p := obs.State.WorldPosition
+		goal := target.State.WorldPosition
+		clear := s.env.scene.SeparateSegment(s.env.scene.Identity(), geometry.Vec2{X: p[0], Y: p[1]}, geometry.Vec2{X: goal[0], Y: goal[1]}, 0) == geometry.StaticEnclosuresSeparatedLab
+		if sceneDistance(p, goal) <= float64(s.env.config.BasicMaxRange)-.01 && clear {
+			if s.attempts >= 128 {
+				return wire.Frame{}, false, event, fmt.Errorf("scene skill request budget exhausted")
+			}
+			// Source Basic2 cooldown is300ms in this explicit cohort. World
+			// remains authoritative; no elapsed delay creates extra casts.
+			if s.attempts > 0 && now-s.lastSkillAttempt < 300*time.Millisecond {
+				return wire.Frame{}, false, event, nil
+			}
+			angle := math.Atan2(float64(goal[1]-p[1]), float64(goal[0]-p[0])) - math.Pi/2 - float64(obs.State.WorldRotationRadians[2])
+			angle = math.Remainder(angle, 2*math.Pi)
+			if math.Abs(angle) > math.Pi*80/180 {
+				rotation, _, e := entity.OriginalMoveFacingLab(p, goal)
+				if e != nil {
+					return wire.Frame{}, false, event, e
+				}
+				f, ok, e := s.stop(o, t, obs, m, rotation, now)
+				return f, ok, event, e
+			}
+			s.beforeHP = target.State.HP
+			s.skillTargetRevision = target.WorldStateRevision
+			s.skillAck = false
+			s.attempts++
+			s.lastSkillAttempt = now
+			f, e := o.RequestSceneBasicSkill(t, s.npc, current, s.env.config.BasicSkillID, now)
+			return issue(f, e, "attacking")
+		}
+		if s.route == nil {
+			if e := s.plan(a, obs, m, goal); e != nil {
+				return wire.Frame{}, false, event, e
+			}
+		} else {
+			last, e := s.route.Point(s.route.PointCount() - 1)
+			if e != nil {
+				return wire.Frame{}, false, event, e
+			}
+			if last[0] != goal[0] || last[1] != goal[1] || s.route.Agent().WireStance != byte(m.Stance) || s.route.Agent().ModelID != m.ModelID || s.routeScale != obs.State.Scale {
+				if e = s.plan(a, obs, m, goal); e != nil {
+					return wire.Frame{}, false, event, e
+				}
+			}
+		}
+	} else {
+		if s.phase == "acquiring" || s.phase == "clearing" {
+			return wire.Frame{}, false, event, nil
+		}
+		if s.phase != "returning" && s.phase != "stopping_home" && s.phase != "confirming_return" {
+			return wire.Frame{}, false, event, nil
+		}
+		if sceneDistance(obs.State.WorldPosition, s.home) <= 2 {
+			if s.phase == "confirming_return" {
+				s.phase = "returned"
+				return wire.Frame{}, false, s.event(obs.WorldStateRevision), nil
+			}
+			f, ok, e := s.stop(o, t, obs, m, entity.OriginalMovementRotationLab(s.homeRotation), now)
+			if ok && e == nil {
+				s.phase = "stopping_home"
+			}
+			return f, ok, s.event(obs.WorldStateRevision), e
+		}
+		if s.route == nil || s.route.Agent().WireStance != byte(m.Stance) || s.route.Agent().ModelID != m.ModelID || s.routeScale != obs.State.Scale {
+			if e := s.plan(a, obs, m, s.home); e != nil {
+				return wire.Frame{}, false, event, e
+			}
+		}
+	}
+	if m.Flags&wire.NPCMobilityMovementAllowed == 0 || s.route == nil {
+		return wire.Frame{}, false, event, nil
+	}
+	travel := float32(math.Float32frombits(m.EffectiveSpeedBits) * float32(.05))
+	step, e := s.route.StepFromWorldLab(obs.State.WorldPosition, s.next, travel)
+	if e != nil {
+		return wire.Frame{}, false, event, e
+	}
+	s.next = step.NextPoint // Derived from confirmed position only, never from ACK.
+	if step.Arrived {
+		return wire.Frame{}, false, event, nil
+	}
+	p, q := obs.State.WorldPosition, step.WorldPosition
+	if s.env.scene.SeparateSegment(s.env.scene.Identity(), geometry.Vec2{X: p[0], Y: p[1]}, geometry.Vec2{X: q[0], Y: q[1]}, s.route.Agent().Radius) != geometry.StaticEnclosuresSeparatedLab {
+		return wire.Frame{}, false, event, fmt.Errorf("quantized scene step not separated from configured static source")
+	}
+	goal, e := s.route.Point(s.next)
+	if e != nil {
+		return wire.Frame{}, false, event, e
+	}
+	rotation, velocity, e := entity.OriginalMoveFacingLab(q, goal)
+	if e != nil {
+		return wire.Frame{}, false, event, e
+	}
+	flags := uint8(2)
+	if m.Flags&wire.NPCMobilityInBattle != 0 {
+		flags |= 8
+	}
+	f, e := o.RequestMove(t, s.npc, wire.UnitMove{ID: s.npc.ID, Time: nativeMoveTime(), Flags: flags, ActorFlags: 4, Stance: m.Stance, Alertness: m.Alertness, X: q[0], Y: q[1], Z: q[2], Rotation: rotation, Velocity: velocity, Delta: [3]int8{0, 127, 0}}, now)
+	if e == nil {
+		s.issuedRevision = obs.WorldStateRevision
+		s.segments++
+	}
+	return f, e == nil, event, e
+}

@@ -78,6 +78,13 @@ func (x *Engine) Lookup(id uint32) (entity.GoActorView, bool) {
 	}
 	return x.owner.Lookup(id)
 }
+
+func (x *Engine) OnlyObservedScenePlayerLab() (entity.GoActorRef, entity.GoActorObservationView, bool) {
+	if x == nil {
+		return entity.GoActorRef{}, entity.GoActorObservationView{}, false
+	}
+	return x.owner.OnlyObservedScenePlayerLab()
+}
 func (x *Engine) Close() {
 	if x != nil {
 		x.owner.Close()

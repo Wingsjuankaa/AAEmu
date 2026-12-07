@@ -1,4 +1,5 @@
-// H5-specific proxy derived from the accepted66 helper; historical source is unchanged.
+// H5/H6 observation proxy derived from the accepted66 helper. Earlier proof
+// sources remain archived; only the explicit H6 lab asks for larger counts.
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
@@ -8,7 +9,7 @@ using AAEmu.World.Core.Relay.GoActors;
 
 // Observation/ordering only. Join/Hello ORIGINAL decoders label each stream;
 // the local serial is observational, never connection-order authorization.
-sealed class ActionsTcpProxy(int listenPort, int destinationPort, string channel) : IAsyncDisposable
+sealed class ActionsTcpProxy(int listenPort, int destinationPort, string channel, int maxFrames = 2048) : IAsyncDisposable
 {
     internal readonly record struct CapturedFrame(long Sequence, long GlobalObservationSequence,
         long ConnectionSerial, string Channel, string Direction, int? ObservedZoneId, uint? ObservedInstanceId,
@@ -26,6 +27,7 @@ sealed class ActionsTcpProxy(int listenPort, int destinationPort, string channel
         internal void Close() { Stop.Cancel(); Go.Dispose(); World?.Dispose(); }
     }
     readonly TcpListener listener = new(IPAddress.Loopback, listenPort);
+    readonly int frameLimit = maxFrames is > 0 and <= 16384 ? maxFrames : throw new ArgumentOutOfRangeException(nameof(maxFrames));
     readonly CancellationTokenSource stop = new();
     readonly object gate = new();
     readonly List<CapturedFrame> frames = [];
@@ -142,7 +144,12 @@ sealed class ActionsTcpProxy(int listenPort, int destinationPort, string channel
             var join = ZWJoinPacket.Read(body); scope = new(join.Id, join.InstanceId);
         }
         else if (channel == "actor" && opcode == GoActorProtocolWire.HelloOpcode)
-            scope = GoZoneActionProtocolWire.ReadHello(rest.AsSpan(2)).Endpoint;
+        {
+            var hello = rest.AsSpan(2);
+            scope = hello.Length >= 8 && hello[..8].SequenceEqual("AA10GOH6"u8)
+                ? GoSceneActionProtocolWire.ReadHello(hello).Endpoint
+                : GoZoneActionProtocolWire.ReadHello(hello).Endpoint;
+        }
         else return;
         lock (gate) p.Scope = scope;
     }
@@ -150,7 +157,7 @@ sealed class ActionsTcpProxy(int listenPort, int destinationPort, string channel
     {
         lock (gate)
         {
-            if (frames.Count >= 2048 || bytes + frame.Length > 4 * 1024 * 1024) throw new IOException("fixture transcript budget");
+            if (frames.Count >= frameLimit || bytes + frame.Length > 4 * 1024 * 1024) throw new IOException("fixture transcript budget");
             bytes += frame.Length;
             var holding = !injected && hold is { } target && target.Direction == direction && target.Opcode == opcode && p.Scope == target.Scope;
             frames.Add(new(frames.Count + 1, Interlocked.Increment(ref globalObservationSequence), p.Serial,

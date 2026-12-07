@@ -177,59 +177,31 @@ func (r *Registry) PathEvidence() []PathEvidence {
 	return out
 }
 func (r *Registry) preparePaths(m LabMotion) error {
-	env := m.Navigation.environment
-	if env == nil {
-		return fmt.Errorf("navigation not prepared")
+	planner, err := m.Navigation.NewGroundRoutePlannerLab()
+	if err != nil {
+		return err
 	}
+	env := m.Navigation.environment
 	paths := make([]*actorPath, len(r.ordered))
-	query := env.mesh.NewQuery() // One bounded workspace for this planning batch, not per NPC.
 	for slot, a := range r.ordered {
 		if a == nil || a.flying {
 			return fmt.Errorf("ground path requires every live actor")
 		}
-		props, err := env.models.Ground(a.snapshot.TemplateID, a.snapshot.Scale, 1)
-		if err != nil {
-			return err
-		}
-		if a.snapshot.ModelID != props.ModelID {
-			return fmt.Errorf("World model differs from source closure")
-		}
-		start := geometry.Vec2{X: a.x, Y: a.y}
 		goal, ok := env.goals[a.snapshot.SpawnerID]
 		if !ok {
 			return fmt.Errorf("missing actor goal")
 		}
-		route, err := query.Route(geometry.Vec2{X: start.X - env.block.X, Y: start.Y - env.block.Y}, geometry.Vec2{X: goal.X - env.block.X, Y: goal.Y - env.block.Y}, geometry.RoutePolicy{Radius: props.Radius, MaxVisited: env.coverage.TriangleNodes})
+		candidate, err := planner.Plan(GroundRouteRequestLab{UnitID: a.snapshot.ID, SpawnerID: a.snapshot.SpawnerID,
+			TemplateID: a.snapshot.TemplateID, ModelID: a.snapshot.ModelID, Scale: a.snapshot.Scale, Stance: 1,
+			WorldStart: [3]float32{a.x, a.y, a.z}, WorldGoal: goal, MaxDistance: 100})
 		if err != nil {
-			return fmt.Errorf("spawner %d: %w", a.snapshot.SpawnerID, err)
+			return err
 		}
-		// Keep output points in World coordinates. The native snapshot is already
-		// World-owned world-on-wire, so no Zone origin may be added a second time.
-		for i := range route.Points {
-			route.Points[i].X += env.block.X
-			route.Points[i].Y += env.block.Y
-		}
-		cumulative := make([]float64, len(route.Points))
-		for i := 1; i < len(route.Points); i++ {
-			cumulative[i] = cumulative[i-1] + math.Hypot(float64(route.Points[i].X-route.Points[i-1].X), float64(route.Points[i].Y-route.Points[i-1].Y))
-		}
-		route.Distance = cumulative[len(cumulative)-1]
-		if route.Distance <= 0 || route.Distance > 100 || math.Ceil(route.Distance/(float64(props.WalkSpeed)*float64(m.IntervalMS)/1000)) > float64(m.Steps) {
+		path := candidate.path
+		if math.Ceil(path.evidence.Route.Distance/(float64(path.evidence.Agent.WalkSpeed)*float64(m.IntervalMS)/1000)) > float64(m.Steps) {
 			return fmt.Errorf("route does not fit the explicit lab duration")
 		}
-		ground, ok := env.height(start)
-		if !ok {
-			return fmt.Errorf("start outside supported source terrain")
-		}
-		goalGround, ok := env.height(goal)
-		if !ok {
-			return fmt.Errorf("goal outside supported source terrain")
-		}
-		offset := a.z - ground
-		if !finiteNumber(offset) || math.Abs(float64(offset)) > 2 {
-			return fmt.Errorf("World/source terrain offset exceeds lab bound")
-		}
-		paths[slot] = &actorPath{evidence: PathEvidence{a.snapshot.ID, a.snapshot.SpawnerID, props, env.coverage, route, offset, goalGround + offset}, cumulative: cumulative}
+		paths[slot] = path
 		paths[slot].heading = a.snapshot.Heading
 	}
 	r.paths = paths

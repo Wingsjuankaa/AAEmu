@@ -33,6 +33,7 @@ type RuntimeEvent struct {
 	ActionAck        *wire.ZoneActionAck              `json:"action_ack,omitempty"`
 	Error            string                           `json:"error,omitempty"`
 	GameplayReady    bool                             `json:"gameplay_ready"`
+	Scene            *RuntimeSceneEvent               `json:"scene,omitempty"`
 }
 
 // Observers run synchronously and must return promptly, as in actorpeer.Run.
@@ -121,6 +122,9 @@ func ConnectZoneRuntimes(ctx context.Context, path string, runFor time.Duration,
 	}
 	content, err := entity.NewContent(shared)
 	if err != nil {
+		return err
+	}
+	if err = prepareRuntimeScene(&c, content); err != nil {
 		return err
 	}
 	for _, z := range c.Zones {
@@ -329,6 +333,10 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 		request.Profile = wire.GoActorProfileWorldActionsV5
 		request.Features = wire.GoActorWorldActionsFeaturesV5
 	}
+	if c.Profile == ZoneSceneProfile {
+		request.Profile = wire.GoActorProfileWorldSceneV6
+		request.Features = wire.GoActorWorldSceneFeaturesV6
+	}
 	hello, err := wire.EncodeGoActorHello(request)
 	if err != nil {
 		return err
@@ -376,6 +384,16 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 	if err = emit("owner_activated", nil, nil, nil, nil); err != nil {
 		return err
 	}
+	sceneRun, err := newRuntimeSceneRun(c.sceneEnvironment, z)
+	if err != nil {
+		return err
+	}
+	emitScene := func(detail *RuntimeSceneEvent) error {
+		if detail == nil || observe == nil {
+			return nil
+		}
+		return observeRuntime(observe, RuntimeEvent{Profile: c.Profile, Kind: "scene", ZoneID: z.ZoneID, NormalInstanceID: z.NormalInstanceID, ActorInstanceID: z.ActorInstanceID, ActorEpoch: epoch, Ticket: &ticket, Scene: detail})
+	}
 	started = time.Now()
 	heartbeat := time.NewTicker(time.Second)
 	defer heartbeat.Stop()
@@ -389,15 +407,32 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 	if interval > 100*time.Millisecond {
 		interval = 100 * time.Millisecond
 	}
+	if sceneRun != nil && interval > 50*time.Millisecond {
+		interval = 50 * time.Millisecond
+	}
 	expiry := time.NewTicker(interval)
 	defer expiry.Stop()
 	for {
+		if sceneRun != nil {
+			frame, out, detail, e := sceneRun.step(owner, ticket.ownerTicket(), time.Since(started))
+			if e != nil {
+				return e
+			}
+			if out {
+				if e = write(actor, frame); e != nil {
+					return e
+				}
+			}
+			if e = emitScene(detail); e != nil {
+				return e
+			}
+		}
 		select {
 		case <-ctx.Done():
 			return nil
 		case command := <-commands:
 			if command.RuntimeTicket != ticket || command.Command == "activate" ||
-				(c.Profile != ZoneActionsProfile && command.Command != "request_birth") {
+				(!runtimeActionProfile(c.Profile) && command.Command != "request_birth") || (sceneRun != nil && command.Command != "request_birth") {
 				if err = emit("control_rejected", nil, nil, nil, runtimeowner.ErrStaleTicket); err != nil {
 					return err
 				}
@@ -469,9 +504,17 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			var actionAck *wire.ZoneActionAck
 			if step.HasActionAck {
 				actionAck = &step.ActionAck
+				if sceneRun != nil && !step.ActionReplayed {
+					sceneRun.acknowledge(step.ActionAck, time.Since(started))
+				}
 			}
 			if err = emit(step.Kind, actorEvent, notice, actionAck, nil); err != nil {
 				return err
+			}
+			if sceneRun != nil && step.HasActionAck && !step.ActionReplayed {
+				if err = emitScene(sceneRun.event(step.ActionAck.BaselineRevision)); err != nil {
+					return err
+				}
 			}
 		case <-expiry.C:
 			if err := owner.Expire(ticket.ownerTicket(), time.Since(started)); err != nil {

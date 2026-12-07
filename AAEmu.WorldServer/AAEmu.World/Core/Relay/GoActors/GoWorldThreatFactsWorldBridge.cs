@@ -80,6 +80,20 @@ public sealed partial class GoWorldThreatFactsWorldBridge : IAsyncDisposable
         }
     }
 
+    // Owner FIFO admission preflight, on the same quiescent World scheduler.
+    // Before BEGIN there is no life yet; this checks only the existing binding
+    // store and its bounds. RegisterActor still revalidates the accepted life.
+    internal void PreflightActorAdmission(Unit unit)
+    {
+        ArgumentNullException.ThrowIfNull(unit);
+        if (unit.GameActorLifeUnavailable || Kind(unit) != GoActorKind.Player || Scope(unit) != _scope)
+            throw new GoActorProtocolException("World Player admission reference/scope");
+        lock (_gate)
+            if (_closed || _pump != null || _retirement != null || _actors.Count >= _maxBindings ||
+                _membershipSerial >= long.MaxValue || _actors.ContainsKey(unit) || _actors.Values.Any(binding => binding.ObjId == unit.ObjId))
+                throw new GoActorProtocolException("World Player admission capacity/occupancy");
+    }
+
     public void RegisterSource(Npc owner, GameAggroFactsSource source)
     {
         ArgumentNullException.ThrowIfNull(owner); ArgumentNullException.ThrowIfNull(source);

@@ -159,3 +159,203 @@ con el proof Go, freeze C# y slice DATA fijados. `--mode stop-drain` permite
 seleccionar ese caso por separado; no se volvió a correr aquí. Los positivos
 sin geometría siguen sin aceptar navegación autónoma179, AI, combate, un
 scheduler World productivo ni ahorro funcional de RAM.
+
+
+## Character real en el mismo owner H5, posterior a68
+
+Sobre HEAD68 `7a00cc9a2a93edd763af93c34451ef88a4ae7434`, el modo acotado
+`player-scene` reutiliza esta misma herramienta, sus servidores Commons/TCP y
+la fábrica NPC original. Un owner tiene capacidad2, una expectativa NPC y una
+Character original registrada mediante World.AddObject. La otra copia existe
+para comprobar el rechazo por World distinto. No se crea un store de Players,
+un servicio, un harness alternativo ni una ruta de login.
+
+La admisión llama Owner.AdmitPlayerAsync(ticket, Character). El writer original
+SCUnitStatePacket.WriteWzBody recibe la posición WORLD actual de esa misma Unit;
+el Tool coteja los bytes del body7 real contra otra llamada al writer sobre el
+mismo estado. No usa el helper PlayerBody histórico con posición fija. Los datos
+iniciales siguen siendo DATA sintético129: NPC de la fábrica enWorld7 y Character
+a dos metros de su posición actual. Esto no coloca todavía el jugador de la
+escena179 ni admite geometría.
+
+`run-20261207T195622521690Z` pasó33 comprobaciones, exit0, en72.50s: un NPC y
+un Player distintos conviven en el mismo owner Go. Los cuatro samples/ACK H4
+incluyen ambos tipos antes y después de retirar/re-admitir la réplica Player.
+Otro World se rechaza sin revocar el owner sano. ReplicaOnly conserva la misma
+Character, ObjID y HP en World y mantiene la vida/fuente canónica NPC. La misma
+Character reingresa con otro token; una petición nueva con la vida vieja se
+rechaza sin retirar la nueva. Hay dos body7,64frames y34eventos Go en este pase.
+No hay request_move, ataque ni una prueba de detección por distancia.
+
+Al salir el CLI se observa primero Revoking/Closed del backend y después se
+reúne Drain. La captura desprendida prueba la diferencia: tras salir el proceso
+el owner aún estaba abierto, y tras la señal/Drain ya estaba cerrado; la misma
+Character permanecía indexada conHP1000. El cierre libera sólo la réplica Player;
+la fixture quita luego explícitamente sus dos raíces World.RemoveObject y
+WorldManager.TryRemoveCharacter originales. WeakReference se recolecta aun
+reteniendo tres Tasks públicas terminadas de admisión/retiro/readmisión. Es una
+prueba acotada de esas raíces, no del heap completo ni de logout productivo.
+
+El primer pase `run-20261207T195250817649Z` compiló pero falló un check compuesto
+al mirar el cierre inmediatamente tras WaitForExit y Drain, antes de observar
+el callback de desconexión. No guardó cuál de los tres predicados falló y no
+se presenta como aceptado. El segundo pase añadió sólo la barrera causal y
+observabilidad del Tool; las dos fuentes de producción permanecieron iguales.
+
+Compilación actual:0errores/154warnings, ninguno del Tool. Hay una línea ERROR
+del resolver DATA129 sin catálogo de spawners, igual al entorno anterior: no se
+reclama runtime ERROR0 ni restauración de población. Las58 fuentes ajenas y las
+fuentes Tool/C# se conservaron. El ELF fa727… se reutiliza sin rebuild: sus324
+inputs se cotejan con los blobs publicados HEAD68. La fuente Go de su proof
+procede de HEAD67+cinco overlays, ya incluidos en68. El trabajo Go posterior de
+planner está expresamente excluido; no se afirma que este SDK ejecute ese WIP
+ni que los207 tests Go se hayan repetido. El método admite el proof inmutable
+del run, conserva sus bytes y fija el SHA del ELF.
+
+El prerequisito de presencia Player compartida queda probado. Continúan
+pendientes detección, persecución, ataque World, retorno, geometría y scheduler
+productivo sobre esas mismas vidas; no hay escena autónoma ni ahorro funcional
+RAM aceptados. Este paso no reduce el objetivo ni suma suites históricas como
+pruebas nuevas.
+
+
+## Preparación original NPC8172/World179 y Character en el mismo owner
+
+El pase `run-20261207T211154210673Z` termina con 27 comprobaciones, salida0,
+compilación0 errores/154 warnings y fuentes/inputs/58ajenos intactos. Se crea
+un NPC8172 por la fábrica original dentro de main_world35x38, Zone179/copy7;
+copy8 comparte el mismo perfil H5 pero no recibe otro NPC. No se ejecuta el
+inicializador sintético129. El XML, HMAP, compact derivado original, catálogo
+NPC y combat_sync_event_list.g se montan RO. El catálogo de movimiento queda
+fijado por hash, sin consumirse como navegación en esta preparación.
+
+La captura temprana, anterior al constructor Character, conserva pose actual
+(15723.93,15080.73,126.298805), HP397392/MP17650, Combat0, sin batalla ni CC ni
+controller activo. El modelo10 resuelve ActorModel1/stance73 y escala1.05;
+BaseMoveSpeed1.8, MoveSpeedMul1.3 y velocidad efectiva2.34 provienen de getters
+originales con equipo225/533, mainhand23644 y buffs3590/6613/29590 instalados.
+No se quita el pasivo para satisfacer Mul1. El getter61 DOUBLE vale0, con bits
+f64/f32 y conversión integral signed32 exactos; no se afirma equivalencia con
+la composición nativa del atributo.
+
+El Character original conserva HP1000/MP500 de su fixture declarada; su
+serializer actual recibe la pose World actual sobre el terreno original,
+no PlayerBody histórico. Se asignan Faction/OriginFaction149 originales; el
+NPC167/mother148 permite CanAttack por la relación original, sin null-faction
+fallback. Eso sólo prueba relación válida, no detección ni ataque. Dos tipos
+coexisten en el mismo owner y sus dos observaciones/ACK H4 contienen el estado
+actual. Se conservan 57frames (41normal/16actor),28eventos Go, un par de cuerpos
+NPC normal/H4, body7 Character y un snapshot/ACK H3 vacío. No hay acción H5.
+
+La copia runtime7 recibe InstanceId, posición y después ZoneId por las APIs
+originales. El setter Character intenta el handoff129→179 y registra rechazo
+porque la fixture no instala RelayCharacterZoneHandoff. No se ha iniciado un
+cliente StateWorld/login; el guard original de ReturnToCharacterSelect no
+acepta esa transición. Se conserva ese ERROR y no se acepta un handoff,
+login, housing ni gameplay readiness. SubZoneManager se construye con los
+World/ZoneManager originales, sin cargar un catálogo housing inventado. El
+cleanup llama LeaveChannel original y elimina explícitamente los dos índices
+fixture tras observar el callback de pérdida y reunir Drain.
+
+El log runtime contiene33 WARN de metadatos item-set ajenos al equipo probado
+y4 ERROR: catálogos Temper/Lunagem incompletos, unit_reqs vacío y el handoff
+anterior. No se afirma runtime ERROR0, mejora, quests ni catálogo completo.
+La fixture excluye sólo cachés persistentes de usuario/merchants que exigen
+MySQL; conserva los loaders estáticos y la validación íntegra de478 contratos
+summon-mate. La clausura contiene las membresías tagged_buffs originales,
+no listas vacías artificiales ni cambios Buffs/Unit/ItemManager.
+
+Los cinco intentos anteriores conservan sus fuentes y fallos: enum_equip_slot,
+look-convert, path relativo de policy, membresía EquipmentBuffTag y dependencia
+DI SubZoneManager. Los primeros dos no llegaron a crear la escena; el cuarto
+intentó la fábrica y el quinto sí completó el nacimiento antes de fallar al
+crear el Character. Sólo el sexto acepta esta preparación acotada. El oracle
+puro de diez pares se guarda antes de los loaders; su aceptación de primitivas
+originales procede del SDK2 fallido y no se vuelve a contar como diez tests
+nuevos. Los27 checks actuales no suman los33 Player ni158/25/87 históricos.
+
+Se reutiliza el ELF aceptado fa727… sobre324 inputs cotejados con HEAD68; el
+Go posterior de planner/percepción/H6 queda excluido explícitamente. No se ha
+reconstruido Go ni repetido una campaña histórica. Preparar estos actores y
+replicar sus estados no acepta movimiento, detección, persecución, ataque,
+retorno, clearance, equivalencia AI ni ahorro RAM funcional. El objetivo y la
+prioridad de la escena integrada siguen pendientes sobre estas mismas vidas.
+
+
+## Escena integrada privada H6: detección, persecución, Basic2 y retorno
+
+`run-20261207T221535834018Z` termina con392 comprobaciones y salida0 en161,68s,
+compilación0 errores/154warnings. Se ejecuta el mismo Tool/Scene sobre HEAD68
+con27 overlays C# explícitos y dos CompileLinks de observación acotados. Go235
+es un pase previo, no235 tests nuevos del SDK: se reutiliza su ELF0ad9… actual,
+con349 inputs cotejados antes/después. No hay otro actor store ni otro CLI.
+
+El NPC8172 original conserva model10/Actor1, equipo225/533, mainhand23644,
+pasivo3590, Combat0 y MoveSpeedMul1.3. El Character original se prepara desde
+zona0 en World179/copy7 con ParentWorld y setters públicos, altura del terreno
+original, Faction/Origin149, World.AddObject y Show originales. CanAttack y
+CanSeeTarget dan true; el H4 visible no procede de asignar flags a mano. El
+Character conserva HP1000/MP500 de la fixture declarada, sin login ni StateWorld.
+No se ejecuta el handoff129→179 que limitaba el setup27 anterior.
+
+Un CaptureSchedule de50ms/budget2 toma getters y estados World. El mismo owner
+Go decide target, recorrido, facing, stop y Basic2; el controlador sólo envía
+activate/request_birth. Tras damage_observed, el Tool retira la réplica Player
+por la API exact-life ReplicaOnly, conservando el Character canónico. Se
+observan idle/acquiring/chasing/attacking/waiting_damage/damage_observed/clearing/
+returning/stopping_home/confirming_return/returned. No hay request_move,
+Skill.Use, DamageEffect directo ni escritura de HP desde el Tool.
+
+Se conservan355 muestras World,3816frames (3619actor/197normal) y2177eventos Go.
+Hay866 pares H4/ACK,653 mobility facts y5 pares H3/ACK. De606 requests/ACK H6,
+598 son Move:365 Applied y233 RejectedBeforeCommit; un Target y un Clear se
+aplican; Basic2 tiene seis peticiones, dos Applied y cuatro rechazadas antes
+de commit. Los rechazos no se cuentan como movimiento ni casts ejecutados.
+El último LastSceneSkill confirma UseInvoked, resultado original Success,
+BodyEntered y Completion sin error/cancelación. El HP World del Character pasa
+de1000 a0; ese descenso es independiente del simple ACK de una invocación.
+
+La pose final World está a1,98054m del home observado tras la fábrica y su
+ajuste de altura, no del spawnZ previo. CurrentTarget/CurrentAggroTarget quedan
+null, IsInBattle false y AggroTable vacío; la source conserva autoridad,
+Capturing=true, Unsynced=false, Pending0. El muestreo desprendido registra el
+target aggro y las filas; CurrentTarget null también se comprueba directamente
+sobre la propiedad original al alcanzar returned. Después se detiene/drain la
+captura, se espera el límite propio del CLI y los callbacks de cierre, y se
+reúne Drain. Los owners cancelan/drain sus leases antes de detener TaskManager,
+TickManager y el dispatcher; Hide y LeaveChannel originales liberan las raíces
+de visibilidad/chat del Character antes de quitar sus índices fixture.
+
+El scheduler es TaskManager.Start/TickManager.Initialize original, sólo en
+WholeJourney. La lease usa la aplicación original y espera su Completion fuera
+del FIFO; no hay Task/Tick falso. Los tres delegates legacy de damage, points y
+casting-stopped se comprueban null al arrancar: ésta es una integración privada,
+no activación de Program ni permiso de usarla en producción. Los dos helpers
+compilados aceptan H6 estricto y budgets explícitos de16384frames/eventos para
+90s/50ms; conservan los defaults2048frames/4096eventos y los topes4MiB por canal/
+16MiB de JSONL. Las otras tres fuentes CompileLink siguen los blobs HEAD68.
+
+El suelo/navmesh/modelos y las580records/1024parts estáticas configuradas se
+leen de inputs originales RO. El segmento directo solapa el obstáculo y Go
+sigue una ruta del mismo conjunto configurado; los597 segmentos propuestos
+reportados por Go no son597 commits World ni una prueba global de física.
+No se acepta equivalencia de flags/AI/foot physics nativos, objetos dinámicos
+arbitrarios ni una ruta libre fuera del conjunto estático fijado por hash.
+
+El log tiene34WARN y4ERROR:33 sets ajenos al equipo probado y un LootOwner None;
+Temper/Lunagem/unit_reqs incompletos y un death-drop de backpack que encuentra
+DoodadManager DI ausente. El código original atrapa ese fallo y continúa death
+cleanup. Se observa muerte/daño, pero no se aceptan backpack, corpse, loot, XP,
+quests ni recompensa completa. No se ocultan esos límites como runtimeERROR0.
+El campo constante movement_or_attack_executed=false de Describe pertenece al
+helper de preparación27; no es un contador de ejecución. Las poses, HP, frames
+y LastSceneSkill del recorrido actual acreditan la ejecución por separado.
+
+SDK1 del recorrido falló sólo en compilación por BridgeMain omitido del mapa;
+SDK2 compiló pero el proxy H5 rechazó el Hello H6 antes del nacimiento. Ambos
+se preservan como fallidos. El método ahora coteja cada dependencia declarada
+con sus bytes reales del compilador, permite exclusivamente CRLF/LF y exige
+overlay explícito para cualquier diferencia de cuerpo. No importa WIP de forma
+implícita. Ni los392 checks ni los235 Go incorporan27/33/158/25/87 históricos.
+La escena privada conectada queda probada en este perfil; el objetivo completo,
+la activación productiva, la cobertura general y el ahorro RAM siguen abiertos.

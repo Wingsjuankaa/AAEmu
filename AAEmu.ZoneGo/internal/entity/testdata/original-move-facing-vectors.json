@@ -1,0 +1,350 @@
+{
+  "rows": [
+    {
+      "Name": "direction-1-0",
+      "start_bits": [
+        0,
+        0,
+        0
+      ],
+      "goal_bits": [
+        1065353216,
+        0,
+        0
+      ],
+      "angle_f64_bits": "0000000000000000",
+      "angle_cast_f32_bits": 0,
+      "radians_f32_bits": 0,
+      "velocity_f32_bits": [
+        1165623296,
+        0
+      ],
+      "velocity_shorts": [
+        4000,
+        0
+      ],
+      "rotation_radian_bits": [
+        0,
+        0,
+        -1077342245
+      ],
+      "movement_sbytes": [
+        0,
+        0,
+        -32
+      ]
+    },
+    {
+      "Name": "direction-0-1",
+      "start_bits": [
+        0,
+        0,
+        0
+      ],
+      "goal_bits": [
+        0,
+        1065353216,
+        0
+      ],
+      "angle_f64_bits": "4056800000000000",
+      "angle_cast_f32_bits": 1119092736,
+      "radians_f32_bits": 1070141403,
+      "velocity_f32_bits": [
+        -1187555649,
+        1165623296
+      ],
+      "velocity_shorts": [
+        0,
+        4000
+      ],
+      "rotation_radian_bits": [
+        0,
+        0,
+        0
+      ],
+      "movement_sbytes": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "Name": "direction--1-0",
+      "start_bits": [
+        0,
+        0,
+        0
+      ],
+      "goal_bits": [
+        -1082130432,
+        0,
+        0
+      ],
+      "angle_f64_bits": "4066800000000000",
+      "angle_cast_f32_bits": 1127481344,
+      "radians_f32_bits": 1078530011,
+      "velocity_f32_bits": [
+        -981860352,
+        -1179167041
+      ],
+      "velocity_shorts": [
+        -4000,
+        0
+      ],
+      "rotation_radian_bits": [
+        0,
+        0,
+        1070141403
+      ],
+      "movement_sbytes": [
+        0,
+        0,
+        31
+      ]
+    },
+    {
+      "Name": "direction-0--1",
+      "start_bits": [
+        0,
+        0,
+        0
+      ],
+      "goal_bits": [
+        0,
+        -1082130432,
+        0
+      ],
+      "angle_f64_bits": "c056800000000000",
+      "angle_cast_f32_bits": -1028390912,
+      "radians_f32_bits": -1077342245,
+      "velocity_f32_bits": [
+        -1187555649,
+        -981860352
+      ],
+      "velocity_shorts": [
+        0,
+        -4000
+      ],
+      "rotation_radian_bits": [
+        0,
+        0,
+        -1068953637
+      ],
+      "movement_sbytes": [
+        0,
+        0,
+        -64
+      ]
+    },
+    {
+      "Name": "direction-1-1",
+      "start_bits": [
+        0,
+        0,
+        0
+      ],
+      "goal_bits": [
+        1065353216,
+        1065353216,
+        0
+      ],
+      "angle_f64_bits": "4046800000000000",
+      "angle_cast_f32_bits": 1110704128,
+      "radians_f32_bits": 1061752795,
+      "velocity_f32_bits": [
+        1160824533,
+        1160824533
+      ],
+      "velocity_shorts": [
+        2828,
+        2828
+      ],
+      "rotation_radian_bits": [
+        0,
+        0,
+        -1085730853
+      ],
+      "movement_sbytes": [
+        0,
+        0,
+        -16
+      ]
+    },
+    {
+      "Name": "direction--1-1",
+      "start_bits": [
+        0,
+        0,
+        0
+      ],
+      "goal_bits": [
+        -1082130432,
+        1065353216,
+        0
+      ],
+      "angle_f64_bits": "4060e00000000000",
+      "angle_cast_f32_bits": 1124532224,
+      "radians_f32_bits": 1075235812,
+      "velocity_f32_bits": [
+        -986659115,
+        1160824533
+      ],
+      "velocity_shorts": [
+        -2828,
+        2828
+      ],
+      "rotation_radian_bits": [
+        0,
+        0,
+        1061752795
+      ],
+      "movement_sbytes": [
+        0,
+        0,
+        15
+      ]
+    },
+    {
+      "Name": "direction--1--1",
+      "start_bits": [
+        0,
+        0,
+        0
+      ],
+      "goal_bits": [
+        -1082130432,
+        -1082130432,
+        0
+      ],
+      "angle_f64_bits": "c060e00000000000",
+      "angle_cast_f32_bits": -1022951424,
+      "radians_f32_bits": -1072247836,
+      "velocity_f32_bits": [
+        -986659115,
+        -986659115
+      ],
+      "velocity_shorts": [
+        -2828,
+        -2828
+      ],
+      "rotation_radian_bits": [
+        0,
+        0,
+        -1065659439
+      ],
+      "movement_sbytes": [
+        0,
+        0,
+        -80
+      ]
+    },
+    {
+      "Name": "direction-1--1",
+      "start_bits": [
+        0,
+        0,
+        0
+      ],
+      "goal_bits": [
+        1065353216,
+        -1082130432,
+        0
+      ],
+      "angle_f64_bits": "c046800000000000",
+      "angle_cast_f32_bits": -1036779520,
+      "radians_f32_bits": -1085730853,
+      "velocity_f32_bits": [
+        1160824533,
+        -986659115
+      ],
+      "velocity_shorts": [
+        2828,
+        -2828
+      ],
+      "rotation_radian_bits": [
+        0,
+        0,
+        -1072247836
+      ],
+      "movement_sbytes": [
+        0,
+        0,
+        -47
+      ]
+    },
+    {
+      "Name": "original-route-0-to-1",
+      "start_bits": [
+        1182117816,
+        1181459180,
+        0
+      ],
+      "goal_bits": [
+        1182117329,
+        1181453194,
+        0
+      ],
+      "angle_f64_bits": "c057a9ac483d5888",
+      "angle_cast_f32_bits": -1027781278,
+      "radians_f32_bits": -1076661277,
+      "velocity_f32_bits": [
+        -1012781728,
+        -981914306
+      ],
+      "velocity_shorts": [
+        -324,
+        -3986
+      ],
+      "rotation_radian_bits": [
+        0,
+        0,
+        -1068613154
+      ],
+      "movement_sbytes": [
+        0,
+        0,
+        -65
+      ]
+    },
+    {
+      "Name": "original-route-1-to-0",
+      "start_bits": [
+        1182117329,
+        1181453194,
+        0
+      ],
+      "goal_bits": [
+        1182117816,
+        1181459180,
+        0
+      ],
+      "angle_f64_bits": "40555653b7c2a778",
+      "angle_cast_f32_bits": 1118483102,
+      "radians_f32_bits": 1069460435,
+      "velocity_f32_bits": [
+        1134701910,
+        1165569342
+      ],
+      "velocity_shorts": [
+        324,
+        3986
+      ],
+      "rotation_radian_bits": [
+        0,
+        0,
+        -1113177989
+      ],
+      "movement_sbytes": [
+        0,
+        0,
+        -1
+      ]
+    }
+  ],
+  "route_sha256": "7264F91DCD49AE71CB9BB76170A656FF3C057C904A7950C25DAF5D22C2BF0C1C",
+  "primitive_assembly_mvid": "fec5a30e-dc67-4d31-a850-f7bdda2b17ef",
+  "source": "original CalculateAngleFrom(Vector3), double DegToRad then float cast, AddDistanceToFront and PositionAndRotation.SetRotationDegree/ToRollPitchYawSBytesMovement",
+  "no_helper127": true,
+  "no_Unit_mutation": true,
+  "no_World_movement_accepted": true
+}

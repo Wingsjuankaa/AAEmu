@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using AAEmu.Commons.Network;
 using AAEmu.Commons.Network.Core;
+using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.Game.Models.Game.World;
 using AAEmu.World.Core.Network;
@@ -30,9 +31,12 @@ static partial class Probe
 
     sealed class Scene : IAsyncDisposable
     {
-        internal readonly RuntimeGameFixtures.Context Data = RuntimeGameFixtures.Initialize();
+        internal readonly RuntimeGameFixtures.Context Data;
+        internal readonly OriginalGuardData.Provision? Original;
+        internal readonly uint SpatialZoneId;
+        internal readonly bool WholeJourney;
         internal readonly FixtureWorldDispatcher World = new();
-        internal readonly GoPrivateActorDirectory Directory = new([Endpoint(7), Endpoint(8)], 68000, GoActorProfile.WorldActionsV5);
+        internal readonly GoPrivateActorDirectory Directory;
         internal readonly Dictionary<GoZoneBackendKey, GoZoneBackendReservation> Reservations = [];
         internal readonly List<GoZoneWorldCaptureSchedule> Schedules = [];
         internal readonly List<object> Observations = [];
@@ -50,33 +54,64 @@ static partial class Probe
         internal ActionsTcpProxy Normal = null!, Actor = null!;
         internal RuntimeWorkerProcess Worker = null!;
         bool workerDisposed;
+        bool originalSchedulerStarted;
         internal GoZoneBackendOwner First = null!, Second = null!;
 
-        internal Scene(string output) { Output = output; System.IO.Directory.CreateDirectory(output); }
-        internal async Task Open(string binary, int seconds)
+        internal Scene(string output, OriginalGuardData.Provision? original = null, bool wholeJourney = false)
         {
+            Output = output; System.IO.Directory.CreateDirectory(output);
+            Original = original;
+            WholeJourney = wholeJourney;
+            // Choosing original DATA must precede any synthetic initializer:
+            // FormulaManager has process-wide loaded state.
+            Data = original?.WorldData ?? RuntimeGameFixtures.Initialize();
+            SpatialZoneId = original?.SpatialZoneId ?? 129;
+            Directory = new([SceneEndpoint(7), SceneEndpoint(8)], 68000,
+                wholeJourney ? GoActorProfile.SceneV6 : GoActorProfile.WorldActionsV5);
+        }
+        internal GoActorEndpoint SceneEndpoint(uint instance) => new(checked((int)SpatialZoneId), instance);
+        internal GoZoneBackendMapping SceneMapping(uint instance) => new(SpatialZoneId, instance, instance, instance, SpatialZoneId, instance);
+        internal async Task Open(string binary, int seconds, int expectedNpcSlots = 2)
+        {
+            if (expectedNpcSlots is < 1 or > 2) throw new ArgumentOutOfRangeException(nameof(expectedNpcSlots));
             Network = new(IPAddress.Loopback, 38412, Directory, new() {
                 ActorCapacity = 2, HelloTimeout = TimeSpan.FromSeconds(5), ReceiptTimeout = TimeSpan.FromSeconds(5), ActionTimeout = TimeSpan.FromSeconds(5) });
             Network.Start();
             Registry = new(ZoneSession.Instance);
             foreach (var world in new[] { Data.First, Data.Second })
-                Reservations[new(129, world.Id)] = Registry.Reserve(new(129, world.Id), world, Mapping(world.Id), a => DispatchProvisioned(world.Id, a), new(Capacity: 2, MaxRows: 8));
+                Reservations[new(SpatialZoneId, world.Id)] = Registry.Reserve(new(SpatialZoneId, world.Id), world, SceneMapping(world.Id), a => DispatchProvisioned(world.Id, a), new(Capacity: 2, MaxRows: 8));
             Handler = new(Registry, (_, key) => Reservations[key]);
             NormalServer = Handler.CreateServer(IPAddress.Loopback, 38410); NormalServer.Start();
-            Normal = new(38411, 38410, "normal"); Normal.Start(); Actor = new(38413, 38412, "actor"); Actor.Start();
+            Normal = new(38411, 38410, "normal", WholeJourney ? 16384 : 2048); Normal.Start();
+            Actor = new(38413, 38412, "actor", WholeJourney ? 16384 : 2048); Actor.Start();
             var config = Path.Combine(Output, "runtime-capture.json");
-            var spawn = new { spawner_id = 100200u, spawner_type = 9075u, template_id = RuntimeGameFixtures.TemplateId,
-                scale = 1.25f, x = -64.125f, y = 456.5f, z = 78.125f };
-            Save(config, new { profile = "go-zone-actions-lab-v1", normal_endpoint = "127.0.0.1:38411", actor_endpoint = "127.0.0.1:38413",
-                handshake_timeout_ms = 5000, write_timeout_ms = 2000, read_timeout_ms = 60000, birth_timeout_ms = 5000,
+            var spawn = new { spawner_id = Original?.SpawnerId ?? 100200u, spawner_type = Original?.SpawnerType ?? 9075u,
+                template_id = Original?.TemplateId ?? RuntimeGameFixtures.TemplateId, scale = Original?.Scale ?? 1.25f,
+                x = Original?.LocalSpawn.X ?? -64.125f, y = Original?.LocalSpawn.Y ?? 456.5f, z = Original?.LocalSpawn.Z ?? 78.125f,
+                heading = Original?.Heading ?? 0f };
+            var configuration = new { profile = "go-zone-actions-lab-v1", normal_endpoint = "127.0.0.1:38411", actor_endpoint = "127.0.0.1:38413",
+                handshake_timeout_ms = 5000, write_timeout_ms = 2000, read_timeout_ms = WholeJourney ? 180000 : 60000, birth_timeout_ms = 5000,
                 action_timeout_ms = 5000, max_held_bytes = 16384,
                 world_threat_facts_limits = new { max_owners = 4, max_rows_per_owner = 8, max_relations = 16 },
-                catalog = new { path = "/catalog.zgpack", sha256 = "62cc7387c641d78ba2676d0aadda65471494ee1b5ebedf0652738bb3ea5a8485" },
-                zones = new uint[] { 7, 8 }.Select(i => new { owner_zone_id = 129, normal_instance_id = i, actor_instance_id = i,
-                    runtime_world_id = i, transform_instance_id = i, spatial_zone_id = 129, world_spawn_route_instance_id = i,
-                    capacity = 2, expected_npc_spawns = new[] { spawn, spawn } }).ToArray() });
-            Worker = new(binary, config, Output, seconds);
+                catalog = new { path = "/catalog.zgpack", sha256 = Original == null ? "62cc7387c641d78ba2676d0aadda65471494ee1b5ebedf0652738bb3ea5a8485" : "3eec314ea7ada8265fc44b37a0c2d7e662b7ff28cd8857195174305bb00147b7" },
+                zones = new uint[] { 7, 8 }.Select(i => new { owner_zone_id = SpatialZoneId, normal_instance_id = i, actor_instance_id = i,
+                    runtime_world_id = i, transform_instance_id = i, spatial_zone_id = SpatialZoneId, world_spawn_route_instance_id = i,
+                    capacity = 2, expected_npc_spawns = Enumerable.Repeat(spawn, expectedNpcSlots).ToArray() }).ToArray() };
+            if (WholeJourney)
+            {
+                var node = JsonSerializer.SerializeToNode(configuration)!.AsObject();
+                node["profile"] = "go-zone-scene-lab-v1";
+                node["scene"] = JsonSerializer.SerializeToNode(WholeJourneyConfiguration());
+                Save(config, node);
+            }
+            else Save(config, configuration);
+            Worker = new(binary, config, Output, seconds, WholeJourney ? 16384 : 4096);
             First = await Bind(7); Second = await Bind(8);
+            if (WholeJourney)
+            {
+                TaskManager.Instance.Start(); TickManager.Instance.Initialize();
+                originalSchedulerStarted = true;
+            }
         }
         internal async Task<GoZoneBackendOwner> Bind(uint instance)
         {
@@ -84,12 +119,12 @@ static partial class Probe
             ZoneConnection? exact = null;
             await Until(() => {
                 var candidates = NormalServer.GetSessions().Select(s => Handler.TryGetConnection(s, out var c) ? c : null)
-                    .Where(c => c != null && c.ZoneId == 129 && c.InstanceId == instance && c.State == ZoneConnectionState.Joined).ToArray();
+                    .Where(c => c != null && c.ZoneId == SpatialZoneId && c.InstanceId == instance && c.State == ZoneConnectionState.Joined).ToArray();
                 if (candidates.Length != 1) return false; exact = candidates[0];
-                return ReferenceEquals(ZoneSession.Instance.GetJoinedByZoneInstance(129, instance), exact);
+                return ReferenceEquals(ZoneSession.Instance.GetJoinedByZoneInstance(SpatialZoneId, instance), exact);
             }, "original exact joined connection before capture bind");
-            var assignment = await Directory.WaitForAssignmentAsync(Endpoint(instance)).WaitAsync(TimeSpan.FromSeconds(5));
-            var owner = Registry.Bind(Reservations[new(129, instance)], exact!, Directory, assignment);
+            var assignment = await Directory.WaitForAssignmentAsync(SceneEndpoint(instance)).WaitAsync(TimeSpan.FromSeconds(5));
+            var owner = Registry.Bind(Reservations[new(SpatialZoneId, instance)], exact!, Directory, assignment);
             await Control(owner.Ticket.Activation);
             await Worker.WaitFor("owner_activated", instance);
             await Worker.WaitWhere(e => e.GetProperty("kind").GetString() == "bootstrap" && e.GetProperty("normal_instance_id").GetUInt32() == instance &&
@@ -100,10 +135,10 @@ static partial class Probe
         {
             await Worker.DisposeAsync(); // Preserve first JSONL before replacing the process reference.
             workerDisposed = true;
-            await Until(() => ZoneSession.Instance.GetJoinedByZoneInstance(129, 7) == null &&
-                ZoneSession.Instance.GetJoinedByZoneInstance(129, 8) == null, "old exact normal indices removed before new peer");
+            await Until(() => ZoneSession.Instance.GetJoinedByZoneInstance(SpatialZoneId, 7) == null &&
+                ZoneSession.Instance.GetJoinedByZoneInstance(SpatialZoneId, 8) == null, "old exact normal indices removed before new peer");
             foreach (var world in new[] { Data.First, Data.Second })
-                Reservations[new(129, world.Id)] = Registry.Reserve(new(129, world.Id), world, Mapping(world.Id), a => DispatchProvisioned(world.Id, a), new(Capacity: 2, MaxRows: 8));
+                Reservations[new(SpatialZoneId, world.Id)] = Registry.Reserve(new(SpatialZoneId, world.Id), world, SceneMapping(world.Id), a => DispatchProvisioned(world.Id, a), new(Capacity: 2, MaxRows: 8));
             var next = Path.Combine(Output, "new-ticket-worker"); System.IO.Directory.CreateDirectory(next);
             Worker = new(binary, Path.Combine(Output, "runtime-capture.json"), next, 4);
             workerDisposed = false;
@@ -161,6 +196,12 @@ static partial class Probe
             foreach (var s in Schedules) try { await s.DisposeAsync(); } catch (Exception e) { if (!ExpectedFaults.Contains(s)) failures.Add(e); }
             try { if (First != null) await First.DrainAsync(); if (Second != null) await Second.DrainAsync(); }
             catch (Exception e) { failures.Add(e); }
+            if (originalSchedulerStarted)
+            {
+                try { await TaskManager.Instance.StopAsync(CancellationToken.None); }
+                catch (Exception e) { failures.Add(e); }
+                finally { TickManager.Instance.Stop(); originalSchedulerStarted = false; }
+            }
             Save(Path.Combine(Output, "world-observations.json"), Observations); Save(Path.Combine(Output, "controls.json"), Controls);
             if (Actor != null) Save(Path.Combine(Output, "actor-frames.json"), Actor.Frames);
             if (Normal != null) Save(Path.Combine(Output, "normal-frames.json"), Normal.Frames);
@@ -174,13 +215,18 @@ static partial class Probe
 
     static async Task<int> Main(string[] args)
     {
-        if (args.Length is not (3 or 4)) throw new ArgumentException("production Go ELF, output directory, mode, optional eligibility DATA required");
+        if (args.Length is not (3 or 4 or 6)) throw new ArgumentException("production Go ELF, output directory, mode, optional selected DATA roots required");
+        if ((args[2] is "guard-setup" or "guard-scene") && args.Length != 6) throw new ArgumentException("guard modes require content, extracted assets and route paths");
         if (Environment.GetEnvironmentVariable("AAEMU_ZONE_OBJID_HOLD_MS") != "0") throw new Exception("lab hold0 explicit; default60s not accepted");
         System.IO.Directory.CreateDirectory(args[1]);
-        if (args[2] is "eligibility" or "stop-drain") await RunSupplement(args[0], args[1], args[2], args.Length == 4 ? args[3] : "");
+        if (args[2] == "guard-scene") await RunGuardScene(args[0], args[1], args[3], args[4]);
+        else if (args[2] == "guard-setup") await RunOriginalGuardSetup(args[0], args[1], args[3], args[4], args[5]);
+        else if (args[2] == "player-scene") await RunPlayerScene(args[0], args[1]);
+        else if (args[2] is "eligibility" or "stop-drain") await RunSupplement(args[0], args[1], args[2], args.Length == 4 ? args[3] : "");
         else await Run(args[0], args[1], args[2]);
         Save(Path.Combine(args[1], "result.json"), new { passed = true, mode = args[2], checks,
-            geometry_positive = "BlockedGeometry", autonomous_movement = false, synthetic_DATA129 = true,
+            geometry_positive = args[2] == "guard-scene" ? "ConfiguredStaticSourceOnly" : "BlockedGeometry",
+            autonomous_movement = args[2] == "guard-scene", synthetic_DATA129 = args[2] is not ("guard-setup" or "guard-scene"),
             gameplay_ready = false, no_manual_movement_control = true });
         Console.WriteLine("PASS World capture producer " + args[2] + ": " + checks); return 0;
     }

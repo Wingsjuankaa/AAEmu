@@ -17,7 +17,15 @@
       "defer": "Posponer optimizaciones sin bloqueo medido, generalizaciones y nuevas variantes o compatibilidad de protocolos experimentales que no necesite el recorrido; justificar excepciones.",
       "preserve": "Controles esenciales de protocolo externo, autoridad, identidad por vida, memoria, persistencia y regresiones afectadas; reutilizar evidencia vigente sin fabricar contratos o colisión.",
       "progress_reporting": "Comportamiento integrado demostrado, bloqueo abierto y siguiente acción; tests, documentos, hashes y microbenchmarks son evidencia auxiliar.",
-      "decision_ref": "../AA10ZoneGoRoadmap_es.md#prioridad-funcional-vigente--decisión-del-usuario-2026-12-07"
+      "decision_ref": "../AA10ZoneGoRoadmap_es.md#prioridad-funcional-vigente--decisión-del-usuario-2026-12-07",
+      "minimum_scene_result": {
+        "accepted_at": "2026-12-07",
+        "profile": "world-basic2-front-guard8172-lab-v1",
+        "run": "world-capture-schedule-probe/run-20261207T221535834018Z",
+        "behavior": "Original NPC detect/chase through configured real static source, original World Basic2, observed HP1000 to0, exact Player replica retirement, return within2m and cleanup.",
+        "limits": "Configured original static source only; no complete native AI/global physics, production relays, death loot/quest gates or equivalent functional RAM acceptance.",
+        "next_essential_risk": "Retire/disconnect during deferred original application: drain before purge, no late damage into retired/reused life, same existing Tool."
+      }
     },
     "preserve": [
       "compatibilidad externa necesaria",
@@ -253,7 +261,7 @@
     {
       "id": "ZG-010",
       "phase": "F3",
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "ZG-009"
       ],
@@ -266,12 +274,13 @@
         "Comportamiento deseado validado con replay y retail",
         "Sin atravesar obstáculos ni contaminar otra instancia",
         "Divergencias intencionales documentadas"
-      ]
+      ],
+      "notes": "Increment69 verifies only guard8172/Character/real static obstacle integrated scene in Docker, with original World Basic2 and life-bound cleanup. Full acceptance, deferred cancellation/disconnect, other mechanics and production remain open. See PROGRESS.md."
     },
     {
       "id": "ZG-011",
       "phase": "F3",
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "ZG-010"
       ],
@@ -284,7 +293,8 @@
         "Cálculo de daño en World/Game sin segunda implementación",
         "Repetición/desconexión no duplica efectos",
         "Casos de jugador y NPC cubiertos"
-      ]
+      ],
+      "notes": "Increment69 verifies only guard8172/Character/real static obstacle integrated scene in Docker, with original World Basic2 and life-bound cleanup. Full acceptance, deferred cancellation/disconnect, other mechanics and production remain open. See PROGRESS.md."
     },
     {
       "id": "ZG-012",
@@ -469,7 +479,7 @@
   "updated": "2026-12-07",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 68,
+    "accepted_increment": 69,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -1126,6 +1136,17 @@
       "gameplay_ready": false,
       "zone_loaded_emitted": false,
       "functional_Zone_cost_saving_measured": false
+    },
+    "integrated_minimum_scene": {
+      "progress_ref": "PROGRESS.md",
+      "contract": "npc-autonomous-owner-contract.v1.md",
+      "World_probe": "world-capture-schedule-probe-lab.v1.md",
+      "SDK_passed": true,
+      "Go_tests": 235,
+      "SDK_checks": 392,
+      "manual_per_step_actions": false,
+      "functional_RAM_saving_measured": false,
+      "full_goal_complete": false
     }
   }
 }

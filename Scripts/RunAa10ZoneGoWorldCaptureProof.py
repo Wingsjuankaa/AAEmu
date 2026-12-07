@@ -1,4 +1,4 @@
-"""Reproducible host orchestration: exact HEAD67+owned overlays, one RAM SDK build.
+"""Reproducible host orchestration: an explicit published base+owned overlays, one RAM SDK build.
 
 The Tool uses current real Commons/Game/World producers and the production Go
 runtime CLI supplied by Root. No alternate Go CLI, services or checkout copy.
@@ -18,7 +18,7 @@ sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parents[1]
 ROOT = REPO.parents[1]
 OUT = ROOT / 'artifacts/zonego/world-capture-schedule-probe'
-BASE = 'bbcca4ab119443f2e0f71bdac72376a694a750b0'
+DEFAULT_BASE = 'bbcca4ab119443f2e0f71bdac72376a694a750b0'
 SDK = 'mcr.microsoft.com/dotnet/sdk@sha256:cc02b814237a76c4735fb6eeee87181597b5e56f2ce458a435e527674d91f4d7'
 CATALOG_SHA = '62cc7387c641d78ba2676d0aadda65471494ee1b5ebedf0652738bb3ea5a8485'
 FOREIGN_HANDLER = 'AAEmu.WorldServer/AAEmu.World/Core/Network/ZoneProtocolHandler.cs'
@@ -27,6 +27,10 @@ LINKS = [LINK, 'Tools/AA10GoZoneRuntimeProbe/RuntimeGameFixtures.cs',
          'Tools/AA10GoZoneRuntimeProbe/FixtureWorldDispatcher.cs',
          'Tools/AA10GoZoneRuntimeProbe/RuntimeWorkerProcess.cs',
          'Tools/AA10GoZoneActionsProbe/ActionsTcpProxy.cs']
+SCENE_LINK_OVERLAYS = frozenset({
+    'Tools/AA10GoZoneActionsProbe/ActionsTcpProxy.cs',
+    'Tools/AA10GoZoneRuntimeProbe/RuntimeWorkerProcess.cs',
+})
 H = lambda b: hashlib.sha256(b).hexdigest()
 
 
@@ -51,50 +55,156 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--go-proof', type=Path, required=True)
     parser.add_argument('--csharp-freeze', type=Path, required=True)
+    parser.add_argument('--additional-csharp-freeze', type=Path, action='append', default=[])
+    parser.add_argument('--base-commit', default=DEFAULT_BASE)
+    parser.add_argument('--go-published-snapshot', action='store_true')
     parser.add_argument('--supplement', action='store_true')
-    parser.add_argument('--mode', choices=('eligibility', 'stop-drain'))
+    parser.add_argument('--mode', choices=('eligibility', 'stop-drain', 'player-scene', 'guard-setup', 'guard-scene'))
     parser.add_argument('--eligibility-slice', type=Path)
+    parser.add_argument('--guard-db', type=Path)
+    parser.add_argument('--extracted-assets', type=Path)
+    parser.add_argument('--guard-catalog', type=Path)
+    parser.add_argument('--movement-catalog', type=Path)
+    parser.add_argument('--route-witness', type=Path)
+    parser.add_argument('--combat-sync', type=Path)
+    parser.add_argument('--scene-static', type=Path)
     args = parser.parse_args()
+    BASE = args.base_commit
+    assert len(BASE) == 40 and all(c in '0123456789abcdef' for c in BASE)
+    assert subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO).decode().strip() == BASE
+    assert not args.supplement or args.mode not in ('player-scene', 'guard-setup', 'guard-scene')
     private_inputs = {}
-    assert not args.mode or args.supplement, '--mode requires --supplement'
+    assert not args.mode or args.supplement or args.mode in ('player-scene', 'guard-setup', 'guard-scene'), '--mode requires --supplement or a focused scene mode'
     if args.supplement:
         assert args.eligibility_slice
         p = args.eligibility_slice
         assert p.resolve().is_relative_to(ROOT / 'artifacts/zonego') and p.is_file() and p.stat().st_size <= 128 * 1024
         assert H(p.read_bytes()) == 'd5ddc9b7ef94b795b86c6b69af4cf3366c1d4ef259ab8c02e9603e296a287cb9'
         private_inputs = {str(p.resolve()): H(p.read_bytes())}
+    catalog_path = REPO / 'AAEmu.ZoneGo/internal/entity/testdata/content.zgpack'
+    catalog_expected = CATALOG_SHA
+    guard_mounts = []
+    if args.mode in ('guard-setup', 'guard-scene'):
+        assert args.guard_db and args.extracted_assets and args.guard_catalog and args.movement_catalog and args.route_witness and args.combat_sync
+        assets = args.extracted_assets.resolve()
+        assert assets.is_relative_to(ROOT / 'artifacts/zonego') and assets.is_dir()
+        combat_source = (ROOT / 'artifacts/battlerage-tiger-passives-20260920/combat_sync_event_list.g').resolve()
+        assert args.combat_sync.resolve() == combat_source
+        fixed = {
+            args.guard_db.resolve(): 'c23213f4ab042b0db9938a94a3b892c0830bfbf33e874f533c78762b40a29285',
+            (REPO / 'AAEmu.Game/Data/Creatures.xml'): '9face8a5cd414b851178d59ce44c5cd49225f380ad18981e037a4ff8c2c3cb99',
+            assets / 'game/worlds/main_world/world.xml': '83b94752055ff1750a3af8cb49fd5c57a5ac0afca8a82c419655904e6665005b',
+            assets / 'game/worlds/main_world/cells/015_014/client/terrain/heightmap.dat': 'a84ba94deddb4d742af000139c6684879b62d7b071aa9171d986eedf5e27cec5',
+            args.combat_sync.resolve(): '9467bfbc2dc0d18af45fe33c891f691685238af18a506859f618bf0100a301f4',
+            args.guard_catalog.resolve(): '3eec314ea7ada8265fc44b37a0c2d7e662b7ff28cd8857195174305bb00147b7',
+            args.movement_catalog.resolve(): 'ad8e9c4483a7817c51452b6e4b5a83a91451aa4a42845cc66de61418b5f61d61',
+            args.route_witness.resolve(): '7264f91dcd49ae71cb9bb76170a656ff3c057c904a7950c25daf5d22c2bf0c1c',
+        }
+        if args.mode == 'guard-scene':
+            assert args.scene_static
+            static_path = (ROOT / 'artifacts/zonego/npc-autonomous-owner-frontier/cell-015014-lot2/route-static-enclosure-admission.v1.json').resolve()
+            assert args.scene_static.resolve() == static_path
+            fixed.update({
+                static_path: 'ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b',
+                assets / 'game/worlds/main_world/paths/061_058/netmission0.bai': 'a7c645b249fc4ed637923cbe2c79cc21d0026e257ef6590c301bb9e7aff44fca',
+                assets / 'game/worlds/main_world/paths/061_058/vertsmission0.bai': '85fed777559c5481bfb02ac6119dfe3f4cd5f23246325d807305862a73f8e2a6',
+            })
+        for path, expected in fixed.items():
+            assert path.is_file() and (path.is_relative_to(ROOT / 'artifacts/zonego') or path.is_relative_to(REPO) or path == combat_source)
+            assert H(path.read_bytes()) == expected, str(path)
+        assert args.guard_db.stat().st_size <= 16 * 1024 * 1024
+        catalog_path = args.guard_catalog.resolve(); catalog_expected = fixed[catalog_path]
+        private_inputs.update({str(p): h for p, h in fixed.items()})
+        guard_mounts = [
+            '--mount', f'type=bind,source={args.guard_db.resolve()},target=/guard-content/Data/compact.sqlite3,readonly',
+            '--mount', f'type=bind,source={REPO}/AAEmu.Game/Data/Creatures.xml,target=/guard-content/Data/Creatures.xml,readonly',
+            '--mount', f'type=bind,source={assets}/game/worlds,target=/guard-assets/game/worlds,readonly',
+            '--mount', f'type=bind,source={args.combat_sync.resolve()},target=/guard-assets/game/combat_sync_event_list.g,readonly',
+            '--mount', f'type=bind,source={args.route_witness.resolve()},target=/guard-route.json,readonly',
+            '--mount', f'type=bind,source={args.movement_catalog.resolve()},target=/movement.zgpack,readonly',
+        ]
+    if args.mode == 'guard-scene':
+        guard_mounts += ['--mount', f'type=bind,source={args.scene_static.resolve()},target=/guard-static.json,readonly']
     go_proof = args.go_proof.resolve()
     assert go_proof.is_relative_to(ROOT / 'artifacts/zonego')
-    worker = read(go_proof)
+    go_proof_bytes = go_proof.read_bytes()
+    worker = json.loads(go_proof_bytes.decode('utf-8-sig'))
     assert worker['succeeded'] and worker['exit_code'] == 0
-    assert worker['source_base_commit'] == BASE
-    binary = go_proof.parent / worker['run_relative'] / 'zoneworker'
+    if not args.go_published_snapshot:
+        assert worker['source_base_commit'] == BASE
+    assert Path(worker['run_relative']).name == worker['run_relative']
+    binary_directory = go_proof.parent if go_proof.parent.name == worker['run_relative'] else go_proof.parent / worker['run_relative']
+    binary = binary_directory / 'zoneworker'
+    assert binary.resolve().is_relative_to(ROOT / 'artifacts/zonego')
     assert H(binary.read_bytes()) == worker['CLI_ELF_SHA256']
     go_sources = worker['source_sha256']
-    assert all(H(repo_path(p).read_bytes()) == s for p, s in go_sources.items())
-    assert H(repo_path('AAEmu.ZoneGo/internal/entity/testdata/content.zgpack').read_bytes()) == CATALOG_SHA
+    def verify_go_snapshot():
+        if not args.go_published_snapshot:
+            return all(H(repo_path(p).read_bytes()) == s for p, s in go_sources.items())
+        # Verify the accepted compiler input bytes against the published base,
+        # not a concurrently evolving Go working tree. The ELF is reused RO.
+        assert all(p.startswith('AAEmu.ZoneGo/') and '..' not in Path(p).parts for p in go_sources)
+        raw = subprocess.check_output(['git', 'cat-file', '--batch'], cwd=REPO,
+            input=''.join(BASE + ':' + p + '\n' for p in go_sources).encode())
+        cursor = 0
+        for path, expected in go_sources.items():
+            end = raw.index(b'\n', cursor); header = raw[cursor:end].split()
+            assert len(header) == 3 and header[1] == b'blob', path
+            size = int(header[2]); cursor = end + 1; data = raw[cursor:cursor + size]
+            assert len(data) == size and H(data) == expected, path
+            cursor += size; assert raw[cursor:cursor + 1] == b'\n'; cursor += 1
+        return cursor == len(raw)
+    assert verify_go_snapshot()
+    go_current_differences_before = [p for p, s in go_sources.items() if H(repo_path(p).read_bytes()) != s]
+
+    assert H(catalog_path.read_bytes()) == catalog_expected
     freeze_bytes = args.csharp_freeze.read_bytes()
     declared = json.loads(freeze_bytes.decode('utf-8-sig'))
     assert declared['base_head'] == BASE
-    overlays = {p: s for p, s in declared['source_hashes'].items() if p.endswith('.cs')}
+    overlays = {}
+    declared_dependencies = {}
+    freeze_inputs = [(args.csharp_freeze.resolve(), freeze_bytes)]
+    for extra in args.additional_csharp_freeze:
+        raw = extra.read_bytes(); entry = json.loads(raw.decode('utf-8-sig'))
+        assert entry['base_head'] == BASE
+        freeze_inputs.append((extra.resolve(), raw))
+    for _, raw in freeze_inputs:
+        entry = json.loads(raw.decode('utf-8-sig'))
+        for path, digest in entry['source_hashes'].items():
+            if path.endswith('.cs'):
+                assert path not in overlays or overlays[path] == digest
+                overlays[path] = digest
+        for path, digest in entry.get('dependency_source_hashes', {}).items():
+            assert path not in declared_dependencies or declared_dependencies[path] == digest
+            declared_dependencies[path] = digest
     assert 1 <= len(overlays) <= 32 and FOREIGN_HANDLER not in overlays
-    assert all(p.startswith(('AAEmu.Game/', 'AAEmu.WorldServer/')) for p in overlays)
-    assert all(H(repo_path(p).read_bytes()) == s for p, s in overlays.items())
+    assert all(p.startswith(('AAEmu.Game/', 'AAEmu.WorldServer/', 'Tools/AA10GoWorldCaptureScheduleProbe/')) for p in overlays)
+    assert all(H(repo_path(p).read_bytes()) == h for p, h in overlays.items())
+    assert all(H(repo_path(p).read_bytes()) == h for p, h in declared_dependencies.items())
     tool_directory = REPO / 'Tools/AA10GoWorldCaptureScheduleProbe'
     own = sorted(p.relative_to(REPO).as_posix() for p in tool_directory.iterdir()
                  if p.is_file() and p.suffix.lower() in ('.cs', '.csproj', '.config'))
     assert 'Tools/AA10GoWorldCaptureScheduleProbe/Program.cs' in own
-    frozen = {p: H(repo_path(p).read_bytes()) for p in [*own, *overlays, *LINKS]}
+    frozen = {p: H(repo_path(p).read_bytes()) for p in [*own, *overlays, *declared_dependencies, *LINKS]}
     linked_compiled = {}
+    linked_base_hashes = {}
+    linked_overlays = {}
     for link in LINKS:
         linked_base = subprocess.check_output(['git', 'show', BASE + ':' + link], cwd=REPO)
+        linked_base_hashes[link] = H(linked_base)
+        if args.mode == 'guard-scene' and link in SCENE_LINK_OVERLAYS:
+            # Two named, reviewed Tool-only changes: H6 Hello observation and
+            # explicit scene count budgets. No generic WIP link acceptance.
+            linked_overlays[link] = H(repo_path(link).read_bytes())
+            linked_compiled[link] = linked_overlays[link]
+            continue
         # Compile the immutable published blob. A working CRLF checkout can
         # differ from its LF Git blob; preserve both identities and permit
         # only that exact line-ending distinction, never a code delta.
         assert repo_path(link).read_bytes().replace(b'\r\n', b'\n') == linked_base.replace(b'\r\n', b'\n')
         linked_compiled[link] = H(linked_base)
     foreign_before = read(ROOT / 'artifacts/zonego/temporal/foreign-files-before-commit.json')
-    assert len(foreign_before) == 58 and not set(foreign_before).intersection([*own, *overlays])
+    assert len(foreign_before) == 58 and not set(foreign_before).intersection([*own, *overlays, *linked_overlays])
     assert all(H(repo_path(p).read_bytes()) == s for p, s in foreign_before.items())
     archive = subprocess.check_output(['git', 'archive', '--format=tar', BASE,
         'Directory.Build.props', 'Directory.Packages.props', 'AAEmu.Commons',
@@ -107,9 +217,24 @@ def main():
                 assert not member.name.startswith('/') and '..' not in Path(member.name).parts
                 files[member.name] = source.extractfile(member).read()
     handler_base_sha = H(files[FOREIGN_HANDLER])
-    assert all(H(files[p]) == s for p, s in linked_compiled.items())
-    for p in [*own, *overlays]:
+    assert all(H(files[p]) == s for p, s in linked_base_hashes.items())
+    for p in [*own, *overlays, *linked_overlays]:
         files[p] = repo_path(p).read_bytes()
+    assert all(H(files[p]) == s for p, s in linked_compiled.items())
+    dependency_compiled = {}
+    dependency_eol_only = []
+    for path, declared_sha in declared_dependencies.items():
+        # A working dependency hash is not proof of the compiler input. Never
+        # import WIP implicitly: body changes require an explicit overlay.
+        assert path in files, 'declared dependency absent from compiler context: ' + path
+        compiled = files[path]
+        working = repo_path(path).read_bytes()
+        assert H(working) == declared_sha
+        if H(compiled) != declared_sha:
+            assert compiled.replace(b'\r\n', b'\n') == working.replace(b'\r\n', b'\n'), \
+                'declared dependency body differs from compiler input; require explicit source_hashes overlay: ' + path
+            dependency_eol_only.append(path)
+        dependency_compiled[path] = H(compiled)
     assert H(files[FOREIGN_HANDLER]) == handler_base_sha
     data = io.BytesIO()
     with tarfile.open(fileobj=data, mode='w:') as target:
@@ -125,24 +250,42 @@ def main():
     run.mkdir()
     (run / 'method-run-author.py').write_bytes(Path(__file__).read_bytes())
     (run / 'csharp-freeze-input.json').write_bytes(freeze_bytes)
+    (run / 'go-proof-input.json').write_bytes(go_proof_bytes)
+    for i, (_, raw) in enumerate(freeze_inputs[1:], 1):
+        (run / f'additional-csharp-freeze-{i}.json').write_bytes(raw)
     # Preserve only the small owned Tool sources, not a repository/runtime copy.
     for p in own:
         target = run / 'owned-tool-sources' / Path(p).name
         target.parent.mkdir(exist_ok=True)
         target.write_bytes(files[p])
+    for p in linked_overlays:
+        target = run / 'linked-tool-overlays' / Path(p).name
+        target.parent.mkdir(exist_ok=True)
+        target.write_bytes(files[p])
     manifest = dict(base=BASE, source_hashes={p: H(b) for p, b in sorted(files.items())},
         own_overlays=own, dependency_overlays=overlays, Go_source_hashes=go_sources,
-        Go_proof_sha256=H(go_proof.read_bytes()), Go_ELF_SHA256=H(binary.read_bytes()),
+        Go_proof_sha256=H(go_proof_bytes), Go_ELF_SHA256=H(binary.read_bytes()),
         csharp_freeze_sha256=H(freeze_bytes), context_bytes=len(context), context_sha256=H(context),
-        linked_source_hashes=linked_compiled,
+        linked_source_hashes=linked_compiled, linked_base_hashes=linked_base_hashes,
+        explicit_linked_overlay_hashes=linked_overlays,
         linked_working_source_hashes={p: frozen[p] for p in LINKS},
         SDK=SDK, source_obj_assemblies_RAM_only=True, foreign_current_sha256=foreign_before,
         test_environment={'AAEMU_ZONE_OBJID_HOLD_MS': '0'},
         default_object_id_hold_60000ms_acceptance=False,
         compiled_foreign_handler_base_sha256=handler_base_sha,
         foreign_handler_current_sha256=H(repo_path(FOREIGN_HANDLER).read_bytes()))
+    manifest['Go_source_authority'] = 'published_git_snapshot' if args.go_published_snapshot else 'current_working_inputs'
+    manifest['Go_proof_source_base_commit'] = worker['source_base_commit']
+    manifest['Go_current_differing_inputs_before'] = go_current_differences_before
+    manifest['declared_dependency_source_hashes'] = declared_dependencies
+    manifest['declared_dependency_compiled_hashes'] = dependency_compiled
+    manifest['declared_dependency_EOL_only_differences'] = dependency_eol_only
     manifest['private_input_sha256'] = private_inputs
-    manifest['mode_group'] = 'supplement' if args.supplement else 'producer'
+    manifest['scene_transcript_budgets'] = {'frames_per_channel': 16384, 'bytes_per_channel': 4 * 1024 * 1024, 'worker_events': 16384, 'worker_bytes': 16 * 1024 * 1024} if args.mode == 'guard-scene' else None
+    manifest['mode_group'] = args.mode if args.mode in ('player-scene', 'guard-setup', 'guard-scene') else ('supplement' if args.supplement else 'producer')
+    manifest['additional_csharp_freeze_sha256'] = {str(p): H(b) for p, b in freeze_inputs[1:]}
+    manifest['catalog_input_sha256'] = catalog_expected
+    manifest['movement_catalog_consumed_by_setup'] = args.mode == 'guard-scene' # Only the explicit H6 journey consumes the shared planner inputs.
     manifest['selected_mode'] = args.mode
     manifest['method_source_path'] = str(Path(__file__).resolve())
     save(run / 'source-manifest.json', manifest)
@@ -165,6 +308,10 @@ done
 done
 '''
         shell = shell.replace('MODE_LIST', modes)
+    if args.mode == 'player-scene':
+        shell = shell.replace('for mode in healthy clock-phase slow-dispatch timeout peer-loss;', 'for mode in player-scene;')
+    if args.mode in ('guard-setup', 'guard-scene'):
+        shell = shell[:shell.index('for mode in healthy')] + f'test ! -e /src/Data\nln -s /src/AAEmu.Game/Data /src/Data\nmkdir -p /out/{args.mode}\ndotnet /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll /zoneworker /out/{args.mode} {args.mode} /guard-content /guard-assets /guard-route.json\n'
     (run / 'run.sh').write_text(shell, encoding='utf-8', newline='\n')
     command = ['docker', 'run', '--rm', '-i', '--pull', 'never', '--network', 'none', '--read-only',
         '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--cpus', '2', '--memory', '3g', '--pids-limit', '256',
@@ -172,31 +319,39 @@ done
         '--mount', f'type=bind,source={ROOT}/artifacts/cache/nuget,target=/nuget,readonly',
         '--mount', f'type=bind,source={run},target=/out',
         '--mount', f'type=bind,source={binary},target=/zoneworker,readonly',
-        '--mount', f'type=bind,source={REPO}/AAEmu.ZoneGo/internal/entity/testdata/content.zgpack,target=/catalog.zgpack,readonly',
+        '--mount', f'type=bind,source={catalog_path},target=/catalog.zgpack,readonly',
         '-e', 'NUGET_PACKAGES=/nuget', '-e', 'DOTNET_CLI_HOME=/tmp/cli', '-e', 'DOTNET_PROCESSOR_COUNT=2',
         '-e', 'AAEMU_ZONE_OBJID_HOLD_MS=0', SDK, 'sh', '-c', shell]
     if args.supplement:
         command[command.index('-e'):command.index('-e')] = ['--mount', f'type=bind,source={args.eligibility_slice.resolve()},target=/eligibility-slice.json,readonly']
+    if guard_mounts:
+        command[command.index('-e'):command.index('-e')] = guard_mounts
     tick = time.monotonic()
     with (run / 'run.log').open('wb') as log:
         result = subprocess.run(command, input=context, stdout=log, stderr=subprocess.STDOUT, timeout=360)
     private_stable = all(H(Path(p).read_bytes()) == s for p, s in private_inputs.items())
     method_stable = H(Path(__file__).read_bytes()) == method_before
+    freeze_stable = all(path.read_bytes() == raw for path, raw in freeze_inputs)
     source_stable = all(H(repo_path(p).read_bytes()) == s for p, s in frozen.items())
-    go_stable = all(H(repo_path(p).read_bytes()) == s for p, s in go_sources.items())
+    go_stable = (verify_go_snapshot() and H(binary.read_bytes()) == worker['CLI_ELF_SHA256'] and
+                 go_proof.read_bytes() == go_proof_bytes)
+    go_current_differences_after = [p for p, s in go_sources.items() if H(repo_path(p).read_bytes()) != s]
     foreign_stable = all(H(repo_path(p).read_bytes()) == s for p, s in foreign_before.items())
     same_tool_set = own == sorted(p.relative_to(REPO).as_posix() for p in tool_directory.iterdir()
         if p.is_file() and p.suffix.lower() in ('.cs', '.csproj', '.config'))
-    proof = dict(passed=result.returncode == 0 and source_stable and go_stable and foreign_stable and same_tool_set and private_stable and method_stable,
+    proof = dict(passed=result.returncode == 0 and source_stable and go_stable and foreign_stable and same_tool_set and private_stable and method_stable and freeze_stable,
         exit_code=result.returncode, seconds=time.monotonic() - tick, run_relative=run.name, base=BASE,
-        source_hashes={p: frozen[p] for p in own}, dependency_hashes=overlays,
+        source_hashes={p: frozen[p] for p in own}, dependency_hashes=overlays, explicit_linked_overlay_hashes=linked_overlays,
         source_before_after_equal=source_stable and same_tool_set, Go_source_before_after_equal=go_stable,
         foreign58_before_after_equal=foreign_stable, Go_ELF_SHA256=H(binary.read_bytes()),
-        Go_proof_sha256=H(go_proof.read_bytes()), source_manifest_sha256=H((run / 'source-manifest.json').read_bytes()),
+        Go_proof_sha256=H(go_proof_bytes), source_manifest_sha256=H((run / 'source-manifest.json').read_bytes()),
+        csharp_freeze_inputs_before_after_equal=freeze_stable, additional_csharp_freeze_sha256=manifest['additional_csharp_freeze_sha256'], catalog_input_sha256=catalog_expected,
         method_sha256=method_before, method_before_after_equal=method_stable, method_source_path=str(Path(__file__).resolve()),
-        mode_group='supplement' if args.supplement else 'producer', selected_mode=args.mode, private_input_sha256=private_inputs, private_inputs_before_after_equal=private_stable, Go_rebuilt=False,
+        mode_group=args.mode if args.mode in ('player-scene', 'guard-setup', 'guard-scene') else ('supplement' if args.supplement else 'producer'),
+        Go_source_authority=manifest['Go_source_authority'], Go_current_working_tree_asserted_equal=not args.go_published_snapshot,
+        Go_current_differing_inputs_before=go_current_differences_before, Go_current_differing_inputs_after=go_current_differences_after, selected_mode=args.mode, private_input_sha256=private_inputs, private_inputs_before_after_equal=private_stable, Go_rebuilt=False,
         test_environment={'AAEMU_ZONE_OBJID_HOLD_MS': '0'}, default_object_id_hold_60000ms_acceptance=False,
-        scope=(('Eligibility-only: eight direct World owner policy calls, real H4 baselines; no H5 request TCP/Go planner or navigation clearance.' if args.mode == 'eligibility' else 'Supplement: Stop+Drain without Dispose and eight direct World eligibility API calls, real H4 baselines but no H5 request TCP/Go planner or navigation clearance.') if args.supplement else 'Producer-only periodic capture through real TCP/World, DATA129 copies7/8; no autonomous movement.'))
+        scope=('Integrated original NPC8172/visible Character/World179 through one H6 owner: Go autonomous target/chase, original World basic skill, counterpart replica retirement and return; configured static source only, no native flag/global physics/login/functional RAM parity.' if args.mode == 'guard-scene' else ('Original NPC8172/World179 provision, equipment/passive/getters and Player presence in same H5 owner; side-effect-free original heading primitives only; no movement/AI/attack/clearance.' if args.mode == 'guard-setup' else ('Player prerequisite: original Character admission, observations and ReplicaOnly lifecycle in the same existing H5 owner as a factory NPC; no detection/chase/attack/navigation claim.' if args.mode == 'player-scene' else (('Eligibility-only: eight direct World owner policy calls, real H4 baselines; no H5 request TCP/Go planner or navigation clearance.' if args.mode == 'eligibility' else 'Supplement: Stop+Drain without Dispose and eight direct World eligibility API calls, real H4 baselines but no H5 request TCP/Go planner or navigation clearance.') if args.supplement else 'Producer-only periodic capture through real TCP/World, DATA129 copies7/8; no autonomous movement.')))))
     save(run / 'proof.json', proof)
     if proof['passed']:
         save(OUT / ((args.mode + '-proof-latest.json') if args.mode else ('supplement-proof-latest.json' if args.supplement else 'proof-latest.json')), proof)

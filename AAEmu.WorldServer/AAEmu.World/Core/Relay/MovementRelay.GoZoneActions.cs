@@ -86,9 +86,9 @@ public partial class MovementRelay
 
     // Runs on the injected quiescent World scheduler, after exact ticket/life
     // and fresh baseline checks. All packet construction is before any write.
-    internal static GoZoneActionStatus ApplyExactWorldUnitMove(Npc exactNpc, in GoZoneWorldMove move, Action<GoZoneActionStatus> committed)
+    internal static GoZoneActionStatus ApplyExactWorldUnitMove(Npc exactNpc, in GoZoneWorldMove move, Action<GoZoneActionStatus> committed, bool scene = false)
     {
-        GoZoneActionProtocolWire.ValidateMove(move);
+        if (scene) GoSceneActionProtocolWire.ValidateMove(move); else GoZoneActionProtocolWire.ValidateMove(move);
         if (!SupportsExactWorldUnitMove(exactNpc)) return GoZoneActionStatus.RejectedBeforeCommit;
         var original = move.ToOriginal();
         var rewritten = new PacketStream(); rewritten.WriteBc(exactNpc.ObjId); rewritten.Write((byte)MoveTypeEnum.Unit); original.Write(rewritten);

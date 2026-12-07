@@ -48,6 +48,15 @@ public class Skill
     public ushort TlId { get; set; }
     internal MechanicsSandboxExecution.Stamp SandboxExecutionStamp { get; set; }
 
+    // One explicit World-owned attempt only. No alternate damage path,
+    // animation override or global actor registration is installed here.
+    public IGameSkillApplicationLease GameApplicationLease { get; init; }
+    private int _gameApplicationUseClaimed;
+
+    private bool IsGameApplicationProfile() => Template is
+        { Id: 2, CastingTime: 0, ChannelingTime: 0, Plot: null, PlotOnly: false, UseAnimTime: true } &&
+        Id == 2 && !ForcePlotGraphOnly && !PlayerAuthoredPlotCast;
+
     private PlotState _activePlotState;
 
     /// <summary>
@@ -386,6 +395,9 @@ public class Skill
             Logger.Warn("Skill.Use called with no template (caster {0})", caster.ObjId);
             return SkillResult.InvalidSkill;
         }
+        if (GameApplicationLease != null &&
+            (!IsGameApplicationProfile() || Interlocked.CompareExchange(ref _gameApplicationUseClaimed, 1, 0) != 0))
+            return SkillResult.InvalidSkill;
         _clientRequested = clientRequested;
 
         // Cast character for future reference
@@ -1669,6 +1681,9 @@ public class Skill
     public void ScheduleEffects(BaseUnit caster, SkillCaster casterCaster, BaseUnit target, SkillCastTarget targetCaster, SkillObject skillObject)
     {
         if (caster is not Unit unit) { return; }
+        if (GameApplicationLease != null &&
+            (!IsGameApplicationProfile() || Volatile.Read(ref _gameApplicationUseClaimed) != 1))
+            throw new InvalidOperationException("Game application lease requires one original Basic2 Use attempt");
         if (Cancelled)
         {
             if (TlId != 0)
@@ -1742,12 +1757,36 @@ public class Skill
         if (totalDelay > 0)
         {
             var thisSkillTask = new ApplySkillTask(this, caster, casterCaster, target, targetCaster, skillObject);
-            TaskManager.Instance.Schedule(thisSkillTask, TimeSpan.FromMilliseconds(totalDelay));
+            if (GameApplicationLease is { } applicationLease)
+            {
+                applicationLease.RegisterScheduled(thisSkillTask);
+                var scheduled = false;
+                try
+                {
+                    scheduled = TaskManager.Instance.Schedule(thisSkillTask, TimeSpan.FromMilliseconds(totalDelay));
+                }
+                finally
+                {
+                    thisSkillTask.MarkGameSchedulingClosed();
+                    applicationLease.ScheduleClosed(thisSkillTask, scheduled);
+                }
+            }
+            else
+                TaskManager.Instance.Schedule(thisSkillTask, TimeSpan.FromMilliseconds(totalDelay));
         }
         else
         {
-            ApplyEffects(caster, casterCaster, target, targetCaster, skillObject);
-            EndCastUnlessPlotOwnsIt(caster);
+            if (GameApplicationLease is { } applicationLease)
+                applicationLease.ExecuteInline(() =>
+                {
+                    ApplyEffects(caster, casterCaster, target, targetCaster, skillObject);
+                    EndCastUnlessPlotOwnsIt(caster);
+                });
+            else
+            {
+                ApplyEffects(caster, casterCaster, target, targetCaster, skillObject);
+                EndCastUnlessPlotOwnsIt(caster);
+            }
         }
     }
 

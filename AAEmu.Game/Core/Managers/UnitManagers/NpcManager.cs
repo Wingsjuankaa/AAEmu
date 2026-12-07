@@ -21,6 +21,7 @@ using AAEmu.Game.Models.StaticValues;
 using AAEmu.Game.Utils.DB;
 
 using NLog;
+using Microsoft.Data.Sqlite;
 
 namespace AAEmu.Game.Core.Managers.UnitManagers;
 
@@ -704,6 +705,19 @@ public class NpcManager(
 
     
     public void Load()
+        => LoadCore(null, loadMerchantPurchases: true);
+
+    // Isolated static-content lab: execute the ORIGINAL mapper and queries on
+    // a caller-owned bounded SQLite closure, without opening runtime MySQL.
+    // The supplied connection remains owned by the caller. Use a fresh manager;
+    // this has the same Loaded latch as the ordinary full static load.
+    public void LoadStaticDataLab(SqliteConnection connection)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        LoadCore(connection, loadMerchantPurchases: false);
+    }
+
+    private void LoadCore(SqliteConnection externalConnection, bool loadMerchantPurchases)
     {
         if (Loaded)
             return;
@@ -717,8 +731,9 @@ public class NpcManager(
         Creatures = Creature.GetAllCreatures();
 
         Logger.Info("Loading npc templates...");
-        using (var connection = SQLite.CreateConnection())
+        using (var ownedConnection = externalConnection == null ? SQLite.CreateConnection() : null)
         {
+            var connection = externalConnection ?? ownedConnection;
             using (var command = connection.CreateCommand())
             {
                 command.CommandText = "SELECT name, npc_id FROM const_npc_types";
@@ -1336,7 +1351,7 @@ public class NpcManager(
             Logger.Info($"Loaded {CharacterPanelMerchantPacks.Count} character-panel merchant contexts");
         }
 
-        LoadMerchantPurchases();
+        if (loadMerchantPurchases) LoadMerchantPurchases();
 
         // NpcGameData.Instance.LoadMemberAndSpawnerTemplateIds();
 

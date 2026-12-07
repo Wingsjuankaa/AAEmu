@@ -19,6 +19,15 @@ Posponer optimizaciones sin un problema medido que impida el hito, generalizacio
 
 Al cerrar cada incremento, informar qué comportamiento del recorrido ya funciona, qué bloqueo sigue abierto y cuál es la siguiente acción concreta para resolverlo. Medir avance por comportamientos integrados y validados; conteos de tests, documentos, hashes o microbenchmarks son evidencia auxiliar. No reducir el alcance final, declarar readiness ni operar Zones de jugadores por esta priorización. Esta decisión debe permanecer en el objetivo activo y en los checkpoints de continuidad hasta aceptar el recorrido; después se amplía conforme al roadmap.
 
+**Recorrido mínimo verificado, 2026-12-07:** en el mismo laboratorio Docker, el
+guardia8172 detecta al Character, persigue por geometría original, usa Basic2
+en World/Game, observa HP1000→0 y regresa tras retirar la réplica del jugador.
+Se preservan las vidas y se verifica el cierre. La aceptación queda acotada a
+esta cohorte: ver el incremento69 en [continuidad](ZoneGo/PROGRESS.md). Siguen
+pendientes la cancelación durante una aplicación diferida, los relays de
+producción y la medición funcional equivalente de RAM; el objetivo global
+permanece activo. Se reutilizan los componentes actuales para cerrar esos riesgos.
+
 La elección de Go está tomada. El ahorro todavía es una hipótesis: vendrá de compartir datos, reducir duplicaciones y representar/simular el estado con menos coste. Docker aporta distribución y límites de recursos; no reduce por sí solo la memoria de una simulación.
 
 **Ejecución paralela autorizada por el usuario, 2026-12-06:** avanzar con un coordinador y hasta tres agentes auxiliares en tareas independientes de investigación nativa, datos/geometría y pruebas. Repartir propiedad de archivos y herramientas con estado; serializar las dependencias, la integración, el despliegue y la publicación. Respetar los presupuestos de RAM/CPU/disco y las fuentes originales. Comparar el avance con una línea base explícita y entregar la revisión solicitada tras una hora; el paralelismo no reduce los criterios de aceptación ni el alcance del objetivo. Véase [coordinación de la ejecución autónoma](ZoneGo/parallel-execution.v1.md).

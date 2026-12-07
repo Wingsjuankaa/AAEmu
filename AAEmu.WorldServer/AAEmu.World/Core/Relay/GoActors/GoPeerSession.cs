@@ -53,6 +53,7 @@ public sealed class GoPeerSession : IDisposable
             GoActorProfile.WorldDirectV2 => GoWorldDirectProtocolWire.ReadHello(body),
             GoActorProfile.WorldThreatFactsV3 => GoWorldThreatFactsProtocolWire.ReadHello(body),
             GoActorProfile.WorldActionsV5 => GoZoneActionProtocolWire.ReadHello(body),
+            GoActorProfile.SceneV6 => GoSceneActionProtocolWire.ReadHello(body),
             _ => GoActorObservationProtocolWire.ReadHello(body)
         };
         lock (_gate)
@@ -65,6 +66,7 @@ public sealed class GoPeerSession : IDisposable
                     GoActorProfile.WorldDirectV2 => GoWorldDirectProtocolWire.EncodeHello(new(2, Endpoint, GoWorldDirectProtocolWire.Features, _epoch)),
                     GoActorProfile.WorldThreatFactsV3 => GoWorldThreatFactsProtocolWire.EncodeHello(new(2, Endpoint, GoWorldThreatFactsProtocolWire.Features, _epoch)),
                     GoActorProfile.WorldActionsV5 => GoZoneActionProtocolWire.EncodeHello(new(2, Endpoint, GoZoneActionProtocolWire.Features, _epoch)),
+                    GoActorProfile.SceneV6 => GoSceneActionProtocolWire.EncodeHello(new(2, Endpoint, GoSceneActionProtocolWire.Features, _epoch)),
                     _ => GoActorObservationProtocolWire.EncodeHello(new(2, Endpoint, GoActorObservationProtocolWire.Features, _epoch))
                 });
             _ready = true; Send(ack);

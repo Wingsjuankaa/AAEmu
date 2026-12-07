@@ -92,6 +92,7 @@ type Owner struct {
 	engine              *actorpeer.Engine
 	pool                *entity.GoNPCSlotPool
 	births              []birth
+	sceneSlots          []sceneNPCSlot
 	contexts            map[uint32]time.Duration
 	timeout, now        time.Duration
 	maxHeld, held       int
@@ -126,7 +127,7 @@ func New(o Options) (*Owner, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Owner{ticket: t, boot: bootstrap.New(), engine: engine, pool: pool, births: make([]birth, len(o.Spawns)), contexts: make(map[uint32]time.Duration), timeout: o.BirthTimeout, maxHeld: o.MaxHeldBytes, diagnostics: o.Diagnostics, actions: o.Request.Profile.SupportsWorldActions(), actionTimeout: o.ActionTimeout}, nil
+	return &Owner{ticket: t, boot: bootstrap.New(), engine: engine, pool: pool, births: make([]birth, len(o.Spawns)), sceneSlots: sceneSlots(o.Request.Profile, len(o.Spawns)), contexts: make(map[uint32]time.Duration), timeout: o.BirthTimeout, maxHeld: o.MaxHeldBytes, diagnostics: o.Diagnostics, actions: o.Request.Profile.SupportsWorldActions(), actionTimeout: o.ActionTimeout}, nil
 }
 func (o *Owner) Summary() Summary {
 	if o == nil {
@@ -159,6 +160,7 @@ func (o *Owner) Close() {
 	o.actionLastValid = false
 	o.engine.Close()
 	clear(o.births)
+	clear(o.sceneSlots)
 	clear(o.contexts)
 	o.nextExpiry = 0
 	o.held = 0
@@ -334,6 +336,9 @@ func (o *Owner) Handle(t Ticket, side Side, frame wire.Frame, now time.Duration)
 	if frame.Opcode == wire.ZoneActionAckOpcode {
 		return o.actionAck(frame)
 	}
+	if frame.Opcode == wire.NPCMobilityOpcode {
+		return o.receiveMobility(frame)
+	}
 	if frame.Opcode == 2 {
 		return o.snapshot(frame, false)
 	}
@@ -344,6 +349,9 @@ func (o *Owner) Handle(t Ticket, side Side, frame wire.Frame, now time.Duration)
 		}
 		if c.Operation == wire.GoActorBegin && c.Kind == wire.GoActorNPC && !o.requestedContext(c) {
 			return step, fmt.Errorf("%w: NPC BEGIN has no unmatched birth request", ErrOwner)
+		}
+		if c.Operation == wire.GoActorRetire {
+			o.clearSceneLife(c.ID)
 		}
 		step.Actor, err = o.engine.Apply(frame, o.diagnostics)
 		if err != nil {

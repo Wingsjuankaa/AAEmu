@@ -15,3 +15,20 @@ func (p *GoNPCSlotPool) NPCSlotRef(slot int) (GoActorRef, bool) {
 	}
 	return ref, true
 }
+
+// NPCSlotForRef resolves metadata placement through the existing actor entry.
+// A slot ordinal is never accepted in place of the complete current life.
+func (p *GoNPCSlotPool) NPCSlotForRef(ref GoActorRef) (int, bool) {
+	if p == nil || p.closed || p.owner == nil || p.owner.closed {
+		return 0, false
+	}
+	a, ok := p.owner.live[ref.ID]
+	if !ok || a.Ref != ref || a.npcSlotPlusOne == 0 {
+		return 0, false
+	}
+	slot := int(a.npcSlotPlusOne) - 1
+	if !p.matches(p.owner, slot, ref) {
+		return 0, false
+	}
+	return slot, true
+}

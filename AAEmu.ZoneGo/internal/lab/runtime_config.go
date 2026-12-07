@@ -16,6 +16,7 @@ import (
 
 const ZoneRuntimeProfile = "go-zone-runtime-lab-v1"
 const ZoneActionsProfile = "go-zone-actions-lab-v1"
+const ZoneSceneProfile = "go-zone-scene-lab-v1"
 const maxRuntimeConfigBytes = 128 * 1024
 const maxRuntimeControlBytes = 4096
 
@@ -50,6 +51,8 @@ type RuntimeConfig struct {
 	MaxHeldBytes       int                   `json:"max_held_bytes"`
 	WorldFacts         ActorPeerDirectLimits `json:"world_threat_facts_limits"`
 	Zones              []RuntimeAssignment   `json:"zones"`
+	Scene              *RuntimeSceneConfig   `json:"scene,omitempty"`
+	sceneEnvironment   *runtimeSceneEnvironment
 }
 
 // RuntimeTicket is detached from the controller's exact World connection and
@@ -143,12 +146,15 @@ func decodeRuntimeConfig(data []byte) (c RuntimeConfig, err error) {
 		}
 	}
 	bad := func() (RuntimeConfig, error) { return c, errors.New("invalid explicit Zone runtime lab configuration") }
-	if (c.Profile != ZoneRuntimeProfile && c.Profile != ZoneActionsProfile) || !runtimeEndpoint(c.NormalEndpoint) || !runtimeEndpoint(c.ActorEndpoint) ||
+	if c.Scene != nil && c.Profile != ZoneSceneProfile {
+		return bad()
+	}
+	if (c.Profile != ZoneRuntimeProfile && !runtimeActionProfile(c.Profile)) || !runtimeEndpoint(c.NormalEndpoint) || !runtimeEndpoint(c.ActorEndpoint) ||
 		c.NormalEndpoint == c.ActorEndpoint || len(c.Zones) < 1 || len(c.Zones) > 32 || c.Catalog.Path == "" {
 		return bad()
 	}
 	if (c.Profile == ZoneRuntimeProfile && c.ActionTimeoutMS != 0) ||
-		(c.Profile == ZoneActionsProfile && (c.ActionTimeoutMS < 1 || c.ActionTimeoutMS > 3600000)) {
+		(runtimeActionProfile(c.Profile) && (c.ActionTimeoutMS < 1 || c.ActionTimeoutMS > 3600000)) {
 		return bad()
 	}
 	h, e := hex.DecodeString(c.Catalog.SHA256)
@@ -168,7 +174,7 @@ func decodeRuntimeConfig(data []byte) (c RuntimeConfig, err error) {
 	normalKeys, actorKeys := map[[2]uint32]bool{}, map[[2]uint32]bool{}
 	for _, z := range c.Zones {
 		nk, ak := [2]uint32{uint32(z.ZoneID), z.NormalInstanceID}, [2]uint32{uint32(z.ZoneID), z.ActorInstanceID}
-		if c.Profile == ZoneActionsProfile && (z.RuntimeWorldID == 0 ||
+		if runtimeActionProfile(c.Profile) && (z.RuntimeWorldID == 0 ||
 			z.TransformInstanceID != z.RuntimeWorldID || z.WorldSpawnRouteInstanceID != z.RuntimeWorldID ||
 			(z.NormalInstanceID != 0 && z.NormalInstanceID != z.RuntimeWorldID)) {
 			return bad()
@@ -180,6 +186,10 @@ func decodeRuntimeConfig(data []byte) (c RuntimeConfig, err error) {
 		normalKeys[nk], actorKeys[ak] = true, true
 	}
 	return c, nil
+}
+
+func runtimeActionProfile(profile string) bool {
+	return profile == ZoneActionsProfile || profile == ZoneSceneProfile
 }
 
 func decodeRuntimeControl(data []byte) (c RuntimeControl, err error) {

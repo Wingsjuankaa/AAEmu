@@ -7,7 +7,7 @@ public sealed partial class GoPrivateActorDirectory
     private readonly Dictionary<GoPrivateAssignment, Func<GoZoneActionRequest, Task<GoZoneActionAck>>> _actionHandlers = [];
     internal IDisposable RegisterActionHandler(GoPrivateAssignment assignment, Func<GoZoneActionRequest, Task<GoZoneActionAck>> handler)
     {
-        if (assignment.Profile != GoActorProfile.WorldActionsV5) throw new GoActorProtocolException("actions require H5");
+        if (!GoActorProfiles.Actions(assignment.Profile)) throw new GoActorProtocolException("actions require H5");
         Find(assignment, true);
         lock (_actionsGate)
             if (_actionHandlers.Count >= 1024 || !_actionHandlers.TryAdd(assignment, handler)) throw new GoActorProtocolException("action handler occupancy/capacity");
@@ -15,7 +15,7 @@ public sealed partial class GoPrivateActorDirectory
     }
     internal Task<GoZoneActionAck> DispatchActionAsync(GoPrivateAssignment assignment, GoZoneActionRequest request)
     {
-        if (assignment.Profile != GoActorProfile.WorldActionsV5) throw new GoActorProtocolException("actions require H5");
+        if (!GoActorProfiles.Actions(assignment.Profile)) throw new GoActorProtocolException("actions require H5");
         Find(assignment, true);
         Func<GoZoneActionRequest, Task<GoZoneActionAck>> handler;
         lock (_actionsGate)

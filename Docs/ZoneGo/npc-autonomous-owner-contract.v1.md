@@ -103,9 +103,114 @@ maxTotal supuesto ni como espejo pasivo para completar una demostración.
 
 ## Validación
 
+### Extensión necesaria para el guardia real8172 (en desarrollo)
+
+La escena reutiliza este owner y sus conexiones. El guardia original conserva
+equipo225 y buff3590; sus getters pueden dar MoveSpeedMul distinto de1 y entra
+en combate. El subperfil68 que exige Mul1/no-battle no puede demostrarlo. H4
+State48 tampoco transporta modelo, stance, CC ni velocidad. Se añade únicamente
+un perfil privado explícito SceneV6: Hello `AA10GOH6`, versión6, features0x1ef;
+los bytes y features H1–H5 permanecen iguales. No concede ZoneLoaded ni paridad
+de AI. El constructor Lua original de8172 usa almighty_npc, idle hold_position
+y alertDuration3.0. La rama nativa cercana comprobada puede adquirir sin esa
+espera; no convierte alertDuration en una demora obligatoria para toda detección.
+
+Facts de locomoción NPC, opcode0x7f0b,144 bytes little-endian: magic
+`AA10ZMF1` en0, versión ushort1 en8, reservado ushort0 en10, tamaño uint144
+en12, epoch ulong en16, WorldThreatLife48 en24, revisión H4 ulong en72,
+digest H5 baseline32 en80, ModelID uint en112, stance sbyte en116, alertness
+byte en117, flags ushort en118 (InBattle1, MovementAllowed2), bits float32
+de BaseMoveSpeed en120, MoveSpeedMul en124 y producto float32 en128;
+bits de la proyección float32 de CalculateWithBonuses(0,AggroRangeMul61) en132 y su conversión
+signed32 explícita en136;140..143 son cero. El getter61 debe ser finito,
+integral y estar en[-2^31,2^31), con conversión exacta; no se presupone0 ni
+equivalencia general entre los productores World y el ABI nativo signed32.
+El getter World devuelve double: antes de emitir o admitir su uso, el productor
+exige además double finito/integral/en rango y roundtrip double→float→double
+exacto. El diagnóstico conserva f64 original; H6 sólo lleva su proyección
+calificada f32/signed32. Se rechazan valores como16777217 o2147483647 que
+perderían identidad al proyectarse. No se normalizan bits silenciosamente.
+Producto de velocidad finito exacto, base>=0, multiplicador>0;
+MovementAllowed requiere producto>0. Stance desconocido o getter no capturable
+no se sustituye por1. Se envían después de confirmar la captura H4 de esa vida.
+
+Las propuestas Move/Remove conservan el layout216 y ACK224 de H5 con envelopes
+exclusivos SceneV6 `AA10ZSR1`/`AA10ZSA1`, versión de envelope1. Sólo Move admite
+flags2/4/10/12, con bit8 concordante con IsInBattle actual; el resto de Move40
+conserva sus validaciones. Remove conserva sus ceros reservados. Un receptor
+H5 rechaza estos envelopes y sigue rechazando flags10/12. ACK no demuestra daño
+ni actualiza observación. Los commits World de target/skill se verifican en la
+cohorte acotada descrita abajo; no conceden aceptación productiva.
+
+Los arms SceneV6 SetTarget3/ClearTarget4/UseBasicSkill5 conservan216 bytes.
+Su payload40 en176 es: TargetToken ulong en0, TargetObjID uint en8,
+TargetKind byte en12 (sóloPlayer0 en este cohorte),13..15 cero,
+TargetObservationRevision ulong en16, SkillID uint en24,28..39 cero.
+Move/Remove union deben ser cero. SetTarget exige revisiónTarget>0/Skill0;
+UseBasicSkill exige revisiónTarget>0/Skill>0 y World validará el skill básico
+permitido por la plantilla; no hay daño directo desde Go. ClearTarget exige
+revisiónTarget0/Skill0 y compara la clave previa registrada por ese NPC, aunque
+el counterpart se haya retirado, sin borrar un objetivo de otra vida.
+
+SetTarget/UseBasicSkill usan revisiónNPC en128 y digest en136 de
+SHA256(`AA10ZSB1`8 || baselineH5NPC32 || baselineH5Target32). Cada baselineH5
+incluye la vida completa y su State48/revisión: World resuelve ambos tokens en
+el mapping/epoch actual y recalcula ambos dentro del dispatcher antes del
+commit. ClearTarget usa baselineH5NPC solo, más clave previa exacta de Target.
+TargetID solo no concede identidad. El ACK conserva224 y requestSHA; para estos
+arms pose/rotación/tail son cero. Applied devuelve respectivamente efecto4
+TargetCommitted/8TargetCleared/16SkillAccepted; NoChange/Rejected tienen0.
+SkillAccepted no acredita impacto ni cambio de HP: éstos se observan de World.
+
+Estos facts son entrada de decisión y no otra copia de un actor ni permiso de
+ataque. Se retienen sólo en metadatos del slot de esa vida/revisión; retiro,
+reemplazo o cierre los invalidan. Un ACK no actualiza H4. CC/controller/battle y
+modificadores pueden cambiar sin cambiar State48: World vuelve a leerlos dentro
+del mismo dispatcher inmediatamente antes de cada movimiento. Las condiciones
+de Skill.Use se mantienen separadas: un Root no representa automáticamente un
+bloqueo para atacar. La integración de target/skill y su limpieza se verifican
+en la cohorte inferior; otras capacidades siguen pendientes.
+
 Primero se prueba el productor con ticket exacto, coalescencia, dos owners,
 captura lenta/timeout, revocación, dispose durante receipt retenido, cleanup y
 callbacks tardíos. Después se conecta el tick a la ruta/colisión admitidas y
 fábrica original sin request_move manual por paso. Las pruebas sintéticas de
 control no se presentan como aceptación del tránsito del mapa ni como el fin
 de la migración. El roadmap y backlog completos continúan en progreso.
+
+### Bucle integrado verificado en la cohorte mínima
+
+El perfil optativo `world-basic2-front-guard8172-lab-v1` ya conecta la escena
+al Handle/Expire existente, con un planner por owner y assets compartidos. Sólo
+el NPC y el Player del mismo store observado participan. El siguiente movimiento
+parte del último H4 confirmado, exige revisión nueva y pasa la consulta de los
+obstáculos estáticos configurados después de cuantizarse. No acumula tiempo ni
+escribe una posición predicha desde el ACK. El Tool sólo crea la escena y retira
+la réplica del Player tras observar daño; no dirige cada paso del NPC.
+
+La respuesta SkillAccepted se emite tras completar la aplicación original,
+pero una captura anterior puede llegar después. El bucle conserva el HP del
+request durante una espera acotada de observación de2s; una muestra intacta no
+finaliza esa espera. Los2s son política de laboratorio, no duración nativa ni
+daño simulado. Se admite un máximo de16 usos aceptados y128 solicitudes; un
+NoChange por cooldown no consume usos aceptados. El daño fatal se registra antes
+de limpiar el objetivo. Un CC impide también propuestas Stop/rotación y pausa
+el movimiento, manteniendo procesables la observación y la retirada.
+
+El SDK Linux del run `world-capture-schedule-probe/run-20261207T221535834018Z`
+demuestra detección→persecución→Basic2 original→HP1000→0→retiro ReplicaOnly→
+regreso y cierre, con las mismas vidas. Los movimientos aplicados suman41,15m;
+sus poses aparecen en H4 World. Los597 segmentos propuestos se contrastan con
+las1024 partes originales configuradas y el cap de velocidad fresco. El regreso
+termina a1,981m del origen observado, dentro del approach2 admitido, con targets
+nulos, aggro vacío y sin combate. El cierre World vacío es una aserción ejecutada
+del Tool tras ambos Drain; no hay un DTO C# post-cierre. El owner Go7 registra
+un read timeout al terminar la duración; no se presenta como EOF limpio.
+
+La cohorte usa guards World explícitos y una entrada AI de rango
+calificada como proxy; siguen abiertas la equivalencia de flags nativos, la
+geometría dinámica/global, Back/timers y los relays de daño/Stop de producción.
+El laboratorio deja esos delegates legacy sin instalar. La muerte produce daño
+real, pero el drop de mochila falla por DI DoodadManager y no acepta loot; los
+gates quest/sphere quedan sin filas. Nada de esto acepta un
+despliegue productivo, ahorro funcional de RAM ni el objetivo global terminado.

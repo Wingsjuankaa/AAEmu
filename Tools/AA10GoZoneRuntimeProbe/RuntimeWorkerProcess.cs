@@ -12,9 +12,12 @@ sealed class RuntimeWorkerProcess : IAsyncDisposable
     readonly List<JsonElement> events = [];
     readonly List<string> lines = [];
     readonly string directory;
+    readonly int eventLimit;
     long bytes;
-    internal RuntimeWorkerProcess(string binary, string config, string directory, int seconds)
+    internal RuntimeWorkerProcess(string binary, string config, string directory, int seconds, int maxEvents = 4096)
     {
+        if (maxEvents is <= 0 or > 16384) throw new ArgumentOutOfRangeException(nameof(maxEvents));
+        eventLimit = maxEvents;
         this.directory = directory;
         process = new() { StartInfo = new(binary) { UseShellExecute = false, RedirectStandardInput = true,
             RedirectStandardOutput = true, RedirectStandardError = true } };
@@ -35,7 +38,7 @@ sealed class RuntimeWorkerProcess : IAsyncDisposable
             using var doc = JsonDocument.Parse(line);
             lock (gate)
             {
-                if (events.Count >= 4096 || bytes + line.Length > 16 * 1024 * 1024) throw new IOException("worker transcript budget");
+                if (events.Count >= eventLimit || bytes + line.Length > 16 * 1024 * 1024) throw new IOException("worker transcript budget");
                 bytes += line.Length; lines.Add(line); events.Add(doc.RootElement.Clone());
             }
         }

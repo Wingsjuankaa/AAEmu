@@ -21,6 +21,11 @@ public sealed partial class GoZoneBackendOwner
         internal ulong Stream;
         internal GoWorldDirectLifeHandle Life;
         internal bool Live, Retiring, Bound, Released, PendingDescriptor = true;
+        internal bool HasSceneTranslation;
+        internal long LastSceneTranslation;
+        internal GoWorldThreatLife SceneTarget;
+        internal bool SceneTargetActive;
+        internal GoSceneBasicSkillLease? SceneSkill;
     }
     private sealed record Work(Func<Task> Body, TaskCompletionSource<bool> Completion, bool Cleanup);
     private readonly object _gate = new();
@@ -114,7 +119,30 @@ public sealed partial class GoZoneBackendOwner
             }
         }
     }
-    public Task DrainAsync() { lock (_gate) return _drained.Task; }
+    public Task DrainAsync()
+    {
+        lock (_gate)
+            return Ticket.ActorAssignment.Profile == GoActorProfile.SceneV6 && _actionCompletion is { } action
+                ? DrainSceneOwnerAsync(this, _drained.Task, action.Task) : _drained.Task;
+    }
+    private static async Task DrainSceneOwnerAsync(GoZoneBackendOwner? owner, Task queue, Task action)
+    {
+        try
+        {
+            Exception? cleanup = null, actionError = null;
+            try { await queue.ConfigureAwait(false); } catch (Exception e) { cleanup = e; }
+            try { await action.ConfigureAwait(false); } catch (Exception e) { actionError = e; }
+            // Failure reserves revocation cleanup BEFORE publishing the action
+            // terminal. Join that current queue too: the earlier queue may have
+            // been empty while the original application was still pending.
+            Task current; bool closing;
+            lock (owner!._gate) { current = owner._drained.Task; closing = owner._revoking || owner._closed; }
+            try { await current.ConfigureAwait(false); } catch (Exception e) { cleanup ??= e; }
+            if (cleanup != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(cleanup).Throw();
+            if (actionError != null && !closing) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(actionError).Throw();
+        }
+        finally { owner = null; }
+    }
 
     public void QueueSpawn(byte[] raw)
     {
@@ -227,6 +255,7 @@ public sealed partial class GoZoneBackendOwner
     }
     private async Task RetireAsync(Birth birth)
     {
+        await CancelSceneSkillAsync(birth).ConfigureAwait(false);
         Task? retirement = null;
         await _reservation.DispatchWorld(() =>
         {
@@ -234,6 +263,7 @@ public sealed partial class GoZoneBackendOwner
             retirement = _bridge.RetireActorAsync(birth.Npc!, birth.Life, GoActorBridgeRetireMode.WorldLifeEnded);
             // The Game ending/cleanup is synchronous before transport ACK.
             if (!birth.Npc!.GameActorLifeEnded) throw new InvalidOperationException("NPC World cleanup did not finalize");
+            ClearSceneReferencesAfterNpcLifeEnd(birth);
             DeleteAndRelease(birth);
             _normal.SendPacket(new WZUnitRemovedPacket(birth.Id));
         }).ConfigureAwait(false);
@@ -255,7 +285,12 @@ public sealed partial class GoZoneBackendOwner
         await _reservation.DispatchWorld(() => { RequireCurrent(); facts = _bridge.PumpAsync(maxActors); }).ConfigureAwait(false);
         await facts!.ConfigureAwait(false);
         Task? observations = null;
-        await _reservation.DispatchWorld(() => { RequireCurrent(); observations = _bridge.PumpObservationsAsync(maxActors); }).ConfigureAwait(false);
+        await _reservation.DispatchWorld(() => {
+            RequireCurrent();
+            observations = Ticket.ActorAssignment.Profile == GoActorProfile.SceneV6
+                ? _bridge.PumpObservationsAsync(maxActors, SendConfirmedNpcMobilityAsync)
+                : _bridge.PumpObservationsAsync(maxActors);
+        }).ConfigureAwait(false);
         await observations!.ConfigureAwait(false);
         RequireCurrent(); // Revocation while awaiting ACK must not publish a healthy pump.
         if (_bridge.Summary.Closed) throw new InvalidOperationException("Backend World bridge failed");
@@ -352,6 +387,7 @@ public sealed partial class GoZoneBackendOwner
         // cleanup through its pump. Observe the producer before releasing Units.
         try { await DrainCaptureScheduleAsync().ConfigureAwait(false); }
         catch { /* Producer faults already revoke this owner; local cleanup must continue. */ }
+        await CancelAllSceneSkillsAsync().ConfigureAwait(false);
         try { await _bridge.DrainAsync().ConfigureAwait(false); }
         catch { /* Terminal transport failure does not prevent exact local World cleanup. */ }
         Birth[] births; lock (_gate) births = _births.Values.ToArray();
@@ -375,6 +411,7 @@ public sealed partial class GoZoneBackendOwner
                             if (!npc.TryFinalizeGameActorLife(birth.Stream)) throw new InvalidOperationException("Pending NPC cannot finalize");
                         }
                     }
+                    ClearSceneReferencesAfterNpcLifeEnd(birth);
                     DeleteAndRelease(birth); Forget(birth);
                 }
                 catch (Exception e) { failures.Add(e); } // Keep bounded failed birth/source for explicit repair.

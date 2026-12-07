@@ -13,8 +13,8 @@ public sealed partial class GoPrivateActorFrontend
 
         private void ActionRequest(ReadOnlySpan<byte> body, List<Action> actions)
         {
-            if (_ticket.Profile != GoActorProfile.WorldActionsV5 || !_ready) throw new GoActorProtocolException("action outside ready H5");
-            var request = GoZoneActionProtocolWire.DecodeRequest(body); var hash = GoActorDigest.Hash(body);
+            if (!GoActorProfiles.Actions(_ticket.Profile) || !_ready) throw new GoActorProtocolException("action outside ready H5");
+            var request = _ticket.Profile == GoActorProfile.SceneV6 ? GoSceneActionProtocolWire.DecodeRequest(body) : GoZoneActionProtocolWire.DecodeRequest(body); var hash = GoActorDigest.Hash(body);
             if (request.Ticket.ActorEpoch != _ticket.Epoch || request.Ticket.ActorInstanceId != _ticket.Endpoint.InstanceId || request.Ticket.OwnerZoneId != _ticket.Endpoint.ZoneId)
                 throw new GoActorProtocolException("action assignment mismatch");
             if (_actionPending is { } prior)
@@ -37,7 +37,7 @@ public sealed partial class GoPrivateActorFrontend
                 if (ack.Kind != r.Kind || ack.Ticket != r.Ticket || ack.Sequence != r.Sequence || ack.Life != r.Life || ack.RequestSha256 != pending.Hash ||
                     ack.BaselineRevision != r.BaselineRevision || ack.BaselineDigest != r.BaselineDigest)
                     throw new GoActorProtocolException("action result/pending disagreement");
-                var frame = GoActorProtocolWire.Frame(GoZoneActionProtocolWire.AckOpcode, GoZoneActionProtocolWire.EncodeAck(ack));
+                var frame = GoActorProtocolWire.Frame(GoZoneActionProtocolWire.AckOpcode, _ticket.Profile == GoActorProfile.SceneV6 ? GoSceneActionProtocolWire.EncodeAck(ack) : GoZoneActionProtocolWire.EncodeAck(ack));
                 Run(_ =>
                 {
                     if (_closed || !ReferenceEquals(_actionPending, pending)) return false;

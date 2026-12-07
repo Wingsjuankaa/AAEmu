@@ -29,7 +29,13 @@ public sealed partial class GoWorldThreatFactsWorldBridge
     // Caller owns scheduler quiescence during synchronous capture. No Unit is
     // mutated and no world/gameplay continuation is performed after the ACK.
     // This is the same pump ownership/drain boundary as threat-facts transport.
-    public async Task<GoActorObservationPumpResult> PumpObservationsAsync(int maxActors = 16)
+    public Task<GoActorObservationPumpResult> PumpObservationsAsync(int maxActors = 16)
+        => PumpObservationsCoreAsync(maxActors, null);
+    internal Task<GoActorObservationPumpResult> PumpObservationsAsync(int maxActors,
+        Func<Unit, GoWorldDirectLifeHandle, ulong, GoActorObservationValue, Task> confirmed)
+        => PumpObservationsCoreAsync(maxActors, confirmed);
+    private async Task<GoActorObservationPumpResult> PumpObservationsCoreAsync(int maxActors,
+        Func<Unit, GoWorldDirectLifeHandle, ulong, GoActorObservationValue, Task>? confirmed)
     {
         if (maxActors is < 1 or > 10000) throw new ArgumentOutOfRangeException(nameof(maxActors));
         ActorBinding[] selected;
@@ -54,11 +60,12 @@ public sealed partial class GoWorldThreatFactsWorldBridge
         }
         var acknowledged = 0;
         var transportPending = false;
+        CapturedObservation[]? captured = null;
         try
         {
             // Capture the complete bounded batch on the caller's scheduler
             // before the first await can resume execution on a network thread.
-            var captured = new CapturedObservation[selected.Length];
+            captured = new CapturedObservation[selected.Length];
             for (var i = 0; i < selected.Length; i++)
             {
                 var binding = selected[i];
@@ -105,6 +112,12 @@ public sealed partial class GoWorldThreatFactsWorldBridge
                     !_directory.TryGetActorObservationSync(binding.Life, out var sync) || sync.State != GoWorldThreatSyncState.Confirmed ||
                     sync.WorldStateRevision != revision || sync.Sequence != ack.Sequence || sync.ObservationSha256 != ack.ObservationSha256)
                     throw new GoActorProtocolException("actor observation confirmation withdrawn or mismatched");
+                if (confirmed != null)
+                {
+                    await confirmed(binding.Unit, binding.Life, revision, value).ConfigureAwait(false);
+                    if (MembershipInterrupted(membership)) break;
+                    Validate(binding, binding.ObjId);
+                }
                 lock (_gate)
                 {
                     if (_closed || _membershipSerial != membership) break;
@@ -118,6 +131,9 @@ public sealed partial class GoWorldThreatFactsWorldBridge
         }
         finally
         {
+            Array.Clear(selected);
+            if (captured != null) Array.Clear(captured);
+            confirmed = null;
             lock (_gate)
             {
                 pump.TrySetResult(true);

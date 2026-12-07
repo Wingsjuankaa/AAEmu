@@ -2448,6 +2448,54 @@ continuidad. El objetivo global permanece activo: no hay escena autónoma acepta
 ZoneLoaded, operación de Zones de jugadores ni medición de RAM funcional equivalente.
 Se mantienen las58 fuentes ajenas y el CI remoto deshabilitado.
 
+## Incremento69: escena mínima integrada sobre geometría original
+
+El mismo worker Go y el Tool existente en Docker completan el recorrido:
+guardia8172 y Character visibles en World179/copia7, detección, persecución
+por el entorno de la puerta original, Basic2 aplicado por World/Game, daño
+HP1000→0, retirada ReplicaOnly del jugador, regreso y limpieza. Se conserva
+NPC256/token1 y Player1698/token2 durante sus vidas. No hay control manual por
+paso ni daño calculado en Go. El recorrido tarda35,42s y el regreso queda a1,981m
+del origen observado, con targets nulos, aggro vacío y sin combate.
+
+La auditoría de los frames enlaza606 requests y sus ACK por ticket, vida,
+secuencia, SHA y baseline. Las365 poses Move Applied aparecen en H4 World y
+suman41,15m; los597 segmentos de traslación propuestos pasan el contraste contra
+las1024 partes del conjunto original configurado y el límite de velocidad
+fresco. Hubo233 movimientos y4 solicitudes Basic rechazados por los guards;
+no se cuentan como mecánicas aplicadas ni se relajan para mejorar la cifra.
+Dos usos Basic originales terminaron aceptados. La respuesta de skill no es
+prueba de daño: lo son el HP World/H4 y la aplicación original observados.
+
+Evidencia vigente: `artifacts/zonego/world-capture-schedule-probe/`
+`run-20261207T221535834018Z`: SDK PASS392, 0 errores/154 warnings, fuentes e
+inputs estables; Go actual PASS235 más vet/CLI antes del SDK, sin sumar ambos
+conteos. Los dos primeros pases fallidos quedan conservados: omisión de un
+overlay del bridge y observador de Hello limitado aH5. Se corrigieron el mapa,
+el guard previo a compilación y los dos helpers existentes, sin otro harness.
+
+Al terminar se drenan ambos owners y la aserción ejecutada del Tool comprueba
+ambos Worlds vacíos. Los owners Go cierran sin actores, births ni pendientes.
+El cierre de Go7 registra read timeout por el final de duración; no se afirma
+EOF limpio. Los4 ERROR/34 WARN incluyen el drop de mochila por DI DoodadManager,
+loot None y gates quest/sphere sin filas: muerte/loot/quests completos no se
+aceptan. `movement_or_attack_executed=false` en Describe es un disclaimer
+constante heredado del setup, no un contador que invalide las poses y HP reales.
+
+La aceptación es de esta cohorte sobre obstáculos estáticos configurados:
+no cierra AI nativa completa, geometría dinámica/global, Back/timers, canary,
+ZoneLoaded ni RAM de Zones funcionales equivalentes. El laboratorio mantiene
+sin instalar los relays legacy de daño/points/casting-stop; su convivencia
+productiva sigue abierta. No se operaron Zones de jugadores. Las58 fuentes
+ajenas permanecen intactas y el CI remoto sigue deshabilitado.
+
+Siguiente riesgo esencial: verificar retirada/desconexión mientras la aplicación
+original diferida está pendiente, conservando el drain por vida y evitando
+impactos tardíos sobre una vida retirada o reutilizada. Se reutiliza este Tool,
+sin una fase previa ni reiniciar lo aceptado. Después se amplía por capacidades
+y se mide el coste con contenido y carga equivalentes; el objetivo global y
+las20 tareas permanecen abiertos en sus alcances completos.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se
@@ -2469,7 +2517,7 @@ nativa. El Join usa Zone/instancia; los campos restantes no consumidos se fijan
 explícitamente a cero como identidad Go del perfil.
 
 Hay nacimiento de áreas/grupos y movimiento por rutas de NPC ambientales en laboratorio;
-faltan AI, colisión, navegación completa y medición de ahorro de una Zone funcional. Faltan capturas
+faltan AI y colisión completas, navegación global y medición de ahorro de una Zone funcional; el incremento69 verifica únicamente la cohorte integrada descrita arriba. Faltan capturas
 nativas y cerrar el resto de contratos mutadores y capacidades.
 No se anuncia `ZoneLoaded` para ocultar esos huecos.
 

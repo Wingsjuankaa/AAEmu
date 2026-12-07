@@ -1,4 +1,5 @@
 #nullable enable
+using System.Diagnostics;
 using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.World.Core.Relay;
@@ -17,7 +18,7 @@ public sealed partial class GoZoneBackendOwner
 
     internal void AttachActionHandler()
     {
-        if (Ticket.ActorAssignment.Profile != GoActorProfile.WorldActionsV5) return;
+        if (!GoActorProfiles.Actions(Ticket.ActorAssignment.Profile)) return;
         var registration = _directory.RegisterActionHandler(Ticket.ActorAssignment, ApplyActionAsync);
         lock (_gate)
         {
@@ -33,10 +34,11 @@ public sealed partial class GoZoneBackendOwner
     public Task<GoZoneActionAck> ApplyActionAsync(GoZoneActionRequest request)
     {
         RequireCurrent();
-        if (Ticket.ActorAssignment.Profile != GoActorProfile.WorldActionsV5 || request.Ticket != GoZoneActionTicket.From(Ticket))
+        if (!GoActorProfiles.Actions(Ticket.ActorAssignment.Profile) || request.Ticket != GoZoneActionTicket.From(Ticket))
             throw new GoActorProtocolException("action requires exact H5 backend ticket");
-        var encoded = GoZoneActionProtocolWire.EncodeRequest(request);
-        request = GoZoneActionProtocolWire.DecodeRequest(encoded); // A direct caller obeys exactly the same quantized wire contract.
+        var scene = Ticket.ActorAssignment.Profile == GoActorProfile.SceneV6;
+        var encoded = scene ? GoSceneActionProtocolWire.EncodeRequest(request) : GoZoneActionProtocolWire.EncodeRequest(request);
+        request = scene ? GoSceneActionProtocolWire.DecodeRequest(encoded) : GoZoneActionProtocolWire.DecodeRequest(encoded); // A direct caller obeys exactly the same quantized wire contract.
         var hash = GoActorDigest.Hash(encoded);
         TaskCompletionSource<GoZoneActionAck> pending;
         lock (_gate)
@@ -60,6 +62,11 @@ public sealed partial class GoZoneBackendOwner
         }
         try
         {
+            if (scene && request.Kind == GoZoneActionKind.UseBasicSkill)
+            {
+                _ = Enqueue(() => BeginSceneBasicActionAsync(request, hash, pending));
+                return pending.Task;
+            }
             _ = Enqueue(async () =>
             {
                 try
@@ -140,7 +147,10 @@ public sealed partial class GoZoneBackendOwner
     private GoZoneActionAck ActionAck(GoZoneActionRequest r, GoActorDigest hash, GoZoneActionStatus status,
         GoActorObservationVector position = default, sbyte rx = 0, sbyte ry = 0, sbyte rz = 0)
         => new(r.Kind, r.Ticket, r.Sequence, r.Life, hash, r.BaselineRevision, r.BaselineDigest, status,
-            status == GoZoneActionStatus.Applied ? (r.Kind == GoZoneActionKind.Move ? GoZoneActionEffects.WorldPoseCommitted : GoZoneActionEffects.RetireCompleted) : GoZoneActionEffects.None,
+            status == GoZoneActionStatus.Applied ? r.Kind switch
+            { GoZoneActionKind.Move => GoZoneActionEffects.WorldPoseCommitted, GoZoneActionKind.Remove => GoZoneActionEffects.RetireCompleted,
+                GoZoneActionKind.SetTarget => GoZoneActionEffects.TargetCommitted, GoZoneActionKind.ClearTarget => GoZoneActionEffects.TargetCleared,
+                _ => GoZoneActionEffects.SkillAccepted } : GoZoneActionEffects.None,
             position, rx, ry, rz);
     private void CacheActionLocked(GoZoneActionRequest request, GoActorDigest hash, GoZoneActionAck ack)
     { _lastActionSequence = request.Sequence; _lastActionHash = hash; _lastActionAck = ack; }
@@ -148,6 +158,8 @@ public sealed partial class GoZoneBackendOwner
     private async Task<GoZoneActionAck> ExecuteActionAsync(GoZoneActionRequest request, GoActorDigest hash)
     {
         Birth birth; lock (_gate) birth = ExactBirthLocked(request);
+        if (Ticket.ActorAssignment.Profile == GoActorProfile.SceneV6 && request.Kind == GoZoneActionKind.ClearTarget)
+            await CancelSceneSkillAsync(birth).ConfigureAwait(false);
         var npc = birth.Npc!; GoZoneActionAck result = default; var retire = false;
         await _reservation.DispatchWorld(() =>
         {
@@ -161,6 +173,8 @@ public sealed partial class GoZoneBackendOwner
                     lock (_gate) birth.Retiring = true;
                     retire = true; return;
                 }
+                if (Ticket.ActorAssignment.Profile == GoActorProfile.SceneV6 && request.Kind is GoZoneActionKind.SetTarget or GoZoneActionKind.ClearTarget or GoZoneActionKind.UseBasicSkill)
+                { result = ExecuteSceneTargetAction(birth, npc, request, hash); return; }
                 var currentPose = CaptureActionPose(npc);
                 result = ActionAck(request, hash, GoZoneActionStatus.RejectedBeforeCommit, currentPose.Position, currentPose.X, currentPose.Y, currentPose.Z);
                 if (!MovementRelay.SupportsExactWorldUnitMove(npc) || request.BaselineRevision == 0 ||
@@ -170,7 +184,12 @@ public sealed partial class GoZoneBackendOwner
                 catch (InvalidOperationException) { return; } // Unsupported physical state, finite response pose already captured.
                 var baseline = GoZoneActionProtocolWire.BaselineDigest(Ticket.ActorAssignment.Epoch, Ticket.ActorAssignment.Endpoint, request.Life, request.BaselineRevision, sample);
                 if (baseline != request.BaselineDigest) return;
-                try { if (!AutonomousMovementAllowed(npc, request.Move)) return; }
+                var scene = Ticket.ActorAssignment.Profile == GoActorProfile.SceneV6;
+                var translation = false;
+                try
+                {
+                    if (scene ? !SceneMoveAllowed(birth, npc, request, out translation, out _) : !AutonomousMovementAllowed(npc, request.Move)) return;
+                }
                 catch (InvalidOperationException) { return; } // Unsupported fresh autonomous state; manual owner never captures these getters.
                 ValidateActionUnit(birth, npc);
                 MovementRelay.ApplyExactWorldUnitMove(npc, request.Move, status =>
@@ -181,9 +200,11 @@ public sealed partial class GoZoneBackendOwner
                     lock (_gate)
                     {
                         if (_revoking || _closed) throw new GoPrivateActorClosedException("action lost owner during commit");
+                        if (scene && translation && status == GoZoneActionStatus.Applied)
+                        { birth.LastSceneTranslation = Stopwatch.GetTimestamp(); birth.HasSceneTranslation = true; }
                         CacheActionLocked(request, hash, result);
                     }
-                });
+                }, scene);
             }
             finally { if (!retire) ValidateActionUnit(birth, npc); }
         }).ConfigureAwait(false);

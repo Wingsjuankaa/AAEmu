@@ -35,18 +35,22 @@ def save(path, value):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-freeze", required=True, type=Path)
+    parser.add_argument("--base-commit", default=BASE)
     parser.add_argument("--output", type=Path, default=ROOT / "artifacts/zonego/autonomous-owner-go-proof")
     args = parser.parse_args()
     output = args.output.resolve()
     assert output.is_relative_to(ROOT / "artifacts/zonego")
     freeze_path = args.source_freeze.resolve()
     freeze = json.loads(freeze_path.read_text(encoding="utf-8-sig"))
-    assert freeze["base_head"] == BASE and sha(FACT_VECTOR) == FACT_SHA and sha(RNE_VECTOR) == RNE_SHA
+    base = args.base_commit
+    assert len(base) == 40 and all(c in "0123456789abcdef" for c in base)
+    assert freeze["base_head"] == base and sha(FACT_VECTOR) == FACT_SHA and sha(RNE_VECTOR) == RNE_SHA
     overlays = freeze["source_hashes"]
     assert 1 <= len(overlays) <= 48
     assert all(p.startswith("AAEmu.ZoneGo/") and sha(REPO / p) == h for p, h in overlays.items())
     payload, manifest = source_context(list(overlays))
-    assert manifest["source_commit"] == BASE and manifest["overlay_sha256"] == overlays
+    assert manifest["source_commit"] == base and manifest["overlay_sha256"] == overlays
+    assert all(sha(REPO / p) == h for p, h in manifest["source_sha256"].items()), "Compiled Go context differs from working source; complete the explicit source freeze before building"
     registry = REPO / "AAEmu.ZoneGo/scripts/test.sh"
     declared = []
     for p in manifest["source_sha256"]:
@@ -71,6 +75,9 @@ go vet ./...
 go build -trimpath -o /out/zoneworker ./cmd/zoneworker
 sha256sum /out/zoneworker
 """
+    geometry_scene_tests = "AAEmu.ZoneGo/internal/geometry/static_scene_lab.go" in manifest["source_sha256"]
+    if geometry_scene_tests:
+        shell = shell.replace("go vet ./...", "go test ./internal/geometry -run '^TestCompiledStaticScene' -count=1 -v\ngo vet ./...")
     (run / "run.sh").write_text(shell, encoding="utf-8", newline="\n")
     command = ["docker", "run", "--rm", "-i", "--pull", "never", "--network", "none", "--read-only",
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--cpus", "2", "--memory", "1g", "--pids-limit", "128",
@@ -93,7 +100,8 @@ sha256sum /out/zoneworker
     passed = [n.decode() for n in re.findall(rb"^--- PASS: (Test\w+)", log, re.M)]
     skipped = [n.decode() for n in re.findall(rb"^--- SKIP: (\w+)", log, re.M)]
     ok = result.returncode == 0 and stable and not skipped and b"go version go1.27.4 linux/amd64" in log
-    proof = dict(schema_version=1, succeeded=ok, source_base_commit=BASE,
+    proof = dict(schema_version=1, succeeded=ok, source_base_commit=base,
+        geometry_scene_tests_included=geometry_scene_tests,
         started_utc=started, completed_utc=dt.datetime.now(dt.timezone.utc).isoformat(),
         run_relative=run.name, method_sha256=method_sha, source_freeze_sha256=freeze_sha,
         source_sha256=manifest["source_sha256"], own_overlays=overlays,
