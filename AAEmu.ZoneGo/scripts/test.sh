@@ -25,6 +25,7 @@ go test '-run=^$' '-fuzz=^FuzzCGF$' -fuzztime="${fuzz_seconds}s" ./internal/geom
 go test '-run=^$' '-fuzz=^FuzzCGFBinding$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' -fuzz=FuzzPhysicalBlob -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' '-fuzz=^FuzzCompiledCell$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
+go test '-run=^$' '-fuzz=^FuzzCompiledPlacements$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' -fuzz=FuzzNPCSnapshot -fuzztime="${fuzz_seconds}s" ./internal/entity
 go test '-run=^$' -fuzz=FuzzUnitMoves -fuzztime="${fuzz_seconds}s" ./internal/wire
 go test '-run=^$' -fuzz=FuzzScene -fuzztime="${fuzz_seconds}s" ./internal/placement

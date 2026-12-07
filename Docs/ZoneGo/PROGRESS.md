@@ -1057,6 +1057,38 @@ es un cache de entidad con historial y, en ramas vinculadas, una operación CRT
 numérica. World, servicios y capacidades de gameplay siguen sin cambios;
 faltan colocación/registro físico, materiales, kernels y equivalencia funcional.
 
+## Incremento 35: registros archivados y contrato de terreno físico
+
+El índice de registros del contenedor comparte sus payloads y valida todos los
+nodos antes de publicar. Sólo admite tipos 1/9, con referencias por signo y
+rango; conserva los doce words de transformación brush y el word de material
+decal completo. Un registro desconocido o parcial rechaza el perfil completo.
+No hay poses mundiales resueltas ni instanciación física.
+
+Pasan tests de geometría/vet, 162.225 casos fuzz y la construcción scratch, cuyo
+Dockerfile prueba el módulo completo. El cotejo independiente verifica todos
+los bytes por hash y campos de 181 registros (116 brushes/65 decals), junto a
+48 nombres y 285 nodos. Dos procesos producen la misma salida; cinco negativos
+del comparador y los negativos CLI rechazan correctamente. El microbenchmark
+sintético del lector combinado dio 18,20ns/op y cero asignaciones; no mide
+rendimiento ni RAM de Zone. [Contrato](compiled-placement-records.v1.md).
+
+El [contrato de registro de terreno](native-terrain-physical-registration.v1.md)
+enlaza Engine con CHeightfield y sus callbacks originales. Distingue FFE0/low5
+del perfil experimental TerrainSurface FFF0/low4, que se conserva. El asset real
+contrastado contiene nodos side2 fuera del lector experimental. Se detectó y
+corrigió antes de publicar una medición auxiliar que leía samples desde +101;
+el lector Go ya usaba +45 correctamente. Se preserva la evidencia histórica con
+su errata y se usa la revisión corregida. No se habilita un callback nativo por
+documentar el contrato: entradas runtime y binding siguen pendientes.
+
+Evidencia congelada en `artifacts/zonego/accepted-increment-35`. El snapshot
+construido corresponde exactamente a los archivos Go de esta entrega, sin
+incluir el trabajo concurrente posterior. Hay 33 fuzzers registrados; este pase
+focalizado no es otro pase general de todos ellos. World y servicios no cambian.
+Siguiente entrega de datos: catálogo físico que descarte chunks visuales al
+cargar, manteniendo metadatos y streams compartidos del mismo perfil de consumo.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

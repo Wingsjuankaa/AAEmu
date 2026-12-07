@@ -187,6 +187,12 @@ streams físicos sin copiarlos. `RunAa10ZoneGoCGFBindingProof.py` coteja tres
 assets por ID y rango; no selecciona la rama runtime ni crea colliders.
 Véase el [perfil portable](../Docs/ZoneGo/portable-cgf-binding.v1.md).
 
+`placement-inspector` indexa los registros brush/decal admitidos sin copiar sus
+payloads. Mantiene referencias y bits archivados; no aplica posiciones mundiales
+ni crea colliders. `RunAa10ZoneGoPlacementsProof.py` coteja 181 registros de una
+celda original. El [perfil](../Docs/ZoneGo/compiled-placement-records.v1.md)
+separa el índice de 8 bytes por registro del buffer de celda compartido.
+
 Los inspectores `cgf-inspector` y `physical-inspector` leen contenedores CGF
 744/745 y el perfil documentado de streams físicos. Comparten buffers privados
 inmutables y devuelven valores o copias; no registran colliders en el worker.

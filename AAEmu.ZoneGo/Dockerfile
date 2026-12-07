@@ -16,6 +16,12 @@ RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sh
 RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zonecgf ./cmd/zonecgf && go build -trimpath -ldflags="-s -w" -o /out/zonephysical ./cmd/zonephysical
 RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zonecell ./cmd/zonecell
 RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zonecgfbinding ./cmd/zonecgfbinding
+RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zoneplacements ./cmd/zoneplacements
+
+FROM scratch AS placement-inspector
+COPY --from=build /out/zoneplacements /zoneplacements
+USER 65532:65532
+ENTRYPOINT ["/zoneplacements"]
 
 FROM scratch AS cgf-binding-inspector
 COPY --from=build /out/zonecgfbinding /zonecgfbinding

@@ -450,6 +450,22 @@
   "updated": "2026-12-06",
   "current_evidence": {
     "progress": "PROGRESS.md",
+    "accepted_increment": 35,
+    "compiled_physical_geometry": {
+      "raw_cgf_profile": "portable-cgf-container.v1.md",
+      "physical_stream_profile": "portable-physical-blob.v1.md",
+      "archived_binding_profile": "portable-cgf-binding.v1.md",
+      "compiled_cell_profile": "native-compiled-object-placement.v1.md",
+      "placement_records_profile": "compiled-placement-records.v1.md",
+      "retail_cgf_assets": 3,
+      "retail_cgf_chunks": 50,
+      "retail_physical_streams": 3,
+      "retail_compiled_cell_nodes": 285,
+      "retail_compiled_placement_records": 181,
+      "world_poses_resolved": false,
+      "collision_queries_enabled": false,
+      "functional_zone_memory_saving_measured": false
+    },
     "private_world_profile": "world-bootstrap-lab.v1.md",
     "real_world_bootstrap_verified": true,
     "logical_zones": [
