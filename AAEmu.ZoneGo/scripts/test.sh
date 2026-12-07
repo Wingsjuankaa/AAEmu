@@ -43,6 +43,9 @@ go test '-run=^$' '-fuzz=^FuzzArchivedSceneRayLab$' -fuzztime="${fuzz_seconds}s"
 go test '-run=^$' '-fuzz=^FuzzFramedBoxRayIEEE$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' '-fuzz=^FuzzExternalPhysicalMesh$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' '-fuzz=^FuzzExternalMeshRayIEEE$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
+go test '-run=^$' '-fuzz=^FuzzCGFCompiledSimpleNode$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
+go test '-run=^$' '-fuzz=^FuzzCompiledModelMetadataProof$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
+go test '-run=^$' '-fuzz=^FuzzExternalPhysicalMeshCompact$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' -fuzz=FuzzNPCSnapshot -fuzztime="${fuzz_seconds}s" ./internal/entity
 go test '-run=^$' -fuzz=FuzzUnitMoves -fuzztime="${fuzz_seconds}s" ./internal/wire
 go test '-run=^$' -fuzz=FuzzScene -fuzztime="${fuzz_seconds}s" ./internal/placement

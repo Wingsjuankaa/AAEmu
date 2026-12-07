@@ -288,6 +288,12 @@ triangleMap, vertexMap, materiales y compacción por vista. La
 con `python Scripts/RunAa10ZoneGoExternalMeshProof.py`. La importación offline
 no amplía por sí sola el binding de Node ni la cobertura de la escena.
 
+El [consumidor compacto de modelos](../Docs/ZoneGo/compact-model-loaders-lab.v1.md)
+carga proofs Node y geometría externa sin montar CGFs. El payload conserva
+provenance explícita; la unión al catálogo ampliado mantiene un paso separado.
+`python Scripts/RunAa10ZoneGoCompactModelProof.py` prueba productor y consumidor
+en procesos Linux distintos.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.

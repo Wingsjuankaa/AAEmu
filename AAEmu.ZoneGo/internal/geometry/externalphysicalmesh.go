@@ -141,82 +141,11 @@ func ImportCGFExternalPhysicalMesh(c *CGF, meshID int32, slot uint32) (*External
 		return nil, externalMeshBad("physical header or exact dataSize")
 	}
 	blob := praw[40:]
-	if len(blob) < 90 || len(blob) > MaxPhysicalBlobBytes || binary.LittleEndian.Uint32(blob) != 1 || binary.LittleEndian.Uint32(blob[68:]) != uint32(PhysicalTriMesh) || binary.LittleEndian.Uint32(blob[72:]) != nv || binary.LittleEndian.Uint32(blob[84:]) != 0x20 {
-		return nil, externalMeshBad("external CTriMesh envelope, vertex count or flags20 profile")
+	geometry, view, nt, e := inspectExternalPhysicalMeshGeometry(blob, indices, nv, extNT)
+	if e != nil {
+		return nil, e
 	}
-	nt := binary.LittleEndian.Uint32(blob[76:])
-	if nt == 0 || nt > MaxPhysicalTriangles {
-		return nil, externalMeshBad("physical triangle budget")
-	}
-	r := physicalCursor{data: blob, at: 88}
-	if r.octet() != 1 {
-		return nil, externalMeshBad("observed vertex map byte1 required")
-	}
-	vmap := r.span(uint64(nv) * 2)
-	if r.octet() != 1 {
-		return nil, externalMeshBad("observed external selector byte1 required")
-	}
-	tmap := r.span(uint64(nt) * 2)
-	r.span(16)
-	if int32(r.word()) != 0 {
-		return nil, externalMeshBad("mode0 required")
-	}
-	r.span(32)
-	if r.word() != 0 {
-		return nil, externalMeshBad("COBB tree kind0 required")
-	}
-	nn := r.word()
-	if r.err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrExternalPhysicalMesh, r.err)
-	}
-	if nn == 0 || nn > MaxPhysicalTreeNodes {
-		return nil, externalMeshBad("tree node budget")
-	}
-	nodes := r.span(uint64(nn) * 72)
-	trailer := r.span(16)
-	if r.err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrExternalPhysicalMesh, r.err)
-	}
-	if r.at != uint64(len(blob)) {
-		return nil, externalMeshBad("physical exact EOF")
-	}
-	for i := uint32(0); i < nv; i++ {
-		if uint32(binary.LittleEndian.Uint16(blob[vmap.Offset+2*i:])) >= nv {
-			return nil, externalMeshBad("vertex map range")
-		}
-	}
-	base := nv
-	for i := uint32(0); i < nt; i++ {
-		t := uint32(binary.LittleEndian.Uint16(blob[tmap.Offset+2*i:]))
-		if t >= extNT {
-			return nil, externalMeshBad("external triangle map range")
-		}
-		for k := uint32(0); k < 3; k++ {
-			a := uint32(binary.LittleEndian.Uint16(indices[(3*t+k)*2:]))
-			mapped := uint32(binary.LittleEndian.Uint16(blob[vmap.Offset+2*a:]))
-			if mapped < base {
-				base = mapped
-			}
-			again := uint32(binary.LittleEndian.Uint16(blob[vmap.Offset+2*mapped:]))
-			if again < base {
-				base = again
-			}
-		}
-	}
-	view := ExternalPhysicalVertexView{ArchivedCount: nv, CandidateBase: base, Count: nv}
-	if uint64(nv) < 4*uint64(base) {
-		view.Compacted = true
-		view.Base = base
-		view.Count = nv - base
-	}
-	for i := uint32(0); i < nn; i++ {
-		o := nodes.Offset + 72*i
-		first := int32(binary.LittleEndian.Uint32(blob[o+64:]))
-		n := int32(binary.LittleEndian.Uint32(blob[o+68:]))
-		if n > 0 && (first < 0 || uint64(uint32(first))+uint64(uint32(n)) > uint64(nt)) {
-			return nil, externalMeshBad("positive COBB triangle range")
-		}
-	}
+	vmap, tmap, nodes, trailer := geometry.VertexMap, geometry.TriangleMap, geometry.TreeNodes, geometry.TreeTrailer
 	total := uint64(externalPhysicalHeaderBytes) + uint64(len(blob)) + uint64(len(vertices)) + uint64(len(indices)) + uint64(extNT)
 	if total > MaxCGFBytes {
 		return nil, externalMeshBad("compact aggregate byte budget")

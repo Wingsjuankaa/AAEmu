@@ -1517,6 +1517,31 @@ Evidencia en `artifacts/zonego/accepted-increment-48`. La escena permanece
 composición, además de admisión/filtros World y la Zone funcional equivalente.
 No se habilitan colisión de gameplay, AI ni ZoneLoaded.
 
+## Incremento 49: consumers compactos de metadata y geometría sin CGF
+
+El [inspector Node](portable-cgf-compiled-simple-node.v1.md) conserva evidencia
+por valor y comparte un predicado con fuentes parciales, sin CGF ficticio.
+El [proof de metadata](compiled-model-metadata-proof.v1.md) retiene raw completo
+necesario y prefijos40, distinguiendo source/storage y sin payload geométrico.
+Tres proofs suman8.694B frente a72.644B de fuentes; no se interpreta como RAM.
+
+El cargador externo verifica el payload AA10EXT, ownership de archivo/subspan,
+framing/mapas compartidos con importación y fuente declarada. La provenance
+de bytes omitidos mantiene su confianza explícita en el caller/compilador;
+V3 tendrá que unirla al proof. [Integración](compact-model-loaders-lab.v1.md).
+
+El build HEAD48+8 overlays pasa con vet; un productor de22focalizadas emite
+proofs/payload/provenance. Otro proceso, sin mounts CGF, pasa dos pruebas de
+evidencia de3modelos y9queries/666hojas/12candidatos externos en bits.
+No hay SKIP. Fuzzloader1.152, Inspector1.452 y Metadata5.340 se mantienen como
+smokes limitados; no se repiten fuzz de autor ni general. Hay53targets.
+Se preserva el intento de wrapper con raíz CGF incorrecta, ya corregido.
+
+Evidencia en `artifacts/zonego/accepted-increment-49`. La escena sigue84/22/10;
+quedan envelope/loader V3, binding explícito, composición y la integración
+funcional World/AI/terreno/filtros. No se habilita gameplay ni ZoneLoaded, y
+la medición equivalente de RAM/CPU sigue pendiente.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se
