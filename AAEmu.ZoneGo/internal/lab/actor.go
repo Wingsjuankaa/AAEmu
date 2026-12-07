@@ -15,25 +15,34 @@ import (
 	"time"
 
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/actorpeer"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/aggro"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/catalog"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 )
 
 const ActorPeerProfile = "go-private-actors-lab-v1"
+const WorldDirectPeerProfile = "go-private-world-direct-lab-v2"
 const maxActorPeerConfigBytes = 128 * 1024
 
 // ActorPeerConfig selects a separate, trusted loopback listener, not a native
 // World bootstrap. Configured NPC requests are local validation expectations;
 // their legacy spawn frames are never sent on this actor-only protocol.
 type ActorPeerConfig struct {
-	Profile            string                `json:"profile"`
-	Endpoint           string                `json:"world_endpoint"`
-	HandshakeTimeoutMS int                   `json:"handshake_timeout_ms"`
-	WriteTimeoutMS     int                   `json:"write_timeout_ms"`
-	ReadTimeoutMS      int                   `json:"read_timeout_ms"`
-	Catalog            *ActorPeerCatalogRef  `json:"catalog,omitempty"`
-	Zones              []ActorPeerAssignment `json:"zones"`
+	Profile            string                 `json:"profile"`
+	Endpoint           string                 `json:"world_endpoint"`
+	HandshakeTimeoutMS int                    `json:"handshake_timeout_ms"`
+	WriteTimeoutMS     int                    `json:"write_timeout_ms"`
+	ReadTimeoutMS      int                    `json:"read_timeout_ms"`
+	Catalog            *ActorPeerCatalogRef   `json:"catalog,omitempty"`
+	Zones              []ActorPeerAssignment  `json:"zones"`
+	WorldDirect        *ActorPeerDirectLimits `json:"world_direct_limits,omitempty"`
+}
+
+type ActorPeerDirectLimits struct {
+	MaxOwners       int `json:"max_owners"`
+	MaxRowsPerOwner int `json:"max_rows_per_owner"`
+	MaxRelations    int `json:"max_relations"`
 }
 
 type ActorPeerCatalogRef struct {
@@ -69,8 +78,14 @@ func decodeActorPeerConfig(data []byte) (ActorPeerConfig, error) {
 	if err := d.Decode(new(any)); err != io.EOF {
 		return c, errors.New("surplus actor peer config JSON")
 	}
-	if c.Profile != ActorPeerProfile || len(c.Zones) < 1 || len(c.Zones) > 32 {
+	if (c.Profile != ActorPeerProfile && c.Profile != WorldDirectPeerProfile) || len(c.Zones) < 1 || len(c.Zones) > 32 {
 		return c, errors.New("actor peer requires its explicit profile and 1..32 assignments")
+	}
+	if (c.Profile == WorldDirectPeerProfile) != (c.WorldDirect != nil) {
+		return c, errors.New("World Direct limits require its exact V2 profile")
+	}
+	if l := c.WorldDirect; l != nil && (l.MaxOwners < 1 || l.MaxOwners > 10000 || l.MaxRowsPerOwner < 1 || l.MaxRowsPerOwner > 128 || l.MaxRelations < 1 || l.MaxRelations > 4096) {
+		return c, errors.New("invalid World Direct table limits")
 	}
 	host, port, err := net.SplitHostPort(c.Endpoint)
 	ip := net.ParseIP(host)
@@ -130,13 +145,19 @@ func actorPeerOptions(c ActorPeerConfig) ([]actorpeer.Options, error) {
 				return nil, err
 			}
 		}
-		opts = append(opts, actorpeer.Options{
+		o := actorpeer.Options{
 			Hello:    wire.GoActorHello{Kind: 1, ZoneID: z.ZoneID, InstanceID: z.InstanceID, Features: wire.GoActorFeaturesV1},
 			Capacity: z.Capacity, NPCPool: pool,
 			HandshakeTimeout: time.Duration(c.HandshakeTimeoutMS) * time.Millisecond,
 			WriteTimeout:     time.Duration(c.WriteTimeoutMS) * time.Millisecond,
 			ReadTimeout:      time.Duration(c.ReadTimeoutMS) * time.Millisecond,
-		})
+		}
+		if c.WorldDirect != nil {
+			o.Hello.Profile = wire.GoActorProfileWorldDirectV2
+			o.Hello.Features = wire.GoActorWorldDirectFeaturesV2
+			o.WorldDirect = &aggro.WorldDirectLimitsLab{MaxOwners: c.WorldDirect.MaxOwners, MaxRowsPerOwner: c.WorldDirect.MaxRowsPerOwner, MaxRelations: c.WorldDirect.MaxRelations}
+		}
+		opts = append(opts, o)
 	}
 	return opts, nil
 }
@@ -191,7 +212,7 @@ func ConnectActorPeers(ctx context.Context, path string, runFor time.Duration, o
 			}
 			if observe != nil {
 				o.Observe = func(e actorpeer.Event) {
-					observe(ActorPeerEvent{Profile: ActorPeerProfile, ZoneID: o.Hello.ZoneID, InstanceID: o.Hello.InstanceID, Event: e})
+					observe(ActorPeerEvent{Profile: c.Profile, ZoneID: o.Hello.ZoneID, InstanceID: o.Hello.InstanceID, Event: e})
 				}
 			}
 			fail(actorpeer.Run(runCtx, conn, o))

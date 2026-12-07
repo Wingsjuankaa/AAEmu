@@ -450,7 +450,7 @@
   "updated": "2026-12-07",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 60,
+    "accepted_increment": 61,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -835,6 +835,30 @@
     "go_private_frontend_Program_or_gameplay_hooks_enabled": false,
     "go_private_frontend_remote_authentication_accepted": false,
     "go_private_frontend_durable_epoch_issuer_accepted": false,
-    "go_private_frontend_universal_pending_accept_socket_close_accepted": false
+    "go_private_frontend_universal_pending_accept_socket_close_accepted": false,
+    "go_world_direct_profile": "go-world-direct-peer-lab.v1.md",
+    "go_world_direct_producer_profile": "world-direct-world-producer-lab.v1.md",
+    "go_world_direct_module_focal_tests": 129,
+    "go_world_direct_registered_fuzz_targets": 78,
+    "go_world_direct_table_applied_in_lab": true,
+    "go_world_direct_numeric_oracle_cases": 75,
+    "go_world_direct_original_Unit_numeric_calls": 50,
+    "go_world_direct_controlled_V2_checks": 161,
+    "go_world_direct_compatibility_V1_checks": 192,
+    "go_world_direct_frontend_Go_commits": 5,
+    "go_world_direct_frontend_Go_replays": 1,
+    "go_world_direct_original_producer_checks": 63,
+    "go_world_direct_original_AggroEffect_calls": 28,
+    "go_world_direct_original_producer_Go_processes": 3,
+    "go_world_direct_original_producer_Direct_commits": 5,
+    "go_world_direct_original_producer_typed_Go_events": 36,
+    "go_world_direct_original_producer_CIL_methods": 6,
+    "go_world_direct_full_World_Game_Commons_compiled": true,
+    "go_world_direct_Game_opt_in_hook_implemented": true,
+    "go_world_direct_Program_registration_enabled": false,
+    "go_world_direct_production_World_scheduler_accepted": false,
+    "go_world_direct_World_credit_mirror_applied": false,
+    "go_world_direct_native_AI_accepted": false,
+    "go_world_direct_functional_zone_memory_saving_measured": false
   }
 }

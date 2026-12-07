@@ -9,6 +9,7 @@ import (
 	"net"
 	"time"
 
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/aggro"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 )
@@ -18,12 +19,13 @@ var ErrProtocol = errors.New("invalid actor peer phase or opcode")
 var ErrObserver = errors.New("actor peer observer panicked")
 
 const (
-	MinTimeout    = time.Millisecond
-	MaxTimeout    = time.Hour
-	EventReady    = "ready"
-	EventContext  = "context"
-	EventSnapshot = "snapshot"
-	EventClosed   = "closed"
+	MinTimeout       = time.Millisecond
+	MaxTimeout       = time.Hour
+	EventReady       = "ready"
+	EventContext     = "context"
+	EventSnapshot    = "snapshot"
+	EventClosed      = "closed"
+	EventWorldDirect = "world_direct"
 )
 
 // Options are validated before any bytes are sent. Hello is a request (kind1,
@@ -37,6 +39,7 @@ type Options struct {
 	NPCPool                                     *entity.Registry
 	HandshakeTimeout, WriteTimeout, ReadTimeout time.Duration
 	Observe                                     func(Event)
+	WorldDirect                                 *aggro.WorldDirectLimitsLab
 }
 
 // Event contains detached values only. Context/snapshot events follow a
@@ -45,16 +48,26 @@ type Options struct {
 // Observe runs synchronously and must return promptly; cancellation interrupts
 // network waits, not arbitrary callback code.
 type Event struct {
-	Kind       string
-	Summary    entity.GoActorSessionSummary
-	Actor      entity.GoActorView
-	HasActor   bool
-	Receipt    wire.GoActorReceipt
-	HasReceipt bool
+	Kind                string
+	Summary             entity.GoActorSessionSummary
+	Actor               entity.GoActorView
+	HasActor            bool
+	Receipt             wire.GoActorReceipt
+	HasReceipt          bool
+	WorldDirect         wire.WorldDirectResult      `json:",omitzero"`
+	HasWorldDirect      bool                        `json:",omitzero"`
+	WorldDirectReplayed bool                        `json:",omitzero"`
+	Threat              entity.GoWorldDirectSummary `json:",omitzero"`
 }
 
 func (o Options) validate() error {
 	if o.Hello.Validate() != nil || o.Hello.Kind != 1 || o.Capacity < 1 || o.Capacity > 10000 {
+		return ErrOptions
+	}
+	if (o.Hello.Profile == wire.GoActorProfileWorldDirectV2) != (o.WorldDirect != nil) {
+		return ErrOptions
+	}
+	if l := o.WorldDirect; l != nil && (l.MaxOwners < 1 || l.MaxOwners > 10000 || l.MaxRowsPerOwner < 1 || l.MaxRowsPerOwner > 128 || l.MaxRelations < 1 || l.MaxRelations > 4096) {
 		return ErrOptions
 	}
 	for _, d := range [...]time.Duration{o.HandshakeTimeout, o.WriteTimeout, o.ReadTimeout} {
@@ -108,6 +121,10 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 		return ErrOptions
 	}
 	defer conn.Close()
+	if options.WorldDirect != nil {
+		limits := *options.WorldDirect
+		options.WorldDirect = &limits
+	}
 	if ctx == nil || options.validate() != nil {
 		return ErrOptions
 	}
@@ -115,6 +132,7 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 		return e
 	}
 	var owner *entity.GoActorSession
+	var direct *entity.GoWorldDirectCoordinator
 	defer func() {
 		// Close transport before callbacks, even if an observer panics/blocks.
 		conn.Close()
@@ -123,7 +141,11 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 			owner.Close()
 			summary = owner.Summary()
 		}
-		if e := observe(options.Observe, Event{Kind: EventClosed, Summary: summary}); err == nil {
+		event := Event{Kind: EventClosed, Summary: summary}
+		if direct != nil {
+			event.Threat = direct.Summary()
+		}
+		if e := observe(options.Observe, event); err == nil {
 			err = e
 		}
 	}()
@@ -178,10 +200,20 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 	if e != nil {
 		return e
 	}
+	if options.WorldDirect != nil {
+		direct, e = entity.NewGoWorldDirectCoordinator(owner, *options.WorldDirect)
+		if e != nil {
+			return e
+		}
+	}
 	if e = ctx.Err(); e != nil {
 		return e
 	}
-	if e = observe(options.Observe, Event{Kind: EventReady, Summary: owner.Summary()}); e != nil {
+	ready := Event{Kind: EventReady, Summary: owner.Summary()}
+	if direct != nil {
+		ready.Threat = direct.Summary()
+	}
+	if e = observe(options.Observe, ready); e != nil {
 		return e
 	}
 	for {
@@ -195,6 +227,35 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 		if e != nil {
 			return ioFailure(ctx, "frame read", e)
 		}
+		if frame.Opcode == wire.WorldDirectCommandOpcode {
+			if direct == nil {
+				return fmt.Errorf("%w: World Direct not negotiated", ErrProtocol)
+			}
+			command, decodeErr := wire.DecodeWorldDirectCommand(frame.Body)
+			if decodeErr != nil {
+				return decodeErr
+			}
+			result, replayed, applyErr := direct.ApplyDirect(command)
+			if applyErr != nil {
+				return applyErr
+			}
+			encoded, encodeErr := wire.EncodeWorldDirectResult(result)
+			if encodeErr != nil {
+				return encodeErr
+			}
+			if e = conn.SetWriteDeadline(deadline(ctx, options.WriteTimeout)); e != nil {
+				return ioFailure(ctx, "Direct result deadline", e)
+			}
+			if e = wire.WriteFrame(conn, wire.Frame{Opcode: wire.WorldDirectResultOpcode, Body: encoded[:]}); e != nil {
+				return ioFailure(ctx, "Direct result write", e)
+			}
+			actor, present := owner.Lookup(command.Owner.ID)
+			if e = observe(options.Observe, Event{Kind: EventWorldDirect, Summary: owner.Summary(), Actor: actor, HasActor: present,
+				WorldDirect: result, HasWorldDirect: true, WorldDirectReplayed: replayed, Threat: direct.Summary()}); e != nil {
+				return e
+			}
+			continue
+		}
 		var receipt wire.GoActorReceipt
 		var has bool
 		var id uint32
@@ -206,10 +267,18 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 				return decodeErr
 			}
 			id = c.ID
-			receipt, has, e = owner.ApplyContext(c)
+			if direct == nil {
+				receipt, has, e = owner.ApplyContext(c)
+			} else {
+				receipt, has, e = direct.ApplyContext(c)
+			}
 		case 7, 2:
 			kind = EventSnapshot
-			receipt, e = owner.ApplySnapshot(frame)
+			if direct == nil {
+				receipt, e = owner.ApplySnapshot(frame)
+			} else {
+				receipt, e = direct.ApplySnapshot(frame)
+			}
 			has, id = e == nil, receipt.ID
 		default:
 			return fmt.Errorf("%w: opcode %#x", ErrProtocol, frame.Opcode)
@@ -230,7 +299,11 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 			}
 		}
 		actor, present := owner.Lookup(id)
-		if e = observe(options.Observe, Event{Kind: kind, Summary: owner.Summary(), Actor: actor, HasActor: present, Receipt: receipt, HasReceipt: has}); e != nil {
+		event := Event{Kind: kind, Summary: owner.Summary(), Actor: actor, HasActor: present, Receipt: receipt, HasReceipt: has}
+		if direct != nil {
+			event.Threat = direct.Summary()
+		}
+		if e = observe(options.Observe, event); e != nil {
 			return e
 		}
 	}

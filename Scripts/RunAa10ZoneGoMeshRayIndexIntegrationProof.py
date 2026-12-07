@@ -29,7 +29,7 @@ INPUTS = {
 
 def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
 
-def main(*, output=None, overlays=None, additional_methods=()):
+def main(*, output=None, overlays=None, additional_methods=(), expected_fuzz_targets=76, reuse_tcp58=True):
     out = OUT if output is None else output
     out.mkdir(exist_ok=True)
     method = 'Scripts/RunAa10ZoneGoMeshRayIndexIntegrationProof.py'
@@ -44,14 +44,17 @@ def main(*, output=None, overlays=None, additional_methods=()):
     tcp_path = ROOT / 'artifacts/zonego/go-actor-bridge-proof/proof-latest.json'
     tcp = json.loads(tcp_path.read_text(encoding='utf-8'))
     assert tcp['succeeded'] and tcp['TCP_sessions'] == 4 and tcp['assertions'] == 227
-    assert all(sha(REPO / n) == h for n, h in tcp['source_hashes'].items())
+    if reuse_tcp58:
+        assert all(sha(REPO / n) == h for n, h in tcp['source_hashes'].items())
     reused = dict(path=tcp_path.relative_to(ROOT).as_posix(), sha256=sha(tcp_path),
-                  production_and_harness_unchanged=True, repeated=False,
+                  production_and_harness_unchanged=reuse_tcp58, acceptance_reused=reuse_tcp58, repeated=False,
                   TCP_sessions=4, assertions=227)
+    if not reuse_tcp58:
+        reused['reason'] = 'Changed protocol/receiver; historical TCP58 is not current acceptance and needs a replacement TCP proof.'
     (out / 'reused-tcp58.json').write_text(json.dumps(reused, indent=2) + '\n', encoding='utf-8')
     baseline = run_player(output=out / 'baseline', overlays=OVERLAYS if overlays is None else overlays,
                           additional_methods=[method, *additional_methods])
-    assert baseline['total_focal_tests_passed'] == 78 and baseline['registered_fuzz_targets'] == 76
+    assert baseline['total_focal_tests_passed'] == 78 and baseline['registered_fuzz_targets'] == expected_fuzz_targets
     run = out / dt.datetime.now(dt.timezone.utc).strftime('run-%Y%m%dT%H%M%S%fZ')
     run.mkdir()
     script = ("set -eu\ngo version\n"

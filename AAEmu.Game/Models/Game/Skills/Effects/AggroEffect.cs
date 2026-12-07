@@ -69,7 +69,13 @@ public class AggroEffect : EffectTemplate
             max += FixedMax;
         }
 
-        var value = (int)Random.Shared.Next(min, max);
+        var sample = Random.Shared.Next(min, max);
+        // Explicit World-signed Direct lab routing owns both submission and
+        // rejection inside its scope. Never fall back to native on rejection.
+        if (WorldIntegration.TryPublishWorldDirectLabSample(npc, casterUnit, sample))
+            return;
+
+        var value = (int)sample;
         if (WorldIntegration.ZoneAuthority)
         {
             WorldIntegration.PublishAggro(npc, casterUnit, (uint)Math.Max(0, value), castObj);

@@ -10,18 +10,20 @@ import (
 // These are NEW Go-private protocol IDs, not reconstructed native WZ/ZW IDs.
 // They require the separate opt-in frontend/Hello and cannot enable ZoneLoaded.
 const (
-	GoActorHelloOpcode   uint16 = 0x7f00
-	GoActorContextOpcode uint16 = 0x7f01
-	GoActorReceiptOpcode uint16 = 0x7f02
-	GoActorFeaturesV1    uint32 = 0xf
-	GoActorHelloBytes           = 32
-	GoActorContextBytes         = 96
-	GoActorReceiptBytes         = 80
-	GoActorMaxCounter    uint64 = 1<<63 - 1
+	GoActorHelloOpcode           uint16 = 0x7f00
+	GoActorContextOpcode         uint16 = 0x7f01
+	GoActorReceiptOpcode         uint16 = 0x7f02
+	GoActorFeaturesV1            uint32 = 0xf
+	GoActorWorldDirectFeaturesV2 uint32 = 0x1f
+	GoActorHelloBytes                   = 32
+	GoActorContextBytes                 = 96
+	GoActorReceiptBytes                 = 80
+	GoActorMaxCounter            uint64 = 1<<63 - 1
 )
 
 var ErrGoActorProtocol = errors.New("invalid Go-private actor protocol v1")
 var goHelloMagic = [8]byte{'A', 'A', '1', '0', 'G', 'O', 'H', '1'}
+var goHelloWorldDirectMagic = [8]byte{'A', 'A', '1', '0', 'G', 'O', 'H', '2'}
 var goContextMagic = [8]byte{'A', 'A', '1', '0', 'A', 'G', 'C', '1'}
 var goReceiptMagic = [8]byte{'A', 'A', '1', '0', 'A', 'G', 'R', '1'}
 
@@ -47,8 +49,16 @@ const (
 	GoActorRejected GoActorReceiptStatus = 2
 )
 
+type GoActorProfile uint8
+
+const (
+	GoActorProfileV1 GoActorProfile = iota
+	GoActorProfileWorldDirectV2
+)
+
 type GoActorHello struct {
-	Kind                 uint16 // Hello1 has epoch0; Ack2 has a World-generated nonzero epoch.
+	Profile              GoActorProfile // Zero preserves the exact ActorV1 wire representation.
+	Kind                 uint16         // Hello1 has epoch0; Ack2 has a World-generated nonzero epoch.
 	ZoneID               int32
 	InstanceID, Features uint32
 	Epoch                uint64
@@ -89,7 +99,9 @@ func goActorOperation(op GoActorOperation) bool {
 func goActorFinite(bits uint32) bool { return bits&0x7f800000 != 0x7f800000 }
 
 func (h GoActorHello) Validate() error {
-	if h.ZoneID <= 0 || h.Features != GoActorFeaturesV1 || !((h.Kind == 1 && h.Epoch == 0) || (h.Kind == 2 && goActorCounter(h.Epoch))) {
+	featuresOK := h.Profile == GoActorProfileV1 && h.Features == GoActorFeaturesV1 ||
+		h.Profile == GoActorProfileWorldDirectV2 && h.Features == GoActorWorldDirectFeaturesV2
+	if h.ZoneID <= 0 || !featuresOK || !((h.Kind == 1 && h.Epoch == 0) || (h.Kind == 2 && goActorCounter(h.Epoch))) {
 		return goActorBad("Hello kind/assignment/features/epoch")
 	}
 	return nil
@@ -147,6 +159,10 @@ func EncodeGoActorHello(h GoActorHello) ([GoActorHelloBytes]byte, error) {
 	}
 	copy(b[:8], goHelloMagic[:])
 	binary.LittleEndian.PutUint16(b[8:], 1)
+	if h.Profile == GoActorProfileWorldDirectV2 {
+		copy(b[:8], goHelloWorldDirectMagic[:])
+		binary.LittleEndian.PutUint16(b[8:], 2)
+	}
 	binary.LittleEndian.PutUint16(b[10:], h.Kind)
 	binary.LittleEndian.PutUint32(b[12:], uint32(h.ZoneID))
 	binary.LittleEndian.PutUint32(b[16:], h.InstanceID)
@@ -155,10 +171,18 @@ func EncodeGoActorHello(h GoActorHello) ([GoActorHelloBytes]byte, error) {
 	return b, nil
 }
 func DecodeGoActorHello(b []byte) (GoActorHello, error) {
-	if len(b) != GoActorHelloBytes || string(b[:8]) != string(goHelloMagic[:]) || binary.LittleEndian.Uint16(b[8:]) != 1 {
+	if len(b) != GoActorHelloBytes {
 		return GoActorHello{}, goActorBad("Hello envelope")
 	}
 	h := GoActorHello{Kind: binary.LittleEndian.Uint16(b[10:]), ZoneID: int32(binary.LittleEndian.Uint32(b[12:])), InstanceID: binary.LittleEndian.Uint32(b[16:]), Features: binary.LittleEndian.Uint32(b[20:]), Epoch: binary.LittleEndian.Uint64(b[24:])}
+	switch {
+	case string(b[:8]) == string(goHelloMagic[:]) && binary.LittleEndian.Uint16(b[8:]) == 1:
+		h.Profile = GoActorProfileV1
+	case string(b[:8]) == string(goHelloWorldDirectMagic[:]) && binary.LittleEndian.Uint16(b[8:]) == 2:
+		h.Profile = GoActorProfileWorldDirectV2
+	default:
+		return GoActorHello{}, goActorBad("Hello magic/version profile")
+	}
 	if e := h.Validate(); e != nil {
 		return GoActorHello{}, e
 	}

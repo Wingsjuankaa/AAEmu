@@ -88,7 +88,7 @@ public sealed record WorldNpcAggroRequest(
 /// Standalone Game.exe: ZoneAuthority false — all hooks no-op.
 /// </para>
 /// </remarks>
-public static class WorldIntegration
+public static partial class WorldIntegration
 {
     private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
     private static readonly ConcurrentQueue<PendingZoneNpc> PendingZoneNpcs = new();

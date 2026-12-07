@@ -1,6 +1,6 @@
 namespace AAEmu.World.Core.Relay.GoActors;
 
-public readonly record struct GoPrivateAssignment(long Directory, ulong ConnectionSerial, GoActorEndpoint Endpoint, ulong Epoch);
+public readonly record struct GoPrivateAssignment(long Directory, ulong ConnectionSerial, GoActorEndpoint Endpoint, ulong Epoch, GoActorProfile Profile = GoActorProfile.ActorV1);
 public readonly record struct GoPrivateLiveLease(GoPrivateAssignment Assignment, uint ObjId, GoActorKind Kind, ulong Token, ulong Revision, GoActorDigest SnapshotSha256);
 public readonly record struct GoPrivateActorCompletion(GoActorContext Context, GoPrivateLiveLease? Live, bool Retired);
 public readonly record struct GoPrivateActorOperation(GoActorContext Context, Task<GoPrivateActorCompletion> Completion);
@@ -20,7 +20,7 @@ internal interface IGoPrivateActorOwner
 // This directory is separate from ZoneSession, ZoneConnection and Units. A
 // ready assignment permits sending; only a matching receipt publishes Live.
 // No owner/transport/user code is called while the directory gate is held.
-public sealed class GoPrivateActorDirectory
+public sealed partial class GoPrivateActorDirectory
 {
     private sealed class Entry(IGoPrivateActorOwner owner, GoPrivateAssignment ticket)
     {
@@ -37,11 +37,12 @@ public sealed class GoPrivateActorDirectory
     private readonly Dictionary<GoActorEndpoint, TaskCompletionSource<GoPrivateAssignment>> _ready = [];
     private ulong _nextEpoch;
     private bool _stopped;
+    public GoActorProfile Profile { get; }
 
     // The trusted caller supplies the first epoch. Subsequent values are
     // internal, increasing and bounded; no injected callback runs under lock.
     // Durable epoch allocation across World restarts is outside this slice.
-    public GoPrivateActorDirectory(IEnumerable<GoActorEndpoint> assignments, ulong firstEpoch)
+    public GoPrivateActorDirectory(IEnumerable<GoActorEndpoint> assignments, ulong firstEpoch, GoActorProfile profile = GoActorProfile.ActorV1)
     {
         ArgumentNullException.ThrowIfNull(assignments);
         _allowed = assignments.ToHashSet();
@@ -49,7 +50,8 @@ public sealed class GoPrivateActorDirectory
             throw new GoActorProtocolException("private assignment/epoch domain");
         _identity = Interlocked.Increment(ref _lastDirectory);
         if (_identity <= 0) throw new GoActorProtocolException("directory identity exhausted");
-        _nextEpoch = firstEpoch;
+        if (profile is not (GoActorProfile.ActorV1 or GoActorProfile.WorldDirectV2)) throw new GoActorProtocolException("unknown directory profile");
+        Profile = profile; _nextEpoch = firstEpoch;
         foreach (var key in _allowed) _ready.Add(key, NewReady());
     }
     private static TaskCompletionSource<GoPrivateAssignment> NewReady() => new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -90,12 +92,13 @@ public sealed class GoPrivateActorDirectory
     { ArgumentNullException.ThrowIfNull(snapshot); return Find(ticket).Replace(ticket, kind, id, snapshot, outgoing, incoming); }
     public GoPrivateActorOperation Update(GoPrivateAssignment ticket, GoActorKind kind, uint id, float outgoing, float incoming) => Find(ticket).Update(ticket, kind, id, outgoing, incoming);
     public GoPrivateActorOperation Retire(GoPrivateAssignment ticket, GoActorKind kind, uint id) => Find(ticket).Retire(ticket, kind, id);
-    private IGoPrivateActorOwner Find(GoPrivateAssignment ticket)
+    private IGoPrivateActorOwner Find(GoPrivateAssignment ticket, bool allowV2 = false)
     {
         lock (_gate)
         {
             RequireRunning();
             if (!_entries.TryGetValue(ticket.Endpoint, out var e) || !e.Ready || e.Ticket != ticket) throw new GoPrivateActorClosedException("stale assignment ticket");
+            if (ticket.Profile == GoActorProfile.WorldDirectV2 && !allowV2) throw new GoActorProtocolException("V2 actor operations require the bounded async queue");
             return e.Owner;
         }
     }
@@ -106,7 +109,7 @@ public sealed class GoPrivateActorDirectory
             RequireRunning();
             if (!_allowed.Contains(endpoint) || _entries.ContainsKey(endpoint) || serial == 0 || _nextEpoch == 0 || _nextEpoch > GoActorProtocolWire.MaxSequence)
                 throw new GoActorProtocolException("assignment unavailable/unprovisioned/epoch exhausted");
-            var ticket = new GoPrivateAssignment(_identity, serial, endpoint, _nextEpoch);
+            var ticket = new GoPrivateAssignment(_identity, serial, endpoint, _nextEpoch, Profile);
             _nextEpoch = _nextEpoch == GoActorProtocolWire.MaxSequence ? 0 : _nextEpoch + 1;
             _entries.Add(endpoint, new(owner, ticket)); return ticket;
         }

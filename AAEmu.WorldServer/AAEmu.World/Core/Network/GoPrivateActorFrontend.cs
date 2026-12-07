@@ -27,7 +27,7 @@ public readonly record struct GoPrivateFrontendSummary(int Connections, int Pend
 
 // Separate private listener handler. It never calls ZoneProtocolHandler,
 // ZoneSession, Units, PlayerEnterService or any World gameplay callback.
-public sealed class GoPrivateActorFrontend : BaseProtocolHandler, IDisposable
+public sealed partial class GoPrivateActorFrontend : BaseProtocolHandler, IDisposable
 {
     private readonly object _gate = new();
     private readonly Dictionary<ISession, Owner> _owners = new(ReferenceEqualityComparer.Instance);
@@ -56,7 +56,7 @@ public sealed class GoPrivateActorFrontend : BaseProtocolHandler, IDisposable
         {
             Owner[] owners; bool stopped;
             lock (_gate) { owners = _owners.Values.ToArray(); stopped = _stopped; }
-            return new(owners.Length, owners.Sum(o => o.PendingCount), owners.Length * 84, stopped);
+            return new(owners.Length, owners.Sum(o => o.PendingCount), owners.Sum(o => o.FrameBufferBytes), stopped);
         }
     }
     public override void OnConnect(ISession session)
@@ -159,13 +159,13 @@ public sealed class GoPrivateActorFrontend : BaseProtocolHandler, IDisposable
         });
     }
 
-    private sealed class Owner : IGoPrivateActorOwner, IGoActorBatchTransport
+    private sealed partial class Owner : IGoPrivateActorOwner, IGoActorBatchTransport
     {
         private readonly GoPrivateActorFrontend _front;
         private readonly ISession _session;
         private readonly ulong _serial;
         private readonly object _gate = new();
-        private readonly byte[] _frame = new byte[84];
+        private byte[] _frame = new byte[84];
         private int _used, _target = 2, _sent;
         private readonly long _created = Stopwatch.GetTimestamp();
         private readonly Dictionary<Key, Pending> _pending = [];
@@ -189,8 +189,9 @@ public sealed class GoPrivateActorFrontend : BaseProtocolHandler, IDisposable
             public readonly TaskCompletionSource<GoPrivateActorCompletion> Waiter = new(TaskCreationOptions.RunContinuationsAsynchronously);
             public GoPrivateActorOperation Operation => new(Context, Waiter.Task);
         }
-        public Owner(GoPrivateActorFrontend frontend, ISession session, ulong serial) { _front = frontend; _session = session; _serial = serial; }
-        public int PendingCount { get { lock (_gate) return _pending.Count; } }
+        public Owner(GoPrivateActorFrontend frontend, ISession session, ulong serial) { _front = frontend; _session = session; _serial = serial; InitializeDirect(); }
+        public int PendingCount { get { lock (_gate) return _pending.Count + (_directPending == null ? 0 : 1); } }
+        public int FrameBufferBytes { get { lock (_gate) return _frame.Length; } }
         private T Run<T>(Func<List<Action>, T> work)
         {
             List<Action>? outside = null;
@@ -222,20 +223,21 @@ public sealed class GoPrivateActorFrontend : BaseProtocolHandler, IDisposable
                         if (_used != _target) continue;
                         if (_target == 2)
                         {
-                            var expected = _peer == null ? 34 : 82;
-                            if (BinaryPrimitives.ReadUInt16LittleEndian(_frame) != expected) throw new GoActorProtocolException("private exact frame length");
+                            var length = BinaryPrimitives.ReadUInt16LittleEndian(_frame);
+                            if (_peer == null ? length != 34 : length != 82 && (_ticket.Profile != GoActorProfile.WorldDirectV2 || length != 290)) throw new GoActorProtocolException("private exact frame length");
                             _target = 4; continue;
                         }
                         if (_target == 4)
                         {
-                            var expected = _peer == null ? GoActorProtocolWire.HelloOpcode : GoActorProtocolWire.ReceiptOpcode;
+                            var expected = _peer == null ? GoActorProtocolWire.HelloOpcode : BinaryPrimitives.ReadUInt16LittleEndian(_frame) == 82 ? GoActorProtocolWire.ReceiptOpcode : GoWorldDirectProtocolWire.ResultOpcode;
                             if (BinaryPrimitives.ReadUInt16LittleEndian(_frame.AsSpan(2)) != expected) throw new GoActorProtocolException("private opcode/phase");
-                            _target = _peer == null ? 36 : 84; continue;
+                            _target = BinaryPrimitives.ReadUInt16LittleEndian(_frame) + 2; continue;
                         }
                         var bodyLength = _target - 4;
                         // Reset framing before a transport seam could reenter.
                         _used = 0; _target = 2;
                         if (_peer == null) Hello(_frame.AsSpan(4, bodyLength), actions);
+                        else if (bodyLength == GoWorldDirectProtocolWire.ResultBytes) DirectResult(_frame.AsSpan(4, bodyLength), actions);
                         else
                         {
                             var r = GoActorProtocolWire.ReadReceipt(_frame.AsSpan(4, bodyLength));
@@ -255,15 +257,17 @@ public sealed class GoPrivateActorFrontend : BaseProtocolHandler, IDisposable
         private void Hello(ReadOnlySpan<byte> body, List<Action> actions)
         {
             if (Expired(_created, _front._options.HelloTimeout)) throw new GoPrivateActorClosedException("Hello deadline");
-            var request = GoActorProtocolWire.ReadHello(body);
+            var profile = _front._directory.Profile;
+            var request = profile == GoActorProfile.ActorV1 ? GoActorProtocolWire.ReadHello(body) : GoWorldDirectProtocolWire.ReadHello(body);
             if (request.Kind != 1) throw new GoActorProtocolException("client Hello required");
             _ticket = _front._directory.Bind(this, _serial, request.Endpoint);
-            _peer = new GoPeerSession(request.Endpoint, _ticket.Epoch, _front._options.ActorCapacity, this);
+            _peer = new GoPeerSession(request.Endpoint, _ticket.Epoch, _front._options.ActorCapacity, this, profile);
             _bridge = new GoActorLeaseBridge(_peer, request.Endpoint);
             _producerInFlight = true;
             try { _peer.AcceptHello(body); }
             finally { _producerInFlight = false; }
             if (_closed || _peer.Closed) throw new GoPrivateActorClosedException("Hello send failed");
+            if (profile == GoActorProfile.WorldDirectV2) _frame = new byte[292];
             _ready = true; actions.Add(_front._directory.MarkReady(this, _ticket)); Drain(actions);
         }
         private void Require(GoPrivateAssignment ticket)
@@ -343,6 +347,7 @@ public sealed class GoPrivateActorFrontend : BaseProtocolHandler, IDisposable
         private void Receipt(GoActorReceipt receipt, List<Action> actions)
         {
             var key = Key.Of(receipt);
+            if (HoldV2Begin(receipt)) return;
             if (_pending.TryGetValue(key, out var overdue) && Expired(overdue.Started, _front._options.ReceiptTimeout))
             {
                 if (_peer!.TryGetActor(key.Id, out var currentActor) && currentActor.Pending is { } current && Key.Of(current) == key)
@@ -355,21 +360,30 @@ public sealed class GoPrivateActorFrontend : BaseProtocolHandler, IDisposable
             if (disposition == GoReceiptDisposition.IgnoredStale || !_pending.TryGetValue(key, out var pending)) return;
             if (disposition == GoReceiptDisposition.Rejected)
             {
+                if (_ticket.Profile == GoActorProfile.WorldDirectV2) { CloseLocked("V2 retirement rejected", actions); return; }
                 _pending.Remove(key);
                 actions.Add(() => pending.Waiter.TrySetException(new GoActorProtocolException("old retirement rejected"))); return;
             }
             if (receipt.Operation == GoActorOperation.Retire)
             {
+                DirectActorAcknowledged(pending.Context);
                 _front._directory.Withdraw(this, _ticket, receipt.ObjId, receipt.Token);
                 _pending.Remove(key);
                 var result = new GoPrivateActorCompletion(pending.Context, null, true);
-                actions.Add(() => pending.Waiter.TrySetResult(result)); return;
+                actions.Add(() => pending.Waiter.TrySetResult(result)); ReleaseV2Begin(receipt.ObjId, actions); return;
             }
             // Accepted can be an old retirement. Publish only the current exact
             // acknowledged Live context, never the disposition alone.
             if (!_peer.TryGetActor(receipt.ObjId, out var actor) || actor.Status != GoActorLeaseStatus.Live || actor.Acknowledged is not { } ack || Key.Of(ack) != key)
                 throw new GoActorProtocolException("receipt/current acknowledged context disagreement");
-            if (!_front._directory.Publish(this, _ticket, ack, out var live)) { CloseLocked("assignment revoked before publication", actions); return; }
+            GoPrivateLiveLease? live = null;
+            if (!Withdrawing(ack))
+            {
+                if (!_front._directory.Publish(this, _ticket, ack, out var published)) { CloseLocked("assignment revoked before publication", actions); return; }
+                live = published;
+            }
+            else if (!_front._directory.IsCurrent(this, _ticket)) { CloseLocked("assignment revoked before acknowledgement", actions); return; }
+            DirectActorAcknowledged(ack);
             _pending.Remove(key);
             var completion = new GoPrivateActorCompletion(ack, live, false);
             actions.Add(() => pending.Waiter.TrySetResult(completion));
@@ -377,6 +391,7 @@ public sealed class GoPrivateActorFrontend : BaseProtocolHandler, IDisposable
         public void CheckDeadline(long now) => Run(actions =>
         {
             if (_closed) return false;
+            if (DirectDeadline(now, actions)) return true;
             if (!_ready && (double)(now - _created) / Stopwatch.Frequency >= _front._options.HelloTimeout.TotalSeconds)
             { CloseLocked("Hello deadline", actions); return true; }
             foreach (var pair in _pending.ToArray())
@@ -403,6 +418,7 @@ public sealed class GoPrivateActorFrontend : BaseProtocolHandler, IDisposable
         {
             if (_closed) return;
             _closed = true; _ready = false; _used = 0; _target = 2; _deferred.Clear();
+            CloseDirect(reason, actions);
             if (_ticket != default && _front._directory.Revoke(this, _ticket) is { } ready) actions.Add(ready);
             foreach (var p in _pending.Values) actions.Add(() => p.Waiter.TrySetException(new GoPrivateActorClosedException(reason)));
             _pending.Clear(); _front.Remove(_session, this); _peer?.Dispose(); QueueSocketClose();

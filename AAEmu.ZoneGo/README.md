@@ -380,8 +380,8 @@ El [codec Player](../Docs/ZoneGo/player-presence-stat-context.v1.md) consume el
 cuerpo Character completo de WZ0007 antes de devolver datos. Rechaza las
 variantes no admitidas; no crea un NPC ficticio para representar al jugador.
 Once snapshots sintéticos del writer C# actual quedan versionados para que la
-prueba se ejecute sin un montaje opcional. La admisión de actores requiere
-todavía el puente Go de sesión/lease y su confirmación; el codec no habilita
+prueba se ejecute sin un montaje opcional. La admisión de actores se valida
+en el puente Go de sesión/lease y su confirmación; el codec por sí solo no habilita
 Registry, aggro, ZoneLoaded ni disponibilidad de juego.
 
 El [puente de actores privado](../Docs/ZoneGo/go-actor-session-lab.v1.md)
@@ -399,7 +399,19 @@ y asignación por conexión concreta, Zone e instancia. La prueba conjunta usa
 el CLI Go de producción como cliente y valida presencia Player/NPC y getters
 World en dos instancias. La integración Go pasa 105 pruebas focales y vet;
 World completo compila con las tres clases nuevas. El listener sigue sin
-hook en Program ni productores de juego: su aceptación es de laboratorio.
+hook en Program: su aceptación es de laboratorio.
+
+El perfil optativo [World Direct V2](../Docs/ZoneGo/go-world-direct-peer-lab.v1.md)
+añade una tabla de amenaza ligada a vidas Player/NPC y una cola C# acotada.
+Cada operación requiere getters World frescos; el resultado confirma la
+mutación en Go y se publica en una vista C# de diagnóstico. Replay, retirada
+y cierre conservan la identidad de las vidas y purgan sus relaciones. La
+integración Go pasa 129 pruebas focales y vet, con 78 fuzzers registrados;
+el frontend conserva 161 comprobaciones V2 y 192 de compatibilidad V1. El
+[productor desde AggroEffect original](../Docs/ZoneGo/world-direct-world-producer-lab.v1.md)
+pasa 63 comprobaciones con World/Game completos: 28 llamadas al efecto original,
+cinco Direct aplicados y dos procesos Go negativos. Todavía no actualiza el mirror de crédito de World ni habilita AI,
+daño/heal, ZoneLoaded o una sustitución funcional de las Zones.
 
 ## Almacenamiento y límites de alcance
 

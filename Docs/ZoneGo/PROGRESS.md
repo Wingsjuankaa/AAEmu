@@ -1,6 +1,6 @@
 # Continuidad ZoneGo
 
-Actualización: 2026-12-06. Objetivo autónomo reanudado por indicación explícita del usuario.
+Actualización: 2026-12-07. Objetivo autónomo activo por indicación explícita del usuario.
 
 ## Entregado en el primer incremento
 
@@ -2024,6 +2024,58 @@ la evidencia acotada quedan en la aceptación. Se conservan los 58 archivos
 ajenos y CI deshabilitado. Siguen pendientes los hooks de World/productores,
 aggro/AI, simulación y el A/B RAM/CPU con Zones funcionalmente equivalentes;
 no se habilita ZoneLoaded ni disponibilidad de juego.
+
+## Incremento 61: amenaza Direct aplicada desde World
+
+Se implementó el perfil privado optativo World Direct V2. La tabla Go posee
+relaciones ligadas a vidas completas, revisiones y cotas de memoria. Aplica
+los dos factores y truncados del perfil signed de World; no confunde los
+getters C# calculados con el bono estadístico del helper nativo. Sus 75 vectores
+incluyen 50 llamadas al Unit original fijado por SHA y un oracle numérico separado.
+
+El coordinador exige UPDATE confirmado y fresco de cada vida por operación,
+scope exacto, secuencia y revisión de tabla. Sólo reenvía el resultado del
+último comando idéntico sin sumar otra vez. Retire purga ambas direcciones
+antes del ACK y un fallo de purga cierra todo sin fabricar una confirmación.
+El receptor TCP y el CLI Go ejecutan ese mismo coordinador. V1 conserva su
+Hello y framing; V2 se selecciona explícitamente y requiere límites de tabla.
+
+La integración conjunta pasa 129 pruebas focales únicas y vet; los 78 targets
+fuzz coinciden con el script. El frontend C# pasa 161 comprobaciones V2 y 192
+de compatibilidad V1. Dos procesos del CLI de producción confirman cinco
+operaciones y un replay; sus 27 eventos se cotejan con los resultados C#,
+incluidos contexto, SHA, aritmética, revisiones y purgas. Estos conteos no se
+suman como si cada check o caso numérico fuese una nueva prueba focal.
+
+El productor optativo ejecuta AggroEffect original desde Game recién compilado.
+Snapshots Player/NPC y getters proceden de las mismas Units. Pasa 63 comprobaciones,
+con 28 llamadas al efecto original, cinco Direct aplicados y dos procesos Go
+negativos adicionales sin Direct. Los resultados/vistas C# coinciden campo a
+campo con 36 eventos Go; se verifican seis identidades CIL. World, Game y
+Commons completos compilan desde HEAD60 más 14 overlays autorizados: cero
+errores y 152 advertencias existentes, ninguna en esos overlays. Fuentes,
+obj y assemblies permanecen en RAM; no se copian runtimes ni se despliegan.
+
+La revisión corrigió carreras de publicación, retirada y disposición del CTS.
+Close conserva los rechazos hasta terminar cancelación/revocación y alcanzar
+quiescencia con Directory detenido. Las referencias previas permanecen protegidas
+aunque pierdan scope; un scope desconocido tampoco autoriza fallback nativo.
+El presupuesto de referencias fuertes es acumulado y explícito para este perfil
+de laboratorio; todavía no es una política de operación indefinida del servidor.
+
+El efecto toma una sola muestra aleatoria. El perfil Go valida su finitud y
+rango int32 antes del cast; sin registro, legacy castea la misma muestra y
+conserva sus ramas anteriores. Los intentos previos y sus bytes se mantienen
+como historia, sin atribuir sus resultados a fuentes modificadas después.
+
+Contratos: [tabla](world-direct-threat-table-lab.v1.md),
+[wire](go-world-direct-threat-wire-lab.v1.md),
+[coordinador](go-world-direct-coordinator-lab.v1.md),
+[receptor](go-world-direct-peer-lab.v1.md),
+[frontend](go-world-direct-frontend-lab.v1.md) y
+[productor original](world-direct-world-producer-lab.v1.md).
+Todavía no se actualiza Npc.AggroTable. No se repiten skills ni se anuncian AI,
+ZoneLoaded, disponibilidad de juego o ahorro de RAM de una Zone funcional.
 
 ## Operación del CI remoto
 

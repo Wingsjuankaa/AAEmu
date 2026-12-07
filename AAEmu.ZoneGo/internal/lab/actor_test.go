@@ -265,3 +265,32 @@ func actorLabTCP(t *testing.T, invalidAck bool) {
 }
 func TestActorPeerConnectTwoScopesAndCleanup(t *testing.T) { actorLabTCP(t, false) }
 func TestActorPeerInvalidAckCancelsSiblings(t *testing.T)  { actorLabTCP(t, true) }
+
+func TestActorPeerWorldDirectProfileAndLimitsAreExplicit(t *testing.T) {
+	c := actorLabConfig()
+	c.Profile = WorldDirectPeerProfile
+	if _, err := decodeActorPeerConfig(actorLabJSON(t, c)); err == nil {
+		t.Fatal("missing Direct limits admitted")
+	}
+	c.WorldDirect = &ActorPeerDirectLimits{MaxOwners: 4, MaxRowsPerOwner: 8, MaxRelations: 16}
+	parsed, err := decodeActorPeerConfig(actorLabJSON(t, c))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts, err := actorPeerOptions(parsed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts[0].Hello.Profile != wire.GoActorProfileWorldDirectV2 || opts[0].Hello.Features != wire.GoActorWorldDirectFeaturesV2 || opts[0].WorldDirect == nil {
+		t.Fatal(opts)
+	}
+	c.Profile = ActorPeerProfile
+	if _, err := decodeActorPeerConfig(actorLabJSON(t, c)); err == nil {
+		t.Fatal("Direct limits silently enabled V1")
+	}
+	c.Profile = WorldDirectPeerProfile
+	c.WorldDirect.MaxRelations = 4097
+	if _, err := decodeActorPeerConfig(actorLabJSON(t, c)); err == nil {
+		t.Fatal("Direct relation budget exceeded")
+	}
+}

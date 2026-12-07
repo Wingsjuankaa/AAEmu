@@ -30,13 +30,15 @@ public sealed class GoPeerSession : IDisposable
     private ulong _lastToken;
     private bool _ready, _closed;
     public GoActorEndpoint Endpoint { get; }
+    public GoActorProfile Profile { get; }
 
-    public GoPeerSession(GoActorEndpoint endpoint, ulong worldEpoch, int capacity, IGoActorBatchTransport transport)
+    public GoPeerSession(GoActorEndpoint endpoint, ulong worldEpoch, int capacity, IGoActorBatchTransport transport, GoActorProfile profile = GoActorProfile.ActorV1)
     {
         ArgumentNullException.ThrowIfNull(transport);
         if (endpoint.ZoneId <= 0 || worldEpoch == 0 || worldEpoch > GoActorProtocolWire.MaxSequence || capacity is < 1 or > 10000)
             throw new GoActorProtocolException("session scope/epoch/capacity");
-        Endpoint = endpoint; _epoch = worldEpoch; _capacity = capacity; _transport = transport;
+        if (profile is not (GoActorProfile.ActorV1 or GoActorProfile.WorldDirectV2)) throw new GoActorProtocolException("unknown actor profile");
+        Endpoint = endpoint; _epoch = worldEpoch; _capacity = capacity; _transport = transport; Profile = profile;
     }
     public ulong Epoch { get { lock (_gate) return _ready && !_closed ? _epoch : 0; } }
     public bool Closed { get { lock (_gate) return _closed; } }
@@ -45,12 +47,13 @@ public sealed class GoPeerSession : IDisposable
 
     public void AcceptHello(ReadOnlySpan<byte> body)
     {
-        var hello = GoActorProtocolWire.ReadHello(body);
+        var hello = Profile == GoActorProfile.ActorV1 ? GoActorProtocolWire.ReadHello(body) : GoWorldDirectProtocolWire.ReadHello(body);
         lock (_gate)
         {
             if (_closed || _ready || hello.Kind != 1 || hello.Endpoint != Endpoint) throw new GoActorProtocolException("Hello wrong session/scope/phase");
             var ack = GoActorProtocolWire.Frame(GoActorProtocolWire.HelloOpcode,
-                GoActorProtocolWire.EncodeHello(new(2, Endpoint, GoActorProtocolWire.RequiredFeatures, _epoch)));
+                Profile == GoActorProfile.ActorV1 ? GoActorProtocolWire.EncodeHello(new(2, Endpoint, GoActorProtocolWire.RequiredFeatures, _epoch)) :
+                GoWorldDirectProtocolWire.EncodeHello(new(2, Endpoint, GoWorldDirectProtocolWire.Features, _epoch)));
             _ready = true; Send(ack);
         }
     }

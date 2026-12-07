@@ -56,6 +56,7 @@ type GoActorSession struct {
 	lastToken, generation uint64
 	closed                bool
 	localSession          uint64
+	worldDirectOwner      *GoWorldDirectCoordinator // Claimed only by the explicitly negotiated V2 loop.
 }
 
 var goActorSessionSerial atomic.Uint64
@@ -77,7 +78,7 @@ func goSessionBad(reason string) error {
 }
 
 func NewGoActorSession(request, ack wire.GoActorHello, capacity int, npcPool *Registry) (*GoActorSession, error) {
-	if request.Validate() != nil || request.Kind != 1 || ack.Validate() != nil || ack.Kind != 2 || request.ZoneID != ack.ZoneID || request.InstanceID != ack.InstanceID || capacity < 1 || capacity > 10000 {
+	if request.Validate() != nil || request.Kind != 1 || ack.Validate() != nil || ack.Kind != 2 || request.Profile != ack.Profile || request.Features != ack.Features || request.ZoneID != ack.ZoneID || request.InstanceID != ack.InstanceID || capacity < 1 || capacity > 10000 {
 		return nil, goSessionBad("Hello ACK/capacity")
 	}
 	if npcPool != nil && (npcPool.goActorOwner != nil || npcPool.retired || len(npcPool.actors) != 0) {
@@ -130,6 +131,13 @@ func goReceipt(c wire.GoActorContext, status wire.GoActorReceiptStatus) wire.GoA
 // receipt until the entire typed snapshot commits. UPDATE/RETIRE are atomic.
 // Errors leave all session/pool maps, generations and counters unchanged.
 func (s *GoActorSession) ApplyContext(c wire.GoActorContext) (wire.GoActorReceipt, bool, error) {
+	if s != nil && s.worldDirectOwner != nil {
+		return wire.GoActorReceipt{}, false, goSessionBad("World Direct coordinator owns mutations")
+	}
+	return s.applyContext(c)
+}
+
+func (s *GoActorSession) applyContext(c wire.GoActorContext) (wire.GoActorReceipt, bool, error) {
 	var zero wire.GoActorReceipt
 	if s == nil || s.closed || c.Validate() != nil || c.Epoch != s.owner.Epoch {
 		return zero, false, goSessionBad("context session/epoch/schema")
@@ -193,6 +201,13 @@ func goSameLife(a, b wire.GoActorContext) bool {
 // ApplySnapshot accepts only WZ7 Character or a matched WZ2 NPC spawn. All
 // complete-body, lease and capacity checks precede any NPC request consumption.
 func (s *GoActorSession) ApplySnapshot(frame wire.Frame) (wire.GoActorReceipt, error) {
+	if s != nil && s.worldDirectOwner != nil {
+		return wire.GoActorReceipt{}, goSessionBad("World Direct coordinator owns mutations")
+	}
+	return s.applySnapshot(frame)
+}
+
+func (s *GoActorSession) applySnapshot(frame wire.Frame) (wire.GoActorReceipt, error) {
 	var zero wire.GoActorReceipt
 	if s == nil || s.closed || (frame.Opcode != 7 && frame.Opcode != 2) {
 		return zero, goSessionBad("snapshot session/opcode")
@@ -285,6 +300,10 @@ func (s *GoActorSession) Close() {
 		return
 	}
 	s.closed = true
+	if s.worldDirectOwner != nil {
+		s.worldDirectOwner.closeTable()
+		s.worldDirectOwner = nil
+	}
 	clear(s.pending)
 	clear(s.live)
 	if r := s.pool; r != nil {

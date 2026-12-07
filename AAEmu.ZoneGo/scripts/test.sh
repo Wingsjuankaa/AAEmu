@@ -67,6 +67,10 @@ go test '-run=^$' '-fuzz=^FuzzVoxelPhysicalCatalogLab$' -fuzztime="${fuzz_second
 
 go test '-run=^$' '-fuzz=^FuzzMeshRayIndexIEEE$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' '-fuzz=^FuzzTransferComponentsRNELab$' -fuzztime="${fuzz_seconds}s" ./internal/aggro
+
+go test '-run=^$' '-fuzz=^FuzzWorldDirectTableLab$' -fuzztime="${fuzz_seconds}s" ./internal/aggro
+
+go test '-run=^$' '-fuzz=^FuzzWorldDirectWireLab$' -fuzztime="${fuzz_seconds}s" ./internal/wire
 go test '-run=^$' '-fuzz=^FuzzUnitStatePlayer$' -fuzztime="${fuzz_seconds}s" ./internal/wire
 go test '-run=^$' '-fuzz=^FuzzGoActorProtocol$' -fuzztime="${fuzz_seconds}s" ./internal/wire
 go test '-run=^$' '-fuzz=^FuzzGoActorSession$' -fuzztime="${fuzz_seconds}s" ./internal/entity
