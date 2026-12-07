@@ -1352,6 +1352,43 @@ Revisión independiente sin bloqueos y evidencia acotada en
 general. Faltan materialización de primitivas, marcos/filtros/BVH y consulta de
 World, además de medir memoria/CPU con una Zone funcional equivalente.
 
+## Incremento 44: marcos físicos y mallas compartidas entre poses
+
+Las cuatro APIs Frame componen entidad/parte y proyectan rayo o contacto,
+preservando la escala de parte ya incorporada, basis mixta y normal sin escala
+ni renormalización. Inversa usa transpuesta, no inversión afín general; ±0
+es error adicional sólo en la inversa. El autor coteja1.728vectores y415
+instrucciones,241discriminadores de basis, vet y fuzz164.595, con0alloc en
+la fixture válida. [Componente](physical-frame-ieee-lab.v1.md).
+
+El adaptador conecta Frame→MeshScan→ContactToWorld sin copiar geometría por
+pose. Conserva contadores locales y externos separados; si falla un contacto,
+el error de proyección prevalece y Complete=false. LocalControl10 pasa explícito
+sin inferir un radio o tolerancia exterior. No se añaden filtros o selección
+de contacto de World. [Integración](framed-mesh-ray-ieee-lab.v1.md).
+
+El oráculo independiente sobre seis mallas y cinco poses deriva180consultas,
+31.140evaluaciones y381contactos. Conserva ambos redondeos world→local y coteja
+frame, quaternion, rayos y contactos en bits. Los modelos y poses son fixtures
+de integración, no capturas DLL ni una escena de juego declarada funcional.
+El build congelado HEAD43+4overlays prueba el módulo; ocho focalizadas sin saltos,
+vet y fuzz nuevo146.067 pasan, con0alloc del recorrido sintético completo y
+mismo descriptor/blob entre poses. Consumidor UID65532, pack sin CGF, cache en
+RAM efímero. No se repite fuzz del autor ni la batería general. Hay42targets.
+
+Se publican los cierres de
+[presencia/getters de CStatObj](native-statobj-physical-getters.v1.md) y
+[CRT/Matrix→Quaternion suministrados](native-engine-matrix-pose-crt.v1.md).
+Los seis modelos sin stream no producen geometría en el perfil inicial simple
+y fresco, manteniendo las exclusiones de caché/material/LOD/mutaciones. La
+cobertura geométrica no aumenta por esa conclusión. La CRT original concreta
+usa SQRTSS para inputs finitos no negativos; se conservan loader/MXCSR no
+observados y las cuatro ramas exactas del conversor, incluido el orden Y.
+
+Revisión independiente y evidencia en `artifacts/zonego/accepted-increment-44`.
+Faltan extracción Engine por instancia, materialización completa de escenas,
+filtros/BVH/selección World y medir la RAM/CPU de una Zone funcional equivalente.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

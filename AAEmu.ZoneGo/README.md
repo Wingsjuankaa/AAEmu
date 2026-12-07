@@ -253,6 +253,13 @@ del wrapper inverso, que modifica el feature incluso en miss. El
 [prueba con Box64 archivado](../Docs/ZoneGo/ray-box-catalog-proof.v1.md) se
 validan con `python Scripts/RunAa10ZoneGoBoxRayProof.py`.
 
+Los [marcos físicos explícitos](../Docs/ZoneGo/physical-frame-ieee-lab.v1.md)
+componen poses y proyectan rayos/contactos sin duplicar la escala de entidad.
+`ScanFramedMeshRayIEEELab` los conecta al recorrido compartido de mallas, con
+[contadores y errores explícitos](../Docs/ZoneGo/framed-mesh-ray-ieee-lab.v1.md).
+`python Scripts/RunAa10ZoneGoPhysicalFrameProof.py` prueba ambos componentes;
+el marco exterior numérico todavía no es una consulta del WorldServer.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.

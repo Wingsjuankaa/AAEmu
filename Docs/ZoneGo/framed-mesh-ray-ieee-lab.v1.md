@@ -1,0 +1,110 @@
+# Candidatos de malla con marco físico explícito, v1
+
+`ScanFramedMeshRayIEEELab` conecta las proyecciones de
+[PhysicalFrame IEEE](physical-frame-ieee-lab.v1.md) con el
+[recorrido exhaustivo de malla](mesh-ray-ieee-scan-lab.v1.md). Proyecta el rayo
+al marco local, calcula cada candidato y lleva su punto/normal al marco exterior.
+Comparte el PhysicalBlob existente; no conserva copias de geometría por pose,
+arrays de normales/contactos o una cache mutable de instancias.
+
+Aquí “world” identifica el marco exterior numérico, no una consulta implementada
+del WorldServer. Faltan selección de entidades/partes, materialización de escena,
+filtros, BVH y elección final de hit. El recorrido sigue siendo lineal por malla.
+No extrae una pose de la matriz brush ni implementa el CRT Engine Matrix→Pose.
+
+## Entradas y resultados
+
+Se reciben un PhysicalBlob CTriMesh verificado, un `PhysicalFrameIEEE` por valor,
+un rayo exterior, presupuesto de triángulos y visitor. El frame contiene la
+escala de parte ya incorporada; la función no vuelve a multiplicar entityScale.
+La proyección local conserva la transpuesta del consumer; no calcula una inversa
+afín general ni valida que el mundo original admita una basis arbitraria.
+
+`LocalControl10` es el scalar **ya elegido en la convención de la hoja local**.
+Se pasa sin modificar. No se deduce de un radio exterior, no se divide por la
+escala y no se supone un valor universal para el caller nativo completo.
+
+Cada contacto contiene:
+
+- `Local`: cara, índices archivados/remapeados, material/presencia, estado de
+  normal y resultado raw de la hoja local, incluida su fracción derivada.
+- `World`: punto y normal proyectados. El punto usa escala y traslación; la
+  normal usa sólo basis, sin renormalización ni corrección por escala negativa.
+
+No se construyen distancia, superficie, máscara de parte o feature de World.
+El feature local sigue siendo procedencia de la hoja; no se lo renombra como
+un contacto completo del servidor. El visitor recibe valores independientes.
+
+## Progreso, interrupción y errores
+
+`FramedMeshRayIEEEProgress.Mesh` conserva el progreso del recorrido local;
+`WorldHitsDelivered` cuenta llamadas al visitor exterior. Son cantidades
+distintas: un candidato local puede fallar al proyectarse antes de entregarlo.
+
+Sólo `Mesh.Complete=true` y error=nil aceptan el recorrido completo de esta malla
+y este frame. Presupuesto agotado, visitor=false o error conservan Complete=false.
+Los callbacks anteriores no se revierten: sus resultados son prospectivos si el
+consumidor requería una consulta completa. Un conjunto parcial nunca se anuncia
+como miss o resultado final de World.
+
+Ante error de proyección de contacto se devuelve ese error con la cara implicada,
+conservando su clase mediante `errors.Is`; no se lo oculta con el stop interno
+usado para interrumpir el enumerador. El conteo local incluye ese candidato y el
+externo no. La prueba de overflow tardío usa potencias de dos exactas: tres
+candidatos locales, dos entregados, tercer punto no finito y Complete=false.
+Es una fixture numérica sintética no ortogonal, no una pose retail admitida.
+
+La escala±0 produce el error adicional de inversa antes de recorrer. Inputs o
+intermedios no finitos mantienen el perfil del laboratorio. No se convierten
+en una política de excepción o rechazo nativo observada, y no se fija MXCSR.
+
+## Referencia independiente sobre geometría original
+
+`artifacts/zonego/physical-frame-proof/derive-framed-mesh-vectors.py` combina
+dos modelos de instrucciones independientes: VM Frame con aritmética racional
+RNE32/RNE64, SHA
+`e1bbc5cdc2bba3b9940d17c6d6b5b159bbcb8eaa4b3f49b33c9ac1f0e1e03682`,
+y VM Ray/Triangle, SHA
+`755089dd4746bf73081d39229cf6be3992597ccf13f52ddbda72f05cc39b0f0f`.
+Reutiliza las normales exactas del corpus de mallas ya aceptado, SHA
+`903469e1496502f1ece247185c0693b06a3026fbe1d22c3e3dd39e1be317d9b9`.
+No lee Go para generar expectativas ni ejecuta DLLs.
+
+Se vuelven a verificar los SHA de seis CGF/streams y todos los spans de sus
+lecturas ya cerradas; no se extrae otro asset. Las cinco poses son sintéticas:
+identidad, traslación con escala, dos rotaciones compuestas, escala negativa y
+una instancia desplazada lejana. La posición de parte ya incluye su factor de
+entidad según la convención explícita; no se inventa otro factor.
+
+El generador lleva los rayos locales al marco exterior y después los proyecta
+de nuevo mediante las instrucciones. No supone un round-trip exacto: conserva
+ambos redondeos antes de evaluar la geometría. Por consulta se cotejan quaternion
+compuesto, frame, rayo local y todos los contactos locales/exteriores en bits.
+
+Resultado: seis mallas, cinco poses,180consultas,31.140evaluaciones de triángulo
+y381contactos. Los rayos/poses no son capturas de un servidor original. Es una
+prueba de composición de los contratos numéricos declarados, no del caller
+físico completo ni de una escena de juego.
+
+## Compilación y validación
+
+`python Scripts/RunAa10ZoneGoPhysicalFrameProof.py` construye HEAD43 más cuatro
+overlays propios: Frame2Go del autor y FramedMesh2Go del coordinador. El trabajo
+V2 de catálogo se excluye aunque modifique archivos actuales sin commit.
+El manifiesto contiene todos los inputs del compilador y los hashes se cotejan
+con el índice Git antes de publicar.
+
+El build prueba el módulo. El consumidor Go1.27.4 Linux/amd64, UID65532,
+CPU2/RAM1GiB, sin red y cache efímero acotado, carga sólo el pack13 verificado;
+no recibe CGF. Pasan ocho tests focalizados sin saltos y vet geometry:
+
+- 1.728 vectores del componente Frame con sus415instrucciones y241
+  discriminadores de precisión mixta, sin repetir su fuzz164.595.
+- Corpus completo180/31.140/381; mismo descriptor/blob compartido entre poses.
+- Escalas positivas/negativas, normal sin escala, errores tardíos, presupuesto,
+  visitor-stop, ausencia de alias y concurrencia.
+- Cero asignaciones por recorrido completo en la fixture sintética de tres caras.
+- Fuzz nuevo `FuzzFramedMeshRayIEEE`,5s:146.067ejecuciones PASS.
+
+No se repite la batería general de fuzz ni se mide RAM/RSS de una Zone funcional.
+La integración no activa colliders de escena, readiness, World ni worker.
