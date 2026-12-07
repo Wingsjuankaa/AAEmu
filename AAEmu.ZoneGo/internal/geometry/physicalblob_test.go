@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sync"
 	"testing"
 )
@@ -69,6 +70,40 @@ func physicalTestMesh() []byte {
 	}
 	w([4]uint32{0xffffffff, 0x80000000, 0, 123})
 	return b.Bytes()
+}
+
+func physicalTestAABB(flags uint32) []byte {
+	raw := physicalTestMesh()
+	p, e := parsePhysicalBlobOwned(raw)
+	if e != nil {
+		panic(e)
+	}
+	b := append([]byte(nil), raw[:p.layout.TreeNodes.Offset-8]...)
+	binary.LittleEndian.PutUint32(b[84:], flags)
+	put := func(v uint32) { var word [4]byte; binary.LittleEndian.PutUint32(word[:], v); b = append(b, word[:]...) }
+	put(1)
+	put(0xffffffff)
+	put(3)
+	for row := 0; row < 3; row++ {
+		var node [12]byte
+		binary.LittleEndian.PutUint32(node[:], uint32(row))
+		for i := 4; i < 10; i++ {
+			node[i] = byte(row + i)
+		}
+		node[10] = 1
+		if row == 2 {
+			binary.LittleEndian.PutUint32(node[:], 0xffffffff)
+			node[10] = 0
+		}
+		b = append(b, node[:]...)
+	}
+	for i := 0; i < 15; i++ {
+		put(0x80000000 + uint32(i))
+	}
+	for _, v := range []uint32{0xffffffff, 0x80000000, 0, 123} {
+		put(v)
+	}
+	return b
 }
 func physicalTestParse(t *testing.T, b []byte) *PhysicalBlob {
 	t.Helper()
@@ -142,7 +177,7 @@ func TestPhysicalBlobRawFieldsRemapAndUnknowns(t *testing.T) {
 	}
 }
 func TestPhysicalBlobAllTruncationsProfilesAndRanges(t *testing.T) {
-	for _, raw := range [][]byte{physicalTestBox(), physicalTestMesh(), physicalTestOmit(physicalTestMesh(), true), physicalTestOmit(physicalTestMesh(), false), physicalTestOmit(physicalTestOmit(physicalTestMesh(), true), false)} {
+	for _, raw := range [][]byte{physicalTestBox(), physicalTestMesh(), physicalTestAABB(0x40), physicalTestOmit(physicalTestMesh(), true), physicalTestOmit(physicalTestMesh(), false), physicalTestOmit(physicalTestOmit(physicalTestMesh(), true), false)} {
 		for n := 0; n < len(raw); n++ {
 			if _, e := parsePhysicalBlobOwned(raw[:n]); !errors.Is(e, ErrPhysicalBlob) {
 				t.Fatalf("accepted truncation %d/%d: %v", n, len(raw), e)
@@ -306,6 +341,7 @@ func TestPhysicalBlobVerifiedLoadCopiesAndConcurrentSharing(t *testing.T) {
 func FuzzPhysicalBlob(f *testing.F) {
 	f.Add(physicalTestBox())
 	f.Add(physicalTestMesh())
+	f.Add(physicalTestAABB(0x40))
 	f.Add([]byte{1})
 	f.Fuzz(func(t *testing.T, b []byte) {
 		if len(b) > 1024*1024 {
@@ -332,7 +368,15 @@ func FuzzPhysicalBlob(f *testing.F) {
 					t.Fatal(e)
 				}
 			}
-			_, _ = p.TreeNode(int(p.mesh.TreeNodeCount) - 1)
+			if p.mesh.TreeKindRaw == 0 {
+				_, _ = p.TreeNode(int(p.mesh.TreeNodeCount) - 1)
+			} else {
+				if _, e := p.AABBNodeRaw(int(p.mesh.TreeNodeCount) - 1); e != nil {
+					t.Fatal(e)
+				}
+				_, _ = p.AABBFrame60()
+				_, _ = p.AABBEncodingTag()
+			}
 		}
 	})
 }
@@ -531,5 +575,332 @@ func TestPhysicalBlobAbsentMapAndMaterials(t *testing.T) {
 				t.Fatal("absent span allocated")
 			}
 		}
+	}
+}
+
+func TestPhysicalBlobAABBFlagsRawLayoutCopiesAndConsumer(t *testing.T) {
+	for _, flags := range []uint32{0x20, 0x40} {
+		raw := physicalTestAABB(flags)
+		p := physicalTestParse(t, raw)
+		h, _ := p.MeshHeader()
+		l, e := p.AABBLayout()
+		if e != nil || h.FlagsRaw != flags || h.TreeKindRaw != 1 || h.VertexCount != 4 || h.TreeNodeCount != 3 || p.Layout().TreeNodes != (PhysicalSpan{}) || l.Header.Size != 8 || l.Nodes.Size != 36 || l.Frame.Size != 60 || l.Trailer.Size != 16 || l.Trailer.Offset+16 != uint32(len(raw)) {
+			t.Fatal("wrong AABB/COBB profile separation")
+		}
+		if tag, e := p.AABBEncodingTag(); e != nil || tag != -1 {
+			t.Fatal("raw tag")
+		}
+		if runtime.GOARCH == "amd64" && reflect.TypeOf(*p).Size() != 200 {
+			t.Fatal("descriptor grew", reflect.TypeOf(*p).Size())
+		}
+		for row := 0; row < 3; row++ {
+			n, e := p.AABBNodeRaw(row)
+			first, count, re := p.AABBNodeRange(row)
+			if e != nil || re != nil || !bytes.Equal(n[:], raw[int(l.Nodes.Offset)+row*12:int(l.Nodes.Offset)+(row+1)*12]) || first != binary.LittleEndian.Uint32(n[:]) || count != n[10] {
+				t.Fatal("AABB node projection")
+			}
+			n[0] ^= 255
+			again, _ := p.AABBNodeRaw(row)
+			if n == again {
+				t.Fatal("mutable node alias")
+			}
+		}
+		frame, e := p.AABBFrame60()
+		if e != nil || !bytes.Equal(frame[:], raw[l.Frame.Offset:l.Frame.Offset+60]) {
+			t.Fatal("raw frame60")
+		}
+		frame[0] ^= 255
+		other, _ := p.AABBFrame60()
+		if frame == other {
+			t.Fatal("mutable frame alias")
+		}
+		for _, row := range []int{-1, 3} {
+			if _, e := p.AABBNodeRaw(row); e == nil {
+				t.Fatal("AABB row bounds")
+			}
+		}
+		if _, e := p.TreeNode(0); e == nil {
+			t.Fatal("CAABB treated as72-byte COBB node")
+		}
+		if _, _, e := p.TreeNodeRange(0); e == nil {
+			t.Fatal("CAABB treated as COBB range")
+		}
+		base := physicalTestParse(t, physicalTestMesh())
+		for row := 0; row < 2; row++ {
+			a, _ := p.Triangle(row)
+			b, _ := base.Triangle(row)
+			if a != b {
+				t.Fatal("flags/tree changed archived remap")
+			}
+		}
+		if n := testing.AllocsPerRun(100, func() {
+			_, _ = p.AABBLayout()
+			_, _ = p.AABBNodeRaw(0)
+			_, _, _ = p.AABBNodeRange(0)
+			_, _ = p.AABBFrame60()
+			_, _ = p.Triangle(0)
+		}); n != 0 {
+			t.Fatal("AABB consumer allocation", n)
+		}
+		var wg sync.WaitGroup
+		failed := make(chan bool, 4)
+		for i := 0; i < 4; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for j := 0; j < 100; j++ {
+					n, e := p.AABBNodeRaw(0)
+					if e != nil || binary.LittleEndian.Uint32(n[:]) != 0 {
+						failed <- true
+						return
+					}
+					n[0] ^= 255
+				}
+			}()
+		}
+		wg.Wait()
+		close(failed)
+		for range failed {
+			t.Fatal("AABB concurrent mutation")
+		}
+	}
+	for _, raw := range [][]byte{physicalTestBox(), physicalTestMesh()} {
+		p := physicalTestParse(t, raw)
+		if _, e := p.AABBLayout(); e == nil {
+			t.Fatal("non-CAABB layout accepted")
+		}
+		if _, e := p.AABBNodeRaw(0); e == nil {
+			t.Fatal("non-CAABB node accepted")
+		}
+		if _, e := p.AABBFrame60(); e == nil {
+			t.Fatal("non-CAABB frame accepted")
+		}
+	}
+	// The original reader tests these flag bits independently of the tree word.
+	cobb := physicalTestMesh()
+	binary.LittleEndian.PutUint32(cobb[84:], 0x40)
+	p := physicalTestParse(t, cobb)
+	if p.mesh.FlagsRaw != 0x40 || p.mesh.TreeKindRaw != 0 {
+		t.Fatal("invented flags/tree coupling")
+	}
+}
+
+func TestPhysicalBlobAABBStrictFlagsTagsRangesAndEOF(t *testing.T) {
+	for _, flag := range []uint32{0, 1, 0x21, 0x41, 0x60, 0x80, 0x8000, 0x8020, 0x8040, 0x400020, 0xffffffff} {
+		for _, raw := range [][]byte{physicalTestMesh(), physicalTestAABB(0x40)} {
+			binary.LittleEndian.PutUint32(raw[84:], flag)
+			if p, e := parsePhysicalBlobOwned(raw); p != nil || !errors.Is(e, ErrPhysicalBlobProfile) {
+				t.Fatal("accepted unproved flags", flag, e)
+			}
+		}
+	}
+	raw := physicalTestAABB(0x40)
+	p := physicalTestParse(t, raw)
+	l, _ := p.AABBLayout()
+	for _, tag := range []uint32{0, 1, 270, 0xfffffffe, 0x80000000} {
+		b := append([]byte(nil), raw...)
+		binary.LittleEndian.PutUint32(b[l.Header.Offset:], tag)
+		if p, e := parsePhysicalBlobOwned(b); p != nil || !errors.Is(e, ErrPhysicalBlobProfile) {
+			t.Fatal("accepted unproved encoding", tag, e)
+		}
+	}
+	for _, count := range []uint32{0, MaxPhysicalTreeNodes + 1, 0xffffffff} {
+		b := append([]byte(nil), raw...)
+		binary.LittleEndian.PutUint32(b[l.Header.Offset+4:], count)
+		if p, e := parsePhysicalBlobOwned(b); p != nil || e == nil {
+			t.Fatal("AABB count budget")
+		}
+	}
+	for _, first := range []uint32{2, 0xffffffff} {
+		b := append([]byte(nil), raw...)
+		binary.LittleEndian.PutUint32(b[l.Nodes.Offset:], first)
+		if p, e := parsePhysicalBlobOwned(b); p != nil || e == nil {
+			t.Fatal("AABB positive leaf range")
+		}
+	}
+	b := append([]byte(nil), raw...)
+	b[l.Nodes.Offset+10] = 255
+	if _, e := parsePhysicalBlobOwned(b); e == nil {
+		t.Fatal("AABB count-byte range")
+	}
+	for n := 0; n < len(raw); n++ {
+		if _, e := parsePhysicalBlobOwned(raw[:n]); e == nil {
+			t.Fatalf("AABB accepted prefix%d", n)
+		}
+	}
+	if _, e := parsePhysicalBlobOwned(append(append([]byte(nil), raw...), 0)); e == nil {
+		t.Fatal("AABB accepted trailing byte")
+	}
+}
+
+// Four original0x40 fixtures retain archived arrays, not native final compacted
+// arrays. Their independently projected triangle XYZ hashes prove geometry is
+// unchanged by the native tail-copy/index-subtraction, without running the DLL.
+func TestPhysicalBlobFlags40FrozenPythonVectors(t *testing.T) {
+	assets, vectors := os.Getenv("ZONEGO_PHYSICAL_FLAGS40_CGFS"), os.Getenv("ZONEGO_PHYSICAL_FLAGS40_VECTORS")
+	if assets == "" || vectors == "" {
+		t.Skip("set flags40 CGF/vector paths for original evidence")
+	}
+	type read struct {
+		Offset, Bytes uint32
+		Label, SHA256 string
+	}
+	type sample struct {
+		Path              string
+		CGFSHA            string `json:"cgf_sha256"`
+		BlobSHA           string `json:"blob_sha256"`
+		BlobBytes         uint32 `json:"blob_bytes"`
+		StreamOffset      uint32 `json:"source_stream_offset"`
+		Vertices          uint32 `json:"vertex_count"`
+		Triangles         uint32 `json:"triangle_count"`
+		Base              uint32 `json:"native_min_base"`
+		CompactedVertices uint32 `json:"native_compacted_vertex_count"`
+		BeforeHash        string `json:"triangle_xyz_bits_sha256_before_compaction"`
+		AfterHash         string `json:"triangle_xyz_bits_sha256_after_static_compaction"`
+		Reads             []read `json:"all_reads"`
+		Tree              struct {
+			Tag      int32  `json:"encoding_tag_raw"`
+			Nodes    uint32 `json:"node_count"`
+			NodesSHA string `json:"raw_nodes_sha256"`
+			Trailer  string `json:"trailer4words_raw_hex"`
+		} `json:"CAABBTree"`
+	}
+	var v struct{ Samples []sample }
+	encoded, e := os.ReadFile(vectors)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = json.Unmarshal(encoded, &v); e != nil {
+		t.Fatal(e)
+	}
+	if len(v.Samples) != 4 {
+		t.Fatal("expected four original fixtures")
+	}
+	for _, s := range v.Samples {
+		t.Run(filepath.Base(s.Path), func(t *testing.T) {
+			cgf, e := os.ReadFile(filepath.Join(assets, filepath.FromSlash(s.Path)))
+			if e != nil {
+				t.Fatal(e)
+			}
+			if physicalTestSHA(cgf) != s.CGFSHA || uint64(s.StreamOffset)+uint64(s.BlobBytes) > uint64(len(cgf)) {
+				t.Fatal("CGF identity/range")
+			}
+			blob := cgf[s.StreamOffset : s.StreamOffset+s.BlobBytes]
+			path := filepath.Join(t.TempDir(), "physical.blob")
+			if e = os.WriteFile(path, blob, 0600); e != nil {
+				t.Fatal(e)
+			}
+			p, e := LoadPhysicalBlob(path, s.BlobSHA)
+			if e != nil {
+				t.Fatal(e)
+			}
+			h, _ := p.MeshHeader()
+			a, e := p.AABBLayout()
+			if e != nil || h.FlagsRaw != 0x40 || h.TreeKindRaw != 1 || h.VertexCount != s.Vertices || h.VertexCount == s.CompactedVertices || h.TriangleCount != s.Triangles || h.TreeNodeCount != s.Tree.Nodes || s.Tree.Tag != -1 {
+				t.Fatal("archived metadata renamed/compacted or wrong tree")
+			}
+			covered := uint32(0)
+			reads := make(map[string]read)
+			for _, r := range s.Reads {
+				if r.Offset != covered {
+					t.Fatal("noncontiguous native trace")
+				}
+				covered += r.Bytes
+				digest, e := p.SpanSHA256(PhysicalSpan{r.Offset, r.Bytes})
+				if e != nil || digest != r.SHA256 {
+					t.Fatal("native read differs", r.Label, e)
+				}
+				reads[r.Label] = r
+			}
+			if covered != s.BlobBytes {
+				t.Fatal("not exact EOF")
+			}
+			l := p.Layout()
+			for row := uint32(0); row < h.VertexCount; row++ {
+				bits, e := p.VertexBits(int(row))
+				if e != nil {
+					t.Fatal(e)
+				}
+				for i, word := range bits {
+					if word != binary.LittleEndian.Uint32(blob[l.Vertices.Offset+row*12+uint32(i*4):]) {
+						t.Fatal("vertex bits")
+					}
+				}
+			}
+			geometryHash, compactedHash := sha256.New(), sha256.New()
+			var xyz [12]byte
+			for row := uint32(0); row < h.TriangleCount; row++ {
+				raw, e := p.ArchivedTriangle(int(row))
+				if e != nil {
+					t.Fatal(e)
+				}
+				mapped, e := p.Triangle(int(row))
+				if e != nil {
+					t.Fatal(e)
+				}
+				for i, index := range raw {
+					if index != binary.LittleEndian.Uint16(blob[l.Indices.Offset+row*6+uint32(i*2):]) {
+						t.Fatal("archived index")
+					}
+					mapValue, ok, e := p.VertexMap(int(index))
+					if e != nil || !ok || mapped[i] != uint32(mapValue) {
+						t.Fatal("mapped index")
+					}
+				}
+				for _, index := range mapped {
+					bits, e := p.VertexBits(int(index))
+					if e != nil {
+						t.Fatal(e)
+					}
+					for i, word := range bits {
+						binary.LittleEndian.PutUint32(xyz[i*4:], word)
+					}
+					geometryHash.Write(xyz[:])
+					if index < s.Base {
+						t.Fatal("unsafe native base")
+					}
+					newIndex := index - s.Base
+					off := l.Vertices.Offset + s.Base*12 + newIndex*12
+					compactedHash.Write(blob[off : off+12])
+				}
+				m, ok, e := p.Material(int(row))
+				if e != nil || !ok || m != blob[l.Materials.Offset+row] {
+					t.Fatal("material bytes")
+				}
+			}
+			if fmt.Sprintf("%x", geometryHash.Sum(nil)) != s.BeforeHash || fmt.Sprintf("%x", compactedHash.Sum(nil)) != s.AfterHash || s.BeforeHash != s.AfterHash {
+				t.Fatal("triangle XYZ geometry changed under native compaction")
+			}
+			nh := sha256.New()
+			for row := uint32(0); row < h.TreeNodeCount; row++ {
+				node, e := p.AABBNodeRaw(int(row))
+				if e != nil {
+					t.Fatal(e)
+				}
+				nh.Write(node[:])
+				first, count, e := p.AABBNodeRange(int(row))
+				if e != nil || first != binary.LittleEndian.Uint32(node[:]) || count != node[10] {
+					t.Fatal("AABB range")
+				}
+			}
+			if fmt.Sprintf("%x", nh.Sum(nil)) != s.Tree.NodesSHA {
+				t.Fatal("all AABB nodes differ")
+			}
+			tag, e := p.AABBEncodingTag()
+			if e != nil || tag != -1 {
+				t.Fatal("tag")
+			}
+			frame, e := p.AABBFrame60()
+			if e != nil || !bytes.Equal(frame[:], blob[a.Frame.Offset:a.Frame.Offset+60]) {
+				t.Fatal("frame")
+			}
+			tail, e := p.TreeTrailer()
+			if e != nil || hex.EncodeToString(tail[:]) != s.Tree.Trailer {
+				t.Fatal("trailer")
+			}
+			if _, e := p.TreeNode(0); e == nil {
+				t.Fatal("new tree mislabeled COBB72")
+			}
+		})
 	}
 }

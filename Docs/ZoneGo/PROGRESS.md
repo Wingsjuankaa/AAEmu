@@ -1252,6 +1252,42 @@ cinco runners comprobada en Python Linux Docker.
 
 Evidencia acotada en `artifacts/zonego/accepted-increment-40`.
 
+## Incremento 41: CAABB archivado y cobertura de 13 modelos
+
+El lector admite flags exactos0x20/0x40 y, por separado, treeKind0/COBB72 o
+treeKind1/CAABB con encodingtag−1 y nodos raw12. Los demás flags/tags quedan
+rechazados. CAABB conserva los vectors12+12 y matrix36 como frame raw60,
+además del trailer16. Los accesores COBB rechazan CAABB; el layout nuevo se
+deriva de offsets ya validados sin aumentar el descriptor PhysicalBlob200B.
+[Contrato y evidencia](physical-stream-flags40.v1.md).
+
+Se cierran los EOF de cuatro CGF originales nuevos:36.987/24.145/33.985/6.585
+bytes físicos. Los arrays archivados no se renombran como arrays nativos
+finales: estas cuatro mallas toman la compactación posterior del Load.
+El cotejo estático separado prueba que la copia/renumeración conserva los
+XYZ y el orden de triángulos. No ejecuta la DLL ni demuestra raycasts.
+
+Pasan truncamientos completos, budgets, rangos, tags/flags, ausencia de alias,
+concurrencia y accesos0alloc. El autor prueba vet, fuzz138.761 y CLI/binding4;
+los tres reportes CLI anteriores permanecen byte-idénticos. El build de
+publicación usa HEAD40 más sólo tres overlays, prueba el módulo y repite los
+golden3+4 sin saltos. Las imágenes scratch de catálogo/escena se ejecutan con
+UID65532, sin red ni CGF montados en los consumidores desde cero.
+Un pase CLI posterior rechaza flags0x60 y tag0 con SHA correcto usando el
+mismo binario final, sin otra compilación ni repetición de la suite Go.
+
+El pack13 mide387.976B y conserva378.536B de streams idénticos a los CGF.
+Sus perfiles completos coinciden tras recargar el pack. La comparación
+independiente conserva los181 registros/23nombres y verifica todos los bytes
+físicos y matrices Node; cubre84/116 brushes, frente a65 del pack9.
+Quedan32 brushes de10modelos y65 decals separados. Dos procesos de escena y
+el gate estricto preservan el mismo JSON completo, sin simular readiness.
+
+Revisión independiente sin bloqueos y evidencia acotada en
+`artifacts/zonego/accepted-increment-41`. Siguen38 fuzzers registrados; no otro
+pase general de todos. World/worker, BVH, transformaciones e integración física
+de juego quedan pendientes. No se mide aquí ahorro de una Zone funcional.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

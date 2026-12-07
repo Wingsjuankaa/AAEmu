@@ -216,6 +216,12 @@ conserva ese reporte y termina con error ante huecos; no es readiness de mundo.
 Véanse [perfil inicial](../Docs/ZoneGo/physical-scene-coverage.v1.md) y
 [catálogo ampliado](../Docs/ZoneGo/physical-scene-expanded-catalog.v1.md).
 
+La ampliación [CAABB raw-node](../Docs/ZoneGo/physical-stream-flags40.v1.md)
+conserva el descriptor de 200 bytes en amd64. El catálogo de 13 modelos cubre
+84/116 brushes de la celda; los 32 faltantes siguen explícitos.
+`python Scripts/RunAa10ZoneGoPhysicalAABBProof.py` prueba el lector y las
+imágenes finales de catálogo/escena sobre fuentes congeladas.
+
 Los inspectores `cgf-inspector` y `physical-inspector` leen contenedores CGF
 744/745 y el perfil documentado de streams físicos. Comparten buffers privados
 inmutables y devuelven valores o copias; no registran colliders en el worker.

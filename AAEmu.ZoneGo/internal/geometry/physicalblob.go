@@ -50,6 +50,11 @@ type PhysicalBlobLayout struct {
 	VertexMap, Vertices, Indices, Materials           PhysicalSpan
 	Skipped16, ParameterPairs, TreeNodes, TreeTrailer PhysicalSpan
 }
+
+// PhysicalAABBLayout is a detached view of the observed CAABBTree tag -1
+// variant. It is derived from validated trailer/count metadata, not retained
+// in each blob. Layout.TreeNodes remains exclusive to 72-byte COBBTree nodes.
+type PhysicalAABBLayout struct{ Header, Nodes, Frame, Trailer PhysicalSpan }
 type PhysicalMeshHeader struct {
 	VertexCount, TriangleCount                            uint32
 	FieldA8Raw, FlagsRaw                                  uint32
@@ -145,8 +150,8 @@ func parsePhysicalBlobOwned(b []byte) (*PhysicalBlob, error) {
 		if nv == 0 || nv > MaxPhysicalVertices || nt == 0 || nt > MaxPhysicalTriangles {
 			return nil, physicalBad("vertex or triangle count budget")
 		}
-		if p.mesh.FlagsRaw != 0x20 {
-			return nil, physicalUnsupported("CTriMesh flags must be 0x20")
+		if p.mesh.FlagsRaw != 0x20 && p.mesh.FlagsRaw != 0x40 {
+			return nil, physicalUnsupported("CTriMesh flags must be exactly 0x20 or 0x40")
 		}
 		p.mesh.HasVertexMapRaw = r.octet()
 		if r.err != nil {
@@ -184,8 +189,17 @@ func parsePhysicalBlobOwned(b []byte) (*PhysicalBlob, error) {
 		if r.err != nil {
 			return nil, r.err
 		}
-		if p.mesh.TreeKindRaw != 0 {
-			return nil, physicalUnsupported("only COBBTree in CTriMesh profile")
+		if p.mesh.TreeKindRaw != 0 && p.mesh.TreeKindRaw != 1 {
+			return nil, physicalUnsupported("only COBBTree or raw-node CAABBTree in CTriMesh profile")
+		}
+		if p.mesh.TreeKindRaw == 1 {
+			tag := int32(r.word())
+			if r.err != nil {
+				return nil, r.err
+			}
+			if tag != -1 {
+				return nil, physicalUnsupported("CAABBTree requires observed raw-node encoding tag -1")
+			}
 		}
 		p.mesh.TreeNodeCount = r.word()
 		if r.err != nil {
@@ -194,7 +208,13 @@ func parsePhysicalBlobOwned(b []byte) (*PhysicalBlob, error) {
 		if p.mesh.TreeNodeCount == 0 || p.mesh.TreeNodeCount > MaxPhysicalTreeNodes {
 			return nil, physicalBad("tree node count budget")
 		}
-		p.layout.TreeNodes = r.span(uint64(p.mesh.TreeNodeCount) * 72)
+		var aabbNodes PhysicalSpan
+		if p.mesh.TreeKindRaw == 0 {
+			p.layout.TreeNodes = r.span(uint64(p.mesh.TreeNodeCount) * 72)
+		} else {
+			aabbNodes = r.span(uint64(p.mesh.TreeNodeCount) * 12)
+			r.span(60) // original tree+20 vector12, tree+2c vector12, tree+38 matrix36
+		}
 		p.layout.TreeTrailer = r.span(16)
 		if r.err != nil {
 			return nil, r.err
@@ -217,6 +237,14 @@ func parsePhysicalBlobOwned(b []byte) (*PhysicalBlob, error) {
 		// Load. Other node bytes/counts remain raw. No coverage/partition, leaf
 		// density, node-count/triangle-count ratio, or traversal rule is invented.
 		for i := uint32(0); i < p.mesh.TreeNodeCount; i++ {
+			if p.mesh.TreeKindRaw == 1 {
+				off := aabbNodes.Offset + i*12
+				first, count := p.u32(off), p.data[off+10]
+				if count > 0 && uint64(first)+uint64(count) > uint64(nt) {
+					return nil, physicalBad("positive CAABBTree triangle range")
+				}
+				continue
+			}
 			off := p.layout.TreeNodes.Offset + i*72
 			first := int32(p.u32(off + 64))
 			count := int32(p.u32(off + 68))
@@ -361,10 +389,61 @@ func (p *PhysicalBlob) ParameterPairs() ([8]uint32, error) {
 }
 func (p *PhysicalBlob) TreeNode(row int) ([72]byte, error) {
 	var v [72]byte
-	if p.kind != PhysicalTriMesh || row < 0 || uint64(row) >= uint64(p.mesh.TreeNodeCount) {
+	if p.kind != PhysicalTriMesh || p.mesh.TreeKindRaw != 0 || row < 0 || uint64(row) >= uint64(p.mesh.TreeNodeCount) {
 		return v, ErrPhysicalBlob
 	}
 	copy(v[:], p.data[p.layout.TreeNodes.Offset+uint32(row)*72:])
+	return v, nil
+}
+
+// AABBLayout only describes the raw-node tag -1 variant already validated by
+// the loader. Trailer.Offset follows exactly nodes12*N and frame60. Deriving
+// these spans preserves the blob's existing fixed descriptor size.
+func (p *PhysicalBlob) AABBLayout() (PhysicalAABBLayout, error) {
+	if p == nil || p.kind != PhysicalTriMesh || p.mesh.TreeKindRaw != 1 {
+		return PhysicalAABBLayout{}, ErrPhysicalBlob
+	}
+	n := p.mesh.TreeNodeCount * 12
+	frame := PhysicalSpan{p.layout.TreeTrailer.Offset - 60, 60}
+	nodes := PhysicalSpan{frame.Offset - n, n}
+	return PhysicalAABBLayout{Header: PhysicalSpan{nodes.Offset - 8, 8}, Nodes: nodes, Frame: frame, Trailer: p.layout.TreeTrailer}, nil
+}
+func (p *PhysicalBlob) AABBEncodingTag() (int32, error) {
+	l, e := p.AABBLayout()
+	if e != nil {
+		return 0, e
+	}
+	return int32(p.u32(l.Header.Offset)), nil
+}
+func (p *PhysicalBlob) AABBNodeRaw(row int) ([12]byte, error) {
+	var v [12]byte
+	l, e := p.AABBLayout()
+	if e != nil {
+		return v, e
+	}
+	if row < 0 || uint64(row) >= uint64(p.mesh.TreeNodeCount) {
+		return v, ErrPhysicalBlob
+	}
+	copy(v[:], p.data[l.Nodes.Offset+uint32(row)*12:])
+	return v, nil
+}
+
+// The native Load uses first-word + count-byte10 when count is nonzero.
+// With zero count the first word is preserved without assigning leaf semantics.
+func (p *PhysicalBlob) AABBNodeRange(row int) (uint32, uint8, error) {
+	v, e := p.AABBNodeRaw(row)
+	if e != nil {
+		return 0, 0, e
+	}
+	return binary.LittleEndian.Uint32(v[:]), v[10], nil
+}
+func (p *PhysicalBlob) AABBFrame60() ([60]byte, error) {
+	var v [60]byte
+	l, e := p.AABBLayout()
+	if e != nil {
+		return v, e
+	}
+	copy(v[:], p.data[l.Frame.Offset:])
 	return v, nil
 }
 func (p *PhysicalBlob) TreeNodeRange(row int) (int32, int32, error) {
