@@ -2189,6 +2189,51 @@ Las muestras confirmadas no prueban vigencia actual. Siguen pendientes frecuenci
 expiración, scheduler productivo, percepción, reglas completas de target, física,
 operación prolongada, routing y el A/B RAM/CPU de Zones funcionalmente equivalentes.
 
+## Incremento 64: resúmenes constantes y replay contra el Go actual
+
+GoActorSession conserva tres contadores por sesión, propiedad del receive loop,
+para Player, NPC y vidas observadas. Summary deja de recorrer el mapa de actores.
+Sólo cambian tras admisión/primera observación comprometidas o retirada de una
+vida; rechazos, replay y UPDATE no los duplican. Close los pone a cero. Un rescan
+independiente en los tests verifica las transiciones y el límite de 10.000 vidas.
+No se introduce otro mapa por actor ni concurrencia arbitraria de la sesión.
+
+El receptor comprueba Observe antes de construir eventos o solicitar summaries.
+Cuando falta observer conserva validación de vida, ACK, deadlines y cleanup.
+Los facts usan una validación del owner sin clonar sus filas; un self-row ausente
+continúa siendo válido, mientras owner ausente/cerrado o vida incorrecta fallan.
+El resumen de owners terminales todavía puede recorrerlos si hay observer;
+este incremento no convierte toda la observabilidad de aggro en O(1).
+
+Cinco tests nuevos, vet y 24 muestras del benchmark pasan en Docker Linux. Con
+10.000 Player sintéticos admitidos y la mitad observados, Summary cambia de
+197.865 a 5,014 ns/op de mediana. La pareja de summaries cambia de 423.233 a
+29,41 ns/op, con cero owners de facts. Ambas versiones dan 0 B/op y 0 allocs/op.
+Estos getters no miden un tick, sockets, JSON, RSS ni CPU de una Zone funcional.
+Los tres contadores añaden tres int por sesión. Ver
+[contrato, invariantes y medición](actor-summary-constant-lab.v1.md).
+
+La integración completa de HEAD63 más los seis overlays Go pasa 159 focales
+únicos y vet, con 81 fuzzers registrados. Se construye una sola vez el ELF actual.
+Un [replay TCP](actor-observation-replay-lab.v1.md) le entrega los bytes C# del
+archivo aceptado63: 18 frames World, incluido un duplicado, y 16 respuestas Go
+idénticas. Los 19 eventos completos coinciden con la grabación, preservando
+int64 y cero con signo. El checker independiente reconstruye estado raw, vidas,
+SHA y ACK de las ocho muestras; hay nueve eventos de observación por un replay,
+un terminal H3, dos retiros y cierre con purga. El CLI cierra por su duración,
+sin que el servidor provoque ese cierre. Fuentes e inputs no cambian durante
+las pruebas.
+
+El tramo C#/Game conserva los bytes aceptados63. No se recompila SDK ni se
+repiten como si fueran nuevas las 155+24 comprobaciones históricas. El replay
+usa observer real; el camino sin observer tiene sus propios tests. No cambia
+wire, gameplay, routing, scheduler, percepción ni readiness. La comparación de
+RAM/CPU con una Zone funcionalmente equivalente continúa pendiente.
+
+El avance paralelo se evalúa por puntos cerrados, integrados y validados por
+hora con alcance comparable. Tareas abiertas, tests contados y mejoras de un
+microbenchmark no son por sí solos una medida de productividad del desarrollo.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

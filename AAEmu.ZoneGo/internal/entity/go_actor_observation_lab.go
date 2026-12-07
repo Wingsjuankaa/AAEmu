@@ -73,10 +73,30 @@ func (c *GoWorldThreatFactsCoordinator) ApplyActorObservation(s wire.ActorObserv
 	if _, e = wire.EncodeActorObservationAck(ack); e != nil {
 		return zero, false, e
 	}
+	firstObservation := a.Observation.WorldStateRevision == 0
 	a.Observation = GoActorObservationView{WorldStateRevision: s.WorldStateRevision, Sequence: s.Sequence, State: s.State}
 	c.actors.live[a.Ref.ID] = a
+	if firstObservation {
+		c.actors.observed++
+	}
 	c.observationSequence = s.Sequence
 	c.observationReplay = goActorObservationReplay{Ref: a.Ref, Ack: ack}
 	c.observationReplayValid = true
 	return ack, false, nil
+}
+
+// ValidateThreatOwner retains the committed-owner/lifetime error checks without
+// cloning its rows for an absent event observer. Lookup(owner, owner) validates
+// the owner record even when it has no self row (including an empty terminal).
+func (c *GoWorldThreatFactsCoordinator) ValidateThreatOwner(owner GoActorRef) error {
+	if !c.live() {
+		return worldThreatFactsError("closed coordinator")
+	}
+	live, ok := c.actors.Resolve(owner)
+	if !ok || live.Ref.Kind != wire.GoActorNPC {
+		return worldThreatFactsError("owner life is not a live NPC")
+	}
+	key := worldThreatFactsKey(live.Ref)
+	_, _, err := c.table.Lookup(key, key)
+	return err
 }

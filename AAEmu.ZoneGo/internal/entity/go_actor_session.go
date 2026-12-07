@@ -54,15 +54,16 @@ type GoActorSessionSummary struct {
 type goActorStateOwner interface{ closeTable() }
 
 type GoActorSession struct {
-	owner                 wire.GoActorHello
-	capacity              int
-	pool                  *Registry
-	pending               map[uint32]wire.GoActorContext
-	live                  map[uint32]GoActorView
-	lastToken, generation uint64
-	closed                bool
-	localSession          uint64
-	stateOwner            goActorStateOwner // Claimed only by a negotiated profile coordinator.
+	owner                   wire.GoActorHello
+	capacity                int
+	pool                    *Registry
+	pending                 map[uint32]wire.GoActorContext
+	live                    map[uint32]GoActorView
+	lastToken, generation   uint64
+	closed                  bool
+	players, npcs, observed int // Owned by the receive loop; changed only at commit/purge.
+	localSession            uint64
+	stateOwner              goActorStateOwner // Claimed only by a negotiated profile coordinator.
 }
 
 var goActorSessionSerial atomic.Uint64
@@ -105,18 +106,8 @@ func (s *GoActorSession) Summary() GoActorSessionSummary {
 	if s == nil {
 		return GoActorSessionSummary{Closed: true}
 	}
-	r := GoActorSessionSummary{Epoch: s.owner.Epoch, LastWorldToken: s.lastToken, LastGeneration: s.generation, Pending: len(s.pending), Closed: s.closed}
-	for _, a := range s.live {
-		if a.Observation.WorldStateRevision != 0 {
-			r.Observed++
-		}
-		if a.Ref.Kind == wire.GoActorCharacter {
-			r.Players++
-		} else {
-			r.NPCs++
-		}
-	}
-	return r
+	return GoActorSessionSummary{Epoch: s.owner.Epoch, LastWorldToken: s.lastToken, LastGeneration: s.generation,
+		Pending: len(s.pending), Players: s.players, NPCs: s.npcs, Observed: s.observed, Closed: s.closed}
 }
 func (s *GoActorSession) Lookup(id uint32) (GoActorView, bool) {
 	if s == nil || s.closed {
@@ -199,6 +190,14 @@ func (s *GoActorSession) applyContext(c wire.GoActorContext) (wire.GoActorReceip
 			s.pool.stats.Removed++
 		}
 		delete(s.live, c.ID)
+		if a.Ref.Kind == wire.GoActorCharacter {
+			s.players--
+		} else {
+			s.npcs--
+		}
+		if a.Observation.WorldStateRevision != 0 {
+			s.observed--
+		}
 		return goReceipt(c, wire.GoActorAccepted), true, nil
 	}
 	return zero, false, goSessionBad("operation")
@@ -276,6 +275,11 @@ func (s *GoActorSession) applySnapshot(frame wire.Frame) (wire.GoActorReceipt, e
 		a.NPC = GoNPCPresence{ID: npc.ID, TemplateID: npc.TemplateID, Name: npc.Name, Position: npc.Position, Scale: npc.Scale, HP: npc.HP, MP: npc.MP}
 	}
 	s.live[id] = a
+	if kind == wire.GoActorCharacter {
+		s.players++
+	} else {
+		s.npcs++
+	}
 	delete(s.pending, id)
 	return goReceipt(c, wire.GoActorAccepted), nil
 }
@@ -315,6 +319,7 @@ func (s *GoActorSession) Close() {
 	}
 	clear(s.pending)
 	clear(s.live)
+	s.players, s.npcs, s.observed = 0, 0, 0
 	if r := s.pool; r != nil {
 		r.stats.Removed += len(r.actors)
 		clear(r.actors)

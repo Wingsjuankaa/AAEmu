@@ -160,9 +160,14 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 	defer func() {
 		// Close transport before callbacks, even if an observer panics/blocks.
 		conn.Close()
-		summary := entity.GoActorSessionSummary{Closed: true}
 		if owner != nil {
 			owner.Close()
+		}
+		if options.Observe == nil {
+			return // Cleanup above is mandatory; only diagnostics are optional.
+		}
+		summary := entity.GoActorSessionSummary{Closed: true}
+		if owner != nil {
 			summary = owner.Summary()
 		}
 		event := Event{Kind: EventClosed, Summary: summary}
@@ -243,15 +248,17 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 	if e = ctx.Err(); e != nil {
 		return e
 	}
-	ready := Event{Kind: EventReady, Summary: owner.Summary()}
-	if direct != nil {
-		ready.Threat = direct.Summary()
-	}
-	if facts != nil {
-		ready.WorldFacts = facts.Summary()
-	}
-	if e = observe(options.Observe, ready); e != nil {
-		return e
+	if options.Observe != nil {
+		ready := Event{Kind: EventReady, Summary: owner.Summary()}
+		if direct != nil {
+			ready.Threat = direct.Summary()
+		}
+		if facts != nil {
+			ready.WorldFacts = facts.Summary()
+		}
+		if e = observe(options.Observe, ready); e != nil {
+			return e
+		}
 	}
 	for {
 		if e = ctx.Err(); e != nil {
@@ -286,10 +293,12 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 			if e = wire.WriteFrame(conn, wire.Frame{Opcode: wire.WorldDirectResultOpcode, Body: encoded[:]}); e != nil {
 				return ioFailure(ctx, "Direct result write", e)
 			}
-			actor, present := owner.Lookup(command.Owner.ID)
-			if e = observe(options.Observe, Event{Kind: EventWorldDirect, Summary: owner.Summary(), Actor: actor, HasActor: present,
-				WorldDirect: result, HasWorldDirect: true, WorldDirectReplayed: replayed, Threat: direct.Summary()}); e != nil {
-				return e
+			if options.Observe != nil {
+				actor, present := owner.Lookup(command.Owner.ID)
+				if e = observe(options.Observe, Event{Kind: EventWorldDirect, Summary: owner.Summary(), Actor: actor, HasActor: present,
+					WorldDirect: result, HasWorldDirect: true, WorldDirectReplayed: replayed, Threat: direct.Summary()}); e != nil {
+					return e
+				}
 			}
 			continue
 		}
@@ -323,10 +332,12 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 			if !valid {
 				return fmt.Errorf("%w: committed observation absent", ErrProtocol)
 			}
-			if e = observe(options.Observe, Event{Kind: EventActorObservation, Summary: owner.Summary(), Actor: actor, HasActor: true,
-				ObservationAck: result, HasObservation: true, ObservationReplayed: replayed, Observation: stored,
-				ObservationSequence: facts.ObservationSequence(), WorldFacts: facts.Summary()}); e != nil {
-				return e
+			if options.Observe != nil {
+				if e = observe(options.Observe, Event{Kind: EventActorObservation, Summary: owner.Summary(), Actor: actor, HasActor: true,
+					ObservationAck: result, HasObservation: true, ObservationReplayed: replayed, Observation: stored,
+					ObservationSequence: facts.ObservationSequence(), WorldFacts: facts.Summary()}); e != nil {
+					return e
+				}
 			}
 			continue
 		}
@@ -356,12 +367,16 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 			if !present {
 				return fmt.Errorf("%w: committed facts lost actor", ErrProtocol)
 			}
-			stored, snapshotErr := facts.ThreatSnapshot(actor.Ref)
-			if snapshotErr != nil {
-				return snapshotErr
-			}
-			if e = observe(options.Observe, Event{Kind: EventWorldThreatFacts, Summary: owner.Summary(), Actor: actor, HasActor: true,
-				WorldFactsAck: result, HasWorldFacts: true, WorldFactsReplayed: replayed, WorldFacts: facts.Summary(), WorldThreatOwner: stored}); e != nil {
+			if options.Observe != nil {
+				stored, snapshotErr := facts.ThreatSnapshot(actor.Ref)
+				if snapshotErr != nil {
+					return snapshotErr
+				}
+				if e = observe(options.Observe, Event{Kind: EventWorldThreatFacts, Summary: owner.Summary(), Actor: actor, HasActor: true,
+					WorldFactsAck: result, HasWorldFacts: true, WorldFactsReplayed: replayed, WorldFacts: facts.Summary(), WorldThreatOwner: stored}); e != nil {
+					return e
+				}
+			} else if e = facts.ValidateThreatOwner(actor.Ref); e != nil {
 				return e
 			}
 			continue
@@ -412,16 +427,18 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 				return ioFailure(ctx, "receipt write", e)
 			}
 		}
-		actor, present := owner.Lookup(id)
-		event := Event{Kind: kind, Summary: owner.Summary(), Actor: actor, HasActor: present, Receipt: receipt, HasReceipt: has}
-		if direct != nil {
-			event.Threat = direct.Summary()
-		}
-		if facts != nil {
-			event.WorldFacts = facts.Summary()
-		}
-		if e = observe(options.Observe, event); e != nil {
-			return e
+		if options.Observe != nil {
+			actor, present := owner.Lookup(id)
+			event := Event{Kind: kind, Summary: owner.Summary(), Actor: actor, HasActor: present, Receipt: receipt, HasReceipt: has}
+			if direct != nil {
+				event.Threat = direct.Summary()
+			}
+			if facts != nil {
+				event.WorldFacts = facts.Summary()
+			}
+			if e = observe(options.Observe, event); e != nil {
+				return e
+			}
 		}
 	}
 }

@@ -438,6 +438,18 @@ incluye 155 checks controlados y 24 con el CLI Go de producción. La captura Gam
 elimina 536 B temporales por llamada en el A/B local; esto no mide ahorro de una
 Zone funcional. Frecuencia, vigencia de muestras, percepción y AI siguen abiertas.
 
+El [resumen de actores constante](../Docs/ZoneGo/actor-summary-constant-lab.v1.md)
+evita recorrer la población para contar Player/NPC/observados. El receptor omite
+eventos y copias diagnósticas cuando no hay observer, conservando validación,
+ACK y limpieza. En el microbenchmark de 10.000 vidas sintéticas, Summary pasa
+de 197.865 a 5,014 ns/op; ambas versiones asignan 0 B/op. Es coste del getter,
+no rendimiento de una Zone. La integración actual pasa 159 pruebas focales y
+vet; mantiene 81 fuzzers registrados sin repetir campañas anteriores.
+El [replay TCP actual](../Docs/ZoneGo/actor-observation-replay-lab.v1.md)
+reproduce los bytes C# archivados del incremento 63 contra el ELF Go nuevo:
+16 respuestas exactas y 19 eventos completos iguales. Reutiliza la evidencia
+del tramo C#/Game que no cambió; no vuelve a ejecutar sus 179 comprobaciones.
+
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.
 - Caché Go y resultados: `E:/AAEmu/rama_10/artifacts/zonego`, una ubicación reutilizada.
 - Logs y manifiesto `latest` se reemplazan; no se acumulan snapshots completos.

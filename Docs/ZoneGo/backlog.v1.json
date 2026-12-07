@@ -458,7 +458,7 @@
   "updated": "2026-12-07",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 63,
+    "accepted_increment": 64,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -906,6 +906,32 @@
     "actor_observation_latest_sample_is_freshness_lease": false,
     "actor_observation_AI_target_perception_accepted": false,
     "actor_observation_Program_registration_enabled": false,
-    "actor_observation_functional_zone_memory_saving_measured": false
+    "actor_observation_functional_zone_memory_saving_measured": false,
+    "actor_summary_optimization": {
+      "profile": "actor-summary-constant-lab.v1.md",
+      "replay_profile": "actor-observation-replay-lab.v1.md",
+      "module_focal_tests": 159,
+      "registered_fuzz_targets": 81,
+      "vet_passed": true,
+      "new_focal_tests": 5,
+      "counters_per_session": 3,
+      "live_summary_constant_time": true,
+      "nil_observer_skips_diagnostics_not_validation": true,
+      "benchmark_lives": 10000,
+      "benchmark_facts_owners": 0,
+      "baseline_summary_median_ns_per_op": 197865.0,
+      "current_summary_median_ns_per_op": 5.014,
+      "baseline_diagnostic_pair_median_ns_per_op": 423233.0,
+      "current_diagnostic_pair_median_ns_per_op": 29.41,
+      "both_versions_B_per_op": 0,
+      "both_versions_allocs_per_op": 0,
+      "current_ELF_recorded_World_frames_sent": 18,
+      "current_ELF_recorded_Go_frames_received": 16,
+      "current_ELF_complete_events_equal": 19,
+      "new_Game_or_CSharp_checks_executed": false,
+      "current_CSharp_inputs_match_accepted63": true,
+      "functional_zone_cost_saving_measured": false,
+      "AI_or_readiness_enabled": false
+    }
   }
 }
