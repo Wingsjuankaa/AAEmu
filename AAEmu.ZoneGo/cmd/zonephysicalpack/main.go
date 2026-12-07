@@ -97,6 +97,7 @@ func readManifest(path string) (manifest, error) {
 	return m, nil
 }
 func run() error {
+	profiled := flag.Bool("allow-no-geometry-initial-simple", false, "explicit V2 catalog profile; absence is not a collider or live NoCollision")
 	manifestPath := flag.String("manifest", "", "version1 source manifest: key/path/sha256")
 	out := flag.String("out", "", "new pack output; must not exist")
 	packPath := flag.String("pack", "", "verified existing pack input")
@@ -107,6 +108,12 @@ func run() error {
 	flag.Parse()
 	if flag.NArg() != 0 || *repeat < 1 || *repeat > 16 {
 		return fmt.Errorf("invalid arguments/repeat")
+	}
+	if *profiled {
+		if *measure || *baseline || *repeat != 1 {
+			return fmt.Errorf("V2 profile excludes V1 heap measurement modes")
+		}
+		return runProfiledPack(*manifestPath, *out, *packPath, *expected)
 	}
 	mode := "compile"
 	if *baseline {

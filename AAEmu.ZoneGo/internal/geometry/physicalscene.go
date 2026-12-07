@@ -22,6 +22,8 @@ const (
 
 func (s PhysicalSceneReferenceStatus) String() string {
 	switch s {
+	case PhysicalSceneNoGeometryInitialSimple:
+		return "NoGeometryInInitialSimpleLoadProfile"
 	case PhysicalSceneCatalogued:
 		return "catalogued"
 	case PhysicalSceneMissingModel:
@@ -126,7 +128,12 @@ func physicalSceneStatus(index int32) PhysicalSceneReferenceStatus {
 // a plan. Missing models remain diagnostic results; they do not erase records.
 // Exact bytes are matched without path/case/extension normalization or fallback.
 func PlanPhysicalSceneReferences(p *CompiledPlacements, c *PhysicalCatalog) (*PhysicalScenePlan, error) {
-	if p == nil || p.cell == nil || len(p.cell.data) == 0 || c == nil || c.ModelCount() == 0 {
+	return planPhysicalSceneReferences(p, c, false)
+}
+
+// Only the tagged V2 caller permits an absent physical V1 block.
+func planPhysicalSceneReferences(p *CompiledPlacements, c *PhysicalCatalog, permitEmpty bool) (*PhysicalScenePlan, error) {
+	if p == nil || p.cell == nil || len(p.cell.data) == 0 || !permitEmpty && (c == nil || c.ModelCount() == 0) {
 		return nil, ErrPhysicalScene
 	}
 	count, e := p.cell.NameCount(CompiledCellStatObjects)

@@ -40,6 +40,8 @@ func main() {
 	}
 }
 func run() error {
+	profiled := flag.Bool("allow-no-geometry-initial-simple", false, "explicit V2 scene profile; absence tags never count as geometry")
+	resolved := flag.Bool("require-all-brush-references-resolved", false, "V2 only: report then fail on unresolved references; tagged absence is resolved provenance")
 	cellPath := flag.String("cell", "", "verified object.dat input")
 	cellSHA := flag.String("sha256", "", "required complete cell SHA-256")
 	catPath := flag.String("catalog", "", "physical catalog pack, no CGF required")
@@ -48,6 +50,12 @@ func run() error {
 	flag.Parse()
 	if flag.NArg() != 0 || *cellPath == "" || *cellSHA == "" || *catPath == "" || *catSHA == "" {
 		return fmt.Errorf("pass --cell --sha256 --catalog --catalog-sha256")
+	}
+	if *profiled {
+		return runProfiledScene(*cellPath, *cellSHA, *catPath, *catSHA, *require, *resolved)
+	}
+	if *resolved {
+		return fmt.Errorf("reference-resolution gate requires explicit V2 profile")
 	}
 	cell, e := geometry.LoadCompiledObjectCell(*cellPath, *cellSHA)
 	if e != nil {

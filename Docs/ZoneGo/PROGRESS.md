@@ -1417,6 +1417,39 @@ Evidencia en `artifacts/zonego/accepted-increment-45`. El catálogo V2 paralelo
 queda fuera de este cierre. No se habilitan colliders, consultas World, AI ni
 ZoneLoaded; la equivalencia y la memoria de una Zone funcional siguen pendientes.
 
+## Incremento 46: catálogo y escena V2 con evidencia compacta
+
+Se acepta el perfil explícito `NoGeometryInInitialSimpleLoadProfile` sin CGF
+visual retenido ni PhysicalBlob vacío. Un buffer V2 comparte el V1 físico
+intacto y las pruebas mínimas de seis modelos. El loader vuelve a verificar
+directorio, materiales, subsets y coherencia de todos los intervalos conocidos;
+los sourceSHA omitidos conservan la confianza explícita en el compilador.
+[Formato y límites](portable-profiled-physical-catalog.v2.md).
+
+El pack de 19 modelos ocupa 407.996 bytes. Los seis CGF de ausencia sumaban
+86.924 bytes; sus pruebas compactas ocupan 19.304. La comparación es de bytes
+serializados, sin extrapolar a heap/RSS/CPU/Zone. La escena separa 84 brushes
+con geometría, 22 con ausencia inicial demostrada y 10 pendientes, más 65 decals.
+El gate de geometría y el de referencias resueltas permanecen distintos.
+
+El autor coteja 13 streams/378.536 bytes y 48 payloads contra los originales;
+23 pruebas focalizadas/regresiones, vet, build de tres CLI y 27 invocaciones
+CLI pasan. Los fuzzers de 248 y 9 ejecuciones se conservan como smokes limitados.
+Revisión independiente sin bloqueos, incluida la corrección de solapamientos
+imposibles y del conteo del backing de punteros en IndexBytes.
+
+El cierre HEAD45+16 overlays construye el módulo integrado, pasa siete pruebas
+V2 sin saltos y vet de geometría/tres CLI. Cuatro procesos nuevos de la imagen
+final verifican reportes V1/V2/ausencia-only y escena estricta sin montar CGF.
+Un error del contador de subtests se corrigió reusando el build y log exitosos,
+sin repetir pruebas ni fuzz. Hay 45 targets registrados.
+[Aceptación integrada](profiled-physical-catalog-proof.v1.md).
+
+Evidencia en `artifacts/zonego/accepted-increment-46`. No se modifican servicios
+de juego ni se habilita colisión/AI/ZoneLoaded. Faltan los cuatro modelos de diez
+referencias, admisión física por instancia, filtros/selección World y equivalencia
+de una Zone funcional para medir su ahorro real.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

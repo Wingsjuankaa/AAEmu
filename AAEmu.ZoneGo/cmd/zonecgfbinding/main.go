@@ -31,11 +31,19 @@ func main() {
 	}
 }
 func run() error {
+	profiled := flag.Bool("allow-no-geometry-initial-simple", false, "explicit tagged profile; never live NoCollision")
+	primaryKey := flag.String("primary-key", "", "exact primary archive key required for the explicit tagged profile")
 	path := flag.String("cgf", "", "read-only CGF input")
 	expected := flag.String("sha256", "", "required complete CGF SHA-256")
 	flag.Parse()
 	if *path == "" || *expected == "" || flag.NArg() != 0 {
 		return fmt.Errorf("pass --cgf and --sha256")
+	}
+	if *profiled {
+		return runProfiledBinding(*path, *expected, *primaryKey)
+	}
+	if *primaryKey != "" {
+		return fmt.Errorf("--primary-key requires explicit tagged profile")
 	}
 	b, e := geometry.LoadCGFBinding(*path, *expected)
 	if e != nil {

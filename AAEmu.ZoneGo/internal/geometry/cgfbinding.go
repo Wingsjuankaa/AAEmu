@@ -130,6 +130,12 @@ func cgfBindingASCIIContains(name []byte, pattern string) bool {
 // Other CGF chunks remain raw. These gates deliberately exclude unresolved native
 // multi-node/alias/proxy/transform selection and material-surface behavior.
 func BindCGFPhysics(c *CGF) (*CGFBinding, error) {
+	return bindCGFPhysics(c, false)
+}
+
+// The private opt-in is used only by the separately validated tagged profile.
+// The public V1 API continues to require a referenced physical stream.
+func bindCGFPhysics(c *CGF, permitEmptyForProfileValidation bool) (*CGFBinding, error) {
 	if c == nil || len(c.data) < 20 || len(c.data) > MaxCGFBytes {
 		return nil, cgfBindingBad("verified CGF required")
 	}
@@ -254,7 +260,7 @@ func BindCGFPhysics(c *CGF) (*CGFBinding, error) {
 		s.info.Present = true
 		present++
 	}
-	if present == 0 {
+	if present == 0 && !permitEmptyForProfileValidation {
 		return nil, cgfBindingUnsupported("at least one referenced physical stream required")
 	}
 	return b, nil

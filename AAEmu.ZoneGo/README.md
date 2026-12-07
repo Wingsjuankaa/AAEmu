@@ -267,6 +267,13 @@ y tres orígenes de celda, pose, marco y proyecciones en bits. Se reproduce con
 `python Scripts/RunAa10ZoneGoBrushPoseProof.py`; la elegibilidad de modelos
 y la publicación de colliders mantienen sus gates separados.
 
+El [catálogo V2 de perfiles físicos](../Docs/ZoneGo/portable-profiled-physical-catalog.v2.md)
+añade evidencia compacta de ausencia inicial sin retener buffers visuales.
+Las tres herramientas de binding, catálogo y escena requieren el flag explícito
+`--allow-no-geometry-initial-simple`; sus defaults V1 conservan el rechazo
+anterior. [Prueba integrada](../Docs/ZoneGo/profiled-physical-catalog-proof.v1.md):
+`python Scripts/RunAa10ZoneGoProfiledCatalogProof.py`.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.
