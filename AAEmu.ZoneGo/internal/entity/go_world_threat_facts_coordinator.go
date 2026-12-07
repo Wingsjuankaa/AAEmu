@@ -35,8 +35,7 @@ func worldThreatFactsError(reason string) error {
 
 func NewGoWorldThreatFactsCoordinator(s *GoActorSession, limits aggro.WorldThreatFactsLimitsLab) (*GoWorldThreatFactsCoordinator, error) {
 	if s == nil || s.closed || s.stateOwner != nil || len(s.live) != 0 || len(s.pending) != 0 ||
-		!((s.owner.Profile == wire.GoActorProfileWorldThreatFactsV3 && s.owner.Features == wire.GoActorWorldThreatFactsFeaturesV3) ||
-			(s.owner.Profile == wire.GoActorProfileWorldStateV4 && s.owner.Features == wire.GoActorWorldStateFeaturesV4)) {
+		!s.owner.Profile.SupportsWorldFacts() {
 		return nil, worldThreatFactsError("fresh negotiated H3/H4 core required")
 	}
 	table, err := aggro.NewWorldThreatFactsLab(aggro.WorldThreatFactsScopeLab{

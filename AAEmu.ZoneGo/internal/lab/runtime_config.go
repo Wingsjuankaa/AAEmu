@@ -15,6 +15,7 @@ import (
 )
 
 const ZoneRuntimeProfile = "go-zone-runtime-lab-v1"
+const ZoneActionsProfile = "go-zone-actions-lab-v1"
 const maxRuntimeConfigBytes = 128 * 1024
 const maxRuntimeControlBytes = 4096
 
@@ -45,6 +46,7 @@ type RuntimeConfig struct {
 	WriteTimeoutMS     int                   `json:"write_timeout_ms"`
 	ReadTimeoutMS      int                   `json:"read_timeout_ms"`
 	BirthTimeoutMS     int                   `json:"birth_timeout_ms"`
+	ActionTimeoutMS    int                   `json:"action_timeout_ms,omitempty"`
 	MaxHeldBytes       int                   `json:"max_held_bytes"`
 	WorldFacts         ActorPeerDirectLimits `json:"world_threat_facts_limits"`
 	Zones              []RuntimeAssignment   `json:"zones"`
@@ -64,7 +66,10 @@ type RuntimeTicket struct {
 type RuntimeControl struct {
 	Command string `json:"command"`
 	RuntimeTicket
-	Slot *int `json:"slot,omitempty"`
+	Slot          *int               `json:"slot,omitempty"`
+	ActorRef      *entity.GoActorRef `json:"actor_ref,omitempty"`
+	MoveBodyHex   *string            `json:"move_body_hex,omitempty"`
+	RemoveDelayMS *int32             `json:"remove_delay_ms,omitempty"`
 }
 
 func strictRuntimeJSON(data []byte, limit int, target any) error {
@@ -98,7 +103,10 @@ func (m RuntimeMapping) valid() bool {
 func (t RuntimeTicket) ownerTicket() runtimeowner.Ticket {
 	return runtimeowner.Ticket{ZoneID: t.ZoneID, NormalInstanceID: t.NormalInstanceID,
 		ActorInstanceID: t.ActorInstanceID, Generation: t.Generation,
-		ControlSerial: t.ControlSerial, ActorEpoch: t.ActorEpoch}
+		ControlSerial: t.ControlSerial, ActorEpoch: t.ActorEpoch,
+		RuntimeWorldID: t.RuntimeWorldID, TransformInstanceID: t.TransformInstanceID,
+		SpatialZoneID: t.SpatialZoneID, WorldSpawnRouteInstanceID: t.WorldSpawnRouteInstanceID,
+		NormalSessionID: t.NormalSessionID}
 }
 
 func requireRuntimeFields(data []byte, ticket bool) error {
@@ -135,8 +143,12 @@ func decodeRuntimeConfig(data []byte) (c RuntimeConfig, err error) {
 		}
 	}
 	bad := func() (RuntimeConfig, error) { return c, errors.New("invalid explicit Zone runtime lab configuration") }
-	if c.Profile != ZoneRuntimeProfile || !runtimeEndpoint(c.NormalEndpoint) || !runtimeEndpoint(c.ActorEndpoint) ||
+	if (c.Profile != ZoneRuntimeProfile && c.Profile != ZoneActionsProfile) || !runtimeEndpoint(c.NormalEndpoint) || !runtimeEndpoint(c.ActorEndpoint) ||
 		c.NormalEndpoint == c.ActorEndpoint || len(c.Zones) < 1 || len(c.Zones) > 32 || c.Catalog.Path == "" {
+		return bad()
+	}
+	if (c.Profile == ZoneRuntimeProfile && c.ActionTimeoutMS != 0) ||
+		(c.Profile == ZoneActionsProfile && (c.ActionTimeoutMS < 1 || c.ActionTimeoutMS > 3600000)) {
 		return bad()
 	}
 	h, e := hex.DecodeString(c.Catalog.SHA256)
@@ -156,6 +168,11 @@ func decodeRuntimeConfig(data []byte) (c RuntimeConfig, err error) {
 	normalKeys, actorKeys := map[[2]uint32]bool{}, map[[2]uint32]bool{}
 	for _, z := range c.Zones {
 		nk, ak := [2]uint32{uint32(z.ZoneID), z.NormalInstanceID}, [2]uint32{uint32(z.ZoneID), z.ActorInstanceID}
+		if c.Profile == ZoneActionsProfile && (z.RuntimeWorldID == 0 ||
+			z.TransformInstanceID != z.RuntimeWorldID || z.WorldSpawnRouteInstanceID != z.RuntimeWorldID ||
+			(z.NormalInstanceID != 0 && z.NormalInstanceID != z.RuntimeWorldID)) {
+			return bad()
+		}
 		if !z.RuntimeMapping.valid() || normalKeys[nk] || actorKeys[ak] || z.Capacity < 1 || z.Capacity > 10000 ||
 			len(z.Spawns) < 1 || len(z.Spawns) > entity.MaxLabActors || len(z.Spawns) > z.Capacity {
 			return bad()
@@ -174,10 +191,47 @@ func decodeRuntimeControl(data []byte) (c RuntimeControl, err error) {
 	}
 	if !c.RuntimeMapping.valid() || c.Generation == 0 || c.Generation > wire.GoActorMaxCounter ||
 		c.ControlSerial == 0 || c.ControlSerial > wire.GoActorMaxCounter || c.ActorEpoch == 0 || c.ActorEpoch > wire.GoActorMaxCounter ||
-		(c.Command != "activate" && c.Command != "request_birth") ||
-		(c.Command == "activate" && c.Slot != nil) ||
-		(c.Command == "request_birth" && (c.Slot == nil || *c.Slot < 0 || *c.Slot >= entity.MaxLabActors)) {
+		!validRuntimeControlPayload(c) {
 		err = errors.New("invalid explicit Zone runtime control command")
 	}
 	return
+}
+
+func validRuntimeControlPayload(c RuntimeControl) bool {
+	action := c.Command == "request_move" || c.Command == "request_remove"
+	if !action {
+		return c.ActorRef == nil && c.MoveBodyHex == nil && c.RemoveDelayMS == nil &&
+			((c.Command == "activate" && c.Slot == nil) ||
+				(c.Command == "request_birth" && c.Slot != nil && *c.Slot >= 0 && *c.Slot < entity.MaxLabActors))
+	}
+	if c.Slot != nil || c.ActorRef == nil {
+		return false
+	}
+	r := *c.ActorRef
+	if r.ID == 0 || r.ID > 0xffffff || r.Kind != wire.GoActorNPC || r.Epoch != c.ActorEpoch ||
+		r.ZoneID != c.ZoneID || r.InstanceID != c.ActorInstanceID ||
+		r.WorldToken == 0 || r.WorldToken > wire.GoActorMaxCounter ||
+		r.Generation == 0 || r.Generation > wire.GoActorMaxCounter ||
+		r.LocalSession == 0 || r.LocalSession > wire.GoActorMaxCounter {
+		return false
+	}
+	if c.Command == "request_remove" {
+		return c.MoveBodyHex == nil && c.RemoveDelayMS != nil
+	}
+	if c.MoveBodyHex == nil || c.RemoveDelayMS != nil || len(*c.MoveBodyHex) != 80 {
+		return false
+	}
+	m, err := c.unitMove()
+	return err == nil && m.ID == r.ID
+}
+
+func (c RuntimeControl) unitMove() (wire.UnitMove, error) {
+	if c.MoveBodyHex == nil {
+		return wire.UnitMove{}, errors.New("explicit original movement body required")
+	}
+	b, err := hex.DecodeString(*c.MoveBodyHex)
+	if err != nil || len(b) != 40 {
+		return wire.UnitMove{}, errors.New("movement body must be exactly 40 bytes")
+	}
+	return wire.DecodeZoneActionMoveBody(b)
 }

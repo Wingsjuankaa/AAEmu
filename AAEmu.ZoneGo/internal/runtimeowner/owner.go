@@ -31,21 +31,23 @@ const (
 // Ticket is supplied by trusted paired provisioning, not inferred from IP,
 // ordinal or equality of native Join and H4 runtime instance numbers.
 type Ticket struct {
-	ZoneID                                int32
-	NormalInstanceID, ActorInstanceID     uint32
-	Generation, ControlSerial, ActorEpoch uint64
+	ZoneID                                                                                         int32
+	NormalInstanceID, ActorInstanceID                                                              uint32
+	Generation, ControlSerial, ActorEpoch                                                          uint64
+	RuntimeWorldID, TransformInstanceID, SpatialZoneID, WorldSpawnRouteInstanceID, NormalSessionID uint32
 }
 type Options struct {
-	Ticket       Ticket
-	Request, Ack wire.GoActorHello
-	Capacity     int
-	Content      *entity.Content
-	Spawns       []entity.Spawn
-	SpawnContext entity.SpawnContext
-	WorldFacts   aggro.WorldThreatFactsLimitsLab
-	BirthTimeout time.Duration
-	MaxHeldBytes int
-	Diagnostics  bool
+	Ticket        Ticket
+	Request, Ack  wire.GoActorHello
+	Capacity      int
+	Content       *entity.Content
+	Spawns        []entity.Spawn
+	SpawnContext  entity.SpawnContext
+	WorldFacts    aggro.WorldThreatFactsLimitsLab
+	BirthTimeout  time.Duration
+	ActionTimeout time.Duration
+	MaxHeldBytes  int
+	Diagnostics   bool
 }
 type Summary struct {
 	Ticket                          Ticket
@@ -66,14 +68,16 @@ type WorldFactionNotice struct {
 	TemporaryRaw        uint8
 }
 type Step struct {
-	WorldNotice    WorldFactionNotice
-	HasWorldNotice bool
-	Outbound       Outbound
-	HasOutbound    bool
-	Actor          actorpeer.EngineStep
-	Bootstrap      bootstrap.Summary
-	Kind           string
-	CloseBoth      bool
+	ActionAck                    wire.ZoneActionAck
+	HasActionAck, ActionReplayed bool
+	WorldNotice                  WorldFactionNotice
+	HasWorldNotice               bool
+	Outbound                     Outbound
+	HasOutbound                  bool
+	Actor                        actorpeer.EngineStep
+	Bootstrap                    bootstrap.Summary
+	Kind                         string
+	CloseBoth                    bool
 }
 type birth struct {
 	active, normal bool
@@ -92,11 +96,24 @@ type Owner struct {
 	timeout, now        time.Duration
 	maxHeld, held       int
 	diagnostics, closed bool
+	actions             bool
+	actionTimeout       time.Duration
+	actionSequence      uint64
+	actionPending       pendingAction
+	actionLast          wire.ZoneActionAck
+	actionLastValid     bool
 }
 
 func New(o Options) (*Owner, error) {
 	t := o.Ticket
-	if t.ZoneID <= 0 || t.Generation == 0 || t.Generation > wire.GoActorMaxCounter || t.ControlSerial == 0 || t.ControlSerial > wire.GoActorMaxCounter || t.ActorEpoch == 0 || t.ActorEpoch != o.Ack.Epoch || t.ActorInstanceID == math.MaxUint32 || o.Capacity < 1 || o.Capacity > 10000 || len(o.Spawns) == 0 || len(o.Spawns) > o.Capacity || o.BirthTimeout < time.Millisecond || o.BirthTimeout > time.Hour || o.MaxHeldBytes < 1 || o.MaxHeldBytes > 16<<20 || o.Request.Profile != wire.GoActorProfileWorldStateV4 || o.Request.ZoneID != t.ZoneID || o.Request.InstanceID != t.ActorInstanceID {
+	if t.ZoneID <= 0 || t.Generation == 0 || t.Generation > wire.GoActorMaxCounter || t.ControlSerial == 0 || t.ControlSerial > wire.GoActorMaxCounter || t.ActorEpoch == 0 || t.ActorEpoch != o.Ack.Epoch || t.ActorInstanceID == math.MaxUint32 || o.Capacity < 1 || o.Capacity > 10000 || len(o.Spawns) == 0 || len(o.Spawns) > o.Capacity || o.BirthTimeout < time.Millisecond || o.BirthTimeout > time.Hour || o.MaxHeldBytes < 1 || o.MaxHeldBytes > 16<<20 || !o.Request.Profile.SupportsWorldState() || o.Request.ZoneID != t.ZoneID || o.Request.InstanceID != t.ActorInstanceID {
+		return nil, ErrOwner
+	}
+	if o.Request.Profile.SupportsWorldActions() {
+		if t.actionTicket().Validate() != nil || o.ActionTimeout < time.Millisecond || o.ActionTimeout > time.Hour {
+			return nil, ErrOwner
+		}
+	} else if o.ActionTimeout != 0 {
 		return nil, ErrOwner
 	}
 	pool, err := entity.NewGoNPCSlotPool(o.Content, o.Spawns, o.SpawnContext)
@@ -107,7 +124,7 @@ func New(o Options) (*Owner, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Owner{ticket: t, boot: bootstrap.New(), engine: engine, pool: pool, births: make([]birth, len(o.Spawns)), contexts: make(map[uint32]time.Duration), timeout: o.BirthTimeout, maxHeld: o.MaxHeldBytes, diagnostics: o.Diagnostics}, nil
+	return &Owner{ticket: t, boot: bootstrap.New(), engine: engine, pool: pool, births: make([]birth, len(o.Spawns)), contexts: make(map[uint32]time.Duration), timeout: o.BirthTimeout, maxHeld: o.MaxHeldBytes, diagnostics: o.Diagnostics, actions: o.Request.Profile.SupportsWorldActions(), actionTimeout: o.ActionTimeout}, nil
 }
 func (o *Owner) Summary() Summary {
 	if o == nil {
@@ -135,6 +152,9 @@ func (o *Owner) Close() {
 		return
 	}
 	o.closed = true
+	o.actionPending = pendingAction{}
+	o.actionLast = wire.ZoneActionAck{}
+	o.actionLastValid = false
 	o.engine.Close()
 	clear(o.births)
 	clear(o.contexts)
@@ -163,6 +183,10 @@ func (o *Owner) check(t Ticket, now time.Duration) error {
 		return ErrOwner
 	}
 	o.now = now
+	if o.actionPending.active && now >= o.actionPending.deadline {
+		o.Close()
+		return fmt.Errorf("%w: action timeout", ErrOwner)
+	}
 	for _, b := range o.births {
 		if b.active && now >= b.deadline {
 			o.Close()
@@ -279,6 +303,9 @@ func (o *Owner) Handle(t Ticket, side Side, frame wire.Frame, now time.Duration)
 	}
 	if side != SideActor {
 		return step, ErrOwner
+	}
+	if frame.Opcode == wire.ZoneActionAckOpcode {
+		return o.actionAck(frame)
 	}
 	if frame.Opcode == 2 {
 		return o.snapshot(frame, false)

@@ -41,7 +41,7 @@ public sealed partial class GoPrivateActorFrontend
         private void InitializeDirect()
         {
             if (_front._directory.Profile == GoActorProfile.WorldDirectV2) { _threat = new(); _directCancellation = new(); }
-            else if (_front._directory.Profile is GoActorProfile.WorldThreatFactsV3 or GoActorProfile.WorldStateV4) _directCancellation = new();
+            else if (GoActorProfiles.WorldFacts(_front._directory.Profile)) _directCancellation = new();
         }
         private Task<T> Enqueue<T>(Func<Task<T>> action)
         {
@@ -78,7 +78,7 @@ public sealed partial class GoPrivateActorFrontend
         private GoActorContext Current(GoWorldDirectLifeHandle life, bool allowWithdrawing = false)
         {
             Require(life.Assignment);
-            if (life.Assignment.Profile is not (GoActorProfile.WorldDirectV2 or GoActorProfile.WorldThreatFactsV3 or GoActorProfile.WorldStateV4) || !_peer!.TryGetActor(life.ObjId, out var a) || a.Status != GoActorLeaseStatus.Live || a.Acknowledged is not { } c || c.Token != life.Token || c.ActorKind != life.Kind || c.BodySha256 != life.SnapshotSha256 ||
+            if (!GoActorProfiles.Queued(life.Assignment.Profile) || !_peer!.TryGetActor(life.ObjId, out var a) || a.Status != GoActorLeaseStatus.Live || a.Acknowledged is not { } c || c.Token != life.Token || c.ActorKind != life.Kind || c.BodySha256 != life.SnapshotSha256 ||
                 (!allowWithdrawing && _withdrawing.Contains(life)))
                 throw new GoPrivateActorClosedException("V2 life no longer current/published");
             if (!(allowWithdrawing && _withdrawing.Contains(life)) &&

@@ -1,0 +1,123 @@
+package runtimeowner
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
+	"math"
+	"time"
+)
+
+type pendingAction struct {
+	active   bool
+	deadline time.Duration
+	request  wire.ZoneActionRequest
+	digest   [32]byte
+}
+
+func (t Ticket) actionTicket() wire.ZoneActionTicket {
+	return wire.ZoneActionTicket{ZoneID: t.ZoneID, NormalInstanceID: t.NormalInstanceID, ActorInstanceID: t.ActorInstanceID, RuntimeWorldID: t.RuntimeWorldID, TransformInstanceID: t.TransformInstanceID, SpatialZoneID: t.SpatialZoneID, WorldSpawnRouteInstanceID: t.WorldSpawnRouteInstanceID, NormalSessionID: t.NormalSessionID, Generation: t.Generation, ControlSerial: t.ControlSerial, ActorEpoch: t.ActorEpoch}
+}
+
+// RequestMove plans from the existing full-life observation. ACK never writes it.
+func (o *Owner) RequestMove(t Ticket, ref entity.GoActorRef, move wire.UnitMove, now time.Duration) (wire.Frame, error) {
+	return o.requestAction(t, ref, wire.ZoneActionMove, move, 0, now)
+}
+func (o *Owner) RequestRemove(t Ticket, ref entity.GoActorRef, delayMilliseconds int32, now time.Duration) (wire.Frame, error) {
+	return o.requestAction(t, ref, wire.ZoneActionRemove, wire.UnitMove{}, delayMilliseconds, now)
+}
+func (o *Owner) requestAction(t Ticket, ref entity.GoActorRef, kind wire.ZoneActionKind, move wire.UnitMove, delay int32, now time.Duration) (wire.Frame, error) {
+	if err := o.check(t, now); err != nil {
+		return wire.Frame{}, err
+	}
+	if o.actionSequence == wire.GoActorMaxCounter {
+		o.Close()
+		return wire.Frame{}, ErrOwner
+	}
+	if !o.actions || !o.boot.Complete() || o.actionPending.active || now > time.Duration(math.MaxInt64)-o.actionTimeout {
+		return wire.Frame{}, ErrOwner
+	}
+	a, ok := o.engine.Lookup(ref.ID)
+	if !ok || a.Ref != ref || ref.Kind != wire.GoActorNPC {
+		return wire.Frame{}, fmt.Errorf("%w: exact current action life required", ErrOwner)
+	}
+	life := wire.WorldThreatLife{Token: a.Context.Token, ID: a.Ref.ID, Kind: a.Ref.Kind, SnapshotSHA256: a.Context.SnapshotSHA256}
+	req := wire.ZoneActionRequest{Ticket: t.actionTicket(), Sequence: o.actionSequence + 1, Kind: kind, Life: life, Move: move, RemoveDelayMilliseconds: delay}
+	if kind == wire.ZoneActionMove {
+		obs, present := o.engine.Observation(ref)
+		if !present {
+			return wire.Frame{}, fmt.Errorf("%w: action baseline absent", ErrOwner)
+		}
+		req.BaselineRevision = obs.WorldStateRevision
+		var err error
+		req.BaselineDigest, err = wire.ZoneActionBaselineDigest(t.ActorEpoch, t.ZoneID, t.ActorInstanceID, life, obs.WorldStateRevision, obs.State)
+		if err != nil {
+			return wire.Frame{}, err
+		}
+	}
+	encoded, err := wire.EncodeZoneActionRequest(req)
+	if err != nil {
+		return wire.Frame{}, err
+	}
+	// Freeze exactly the quantized body sent to World, not the unencoded float input.
+	req, err = wire.DecodeZoneActionRequest(encoded[:])
+	if err != nil {
+		return wire.Frame{}, err
+	}
+	o.actionSequence = req.Sequence
+	o.actionPending = pendingAction{active: true, deadline: now + o.actionTimeout, request: req, digest: sha256.Sum256(encoded[:])}
+	return wire.Frame{Opcode: wire.ZoneActionRequestOpcode, Body: encoded[:]}, nil
+}
+func actionAckEqual(a, b wire.ZoneActionAck) bool {
+	x, e := wire.EncodeZoneActionAck(a)
+	if e != nil {
+		return false
+	}
+	y, e := wire.EncodeZoneActionAck(b)
+	return e == nil && x == y
+}
+func (o *Owner) actionAck(frame wire.Frame) (Step, error) {
+	var st Step
+	if !o.actions {
+		return st, ErrOwner
+	}
+	ack, err := wire.DecodeZoneActionAck(frame.Body)
+	if err != nil {
+		return st, err
+	}
+	if ack.Ticket != o.ticket.actionTicket() {
+		return st, fmt.Errorf("%w: action ACK ticket", ErrOwner)
+	}
+	if o.actionLastValid && actionAckEqual(ack, o.actionLast) {
+		return Step{Kind: "action_ack", ActionAck: ack, HasActionAck: true, ActionReplayed: true}, nil
+	}
+	p := o.actionPending
+	r := p.request
+	if !p.active || ack.Sequence != r.Sequence || ack.Kind != r.Kind || ack.Life != r.Life || ack.RequestSHA256 != p.digest || ack.BaselineRevision != r.BaselineRevision || ack.BaselineDigest != r.BaselineDigest {
+		return st, fmt.Errorf("%w: action ACK does not match pending", ErrOwner)
+	}
+	if ack.Kind == wire.ZoneActionRemove && r.RemoveDelayMilliseconds > 0 && ack.Status != wire.ZoneActionRejectedBeforeCommit {
+		return st, fmt.Errorf("%w: delayed Remove must reject before commit", ErrOwner)
+	}
+	if ack.Kind == wire.ZoneActionRemove && ack.Status == wire.ZoneActionApplied {
+		if current, ok := o.engine.Lookup(r.Life.ID); ok && current.Context.Token == r.Life.Token && current.Context.SnapshotSHA256 == r.Life.SnapshotSHA256 {
+			return st, fmt.Errorf("%w: RemoveApplied before RETIRE", ErrOwner)
+		}
+	}
+	// Correlate only with frozen pending; ID may already name a newer life.
+	// Never mutate actors/observations/facts or free a slot from an action ACK.
+	o.actionPending = pendingAction{}
+	o.actionLast = ack
+	o.actionLastValid = true
+	return Step{Kind: "action_ack", ActionAck: ack, HasActionAck: true}, nil
+}
+
+// ActionDeadline is the existing monotonic pending deadline, not another timer.
+// The transport must clamp every blocking write while an action is in flight.
+func (o *Owner) ActionDeadline() (time.Duration, bool) {
+	if o == nil || o.closed || !o.actionPending.active {
+		return 0, false
+	}
+	return o.actionPending.deadline, true
+}

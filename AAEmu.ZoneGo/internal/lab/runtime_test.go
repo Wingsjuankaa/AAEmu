@@ -127,10 +127,15 @@ func runtimeNPCBody(t testing.TB) []byte {
 
 func TestRuntimeTCPActivationBarrierRoutingAndPeerLoss(t *testing.T) {
 	for _, scenario := range []struct {
-		name                                                string
-		actorFirst, observerPanic, closedPanic, ownDeadline bool
+		name                                                         string
+		actorFirst, observerPanic, closedPanic, ownDeadline, actions bool
 	}{
-		{"normal-first-control-EOF", false, false, false, false}, {"actor-first-normal-EOF", true, false, false, false}, {"observer-panic-after-ACK", true, true, false, false}, {"observer-panic-during-cancelled-close", false, false, true, false}, {"bounded-run-with-controller-open", false, false, false, true},
+		{name: "normal-first-control-EOF"},
+		{name: "actor-first-normal-EOF", actorFirst: true},
+		{name: "observer-panic-after-ACK", actorFirst: true, observerPanic: true},
+		{name: "observer-panic-during-cancelled-close", closedPanic: true},
+		{name: "bounded-run-with-controller-open", ownDeadline: true},
+		{name: "H5-actions-routing-with-controller-open", ownDeadline: true, actions: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			actorFirst := scenario.actorFirst
@@ -145,6 +150,9 @@ func TestRuntimeTCPActivationBarrierRoutingAndPeerLoss(t *testing.T) {
 			}
 			defer actorListener.Close()
 			c := runtimeTestConfig()
+			if scenario.actions {
+				c = actionsTestConfig()
+			}
 			c.NormalEndpoint = normalListener.Addr().String()
 			c.ActorEndpoint = actorListener.Addr().String()
 			path := filepath.Join(t.TempDir(), "runtime.json")
@@ -241,6 +249,10 @@ func TestRuntimeTCPActivationBarrierRoutingAndPeerLoss(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if (scenario.actions && (hello.Profile != wire.GoActorProfileWorldActionsV5 || hello.Features != wire.GoActorWorldActionsFeaturesV5)) ||
+				(!scenario.actions && (hello.Profile != wire.GoActorProfileWorldStateV4 || hello.Features != wire.GoActorWorldStateFeaturesV4)) {
+				t.Fatal("runtime selected an implicit action profile", hello)
+			}
 			hello.Kind, hello.Epoch = 2, 77
 			ack, err := wire.EncodeGoActorHello(hello)
 			if err != nil {
@@ -307,6 +319,37 @@ func TestRuntimeTCPActivationBarrierRoutingAndPeerLoss(t *testing.T) {
 				committed := wait("birth_committed")
 				if committed.Summary.Actors.NPCs != 1 || committed.Summary.PendingBirths != 0 || committed.Summary.HeldBytes != 0 || committed.GameplayReady {
 					t.Fatal(committed)
+				}
+				if committed.Profile != c.Profile || committed.Actor == nil || !committed.Actor.HasActor {
+					t.Fatal("missing negotiated profile/full local actor reference", committed)
+				}
+				ref := committed.Actor.Actor.Ref
+				delay := int32(1)
+				send(RuntimeControl{Command: "request_remove", RuntimeTicket: ticket, ActorRef: &ref, RemoveDelayMS: &delay})
+				if !scenario.actions {
+					wait("control_rejected")
+					noFrame(actor) // H4 does not gain actions from the new JSON decoder.
+				} else {
+					actionFrame := read(actor)
+					action, e := wire.DecodeZoneActionRequest(actionFrame.Body)
+					if e != nil || actionFrame.Opcode != wire.ZoneActionRequestOpcode || action.Life.ID != npc.ID ||
+						action.Life.Token != birth.Token || action.Ticket.NormalInstanceID != 0 ||
+						action.Ticket.RuntimeWorldID != 7 || action.Ticket.WorldSpawnRouteInstanceID != 7 ||
+						action.RemoveDelayMilliseconds != 1 || action.Sequence != 1 {
+						t.Fatal("action not routed through the provisioned H5 peer", action, e)
+					}
+					ack := wire.ZoneActionAck{Ticket: action.Ticket, Sequence: action.Sequence, Kind: action.Kind,
+						Life: action.Life, RequestSHA256: sha256.Sum256(actionFrame.Body), Status: wire.ZoneActionRejectedBeforeCommit}
+					ackBody, e := wire.EncodeZoneActionAck(ack)
+					if e != nil {
+						t.Fatal(e)
+					}
+					write(actor, wire.Frame{Opcode: wire.ZoneActionAckOpcode, Body: ackBody[:]})
+					ackEvent := wait("action_ack")
+					if ackEvent.ActionAck == nil || *ackEvent.ActionAck != ack || ackEvent.Summary.Actors.NPCs != 1 {
+						t.Fatal("action ACK failed to correlate without retiring NPC", ackEvent)
+					}
+					noFrame(normal) // Actions never escape onto the ID-only normal stream.
 				}
 				noFrame(normal) // H4-first completion on normal must reply to ACTOR only.
 				if scenario.ownDeadline {

@@ -83,7 +83,7 @@ func (p *GoNPCSlotPool) close() {
 // NewGoActorSessionWithNPCSlots selects the reusable policy explicitly. The
 // legacy Registry-backed constructor and H1/H2/H3 behavior are unchanged.
 func NewGoActorSessionWithNPCSlots(request, ack wire.GoActorHello, capacity int, pool *GoNPCSlotPool) (*GoActorSession, error) {
-	if request.Profile != wire.GoActorProfileWorldStateV4 || pool == nil || pool.claimed || pool.closed ||
+	if !request.Profile.SupportsWorldState() || pool == nil || pool.claimed || pool.closed ||
 		len(pool.states) == 0 || len(pool.states) > capacity {
 		return nil, goSessionBad("fresh H4 reusable NPC slots required")
 	}

@@ -1,0 +1,195 @@
+#nullable enable
+using AAEmu.Game.Models.Game.NPChar;
+using AAEmu.Game.Models.Game.Units;
+using AAEmu.World.Core.Relay;
+
+namespace AAEmu.World.Core.Relay.GoActors;
+
+public sealed partial class GoZoneBackendOwner
+{
+    private IDisposable? _actionSubscription;
+    private TaskCompletionSource<GoZoneActionAck>? _actionCompletion;
+    private ulong _lastActionSequence;
+    private GoActorDigest _lastActionHash;
+    private GoZoneActionAck _lastActionAck;
+    private GoActorDigest _pendingActionHash;
+    private ulong _pendingActionSequence;
+
+    internal void AttachActionHandler()
+    {
+        if (Ticket.ActorAssignment.Profile != GoActorProfile.WorldActionsV5) return;
+        var registration = _directory.RegisterActionHandler(Ticket.ActorAssignment, ApplyActionAsync);
+        lock (_gate)
+        {
+            if (!_revoking && !_closed) { _actionSubscription = registration; return; }
+        }
+        registration.Dispose(); throw new InvalidOperationException("Backend revoked during action binding");
+    }
+    private void DisposeActionHandler()
+    {
+        IDisposable? registration; lock (_gate) { registration = _actionSubscription; _actionSubscription = null; }
+        registration?.Dispose();
+    }
+    public Task<GoZoneActionAck> ApplyActionAsync(GoZoneActionRequest request)
+    {
+        RequireCurrent();
+        if (Ticket.ActorAssignment.Profile != GoActorProfile.WorldActionsV5 || request.Ticket != GoZoneActionTicket.From(Ticket))
+            throw new GoActorProtocolException("action requires exact H5 backend ticket");
+        var encoded = GoZoneActionProtocolWire.EncodeRequest(request);
+        request = GoZoneActionProtocolWire.DecodeRequest(encoded); // A direct caller obeys exactly the same quantized wire contract.
+        var hash = GoActorDigest.Hash(encoded);
+        TaskCompletionSource<GoZoneActionAck> pending;
+        lock (_gate)
+        {
+            if (_revoking || _closed) throw new GoPrivateActorClosedException("action backend revoked");
+            if (_lastActionSequence != 0 && request.Sequence == _lastActionSequence)
+            {
+                if (hash != _lastActionHash) throw new GoActorProtocolException("action replay hash conflict");
+                return Task.FromResult(_lastActionAck);
+            }
+            if (_actionCompletion is { } active)
+            {
+                if (_pendingActionSequence == request.Sequence && _pendingActionHash == hash) return active.Task;
+                throw new GoActorProtocolException("action already pending");
+            }
+            if (_lastActionSequence == GoActorProtocolWire.MaxSequence || request.Sequence != _lastActionSequence + 1)
+                throw new GoActorProtocolException("action sequence must be exact next");
+            ExactBirthLocked(request);
+            pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            _actionCompletion = pending; _pendingActionSequence = request.Sequence; _pendingActionHash = hash;
+        }
+        try
+        {
+            _ = Enqueue(async () =>
+            {
+                try
+                {
+                    var result = await ExecuteActionAsync(request, hash).ConfigureAwait(false);
+                    lock (_gate)
+                    {
+                        if (_revoking || _closed) throw new GoPrivateActorClosedException("action backend lost before result");
+                        CacheActionLocked(request, hash, result);
+                        if (ReferenceEquals(_actionCompletion, pending)) { _actionCompletion = null; _pendingActionHash = default; _pendingActionSequence = 0; }
+                        pending.TrySetResult(result);
+                    }
+                }
+                catch (Exception e)
+                {
+                    lock (_gate)
+                    {
+                        if (ReferenceEquals(_actionCompletion, pending)) { _actionCompletion = null; _pendingActionHash = default; _pendingActionSequence = 0; }
+                        pending.TrySetException(e);
+                    }
+                    _ = pending.Task.Exception; throw;
+                }
+                finally
+                {
+                    lock (_gate)
+                        if (ReferenceEquals(_actionCompletion, pending)) { _actionCompletion = null; _pendingActionHash = default; _pendingActionSequence = 0; }
+                }
+            });
+        }
+        catch (Exception e)
+        {
+            lock (_gate) if (ReferenceEquals(_actionCompletion, pending)) _actionCompletion = null;
+            pending.TrySetException(e); _ = pending.Task.Exception; Revoke("action enqueue failed");
+        }
+        return pending.Task;
+    }
+    private Birth ExactBirthLocked(GoZoneActionRequest request)
+    {
+        if (!_births.TryGetValue(request.Life.ObjId, out var birth) || !birth.Live || birth.Retiring || birth.Npc == null ||
+            birth.Life.Token != request.Life.Token || birth.Life.Kind != request.Life.Kind || birth.Life.SnapshotSha256 != request.Life.SnapshotSha256 ||
+            birth.Life.Assignment != Ticket.ActorAssignment)
+            throw new GoActorProtocolException("action exact life no longer owned");
+        return birth;
+    }
+    private void ValidateActionUnit(Birth birth, Npc npc)
+    {
+        RequireCurrent();
+        lock (_gate)
+            if (!_births.TryGetValue(birth.Id, out var current) || !ReferenceEquals(current, birth) || !ReferenceEquals(birth.Npc, npc) || !birth.Live || birth.Retiring)
+                throw new GoActorProtocolException("action Unit/life changed");
+        if (npc.ObjId != birth.Id || !ReferenceEquals(npc.ParentWorld, _reservation.World) ||
+            !ReferenceEquals(_reservation.World.GetBaseUnit(birth.Id), npc) || npc.Transform == null ||
+            npc.ParentWorld.Id != Ticket.Mapping.RuntimeWorldId || npc.Transform.InstanceId != Ticket.Mapping.TransformInstanceId || npc.Transform.ZoneId != Ticket.Mapping.SpatialZoneId ||
+            !_directory.TryGetLive(Ticket.ActorAssignment.Endpoint, birth.Id, out var live) || live.Assignment != birth.Life.Assignment ||
+            live.Token != birth.Life.Token || live.Kind != birth.Life.Kind || live.SnapshotSha256 != birth.Life.SnapshotSha256)
+            throw new GoActorProtocolException("action exact runtime/life changed");
+    }
+    private static GoActorObservationValue CaptureActionObservation(Npc npc, GoZoneBackendMapping mapping)
+    {
+        var s = GameActorObservationLab.Capture(npc, new(mapping.RuntimeWorldId, mapping.TransformInstanceId, mapping.SpatialZoneId));
+        var flags = (s.Dead ? GoActorObservationFlags.Dead : 0) | (s.Visible ? GoActorObservationFlags.Visible : 0) |
+            (s.Stealth ? GoActorObservationFlags.Stealth : 0) | (s.NoFight ? GoActorObservationFlags.NoFight : 0) | (s.Returning ? GoActorObservationFlags.Returning : 0);
+        return new(s.Scope.RuntimeWorldId, 1, flags, s.Hp, s.Mp, s.Scale,
+            new(s.WorldPosition.X, s.WorldPosition.Y, s.WorldPosition.Z), new(s.WorldRotationRadians.X, s.WorldRotationRadians.Y, s.WorldRotationRadians.Z));
+    }
+    private static (GoActorObservationVector Position, sbyte X, sbyte Y, sbyte Z) CaptureActionPose(Npc npc)
+    {
+        // Caller has already checked exact identity and scheduler ownership.
+        // Guard the original recursive getter before considering a parented
+        // (unsupported) move; a cycle must not recurse into a stack overflow.
+        if (npc.Transform.Parent != null)
+            GameActorObservationLab.Capture(npc, new(npc.ParentWorld.Id, npc.Transform.InstanceId, npc.Transform.ZoneId));
+        var world = npc.Transform.World; var p = world.Position; var r = world.Rotation;
+        if (!float.IsFinite(p.X) || !float.IsFinite(p.Y) || !float.IsFinite(p.Z) || !float.IsFinite(r.X) || !float.IsFinite(r.Y) || !float.IsFinite(r.Z))
+            throw new GoActorProtocolException("no finite current pose for action response");
+        var (x, y, z) = world.ToRollPitchYawSBytesMovement(); return (new(p.X, p.Y, p.Z), x, y, z);
+    }
+    private GoZoneActionAck ActionAck(GoZoneActionRequest r, GoActorDigest hash, GoZoneActionStatus status,
+        GoActorObservationVector position = default, sbyte rx = 0, sbyte ry = 0, sbyte rz = 0)
+        => new(r.Kind, r.Ticket, r.Sequence, r.Life, hash, r.BaselineRevision, r.BaselineDigest, status,
+            status == GoZoneActionStatus.Applied ? (r.Kind == GoZoneActionKind.Move ? GoZoneActionEffects.WorldPoseCommitted : GoZoneActionEffects.RetireCompleted) : GoZoneActionEffects.None,
+            position, rx, ry, rz);
+    private void CacheActionLocked(GoZoneActionRequest request, GoActorDigest hash, GoZoneActionAck ack)
+    { _lastActionSequence = request.Sequence; _lastActionHash = hash; _lastActionAck = ack; }
+
+    private async Task<GoZoneActionAck> ExecuteActionAsync(GoZoneActionRequest request, GoActorDigest hash)
+    {
+        Birth birth; lock (_gate) birth = ExactBirthLocked(request);
+        var npc = birth.Npc!; GoZoneActionAck result = default; var retire = false;
+        await _reservation.DispatchWorld(() =>
+        {
+            ValidateActionUnit(birth, npc);
+            try
+            {
+                if (npc.GameActorLifeUnavailable) throw new GoActorProtocolException("action life is Ending/Ended");
+                if (request.Kind == GoZoneActionKind.Remove)
+                {
+                    if (request.RemoveDelayMs > 0) { result = ActionAck(request, hash, GoZoneActionStatus.RejectedBeforeCommit); return; }
+                    lock (_gate) birth.Retiring = true;
+                    retire = true; return;
+                }
+                var currentPose = CaptureActionPose(npc);
+                result = ActionAck(request, hash, GoZoneActionStatus.RejectedBeforeCommit, currentPose.Position, currentPose.X, currentPose.Y, currentPose.Z);
+                if (!MovementRelay.SupportsExactWorldUnitMove(npc) || request.BaselineRevision == 0 ||
+                    !_directory.TryGetActorObservationSync(birth.Life, out var sync) || sync.State != GoWorldThreatSyncState.Confirmed || sync.WorldStateRevision != request.BaselineRevision) return;
+                GoActorObservationValue sample;
+                try { sample = CaptureActionObservation(npc, Ticket.Mapping); }
+                catch (InvalidOperationException) { return; } // Unsupported physical state, finite response pose already captured.
+                var baseline = GoZoneActionProtocolWire.BaselineDigest(Ticket.ActorAssignment.Epoch, Ticket.ActorAssignment.Endpoint, request.Life, request.BaselineRevision, sample);
+                if (baseline != request.BaselineDigest) return;
+                ValidateActionUnit(birth, npc);
+                MovementRelay.ApplyExactWorldUnitMove(npc, request.Move, status =>
+                {
+                    ValidateActionUnit(birth, npc);
+                    var pose = CaptureActionPose(npc);
+                    result = ActionAck(request, hash, status, pose.Position, pose.X, pose.Y, pose.Z);
+                    lock (_gate)
+                    {
+                        if (_revoking || _closed) throw new GoPrivateActorClosedException("action lost owner during commit");
+                        CacheActionLocked(request, hash, result);
+                    }
+                });
+            }
+            finally { if (!retire) ValidateActionUnit(birth, npc); }
+        }).ConfigureAwait(false);
+        if (retire)
+        {
+            await RetireAsync(birth).ConfigureAwait(false); // Core receive remains free for its H4 RETIRE receipt.
+            result = ActionAck(request, hash, GoZoneActionStatus.Applied);
+        }
+        return result;
+    }
+}

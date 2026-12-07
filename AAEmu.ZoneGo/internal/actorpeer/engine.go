@@ -135,7 +135,7 @@ func (x *Engine) Apply(frame wire.Frame, diagnostics bool) (step EngineStep, err
 		return step, nil
 	}
 	if frame.Opcode == wire.ActorObservationOpcode {
-		if facts == nil || x.profile != wire.GoActorProfileWorldStateV4 {
+		if facts == nil || !x.profile.SupportsWorldState() {
 			return step, fmt.Errorf("%w: actor observations not negotiated", ErrProtocol)
 		}
 		snapshot, decodeErr := wire.DecodeActorObservation(frame.Body)
@@ -270,4 +270,12 @@ func (s EngineStep) ReplyID() uint32 {
 		return 0
 	}
 	return r.ID
+}
+
+// Observation resolves the same full local life in the existing state owner.
+func (x *Engine) Observation(ref entity.GoActorRef) (entity.GoActorObservationView, bool) {
+	if x == nil || x.facts == nil {
+		return entity.GoActorObservationView{}, false
+	}
+	return x.facts.Observation(ref)
 }

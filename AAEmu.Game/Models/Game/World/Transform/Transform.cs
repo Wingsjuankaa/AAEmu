@@ -47,6 +47,8 @@ public class Transform : IDisposable
     /// List of Child Transforms of this Transform
     /// </summary>
     public List<Transform> Children { get => _children; }
+    /// <summary>Readonly admission check; includes sticky children moved by FinalizeTransform.</summary>
+    public bool HasAttachedChildren => _children.Count != 0 || _stickyChildren.Count != 0;
     public Transform StickyParent { get => _stickyParentTransform; set => SetStickyParent(value); }
     /// <summary>
     /// List of Transforms that are linked to this object, but aren't direct children.

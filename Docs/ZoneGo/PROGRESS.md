@@ -2345,6 +2345,52 @@ Sigue pendiente el envelope de acciones por vida sobre este mismo owner, su
 integración con población/geometría, operación prolongada y comparación funcional
 de RAM/CPU. El objetivo completo sigue en progreso.
 
+## Incremento67: movimiento y retirada por vida en el mismo owner
+
+H5 es un protocolo privado nuevo y explícito, conservando los formatos H1–H4.
+El [contrato](go-zone-actions-contract.v1.md), el
+[control del worker](go-zone-actions-transports-lab.v1.md), el
+[aplicador World](go-zone-actions-world-lab.v1.md) y la
+[prueba conectada](go-zone-actions-probe-lab.v1.md) fijan el alcance.
+No añade otro registro NPC ni32 bytes por actor para un hash; calcula el baseline
+desde la observación existente y conserva un pending y un resultado por owner.
+
+Pasan203 pruebas Go sin omisiones, vet y compilación Linux;84 fuzz están
+registrados. La revisión encontró y corrigió el plazo de escrituras bloqueadas:
+acción, RETIRE receipt y heartbeat respetan el mismo ActionDeadline. Las campañas
+de180855 y14 casos pertenecen a fuentes anteriores a los dos últimos ajustes
+documentados, no se presentan como campañas actuales del build integrado.
+
+El SDK conjunto pasa316 comprobaciones:223 del recorrido positivo, que incluyen
+159 de wire y las pruebas controladas H1–H4, más93 de diez modos negativos.
+Usa11 procesos Go secuenciales,494 frames y322 eventos. C# compila con0 errores
+y157 avisos (153 del baseline y4 del Tool). El primer intento fallido queda
+preservado: la instrumentación accedía a coordenadas privadas de Region; usa
+ahora su Id público y el resolver original, sin modificar el producto por ello.
+
+Se prueban mappings normal0/runtime7/spawnRoute7 y normal8/runtime8. La fábrica
+original crea tres vidas en el recorrido positivo; Move WORLD cruza una región,
+Stop se envía una vez y
+el idle repetido se suprime. Sólo recibe movimiento el cliente de captura
+pintado y Ready. Replay no repite efectos; baseline viejo/ausente, ticket
+incorrecto, replay conflictivo, movimiento legacy, fallos de transporte y los
+killswitch producen los resultados documentados. RETIRE progresa mientras la
+acción espera; reutilizar el ID no concede autoridad a la referencia anterior.
+
+El checker independiente compara siete requests con siete ACK por multiset de
+SHA, reconstruye siete baselines desde observaciones confirmadas y comprueba
+tres pares completos de cuerpos por scope/hash. Contrasta región/AOI en los
+registros World y la secuencia causal de la observación nueva antes de rechazar
+el request retenido. No convierte mensajes repetidos en nuevos commits.
+
+Pump entre acciones es el flujo del controlador; el gate comprueba revisión
+confirmada y State48 actual. Si State48 permanece idéntico, la muestra puede
+seguir siendo válida: no hay un contador de consumo adicional por NPC. La prueba
+usa transportes de captura y un dispatcher serial inyectado, con hold de ObjID0ms;
+no acepta el hold normal60s, todos los interleavings, cliente retail ni scheduler
+productivo. Continúan abiertos AI, integración con población/geometría y el
+A/B funcional de RAM/CPU. El objetivo completo sigue en progreso.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

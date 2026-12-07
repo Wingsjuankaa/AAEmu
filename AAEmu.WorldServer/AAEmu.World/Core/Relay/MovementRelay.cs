@@ -25,7 +25,7 @@ namespace AAEmu.World.Core.Relay;
 /// CSMoveUnit → WZUnitMovement and ZWUnitMovements → SCUnitMovements.
 /// Local Zone positions are converted at the boundary when local-wire mode is enabled.
 /// </summary>
-public class MovementRelay
+public partial class MovementRelay
 {
     private static Logger Logger { get; } = LogManager.GetCurrentClassLogger();
     private const int ScMaxUnits = 400;
@@ -770,58 +770,7 @@ public class MovementRelay
                 return;
 
             // SCUnitMovements max 400 — split if needed (zone buffer holds up to 1000).
-            var sentClients = 0;
-            WorldIntegration.ForEachReadyConnection((connection, character) =>
-            {
-                try
-                {
-                    // A client integrates its own character locally and reports the finished state
-                    // through CSMoveUnit, so the zone's copy of it is not streamed back.
-                    //
-                    // The vehicle it steers is only suppressed for the wheeled types (2 and 3), where
-                    // VehicleMoveType carries the position the client itself authored and echoing the
-                    // zone's copy would fight it. A ship is the opposite: ShipRequestMoveType holds
-                    // nothing but throttle and steering, so the driver has asked the server where the
-                    // hull goes and has no answer until the Ship body comes back. Filtering type 4
-                    // here leaves the helm live and the boat motionless for whoever is steering it.
-                    var ownObjId = character.ObjId;
-                    var drivenObjId = DrivenSlaveObjId(character);
-
-                    var visible = entries
-                        .Where(entry => entry.BcId != ownObjId)
-                        .Where(entry => entry.BcId != drivenObjId || !IsClientAuthoredVehicleMove(entry.Type))
-                        .Where(entry => WorldIntegration.IsStreamedUnitForClient(character, entry.BcId))
-                        .ToList();
-
-                    if (tracedZ != null)
-                    {
-                        foreach (var (bcId, z) in tracedZ)
-                        {
-                            NpcHeightDiagnostics.RecordRelay(
-                                bcId, character.Name, z, visible.Any(entry => entry.BcId == bcId));
-                        }
-                    }
-
-                    if (visible.Count == 0)
-                        return;
-
-                    for (var offset = 0; offset < visible.Count; offset += ScMaxUnits)
-                    {
-                        var n = Math.Min(ScMaxUnits, visible.Count - offset);
-                        var sc = new PacketStream();
-                        sc.Write((ushort)n);
-                        for (var j = 0; j < n; j++)
-                            sc.Write(visible[offset + j].Body, false);
-                        connection.SendPacket(new SCOpaquePacket(SCOffsets.SCUnitMovementsPacket, sc.GetBytes()));
-                    }
-
-                    sentClients++;
-                }
-                catch (Exception ex)
-                {
-                    Logger.Warn(ex, "ZWUnitMovements relay failed for connection {0}", connection.Id);
-                }
-            });
+            var sentClients = FanoutMovementEntries(entries, tracedZ, null);
 
             if (_relayLog < 5 || _relayLog % 200 == 0)
             {

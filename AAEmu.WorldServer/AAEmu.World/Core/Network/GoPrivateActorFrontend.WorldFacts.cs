@@ -48,7 +48,7 @@ public sealed partial class GoPrivateActorFrontend
             return Run(actions =>
             {
                 Require(owner.Assignment);
-                if (_ticket.Profile is not (GoActorProfile.WorldThreatFactsV3 or GoActorProfile.WorldStateV4)) throw new GoActorProtocolException("facts require H3/H4");
+                if (!GoActorProfiles.WorldFacts(_ticket.Profile)) throw new GoActorProtocolException("facts require H3/H4");
                 Current(owner);
                 if (!_factsBooks.TryGetValue(owner, out var book))
                 {
@@ -109,7 +109,7 @@ public sealed partial class GoPrivateActorFrontend
         }
         private void WorldFactsAck(ReadOnlySpan<byte> body, List<Action> actions)
         {
-            if (_ticket.Profile is not (GoActorProfile.WorldThreatFactsV3 or GoActorProfile.WorldStateV4) || !_ready) throw new GoActorProtocolException("facts ACK outside H3/H4 ready phase");
+            if (!GoActorProfiles.WorldFacts(_ticket.Profile) || !_ready) throw new GoActorProtocolException("facts ACK outside H3/H4 ready phase");
             var ack = GoWorldThreatFactsProtocolWire.DecodeWorldThreatAck(body);
             var owner = FactsHandle(ack.Owner);
             // A repeated last ACK can be queued in TCP when the next full
@@ -157,13 +157,13 @@ public sealed partial class GoPrivateActorFrontend
         }
         private void WithdrawWorldFacts(GoWorldDirectLifeHandle life, List<Action> actions)
         {
-            if (_ticket.Profile is not (GoActorProfile.WorldThreatFactsV3 or GoActorProfile.WorldStateV4)) return;
+            if (!GoActorProfiles.WorldFacts(_ticket.Profile)) return;
             InvalidateWorldFacts();
             if (_factsPending != null) CloseLocked("lifecycle invalidates in-flight facts", actions);
         }
         private void WorldFactsActorAcknowledged(GoActorContext context)
         {
-            if (_ticket.Profile is not (GoActorProfile.WorldThreatFactsV3 or GoActorProfile.WorldStateV4)) return;
+            if (!GoActorProfiles.WorldFacts(_ticket.Profile)) return;
             if (context.Operation == GoActorOperation.Retire)
             {
                 var life = Handle(_ticket, context); _withdrawing.Remove(life); _factsBooks.Remove(life); InvalidateWorldFacts();

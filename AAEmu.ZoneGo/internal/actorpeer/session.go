@@ -75,7 +75,7 @@ type Event struct {
 }
 
 func (o Options) validate() error {
-	if o.NPCSlots != nil && (o.NPCPool != nil || o.Hello.Profile != wire.GoActorProfileWorldStateV4) {
+	if o.NPCSlots != nil && (o.NPCPool != nil || !o.Hello.Profile.SupportsWorldState()) {
 		return ErrOptions
 	}
 	if o.Hello.Validate() != nil || o.Hello.Kind != 1 || o.Capacity < 1 || o.Capacity > 10000 {
@@ -84,7 +84,7 @@ func (o Options) validate() error {
 	if (o.Hello.Profile == wire.GoActorProfileWorldDirectV2) != (o.WorldDirect != nil) {
 		return ErrOptions
 	}
-	if (o.Hello.Profile == wire.GoActorProfileWorldThreatFactsV3 || o.Hello.Profile == wire.GoActorProfileWorldStateV4) != (o.WorldFacts != nil) {
+	if o.Hello.Profile.SupportsWorldFacts() != (o.WorldFacts != nil) {
 		return ErrOptions
 	}
 	if l := o.WorldDirect; l != nil && (l.MaxOwners < 1 || l.MaxOwners > 10000 || l.MaxRowsPerOwner < 1 || l.MaxRowsPerOwner > 128 || l.MaxRelations < 1 || l.MaxRelations > 4096) {

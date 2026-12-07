@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.zgpack -text
+# The H5 independent corpus is pinned by its raw byte SHA in Go and C#.
+internal/wire/testdata/zone-actions-vectors.json -text

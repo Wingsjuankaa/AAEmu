@@ -47,15 +47,15 @@ public sealed partial class GoWorldThreatFactsWorldBridge : IAsyncDisposable
         GoWorldDirectWorldScope scope, int maxBindings = 1024, int maxSources = 128)
     {
         ArgumentNullException.ThrowIfNull(directory);
-        if (directory.Profile is not (GoActorProfile.WorldThreatFactsV3 or GoActorProfile.WorldStateV4) || assignment.Profile != directory.Profile ||
+        if (!GoActorProfiles.WorldFacts(directory.Profile) || assignment.Profile != directory.Profile ||
             assignment.Endpoint != scope.Endpoint || scope.ZoneId <= 0 ||
             (directory.Profile == GoActorProfile.WorldThreatFactsV3 && scope.ParentWorldId == 0) ||
-            (directory.Profile == GoActorProfile.WorldStateV4 && (scope.ParentWorldId != scope.TransformInstanceId || scope.TransformInstanceId == uint.MaxValue)) ||
+            (GoActorProfiles.WorldState(directory.Profile) && (scope.ParentWorldId != scope.TransformInstanceId || scope.TransformInstanceId == uint.MaxValue)) ||
             maxBindings is < 1 or > 10000 || maxSources is < 1 or > 10000 || maxSources > maxBindings)
             throw new ArgumentOutOfRangeException(nameof(scope), "World facts bridge profile/scope/bounds");
         _directory = directory; _assignment = assignment; _scope = scope;
         _maxBindings = maxBindings; _maxSources = maxSources;
-        if (directory.Profile == GoActorProfile.WorldStateV4)
+        if (GoActorProfiles.WorldState(directory.Profile))
             _observationActors = new(Math.Min(maxBindings, 16));
     }
 

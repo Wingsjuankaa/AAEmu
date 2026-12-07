@@ -37,7 +37,7 @@ public sealed class GoPeerSession : IDisposable
         ArgumentNullException.ThrowIfNull(transport);
         if (endpoint.ZoneId <= 0 || worldEpoch == 0 || worldEpoch > GoActorProtocolWire.MaxSequence || capacity is < 1 or > 10000)
             throw new GoActorProtocolException("session scope/epoch/capacity");
-        if (profile is not (GoActorProfile.ActorV1 or GoActorProfile.WorldDirectV2 or GoActorProfile.WorldThreatFactsV3 or GoActorProfile.WorldStateV4)) throw new GoActorProtocolException("unknown actor profile");
+        if (!GoActorProfiles.Known(profile)) throw new GoActorProtocolException("unknown actor profile");
         Endpoint = endpoint; _epoch = worldEpoch; _capacity = capacity; _transport = transport; Profile = profile;
     }
     public ulong Epoch { get { lock (_gate) return _ready && !_closed ? _epoch : 0; } }
@@ -52,6 +52,7 @@ public sealed class GoPeerSession : IDisposable
             GoActorProfile.ActorV1 => GoActorProtocolWire.ReadHello(body),
             GoActorProfile.WorldDirectV2 => GoWorldDirectProtocolWire.ReadHello(body),
             GoActorProfile.WorldThreatFactsV3 => GoWorldThreatFactsProtocolWire.ReadHello(body),
+            GoActorProfile.WorldActionsV5 => GoZoneActionProtocolWire.ReadHello(body),
             _ => GoActorObservationProtocolWire.ReadHello(body)
         };
         lock (_gate)
@@ -63,6 +64,7 @@ public sealed class GoPeerSession : IDisposable
                     GoActorProfile.ActorV1 => GoActorProtocolWire.EncodeHello(new(2, Endpoint, GoActorProtocolWire.RequiredFeatures, _epoch)),
                     GoActorProfile.WorldDirectV2 => GoWorldDirectProtocolWire.EncodeHello(new(2, Endpoint, GoWorldDirectProtocolWire.Features, _epoch)),
                     GoActorProfile.WorldThreatFactsV3 => GoWorldThreatFactsProtocolWire.EncodeHello(new(2, Endpoint, GoWorldThreatFactsProtocolWire.Features, _epoch)),
+                    GoActorProfile.WorldActionsV5 => GoZoneActionProtocolWire.EncodeHello(new(2, Endpoint, GoZoneActionProtocolWire.Features, _epoch)),
                     _ => GoActorObservationProtocolWire.EncodeHello(new(2, Endpoint, GoActorObservationProtocolWire.Features, _epoch))
                 });
             _ready = true; Send(ack);

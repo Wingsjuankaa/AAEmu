@@ -37,7 +37,7 @@ public sealed partial class GoWorldThreatFactsWorldBridge
         ulong membership;
         lock (_gate)
         {
-            if (_assignment.Profile != GoActorProfile.WorldStateV4 || _observationActors == null)
+            if (!GoActorProfiles.WorldState(_assignment.Profile) || _observationActors == null)
                 throw new GoActorProtocolException("actor observations require an H4 bridge");
             if (_closed) return new(0, false, true, _error);
             if (_pump != null || _retirement != null) return new(0, true, false, "");

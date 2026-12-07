@@ -17,6 +17,7 @@ const (
 	GoActorWorldDirectFeaturesV2      uint32 = 0x1f
 	GoActorWorldThreatFactsFeaturesV3 uint32 = 0x2f
 	GoActorWorldStateFeaturesV4       uint32 = 0x6f
+	GoActorWorldActionsFeaturesV5     uint32 = 0xef
 	GoActorHelloBytes                        = 32
 	GoActorContextBytes                      = 96
 	GoActorReceiptBytes                      = 80
@@ -28,6 +29,7 @@ var goHelloMagic = [8]byte{'A', 'A', '1', '0', 'G', 'O', 'H', '1'}
 var goHelloWorldDirectMagic = [8]byte{'A', 'A', '1', '0', 'G', 'O', 'H', '2'}
 var goHelloWorldThreatFactsMagic = [8]byte{'A', 'A', '1', '0', 'G', 'O', 'H', '3'}
 var goHelloWorldStateMagic = [8]byte{'A', 'A', '1', '0', 'G', 'O', 'H', '4'}
+var goHelloWorldActionsMagic = [8]byte{'A', 'A', '1', '0', 'G', 'O', 'H', '5'}
 var goContextMagic = [8]byte{'A', 'A', '1', '0', 'A', 'G', 'C', '1'}
 var goReceiptMagic = [8]byte{'A', 'A', '1', '0', 'A', 'G', 'R', '1'}
 
@@ -60,7 +62,16 @@ const (
 	GoActorProfileWorldDirectV2
 	GoActorProfileWorldThreatFactsV3
 	GoActorProfileWorldStateV4
+	GoActorProfileWorldActionsV5
 )
+
+func (p GoActorProfile) SupportsWorldState() bool {
+	return p == GoActorProfileWorldStateV4 || p == GoActorProfileWorldActionsV5
+}
+func (p GoActorProfile) SupportsWorldFacts() bool {
+	return p == GoActorProfileWorldThreatFactsV3 || p.SupportsWorldState()
+}
+func (p GoActorProfile) SupportsWorldActions() bool { return p == GoActorProfileWorldActionsV5 }
 
 type GoActorHello struct {
 	Profile              GoActorProfile // Zero preserves the exact ActorV1 wire representation.
@@ -108,7 +119,8 @@ func (h GoActorHello) Validate() error {
 	featuresOK := h.Profile == GoActorProfileV1 && h.Features == GoActorFeaturesV1 ||
 		h.Profile == GoActorProfileWorldDirectV2 && h.Features == GoActorWorldDirectFeaturesV2 ||
 		h.Profile == GoActorProfileWorldThreatFactsV3 && h.Features == GoActorWorldThreatFactsFeaturesV3 ||
-		h.Profile == GoActorProfileWorldStateV4 && h.Features == GoActorWorldStateFeaturesV4 && h.InstanceID != math.MaxUint32
+		h.Profile == GoActorProfileWorldStateV4 && h.Features == GoActorWorldStateFeaturesV4 && h.InstanceID != math.MaxUint32 ||
+		h.Profile == GoActorProfileWorldActionsV5 && h.Features == GoActorWorldActionsFeaturesV5 && h.InstanceID != math.MaxUint32
 	if h.ZoneID <= 0 || !featuresOK || !((h.Kind == 1 && h.Epoch == 0) || (h.Kind == 2 && goActorCounter(h.Epoch))) {
 		return goActorBad("Hello kind/assignment/features/epoch")
 	}
@@ -179,6 +191,10 @@ func EncodeGoActorHello(h GoActorHello) ([GoActorHelloBytes]byte, error) {
 		copy(b[:8], goHelloWorldStateMagic[:])
 		binary.LittleEndian.PutUint16(b[8:], 4)
 	}
+	if h.Profile == GoActorProfileWorldActionsV5 {
+		copy(b[:8], goHelloWorldActionsMagic[:])
+		binary.LittleEndian.PutUint16(b[8:], 5)
+	}
 	binary.LittleEndian.PutUint16(b[10:], h.Kind)
 	binary.LittleEndian.PutUint32(b[12:], uint32(h.ZoneID))
 	binary.LittleEndian.PutUint32(b[16:], h.InstanceID)
@@ -200,6 +216,8 @@ func DecodeGoActorHello(b []byte) (GoActorHello, error) {
 		h.Profile = GoActorProfileWorldThreatFactsV3
 	case string(b[:8]) == string(goHelloWorldStateMagic[:]) && binary.LittleEndian.Uint16(b[8:]) == 4:
 		h.Profile = GoActorProfileWorldStateV4
+	case string(b[:8]) == string(goHelloWorldActionsMagic[:]) && binary.LittleEndian.Uint16(b[8:]) == 5:
+		h.Profile = GoActorProfileWorldActionsV5
 	default:
 		return GoActorHello{}, goActorBad("Hello magic/version profile")
 	}

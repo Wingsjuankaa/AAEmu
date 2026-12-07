@@ -17,8 +17,12 @@ La memoria de estos prototipos no demuestra ahorro de una Zone funcional.
 El [perfil combinado de owner único](../Docs/ZoneGo/zone-runtime-connected-proof-lab.v1.md)
 ya une bootstrap normal y H4 para una cohorte ambient en dos copias. Usa la
 fábrica original de NPCs, un único store operativo por asignación y retiro por
-vida. Pasan 177 pruebas Go y 223 comprobaciones conectadas; movimiento, AI,
-población completa y operación productiva siguen pendientes.
+vida. Su entrega66 pasó177 pruebas Go y223 comprobaciones conectadas.
+El [perfil H5 de acciones por vida](../Docs/ZoneGo/go-zone-actions-probe-lab.v1.md)
+añade movimiento WORLD, stop/idle, fanout original y retirada al mismo owner.
+La validación actual pasa203 pruebas Go y316 comprobaciones SDK (incluidas159
+de wire), con diez modos negativos. No activa AI, población completa ni operación
+productiva, y todavía no acredita ahorro de RAM de una Zone funcional.
 La [optimización del espacio de búsqueda](../Docs/ZoneGo/navigation-query-cost.v1.md)
 reduce asignaciones temporales del planificador y conserva las rutas medidas.
 
@@ -476,7 +480,7 @@ ciclo de vida y fallos. El checker independiente correlaciona 356 frames con
 La [continuación de elegibilidad nativa](../Docs/ZoneGo/native-target-eligibility-spatial.v1.md)
 documenta fórmulas y caminos de muerte/resurrección del original sin asumir
 equivalencia con flags H4 o distancia/LOS. La cohorte combinada tiene owner único;
-AI, integración de todos los perfiles de población, acciones con vida, routing
+AI, integración de todos los perfiles de población, resto de acciones, routing
 productivo y coste de una Zone funcional siguen pendientes.
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.

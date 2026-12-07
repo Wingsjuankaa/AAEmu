@@ -863,6 +863,19 @@ public static partial class WorldIntegration
         return unit is { IsVisible: true } && character.UnitIsVisible(unit);
     }
 
+    /// <summary>Exact-Unit variant for a life-validated World action. Never resolves an ID.</summary>
+    public static bool IsStreamedUnitForClient(Character character, Unit exactUnit)
+    {
+        if (!ZoneAuthority || character == null || exactUnit == null || exactUnit.ObjId == 0 ||
+            !ReferenceEquals(character.ParentWorld, exactUnit.ParentWorld) || character.ParentWorld == null ||
+            !ReferenceEquals(exactUnit.ParentWorld.GetBaseUnit(exactUnit.ObjId), exactUnit) ||
+            !IsMirrorStreamReady(character, Environment.TickCount64)) return false;
+        if (ReferenceEquals(character, exactUnit)) return true;
+        if (exactUnit is Npc { IsZoneMirror: true })
+            return character.MirrorNpcStatesSentIds.ContainsKey(exactUnit.ObjId);
+        return exactUnit.IsVisible && character.UnitIsVisible(exactUnit);
+    }
+
     /// <summary>
     /// True if any in-world client already received SCUnitState for this bcId (or it is that
     /// client's player). Mirrored NPCs use their explicit per-client stream set because Zone can

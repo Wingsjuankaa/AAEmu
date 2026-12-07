@@ -75,7 +75,7 @@ public sealed class GoZoneBackendRegistry : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(directory);
         VerifyMapping(reservation.World, reservation.Mapping);
-        if (directory.Profile != GoActorProfile.WorldStateV4 || assignment.Profile != GoActorProfile.WorldStateV4 ||
+        if (!GoActorProfiles.WorldState(directory.Profile) || assignment.Profile != directory.Profile ||
             assignment.Endpoint.ZoneId != reservation.Mapping.SpatialZoneId || assignment.Endpoint.InstanceId != reservation.Mapping.RuntimeWorldId ||
             !directory.TryGetReady(assignment.Endpoint, out var current) || current != assignment ||
             !ReferenceEquals(_sessions.GetUnscoped(exact.Id), exact) ||
@@ -97,6 +97,8 @@ public sealed class GoZoneBackendRegistry : IAsyncDisposable
             }
             reservation.Owner = owner;
         }
+        try { owner.AttachActionHandler(); }
+        catch { owner.Revoke("H5 action binding failed"); throw; }
         return owner;
     }
 

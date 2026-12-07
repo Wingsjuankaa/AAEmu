@@ -15,7 +15,7 @@ public sealed partial class GoPrivateActorDirectory
 {
     private IGoActorObservationOwner ObservationOwner(GoPrivateAssignment assignment)
     {
-        if (assignment.Profile != GoActorProfile.WorldStateV4) throw new GoActorProtocolException("actor observations require H4 assignment");
+        if (!GoActorProfiles.WorldState(assignment.Profile)) throw new GoActorProtocolException("actor observations require H4 assignment");
         return (IGoActorObservationOwner)Find(assignment, true);
     }
     public Task<GoActorObservationAck> ApplyActorObservationAsync(GoWorldDirectLifeHandle life, ulong worldStateRevision, GoActorObservationValue value)

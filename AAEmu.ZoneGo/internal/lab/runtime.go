@@ -30,6 +30,7 @@ type RuntimeEvent struct {
 	Summary          *runtimeowner.Summary            `json:"summary,omitempty"`
 	Actor            *actorpeer.Event                 `json:"actor,omitempty"`
 	WorldNotice      *runtimeowner.WorldFactionNotice `json:"world_notice,omitempty"`
+	ActionAck        *wire.ZoneActionAck              `json:"action_ack,omitempty"`
 	Error            string                           `json:"error,omitempty"`
 	GameplayReady    bool                             `json:"gameplay_ready"`
 }
@@ -68,6 +69,19 @@ func writeRuntimeFrame(ctx context.Context, conn net.Conn, frame wire.Frame, lim
 		return err
 	}
 	return wire.WriteFrame(conn, frame)
+}
+
+// The semantic loop cannot run Expire while blocked in a socket write. Every
+// post-activation write, including RETIRE receipts/normal heartbeats, therefore
+// obeys the SAME pending action deadline; no second timer or actor store.
+func writeRuntimeOwnerFrame(ctx context.Context, conn net.Conn, frame wire.Frame, limit time.Duration, started time.Time, owner *runtimeowner.Owner) error {
+	var upper time.Time
+	if owner != nil {
+		if deadline, pending := owner.ActionDeadline(); pending {
+			upper = started.Add(deadline)
+		}
+	}
+	return writeRuntimeFrame(ctx, conn, frame, limit, upper)
 }
 
 // ConnectZoneRuntimes takes ownership of control, including on failure. The
@@ -201,16 +215,17 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 	var owner *runtimeowner.Owner
 	var ticket RuntimeTicket
 	var epoch uint64
+	var started time.Time
 	observerBroken := false
-	emit := func(kind string, actorEvent *actorpeer.Event, notice *runtimeowner.WorldFactionNotice, e error) error {
+	emit := func(kind string, actorEvent *actorpeer.Event, notice *runtimeowner.WorldFactionNotice, actionAck *wire.ZoneActionAck, e error) error {
 		if observe == nil {
 			return nil
 		}
 		if observerBroken {
 			return actorpeer.ErrObserver
 		}
-		event := RuntimeEvent{Profile: ZoneRuntimeProfile, Kind: kind, ZoneID: z.ZoneID,
-			NormalInstanceID: z.NormalInstanceID, ActorInstanceID: z.ActorInstanceID, ActorEpoch: epoch, Actor: actorEvent, WorldNotice: notice}
+		event := RuntimeEvent{Profile: c.Profile, Kind: kind, ZoneID: z.ZoneID,
+			NormalInstanceID: z.NormalInstanceID, ActorInstanceID: z.ActorInstanceID, ActorEpoch: epoch, Actor: actorEvent, WorldNotice: notice, ActionAck: actionAck}
 		if owner != nil {
 			summary := owner.Summary()
 			event.Summary = &summary
@@ -236,7 +251,7 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 		if owner != nil {
 			owner.Close()
 		}
-		if err := emit("runtime_closed", nil, nil, result); result == nil {
+		if err := emit("runtime_closed", nil, nil, nil, result); result == nil {
 			result = err
 		}
 	}()
@@ -248,7 +263,7 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 		return end
 	}
 	write := func(conn net.Conn, frame wire.Frame) error {
-		return writeRuntimeFrame(ctx, conn, frame, time.Duration(c.WriteTimeoutMS)*time.Millisecond, time.Time{})
+		return writeRuntimeOwnerFrame(ctx, conn, frame, time.Duration(c.WriteTimeoutMS)*time.Millisecond, started, owner)
 	}
 	input := make(chan runtimeInput, 8)
 	startReader := func(conn net.Conn, side runtimeowner.Side) {
@@ -310,6 +325,10 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 		return err
 	}
 	request := wire.GoActorHello{Kind: 1, Profile: wire.GoActorProfileWorldStateV4, ZoneID: z.ZoneID, InstanceID: z.ActorInstanceID, Features: wire.GoActorWorldStateFeaturesV4}
+	if c.Profile == ZoneActionsProfile {
+		request.Profile = wire.GoActorProfileWorldActionsV5
+		request.Features = wire.GoActorWorldActionsFeaturesV5
+	}
 	hello, err := wire.EncodeGoActorHello(request)
 	if err != nil {
 		return err
@@ -330,7 +349,7 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 		return err
 	}
 	startReader(actor, runtimeowner.SideActor)
-	if err = emit("runtime_transports_ready", nil, nil, nil); err != nil {
+	if err = emit("runtime_transports_ready", nil, nil, nil, nil); err != nil {
 		return err
 	}
 	bindDeadline := time.NewTimer(time.Duration(c.HandshakeTimeoutMS) * time.Millisecond)
@@ -349,17 +368,21 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 	ticket = activation.RuntimeTicket
 	owner, err = runtimeowner.New(runtimeowner.Options{Ticket: ticket.ownerTicket(), Request: request, Ack: ack, Capacity: z.Capacity, Content: content, Spawns: z.Spawns,
 		WorldFacts:   aggro.WorldThreatFactsLimitsLab{MaxOwners: c.WorldFacts.MaxOwners, MaxRowsPerOwner: c.WorldFacts.MaxRowsPerOwner, MaxRelations: c.WorldFacts.MaxRelations},
-		BirthTimeout: time.Duration(c.BirthTimeoutMS) * time.Millisecond, MaxHeldBytes: c.MaxHeldBytes, Diagnostics: observe != nil})
+		BirthTimeout: time.Duration(c.BirthTimeoutMS) * time.Millisecond, ActionTimeout: time.Duration(c.ActionTimeoutMS) * time.Millisecond,
+		MaxHeldBytes: c.MaxHeldBytes, Diagnostics: observe != nil})
 	if err != nil {
 		return err
 	}
-	if err = emit("owner_activated", nil, nil, nil); err != nil {
+	if err = emit("owner_activated", nil, nil, nil, nil); err != nil {
 		return err
 	}
-	started := time.Now()
+	started = time.Now()
 	heartbeat := time.NewTicker(time.Second)
 	defer heartbeat.Stop()
 	interval := time.Duration(c.BirthTimeoutMS) * time.Millisecond / 2
+	if c.ActionTimeoutMS > 0 && time.Duration(c.ActionTimeoutMS)*time.Millisecond/2 < interval {
+		interval = time.Duration(c.ActionTimeoutMS) * time.Millisecond / 2
+	}
 	if interval < time.Millisecond {
 		interval = time.Millisecond
 	}
@@ -373,26 +396,44 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 		case <-ctx.Done():
 			return nil
 		case command := <-commands:
-			if command.RuntimeTicket != ticket || command.Command != "request_birth" {
-				if err = emit("control_rejected", nil, nil, runtimeowner.ErrStaleTicket); err != nil {
+			if command.RuntimeTicket != ticket || command.Command == "activate" ||
+				(c.Profile != ZoneActionsProfile && command.Command != "request_birth") {
+				if err = emit("control_rejected", nil, nil, nil, runtimeowner.ErrStaleTicket); err != nil {
 					return err
 				}
 				continue
 			}
-			spawn, err := owner.RequestBirth(ticket.ownerTicket(), *command.Slot, time.Since(started))
+			var frame wire.Frame
+			destination, kind := normal, "birth_requested"
+			switch command.Command {
+			case "request_birth":
+				frame, err = owner.RequestBirth(ticket.ownerTicket(), *command.Slot, time.Since(started))
+			case "request_move":
+				var move wire.UnitMove
+				move, err = command.unitMove()
+				if err == nil {
+					frame, err = owner.RequestMove(ticket.ownerTicket(), *command.ActorRef, move, time.Since(started))
+				}
+				destination, kind = actor, "action_requested"
+			case "request_remove":
+				frame, err = owner.RequestRemove(ticket.ownerTicket(), *command.ActorRef, *command.RemoveDelayMS, time.Since(started))
+				destination, kind = actor, "action_requested"
+			default:
+				err = errors.New("unsupported Zone runtime control command")
+			}
 			if err != nil {
 				if owner.Summary().Closed {
 					return err
 				}
-				if err = emit("control_rejected", nil, nil, err); err != nil {
+				if err = emit("control_rejected", nil, nil, nil, err); err != nil {
 					return err
 				}
 				continue
 			}
-			if err = write(normal, spawn); err != nil {
+			if err = write(destination, frame); err != nil {
 				return err
 			}
-			if err = emit("birth_requested", nil, nil, nil); err != nil {
+			if err = emit(kind, nil, nil, nil, nil); err != nil {
 				return err
 			}
 		case next := <-input:
@@ -425,7 +466,11 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			if step.HasWorldNotice {
 				notice = &step.WorldNotice
 			}
-			if err = emit(step.Kind, actorEvent, notice, nil); err != nil {
+			var actionAck *wire.ZoneActionAck
+			if step.HasActionAck {
+				actionAck = &step.ActionAck
+			}
+			if err = emit(step.Kind, actorEvent, notice, actionAck, nil); err != nil {
 				return err
 			}
 		case <-expiry.C:

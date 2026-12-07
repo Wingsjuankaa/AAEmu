@@ -24,7 +24,7 @@ public sealed partial class GoPrivateActorDirectory
 {
     private IGoWorldThreatFactsOwner WorldFactsOwner(GoPrivateAssignment ticket)
     {
-        if (ticket.Profile is not (GoActorProfile.WorldThreatFactsV3 or GoActorProfile.WorldStateV4)) throw new GoActorProtocolException("World facts require H3/H4 assignment");
+        if (!GoActorProfiles.WorldFacts(ticket.Profile)) throw new GoActorProtocolException("World facts require H3/H4 assignment");
         return (IGoWorldThreatFactsOwner)Find(ticket, true);
     }
     // World has already committed the supplied absolute values. This API does

@@ -29,7 +29,7 @@ public sealed partial class GoPrivateActorFrontend
             => Run(actions =>
             {
                 Require(life.Assignment);
-                if (_ticket.Profile != GoActorProfile.WorldStateV4) throw new GoActorProtocolException("observations require H4");
+                if (!GoActorProfiles.WorldState(_ticket.Profile)) throw new GoActorProtocolException("observations require H4");
                 Current(life);
                 if (!_observationBooks.TryGetValue(life, out var book))
                 {
@@ -76,7 +76,7 @@ public sealed partial class GoPrivateActorFrontend
         }
         private void ObservationAck(ReadOnlySpan<byte> body, List<Action> actions)
         {
-            if (_ticket.Profile != GoActorProfile.WorldStateV4 || !_ready) throw new GoActorProtocolException("observation ACK outside ready H4");
+            if (!GoActorProfiles.WorldState(_ticket.Profile) || !_ready) throw new GoActorProtocolException("observation ACK outside ready H4");
             var ack = GoActorObservationProtocolWire.DecodeAck(body); var life = FactsHandle(ack.Life);
             if (_lastObservationAck == ack && _observationBooks.TryGetValue(life, out var replay) && replay.Revision == ack.WorldStateRevision && FactsLife(Current(life)) == ack.Life) return;
             var pending = _observationPending ?? throw new GoActorProtocolException("observation ACK without matching pending request");
@@ -103,14 +103,14 @@ public sealed partial class GoPrivateActorFrontend
         }
         private void WithdrawObservation(GoWorldDirectLifeHandle life, List<Action> actions)
         {
-            if (_ticket.Profile != GoActorProfile.WorldStateV4) return;
+            if (!GoActorProfiles.WorldState(_ticket.Profile)) return;
             if (_observationBooks.TryGetValue(life, out var book)) book.State = GoWorldThreatSyncState.Unsynced;
             if (_lastObservationAck is { } last && FactsHandle(last.Life) == life) _lastObservationAck = null;
             if (_observationPending is { } pending && FactsHandle(pending.Observation.Life) == life) CloseLocked("lifecycle invalidates pending observation", actions);
         }
         private void ObservationActorAcknowledged(GoActorContext context)
         {
-            if (_ticket.Profile != GoActorProfile.WorldStateV4 || context.Operation != GoActorOperation.Retire) return;
+            if (!GoActorProfiles.WorldState(_ticket.Profile) || context.Operation != GoActorOperation.Retire) return;
             var life = Handle(_ticket, context); _observationBooks.Remove(life);
             if (_lastObservationAck is { } last && FactsHandle(last.Life) == life) _lastObservationAck = null;
         }

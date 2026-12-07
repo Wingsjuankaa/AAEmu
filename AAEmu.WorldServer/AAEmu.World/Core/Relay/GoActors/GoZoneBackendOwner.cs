@@ -10,7 +10,7 @@ namespace AAEmu.World.Core.Relay.GoActors;
 
 // One selected normal connection and one exact H4 assignment. All Game work is
 // dispatched through the caller's serial World scheduler, never Task.Run.
-public sealed class GoZoneBackendOwner
+public sealed partial class GoZoneBackendOwner
 {
     private sealed class Birth(uint id, string descriptor)
     {
@@ -325,6 +325,7 @@ public sealed class GoZoneBackendOwner
         {
             Attempt(() => _registry.Revoke(_reservation));
             Attempt(() => subscription?.Dispose());
+            Attempt(DisposeActionHandler);
             Attempt(_stop.Cancel);
             Attempt(() => _bridge.Close(reason));
             Attempt(() => _directory.MarkWorldThreatUnsynced(Ticket.ActorAssignment, reason));

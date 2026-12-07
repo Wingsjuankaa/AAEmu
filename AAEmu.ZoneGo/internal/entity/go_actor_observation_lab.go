@@ -20,7 +20,7 @@ type goActorObservationReplay struct {
 // Observation resolves the complete local life before returning detached data.
 // Latest accepted revision does not prove that World has not changed since capture.
 func (c *GoWorldThreatFactsCoordinator) Observation(ref GoActorRef) (GoActorObservationView, bool) {
-	if !c.live() || c.actors.owner.Profile != wire.GoActorProfileWorldStateV4 {
+	if !c.live() || !c.actors.owner.Profile.SupportsWorldState() {
 		return GoActorObservationView{}, false
 	}
 	a, ok := c.actors.Resolve(ref)
@@ -39,7 +39,7 @@ func (c *GoWorldThreatFactsCoordinator) ObservationSequence() uint64 {
 
 func (c *GoWorldThreatFactsCoordinator) ApplyActorObservation(s wire.ActorObservation) (wire.ActorObservationAck, bool, error) {
 	var zero wire.ActorObservationAck
-	if !c.live() || c.actors.owner.Profile != wire.GoActorProfileWorldStateV4 {
+	if !c.live() || !c.actors.owner.Profile.SupportsWorldState() {
 		return zero, false, worldThreatFactsError("observation requires live H4 coordinator")
 	}
 	canonical, e := wire.EncodeActorObservation(s)
