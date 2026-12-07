@@ -17,7 +17,27 @@ public sealed class ZoneConnectionRegistry
     private readonly ConcurrentDictionary<uint, ZoneConnection> _bySession = new();
     private readonly ConcurrentDictionary<ZoneInstanceKey, ZoneConnection> _byInstance = new();
 
-    public void Add(ZoneConnection connection) => _bySession[connection.Id] = connection;
+    public void Add(ZoneConnection connection) => ReplaceSession(connection);
+
+    internal ZoneConnection? ReplaceSession(ZoneConnection connection)
+    {
+        while (true)
+        {
+            if (_bySession.TryGetValue(connection.Id, out var old))
+            {
+                if (_bySession.TryUpdate(connection.Id, connection, old)) return old;
+            }
+            else if (_bySession.TryAdd(connection.Id, connection)) return null;
+        }
+    }
+
+    internal bool RemoveExact(ZoneConnection connection)
+    {
+        var removed = ((ICollection<KeyValuePair<uint, ZoneConnection>>)_bySession)
+            .Remove(new(connection.Id, connection));
+        var key = KeyOf(connection);
+        return ((ICollection<KeyValuePair<ZoneInstanceKey, ZoneConnection>>)_byInstance).Remove(new(key, connection)) || removed;
+    }
 
     public void Remove(uint sessionId)
     {
@@ -29,7 +49,7 @@ public sealed class ZoneConnectionRegistry
             _byInstance.TryGetValue(key, out var mapped) &&
             ReferenceEquals(mapped, connection))
         {
-            _byInstance.TryRemove(key, out _);
+            ((ICollection<KeyValuePair<ZoneInstanceKey, ZoneConnection>>)_byInstance).Remove(new(key, connection));
             Logger.Info(
                 "Zone registry remove zoneId={0} instanceId={1} session={2}; loadedCount={3}",
                 key.ZoneId, key.InstanceId, sessionId, LoadedCount);

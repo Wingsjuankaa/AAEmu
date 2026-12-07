@@ -158,18 +158,21 @@ public sealed partial class GoPrivateActorDirectory
             var prior = _ready[ticket.Endpoint];
             _entries.Remove(ticket.Endpoint);
             _ready[ticket.Endpoint] = NewReady();
-            return () => prior.TrySetException(new GoPrivateActorClosedException("assignment owner retired"));
+            return () => { prior.TrySetException(new GoPrivateActorClosedException("assignment owner retired")); NotifyBackendAssignmentLost(ticket); };
         }
     }
     internal void Stop()
     {
         TaskCompletionSource<GoPrivateAssignment>[] waiters;
+        GoPrivateAssignment[] tickets;
         lock (_gate)
         {
             if (_stopped) return;
-            _stopped = true; _entries.Clear(); waiters = _ready.Values.ToArray();
+            _stopped = true; tickets = _entries.Values.Select(entry => entry.Ticket).ToArray();
+            _entries.Clear(); waiters = _ready.Values.ToArray();
         }
         foreach (var waiter in waiters) waiter.TrySetException(new GoPrivateActorClosedException("private frontend stopped"));
+        foreach (var ticket in tickets) NotifyBackendAssignmentLost(ticket);
     }
     private void RequireRunning() { if (_stopped) throw new GoPrivateActorClosedException("private directory stopped"); }
 }

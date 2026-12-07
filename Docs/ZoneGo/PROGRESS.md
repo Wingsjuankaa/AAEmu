@@ -2314,6 +2314,37 @@ ticket/Zone/instancia, resolver la identidad espacial y proteger movimientos
 frente a reutilización de IDs. AI, física completa, manifiesto mundial,
 operación prolongada y comparación RAM/CPU funcional continúan abiertos.
 
+## Incremento 66: bootstrap y H4 bajo un único owner
+
+El perfil combinado conserva un solo actor store por Zone/asignación y comparte
+el catálogo. Un ticket une la referencia normal, el assignment H4 completo,
+generación y mapping World; no se infiere por IP u orden. La creación se ejecuta
+en la fábrica original de World y ambos canales reciben el mismo cuerpo WZ2.
+El [contrato semántico](zone-runtime-owner-lab.v1.md), el
+[adaptador](zone-runtime-transports-lab.v1.md) y el
+[owner World](go-zone-backend-owner-lab.v1.md) documentan sus límites.
+
+La [prueba conectada](zone-runtime-connected-proof-lab.v1.md) pasa 223 checks,
+cuatro procesos, dos copias y ocho ciclos. Los checkers contrastan 15 nacimientos,
+ocho RETIRE y 243 frames con vidas y objetos World reales. Ocho Npc y ocho Sources
+se recolectan manteniendo otros actores y ocho Tasks terminados. Join duplicado,
+ticket viejo, pérdida de cada peer y remove legacy de siete bytes no conceden
+autoridad a otra vida. El cierre por duración termina incluso con stdin abierto.
+Pasan 177 focales Go, vet y compilación Linux; 82 fuzz están registrados, sin
+repetir sus campañas. C# compila con 0 errores/153 avisos documentados.
+
+Dos fallos reales quedan preservados: un aviso de facción tardío tras RETIRE y
+un bloqueo de stdin al finalizar. El primero ahora es diagnóstico sin mutación
+de actores; el segundo usa un pipe Linux pollable y una prueba de fd0 heredado.
+El SDK final prueba las correcciones con fuentes propias congeladas. Ningún
+cliente, runtime o checkout completo se copia a disco; los builds viven en RAM.
+
+La aceptación es de esta cohorte ambient, no de todos los spawns/calendarios.
+No habilita movimiento por ID, PlayerEnter, ZoneLoaded, AI ni servicios del juego.
+Sigue pendiente el envelope de acciones por vida sobre este mismo owner, su
+integración con población/geometría, operación prolongada y comparación funcional
+de RAM/CPU. El objetivo completo sigue en progreso.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

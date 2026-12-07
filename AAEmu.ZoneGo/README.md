@@ -14,6 +14,11 @@ El [perfil de rutas retail](../Docs/ZoneGo/npc-path-world-proof.v1.md) integra
 modelos reales, navegación triangular y seguimiento de terreno observado por World.
 Faltan AI, navegación con colisión y combate; no se emite `ZoneLoaded`.
 La memoria de estos prototipos no demuestra ahorro de una Zone funcional.
+El [perfil combinado de owner único](../Docs/ZoneGo/zone-runtime-connected-proof-lab.v1.md)
+ya une bootstrap normal y H4 para una cohorte ambient en dos copias. Usa la
+fábrica original de NPCs, un único store operativo por asignación y retiro por
+vida. Pasan 177 pruebas Go y 223 comprobaciones conectadas; movimiento, AI,
+población completa y operación productiva siguen pendientes.
 La [optimización del espacio de búsqueda](../Docs/ZoneGo/navigation-query-cost.v1.md)
 reduce asignaciones temporales del planificador y conserva las rutas medidas.
 
@@ -443,7 +448,7 @@ evita recorrer la población para contar Player/NPC/observados. El receptor omit
 eventos y copias diagnósticas cuando no hay observer, conservando validación,
 ACK y limpieza. En el microbenchmark de 10.000 vidas sintéticas, Summary pasa
 de 197.865 a 5,014 ns/op; ambas versiones asignan 0 B/op. Es coste del getter,
-no rendimiento de una Zone. La integración actual pasa 159 pruebas focales y
+no rendimiento de una Zone. La integración del incremento 64 pasa 159 pruebas focales y
 vet; mantiene 81 fuzzers registrados sin repetir campañas anteriores.
 El [replay TCP actual](../Docs/ZoneGo/actor-observation-replay-lab.v1.md)
 reproduce los bytes C# archivados del incremento 63 contra el ELF Go nuevo:
@@ -453,7 +458,7 @@ del tramo C#/Game que no cambió; no vuelve a ejecutar sus 179 comprobaciones.
 El [pool privado reutilizable de NPC](../Docs/ZoneGo/reusable-npc-slots-lab.v1.md)
 permite nuevas vidas sobre slots autorizados tras RETIRE, sin duplicar el
 snapshot NPC en otro Registry. Es una política H4 explícita; el modo anterior
-conserva su configuración. La integración Go actual pasa 164 focales y vet,
+conserva su configuración. La integración Go del incremento 65 pasa 164 focales y vet,
 con 81 fuzzers registrados. Los 16 B de estado mutable por slot y los 472 B del
 view amd64 son cuentas locales; no representan el coste total de una Zone.
 
@@ -470,8 +475,9 @@ ciclo de vida y fallos. El checker independiente correlaciona 356 frames con
 
 La [continuación de elegibilidad nativa](../Docs/ZoneGo/native-target-eligibility-spatial.v1.md)
 documenta fórmulas y caminos de muerte/resurrección del original sin asumir
-equivalencia con flags H4 o distancia/LOS. AI, integración del bootstrap y H4
-bajo un único owner, routing y coste de una Zone funcional siguen pendientes.
+equivalencia con flags H4 o distancia/LOS. La cohorte combinada tiene owner único;
+AI, integración de todos los perfiles de población, acciones con vida, routing
+productivo y coste de una Zone funcional siguen pendientes.
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.
 - Caché Go y resultados: `E:/AAEmu/rama_10/artifacts/zonego`, una ubicación reutilizada.

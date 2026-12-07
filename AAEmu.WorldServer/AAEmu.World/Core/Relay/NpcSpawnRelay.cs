@@ -90,6 +90,10 @@ public class NpcSpawnRelay
                || NpcScheduleGate.IsClosed(parsed.SpawnerType);
     }
 
+    internal static bool IsGoBackendSpawnClosed(ZoneConnection connection, ZwSpawnNpcParsed parsed)
+        => IsClosed(connection, parsed, out _);
+    internal static void ReleaseGoBackendObjectId(uint id) => ScheduleObjectIdRelease(id);
+
     /// <summary>
     /// Drop WZNpcState markers for one zone copy (Zone disconnect / ZWJoin remap).
     /// </summary>
@@ -98,6 +102,7 @@ public class NpcSpawnRelay
 
     public static void ResetNpcStateSentForZone(uint zoneId, uint instanceId, string reason)
     {
+        ZoneSession.Instance.PrepareExactGoJoin(zoneId, instanceId);
         if (zoneId == 0)
         {
             Logger.Debug("NpcStateSent skip clear — zoneId=0 ({0})", reason);
@@ -142,6 +147,11 @@ public class NpcSpawnRelay
     /// </summary>
     public static void FinishForcedUnitRemoved(ZoneConnection? connection, uint bcId)
     {
+        if (connection != null && !connection.AllowsLegacyMutation)
+        {
+            connection.GoBackendSelection?.Owner?.Revoke("ID-only forced removal is outside backend life-aware profile");
+            return;
+        }
         if (bcId == 0)
             return;
 
@@ -170,6 +180,12 @@ public class NpcSpawnRelay
     {
         if (connection == null)
             return;
+
+        if (!connection.AllowsLegacyMutation)
+        {
+            connection.GoBackendSelection?.Owner?.Revoke(reason);
+            return;
+        }
 
         connection.NpcLifetime.Close(() => RemoveMirrorsForConnectionCore(connection, reason));
     }
@@ -213,8 +229,16 @@ public class NpcSpawnRelay
             connection.ZoneId, connection.Ip, removed, skippedPlayer, reason);
     }
 
-    public uint OnSpawn(ZoneConnection connection, byte[] raw) =>
-        connection.NpcLifetime.Run(() => OnSpawnCore(connection, raw), 0u);
+    public uint OnSpawn(ZoneConnection connection, byte[] raw)
+    {
+        if (!connection.AllowsLegacyMutation)
+        {
+            var owner = connection.GoBackendSelection?.Registry.BoundOwner(connection.GoBackendSelection);
+            if (owner == null) throw new InvalidOperationException("Go backend is not bound/active");
+            owner.QueueSpawn(raw); return 0;
+        }
+        return connection.NpcLifetime.Run(() => OnSpawnCore(connection, raw), 0u);
+    }
 
     private uint OnSpawnCore(ZoneConnection connection, byte[] raw)
     {
@@ -322,6 +346,7 @@ public class NpcSpawnRelay
     /// </summary>
     public int RemirrorSpawners(ZoneConnection connection, IReadOnlySet<uint> spawnerIds)
     {
+        if (!connection.AllowsLegacyMutation) return 0;
         var ok = 0;
         foreach (var (bcId, raw) in connection.Units.Snapshot())
         {
@@ -349,6 +374,7 @@ public class NpcSpawnRelay
     /// </summary>
     public int RemirrorAll(ZoneConnection connection)
     {
+        if (!connection.AllowsLegacyMutation) return 0;
         var ok = 0;
         var fail = 0;
         foreach (var (bcId, raw) in connection.Units.Snapshot())
@@ -607,6 +633,12 @@ public class NpcSpawnRelay
 
     public void OnRemove(ZoneConnection connection, byte[] raw)
     {
+        if (!connection.AllowsLegacyMutation)
+        {
+            var owner = connection.GoBackendSelection?.Registry.BoundOwner(connection.GoBackendSelection);
+            if (owner == null) throw new InvalidOperationException("Go backend is not bound/active");
+            owner.QueueRemove(raw); return;
+        }
         var parsed = ZwRemoveNpcParser.TryParse(raw);
         if (parsed is null)
         {

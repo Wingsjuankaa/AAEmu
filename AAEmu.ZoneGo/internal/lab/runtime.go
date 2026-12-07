@@ -1,0 +1,441 @@
+package lab
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/actorpeer"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/aggro"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/catalog"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/runtimeowner"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
+)
+
+type RuntimeEvent struct {
+	Profile          string                           `json:"profile"`
+	Kind             string                           `json:"kind"`
+	ZoneID           int32                            `json:"owner_zone_id"`
+	NormalInstanceID uint32                           `json:"normal_instance_id"`
+	ActorInstanceID  uint32                           `json:"actor_instance_id"`
+	ActorEpoch       uint64                           `json:"actor_epoch"`
+	Ticket           *RuntimeTicket                   `json:"ticket,omitempty"`
+	Summary          *runtimeowner.Summary            `json:"summary,omitempty"`
+	Actor            *actorpeer.Event                 `json:"actor,omitempty"`
+	WorldNotice      *runtimeowner.WorldFactionNotice `json:"world_notice,omitempty"`
+	Error            string                           `json:"error,omitempty"`
+	GameplayReady    bool                             `json:"gameplay_ready"`
+}
+
+// Observers run synchronously and must return promptly, as in actorpeer.Run.
+// A panic is a local failure; it must still close and join both peer readers.
+func observeRuntime(observer func(RuntimeEvent), event RuntimeEvent) (err error) {
+	defer func() {
+		if recover() != nil {
+			err = actorpeer.ErrObserver
+		}
+	}()
+	observer(event)
+	return nil
+}
+
+func closeRuntimeOnCancel(ctx context.Context, conn net.Conn) func() {
+	done := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() { defer close(done); conn.Close() })
+	return func() {
+		if !stop() {
+			<-done
+		}
+	}
+}
+
+func writeRuntimeFrame(ctx context.Context, conn net.Conn, frame wire.Frame, limit time.Duration, upper time.Time) error {
+	end := time.Now().Add(limit)
+	if deadline, ok := ctx.Deadline(); ok && deadline.Before(end) {
+		end = deadline
+	}
+	if !upper.IsZero() && upper.Before(end) {
+		end = upper
+	}
+	if err := conn.SetWriteDeadline(end); err != nil {
+		return err
+	}
+	return wire.WriteFrame(conn, frame)
+}
+
+// ConnectZoneRuntimes takes ownership of control, including on failure. The
+// private controller must hold this trusted JSONL pipe open, bind the actual
+// World peers, then activate that exact ticket. EOF revokes the whole lab run.
+// Closing control must interrupt a pending Read. The Linux CLI supplies a
+// pollable duplicate of inherited stdin; a blocking raw fd0 does not suffice.
+// Each assignment has ONE semantic loop and one actor store; reader goroutines
+// only deliver bounded frames. No worker.Run or actorpeer.Run is started here.
+func ConnectZoneRuntimes(ctx context.Context, path string, runFor time.Duration, control io.ReadCloser, observe func(RuntimeEvent)) error {
+	if control == nil {
+		return errors.New("Zone runtime requires its trusted control pipe")
+	}
+	defer control.Close()
+	if ctx == nil || runFor < time.Second || runFor > time.Hour {
+		return errors.New("Zone runtime duration must be 1 second..1 hour")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxRuntimeConfigBytes+1))
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	c, err := decodeRuntimeConfig(data)
+	if err != nil {
+		return err
+	}
+	shared, err := catalog.Load(c.Catalog.Path, c.Catalog.SHA256)
+	if err != nil {
+		return err
+	}
+	content, err := entity.NewContent(shared)
+	if err != nil {
+		return err
+	}
+	for _, z := range c.Zones {
+		for _, spawn := range z.Spawns {
+			if err = content.ValidateSpawn(spawn); err != nil {
+				return err
+			}
+			if _, err = spawn.FrameWithContext(entity.SpawnContext{}); err != nil {
+				return err
+			}
+		}
+	}
+	runCtx, cancel := context.WithTimeout(ctx, runFor)
+	defer cancel()
+	commands := make(map[[2]uint32]chan RuntimeControl, len(c.Zones))
+	for _, z := range c.Zones {
+		commands[[2]uint32{uint32(z.ZoneID), z.NormalInstanceID}] = make(chan RuntimeControl, 4)
+	}
+	var wg sync.WaitGroup
+	var first sync.Once
+	var firstErr error
+	fail := func(err error) {
+		ended := runCtx.Err() != nil
+		if end, ok := runCtx.Deadline(); ok && !time.Now().Before(end) {
+			ended = true
+		}
+		// A socket deadline can wake before the context timer's goroutine.
+		// Crossing our own absolute limit is still bounded normal shutdown;
+		// observer failures must be preserved even during that shutdown.
+		if err != nil && (!ended || errors.Is(err, actorpeer.ErrObserver)) {
+			first.Do(func() { firstErr = err; cancel() })
+		}
+	}
+	controlDone := make(chan struct{})
+	go func() {
+		defer close(controlDone)
+		scanner := bufio.NewScanner(control)
+		scanner.Buffer(make([]byte, maxRuntimeControlBytes+1), maxRuntimeControlBytes+1)
+		for scanner.Scan() {
+			command, err := decodeRuntimeControl(scanner.Bytes())
+			if err != nil {
+				fail(err)
+				return
+			}
+			inbox, exists := commands[[2]uint32{uint32(command.ZoneID), command.NormalInstanceID}]
+			if !exists {
+				fail(errors.New("Zone runtime control targets an unprovisioned assignment"))
+				return
+			}
+			select {
+			case inbox <- command:
+			case <-runCtx.Done():
+				return
+			default:
+				fail(errors.New("Zone runtime control mailbox exhausted"))
+				return
+			}
+		}
+		if err := scanner.Err(); err != nil {
+			fail(fmt.Errorf("Zone runtime control read: %w", err))
+		} else {
+			fail(errors.New("Zone runtime control EOF before run completion"))
+		}
+	}()
+	defer func() { cancel(); control.Close(); <-controlDone }()
+	for _, zone := range c.Zones {
+		z := zone
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			fail(runZoneRuntime(runCtx, c, z, content, commands[[2]uint32{uint32(z.ZoneID), z.NormalInstanceID}], observe))
+		}()
+	}
+	wg.Wait()
+	// Joining the reader also orders firstErr writes before its final read.
+	cancel()
+	control.Close()
+	<-controlDone
+	return firstErr
+}
+
+type runtimeInput struct {
+	side  runtimeowner.Side
+	frame wire.Frame
+	err   error
+}
+
+func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, content *entity.Content, commands <-chan RuntimeControl, observe func(RuntimeEvent)) (result error) {
+	peerCtx, cancel := context.WithCancel(ctx)
+	var readers sync.WaitGroup
+	var normal, actor net.Conn
+	var owner *runtimeowner.Owner
+	var ticket RuntimeTicket
+	var epoch uint64
+	observerBroken := false
+	emit := func(kind string, actorEvent *actorpeer.Event, notice *runtimeowner.WorldFactionNotice, e error) error {
+		if observe == nil {
+			return nil
+		}
+		if observerBroken {
+			return actorpeer.ErrObserver
+		}
+		event := RuntimeEvent{Profile: ZoneRuntimeProfile, Kind: kind, ZoneID: z.ZoneID,
+			NormalInstanceID: z.NormalInstanceID, ActorInstanceID: z.ActorInstanceID, ActorEpoch: epoch, Actor: actorEvent, WorldNotice: notice}
+		if owner != nil {
+			summary := owner.Summary()
+			event.Summary = &summary
+			copyTicket := ticket
+			event.Ticket = &copyTicket
+		}
+		if e != nil {
+			event.Error = e.Error()
+		}
+		err := observeRuntime(observe, event)
+		observerBroken = err != nil
+		return err
+	}
+	defer func() {
+		cancel()
+		if normal != nil {
+			normal.Close()
+		}
+		if actor != nil {
+			actor.Close()
+		}
+		readers.Wait()
+		if owner != nil {
+			owner.Close()
+		}
+		if err := emit("runtime_closed", nil, nil, result); result == nil {
+			result = err
+		}
+	}()
+	timeout := func(ms int) time.Time {
+		end := time.Now().Add(time.Duration(ms) * time.Millisecond)
+		if deadline, ok := ctx.Deadline(); ok && deadline.Before(end) {
+			end = deadline
+		}
+		return end
+	}
+	write := func(conn net.Conn, frame wire.Frame) error {
+		return writeRuntimeFrame(ctx, conn, frame, time.Duration(c.WriteTimeoutMS)*time.Millisecond, time.Time{})
+	}
+	input := make(chan runtimeInput, 8)
+	startReader := func(conn net.Conn, side runtimeowner.Side) {
+		readers.Add(1)
+		go func() {
+			defer readers.Done()
+			for {
+				err := conn.SetReadDeadline(timeout(c.ReadTimeoutMS))
+				var frame wire.Frame
+				if err == nil {
+					frame, err = wire.ReadFrame(conn)
+				}
+				select {
+				case input <- runtimeInput{side: side, frame: frame, err: err}:
+				case <-peerCtx.Done():
+					return
+				}
+				if err != nil {
+					return
+				}
+			}
+		}()
+	}
+	dialer := net.Dialer{Timeout: time.Duration(c.HandshakeTimeoutMS) * time.Millisecond}
+	var err error
+	normal, err = dialer.DialContext(peerCtx, "tcp", c.NormalEndpoint)
+	if err != nil {
+		return err
+	}
+	stopNormal := closeRuntimeOnCancel(peerCtx, normal)
+	defer stopNormal()
+	normalHandshakeEnd := timeout(c.HandshakeTimeoutMS)
+	if err = normal.SetDeadline(normalHandshakeEnd); err != nil {
+		return err
+	}
+	if err = writeRuntimeFrame(ctx, normal, (wire.Join{ZoneID: z.ZoneID, InstanceID: z.NormalInstanceID, Dev: true}).Encode(), time.Duration(c.WriteTimeoutMS)*time.Millisecond, normalHandshakeEnd); err != nil {
+		return err
+	}
+	response, err := wire.ReadFrame(normal)
+	if err != nil {
+		return err
+	}
+	join, err := wire.DecodeJoinResponse(response.Body)
+	if response.Opcode != wire.WZJoinResponse || err != nil || join.Reason != 0 {
+		return errors.New("Zone runtime native Join rejected or malformed")
+	}
+	if err = normal.SetDeadline(time.Time{}); err != nil {
+		return err
+	}
+	startReader(normal, runtimeowner.SideNormal)
+	actor, err = dialer.DialContext(peerCtx, "tcp", c.ActorEndpoint)
+	if err != nil {
+		return err
+	}
+	stopActor := closeRuntimeOnCancel(peerCtx, actor)
+	defer stopActor()
+	actorHandshakeEnd := timeout(c.HandshakeTimeoutMS)
+	if err = actor.SetDeadline(actorHandshakeEnd); err != nil {
+		return err
+	}
+	request := wire.GoActorHello{Kind: 1, Profile: wire.GoActorProfileWorldStateV4, ZoneID: z.ZoneID, InstanceID: z.ActorInstanceID, Features: wire.GoActorWorldStateFeaturesV4}
+	hello, err := wire.EncodeGoActorHello(request)
+	if err != nil {
+		return err
+	}
+	if err = writeRuntimeFrame(ctx, actor, wire.Frame{Opcode: wire.GoActorHelloOpcode, Body: hello[:]}, time.Duration(c.WriteTimeoutMS)*time.Millisecond, actorHandshakeEnd); err != nil {
+		return err
+	}
+	frame, err := wire.ReadFrame(actor)
+	if err != nil {
+		return err
+	}
+	ack, err := wire.DecodeGoActorHello(frame.Body)
+	if frame.Opcode != wire.GoActorHelloOpcode || err != nil || ack.Kind != 2 || ack.Profile != request.Profile || ack.Features != request.Features || ack.ZoneID != request.ZoneID || ack.InstanceID != request.InstanceID {
+		return errors.New("Zone runtime private ACK assignment mismatch")
+	}
+	epoch = ack.Epoch
+	if err = actor.SetDeadline(time.Time{}); err != nil {
+		return err
+	}
+	startReader(actor, runtimeowner.SideActor)
+	if err = emit("runtime_transports_ready", nil, nil, nil); err != nil {
+		return err
+	}
+	bindDeadline := time.NewTimer(time.Duration(c.HandshakeTimeoutMS) * time.Millisecond)
+	defer bindDeadline.Stop()
+	var activation RuntimeControl
+	select {
+	case <-ctx.Done():
+		return nil
+	case <-bindDeadline.C:
+		return errors.New("Zone runtime controller did not bind peers before deadline")
+	case activation = <-commands:
+	}
+	if activation.Command != "activate" || activation.RuntimeMapping != z.RuntimeMapping || activation.ActorEpoch != epoch {
+		return errors.New("Zone runtime activation does not match the provisioned peers")
+	}
+	ticket = activation.RuntimeTicket
+	owner, err = runtimeowner.New(runtimeowner.Options{Ticket: ticket.ownerTicket(), Request: request, Ack: ack, Capacity: z.Capacity, Content: content, Spawns: z.Spawns,
+		WorldFacts:   aggro.WorldThreatFactsLimitsLab{MaxOwners: c.WorldFacts.MaxOwners, MaxRowsPerOwner: c.WorldFacts.MaxRowsPerOwner, MaxRelations: c.WorldFacts.MaxRelations},
+		BirthTimeout: time.Duration(c.BirthTimeoutMS) * time.Millisecond, MaxHeldBytes: c.MaxHeldBytes, Diagnostics: observe != nil})
+	if err != nil {
+		return err
+	}
+	if err = emit("owner_activated", nil, nil, nil); err != nil {
+		return err
+	}
+	started := time.Now()
+	heartbeat := time.NewTicker(time.Second)
+	defer heartbeat.Stop()
+	interval := time.Duration(c.BirthTimeoutMS) * time.Millisecond / 2
+	if interval < time.Millisecond {
+		interval = time.Millisecond
+	}
+	if interval > 100*time.Millisecond {
+		interval = 100 * time.Millisecond
+	}
+	expiry := time.NewTicker(interval)
+	defer expiry.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case command := <-commands:
+			if command.RuntimeTicket != ticket || command.Command != "request_birth" {
+				if err = emit("control_rejected", nil, nil, runtimeowner.ErrStaleTicket); err != nil {
+					return err
+				}
+				continue
+			}
+			spawn, err := owner.RequestBirth(ticket.ownerTicket(), *command.Slot, time.Since(started))
+			if err != nil {
+				if owner.Summary().Closed {
+					return err
+				}
+				if err = emit("control_rejected", nil, nil, err); err != nil {
+					return err
+				}
+				continue
+			}
+			if err = write(normal, spawn); err != nil {
+				return err
+			}
+			if err = emit("birth_requested", nil, nil, nil); err != nil {
+				return err
+			}
+		case next := <-input:
+			if next.err != nil {
+				return fmt.Errorf("Zone runtime side %d read: %w", next.side, next.err)
+			}
+			step, err := owner.Handle(ticket.ownerTicket(), next.side, next.frame, time.Since(started))
+			if err != nil {
+				return err
+			}
+			if step.HasOutbound {
+				var destination net.Conn
+				switch step.Outbound.Side {
+				case runtimeowner.SideNormal:
+					destination = normal
+				case runtimeowner.SideActor:
+					destination = actor
+				default:
+					return errors.New("Zone runtime engine returned an invalid outbound side")
+				}
+				if err = write(destination, step.Outbound.Frame); err != nil {
+					return err
+				}
+			}
+			var actorEvent *actorpeer.Event
+			if step.Actor.HasEvent {
+				actorEvent = &step.Actor.Event
+			}
+			var notice *runtimeowner.WorldFactionNotice
+			if step.HasWorldNotice {
+				notice = &step.WorldNotice
+			}
+			if err = emit(step.Kind, actorEvent, notice, nil); err != nil {
+				return err
+			}
+		case <-expiry.C:
+			if err := owner.Expire(ticket.ownerTicket(), time.Since(started)); err != nil {
+				return err
+			}
+		case <-heartbeat.C:
+			if err := write(normal, wire.Frame{Opcode: wire.ZWHeartbeat}); err != nil {
+				return err
+			}
+		}
+	}
+}

@@ -1694,6 +1694,8 @@ public static partial class WorldIntegration
                 return false;
             }
 
+            ObserveGoZoneBackendCreatedNpc(npc);
+
             npc.IsZoneMirror = true;
 
             // The spawner's own scale when it stated one: it is what the dedicate sized the model at,

@@ -233,26 +233,12 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 	if e = ctx.Err(); e != nil {
 		return e
 	}
-	if options.NPCSlots != nil {
-		owner, e = entity.NewGoActorSessionWithNPCSlots(options.Hello, ack, options.Capacity, options.NPCSlots)
-	} else {
-		owner, e = entity.NewGoActorSession(options.Hello, ack, options.Capacity, options.NPCPool)
-	}
+	engine, e := NewEngine(EngineOptions{Request: options.Hello, Ack: ack, Capacity: options.Capacity,
+		NPCPool: options.NPCPool, NPCSlots: options.NPCSlots, WorldDirect: options.WorldDirect, WorldFacts: options.WorldFacts})
 	if e != nil {
 		return e
 	}
-	if options.WorldDirect != nil {
-		direct, e = entity.NewGoWorldDirectCoordinator(owner, *options.WorldDirect)
-		if e != nil {
-			return e
-		}
-	}
-	if options.WorldFacts != nil {
-		facts, e = entity.NewGoWorldThreatFactsCoordinator(owner, *options.WorldFacts)
-		if e != nil {
-			return e
-		}
-	}
+	owner, direct, facts = engine.owner, engine.direct, engine.facts
 	if e = ctx.Err(); e != nil {
 		return e
 	}
@@ -279,172 +265,20 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 		if e != nil {
 			return ioFailure(ctx, "frame read", e)
 		}
-		if frame.Opcode == wire.WorldDirectCommandOpcode {
-			if direct == nil {
-				return fmt.Errorf("%w: World Direct not negotiated", ErrProtocol)
-			}
-			command, decodeErr := wire.DecodeWorldDirectCommand(frame.Body)
-			if decodeErr != nil {
-				return decodeErr
-			}
-			result, replayed, applyErr := direct.ApplyDirect(command)
-			if applyErr != nil {
-				return applyErr
-			}
-			encoded, encodeErr := wire.EncodeWorldDirectResult(result)
-			if encodeErr != nil {
-				return encodeErr
-			}
+		step, applyErr := engine.Apply(frame, options.Observe != nil)
+		if applyErr != nil {
+			return applyErr
+		}
+		if step.HasReply {
 			if e = conn.SetWriteDeadline(deadline(ctx, options.WriteTimeout)); e != nil {
-				return ioFailure(ctx, "Direct result deadline", e)
+				return ioFailure(ctx, step.WritePhase+" deadline", e)
 			}
-			if e = wire.WriteFrame(conn, wire.Frame{Opcode: wire.WorldDirectResultOpcode, Body: encoded[:]}); e != nil {
-				return ioFailure(ctx, "Direct result write", e)
-			}
-			if options.Observe != nil {
-				actor, present := owner.Lookup(command.Owner.ID)
-				if e = observe(options.Observe, Event{Kind: EventWorldDirect, Summary: owner.Summary(), Actor: actor, HasActor: present,
-					WorldDirect: result, HasWorldDirect: true, WorldDirectReplayed: replayed, Threat: direct.Summary()}); e != nil {
-					return e
-				}
-			}
-			continue
-		}
-		if frame.Opcode == wire.ActorObservationOpcode {
-			if facts == nil || options.Hello.Profile != wire.GoActorProfileWorldStateV4 {
-				return fmt.Errorf("%w: actor observations not negotiated", ErrProtocol)
-			}
-			snapshot, decodeErr := wire.DecodeActorObservation(frame.Body)
-			if decodeErr != nil {
-				return decodeErr
-			}
-			result, replayed, applyErr := facts.ApplyActorObservation(snapshot)
-			if applyErr != nil {
-				return applyErr
-			}
-			encoded, encodeErr := wire.EncodeActorObservationAck(result)
-			if encodeErr != nil {
-				return encodeErr
-			}
-			if e = conn.SetWriteDeadline(deadline(ctx, options.WriteTimeout)); e != nil {
-				return ioFailure(ctx, "observation ACK deadline", e)
-			}
-			if e = wire.WriteFrame(conn, wire.Frame{Opcode: wire.ActorObservationAckOpcode, Body: encoded[:]}); e != nil {
-				return ioFailure(ctx, "observation ACK write", e)
-			}
-			actor, present := owner.Lookup(snapshot.Actor.ID)
-			if !present {
-				return fmt.Errorf("%w: committed observation lost actor", ErrProtocol)
-			}
-			stored, valid := facts.Observation(actor.Ref)
-			if !valid {
-				return fmt.Errorf("%w: committed observation absent", ErrProtocol)
-			}
-			if options.Observe != nil {
-				if e = observe(options.Observe, Event{Kind: EventActorObservation, Summary: owner.Summary(), Actor: actor, HasActor: true,
-					ObservationAck: result, HasObservation: true, ObservationReplayed: replayed, Observation: stored,
-					ObservationSequence: facts.ObservationSequence(), WorldFacts: facts.Summary()}); e != nil {
-					return e
-				}
-			}
-			continue
-		}
-		if frame.Opcode == wire.WorldThreatFactsSnapshotOpcode {
-			if facts == nil {
-				return fmt.Errorf("%w: World facts not negotiated", ErrProtocol)
-			}
-			snapshot, decodeErr := wire.DecodeWorldThreatSnapshot(frame.Body)
-			if decodeErr != nil {
-				return decodeErr
-			}
-			result, replayed, applyErr := facts.ApplyWorldSnapshot(snapshot)
-			if applyErr != nil {
-				return applyErr
-			}
-			encoded, encodeErr := wire.EncodeWorldThreatAck(result)
-			if encodeErr != nil {
-				return encodeErr
-			}
-			if e = conn.SetWriteDeadline(deadline(ctx, options.WriteTimeout)); e != nil {
-				return ioFailure(ctx, "facts ACK deadline", e)
-			}
-			if e = wire.WriteFrame(conn, wire.Frame{Opcode: wire.WorldThreatFactsAckOpcode, Body: encoded[:]}); e != nil {
-				return ioFailure(ctx, "facts ACK write", e)
-			}
-			actor, present := owner.Lookup(snapshot.Owner.ID)
-			if !present {
-				return fmt.Errorf("%w: committed facts lost actor", ErrProtocol)
-			}
-			if options.Observe != nil {
-				stored, snapshotErr := facts.ThreatSnapshot(actor.Ref)
-				if snapshotErr != nil {
-					return snapshotErr
-				}
-				if e = observe(options.Observe, Event{Kind: EventWorldThreatFacts, Summary: owner.Summary(), Actor: actor, HasActor: true,
-					WorldFactsAck: result, HasWorldFacts: true, WorldFactsReplayed: replayed, WorldFacts: facts.Summary(), WorldThreatOwner: stored}); e != nil {
-					return e
-				}
-			} else if e = facts.ValidateThreatOwner(actor.Ref); e != nil {
-				return e
-			}
-			continue
-		}
-		var receipt wire.GoActorReceipt
-		var has bool
-		var id uint32
-		kind := EventContext
-		switch frame.Opcode {
-		case wire.GoActorContextOpcode:
-			c, decodeErr := wire.DecodeGoActorContext(frame.Body)
-			if decodeErr != nil {
-				return decodeErr
-			}
-			id = c.ID
-			if facts != nil {
-				receipt, has, e = facts.ApplyContext(c)
-			} else if direct == nil {
-				receipt, has, e = owner.ApplyContext(c)
-			} else {
-				receipt, has, e = direct.ApplyContext(c)
-			}
-		case 7, 2:
-			kind = EventSnapshot
-			if facts != nil {
-				receipt, e = facts.ApplySnapshot(frame)
-			} else if direct == nil {
-				receipt, e = owner.ApplySnapshot(frame)
-			} else {
-				receipt, e = direct.ApplySnapshot(frame)
-			}
-			has, id = e == nil, receipt.ID
-		default:
-			return fmt.Errorf("%w: opcode %#x", ErrProtocol, frame.Opcode)
-		}
-		if e != nil {
-			return e
-		}
-		if has {
-			encoded, encodeErr := wire.EncodeGoActorReceipt(receipt)
-			if encodeErr != nil {
-				return encodeErr
-			}
-			if e = conn.SetWriteDeadline(deadline(ctx, options.WriteTimeout)); e != nil {
-				return ioFailure(ctx, "receipt deadline", e)
-			}
-			if e = wire.WriteFrame(conn, wire.Frame{Opcode: wire.GoActorReceiptOpcode, Body: encoded[:]}); e != nil {
-				return ioFailure(ctx, "receipt write", e)
+			if e = wire.WriteFrame(conn, step.Reply); e != nil {
+				return ioFailure(ctx, step.WritePhase+" write", e)
 			}
 		}
-		if options.Observe != nil {
-			actor, present := owner.Lookup(id)
-			event := Event{Kind: kind, Summary: owner.Summary(), Actor: actor, HasActor: present, Receipt: receipt, HasReceipt: has}
-			if direct != nil {
-				event.Threat = direct.Summary()
-			}
-			if facts != nil {
-				event.WorldFacts = facts.Summary()
-			}
-			if e = observe(options.Observe, event); e != nil {
+		if step.HasEvent {
+			if e = observe(options.Observe, step.Event); e != nil {
 				return e
 			}
 		}

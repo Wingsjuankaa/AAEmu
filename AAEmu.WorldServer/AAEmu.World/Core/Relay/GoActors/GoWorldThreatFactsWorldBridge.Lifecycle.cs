@@ -193,6 +193,45 @@ public sealed partial class GoWorldThreatFactsWorldBridge
         }
     }
 
+    // Peer-loss teardown cannot require a Directory life that has already been
+    // revoked. It remains exact-reference/local-World cleanup, not a successful
+    // RETIRE receipt or permission to transfer authority back to legacy.
+    public void DeprovisionWorldLifeAfterPeerLoss(Unit exactUnit, GoWorldDirectLifeHandle expectedLife)
+    {
+        ArgumentNullException.ThrowIfNull(exactUnit);
+        if (_directory.TryGetReady(_assignment.Endpoint, out var liveAssignment) && liveAssignment == _assignment)
+            throw new InvalidOperationException("Local peer-loss deprovision requires the old actor assignment to be withdrawn");
+        ActorBinding binding;
+        SourceBinding? source;
+        SourceBinding[] cohort;
+        lock (_gate)
+        {
+            if (!_closed || !_closeFinished || !_actors.TryGetValue(exactUnit, out binding!) || binding.Life != expectedLife)
+                throw new InvalidOperationException("Peer-loss cleanup requires a closed exact actor binding");
+            _sources.TryGetValue(exactUnit, out source);
+            cohort = _sources.Values.ToArray();
+            AdvanceMembershipLocked(); binding.Retiring = true;
+        }
+        var stream = source?.RegisteredStream ?? 0;
+        if (exactUnit.ObjId != binding.ObjId || (source != null &&
+            (!ReferenceEquals(exactUnit.GameAggroFacts, source.Source) || !source.Source.IsQuiescentForLifecycle(stream))))
+            throw new InvalidOperationException("Peer-loss cleanup source reference/stream changed");
+        try
+        {
+            if (!exactUnit.GameActorLifeUnavailable && !exactUnit.TryBeginGameActorLifeEnd(stream))
+                throw new InvalidOperationException("Peer-loss World ending fence failed");
+            if (!exactUnit.GameActorLifeEnded) CleanupWorldLife(exactUnit, stream, cohort);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                if (exactUnit.GameActorLifeEnded) UnlinkRetiredBindingLocked(binding);
+                else binding.Quarantined = true;
+            }
+        }
+    }
+
     private void UnlinkRetiredBindingLocked(ActorBinding binding)
     {
         _sources.Remove(binding.Unit);

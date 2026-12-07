@@ -458,7 +458,7 @@
   "updated": "2026-12-07",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 65,
+    "accepted_increment": 66,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -979,6 +979,54 @@
       "functional_Zone_cost_saving_measured": false,
       "retired_NPCs_collected": 16,
       "retired_Sources_collected": 16
+    },
+    "zone_runtime_owner": {
+      "profile": "zone-runtime-owner-lab.v1.md",
+      "transports_profile": "zone-runtime-transports-lab.v1.md",
+      "World_profile": "go-zone-backend-owner-lab.v1.md",
+      "connected_proof_profile": "zone-runtime-connected-proof-lab.v1.md",
+      "Go_module_focal_tests": 177,
+      "registered_fuzz_targets": 82,
+      "vet_passed": true,
+      "current_Game_World_Commons_build_errors": 0,
+      "current_Game_World_Commons_build_warnings": 153,
+      "baseline_build_warnings": 152,
+      "new_nullable_warning_documented": true,
+      "connected_checks": 223,
+      "sequential_Go_processes": 4,
+      "runtime_copies": [
+        7,
+        8
+      ],
+      "normal_TCP_connections": 7,
+      "H4_TCP_connections": 7,
+      "captured_TCP_frames": 243,
+      "actual_Go_events": 173,
+      "original_factory_World_object_identities": 15,
+      "paired_complete_NPC_bodies": 15,
+      "H4_retirements": 8,
+      "churn_cycles": 8,
+      "kept_completed_retirement_tasks": 8,
+      "retired_NPCs_collected": 8,
+      "retired_Sources_collected": 8,
+      "closed_ambient_cohort_unified_owner_accepted": true,
+      "one_operational_actor_store_per_assignment": true,
+      "explicit_mapping_and_generation_ticket": true,
+      "duplicate_Join_and_old_ticket_rejected": true,
+      "loss_of_either_transport_closes_both": true,
+      "valid_legacy_remove_injection_rejected": true,
+      "late_untagged_faction_notice_never_mutates_life": true,
+      "own_deadline_exits_with_controller_stdin_open": true,
+      "inherited_Linux_fd0_close_regression_tested": true,
+      "test_ObjectId_hold_ms": 0,
+      "default_ObjectId_hold_60000ms_accepted": false,
+      "historical_failed_SDK_runs_preserved": 2,
+      "Join0_runtime7_connected_proof": false,
+      "all_population_profiles_unified": false,
+      "life_aware_movement_or_remove_accepted": false,
+      "productive_scheduler_or_hooks_enabled": false,
+      "AI_or_readiness_accepted": false,
+      "functional_Zone_cost_saving_measured": false
     }
   }
 }

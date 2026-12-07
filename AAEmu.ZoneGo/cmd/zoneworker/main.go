@@ -21,6 +21,7 @@ func main() {
 	beats := flag.Int("heartbeats", 2, "heartbeats per laboratory session (1..100)")
 	worldConfig := flag.String("lab-world-config", "", "explicit isolated World bootstrap profile; no players or ZoneLoaded")
 	actorConfig := flag.String("lab-actor-config", "", "explicit private actor frontend profile on loopback; no ZoneLoaded")
+	runtimeConfig := flag.String("lab-runtime-config", "", "paired loopback transports, one semantic owner, trusted stdin controller; no ZoneLoaded")
 	runSeconds := flag.Int("run-seconds", 15, "bounded isolated World test duration")
 	flag.Parse()
 	modes := 0
@@ -33,13 +34,50 @@ func main() {
 	if *actorConfig != "" {
 		modes++
 	}
+	if *runtimeConfig != "" {
+		modes++
+	}
 	if modes != 1 || flag.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "Select --lab-self-test, --lab-world-config or --lab-actor-config; gameplay is unavailable.")
+		fmt.Fprintln(os.Stderr, "Select --lab-self-test, --lab-world-config, --lab-actor-config or --lab-runtime-config; gameplay is unavailable.")
 		flag.PrintDefaults()
 		os.Exit(2)
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	if *runtimeConfig != "" {
+		if *runSeconds < 1 || *runSeconds > 3600 {
+			fmt.Fprintln(os.Stderr, "--run-seconds must be 1..3600")
+			os.Exit(2)
+		}
+		var output sync.Mutex
+		var outputError error
+		encoder := json.NewEncoder(os.Stdout)
+		runtimeCtx, stopRuntimes := context.WithCancel(ctx)
+		defer stopRuntimes()
+		control, err := runtimeControlInput()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		err = lab.ConnectZoneRuntimes(runtimeCtx, *runtimeConfig, time.Duration(*runSeconds)*time.Second, control, func(event lab.RuntimeEvent) {
+			output.Lock()
+			defer output.Unlock()
+			if outputError == nil {
+				outputError = encoder.Encode(event)
+				if outputError != nil {
+					stopRuntimes()
+				}
+			}
+		})
+		if err == nil {
+			err = outputError
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if *actorConfig != "" {
 		if *runSeconds < 1 || *runSeconds > 3600 {
 			fmt.Fprintln(os.Stderr, "--run-seconds must be 1..3600")

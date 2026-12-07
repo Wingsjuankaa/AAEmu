@@ -77,6 +77,7 @@ go test '-run=^$' '-fuzz=^FuzzActorObservationBodies$' -fuzztime="${fuzz_seconds
 go test '-run=^$' '-fuzz=^FuzzUnitStatePlayer$' -fuzztime="${fuzz_seconds}s" ./internal/wire
 go test '-run=^$' '-fuzz=^FuzzGoActorProtocol$' -fuzztime="${fuzz_seconds}s" ./internal/wire
 go test '-run=^$' '-fuzz=^FuzzGoActorSession$' -fuzztime="${fuzz_seconds}s" ./internal/entity
+go test '-run=^$' '-fuzz=^FuzzRuntimeOwnerInterleaving$' -fuzztime="${fuzz_seconds}s" ./internal/runtimeowner
 go test '-run=^$' -fuzz=FuzzNPCSnapshot -fuzztime="${fuzz_seconds}s" ./internal/entity
 go test '-run=^$' -fuzz=FuzzUnitMoves -fuzztime="${fuzz_seconds}s" ./internal/wire
 go test '-run=^$' -fuzz=FuzzScene -fuzztime="${fuzz_seconds}s" ./internal/placement

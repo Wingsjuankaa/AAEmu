@@ -581,6 +581,9 @@ public class MovementRelay
 
     public void RelayZoneMoveToClient(ZoneConnection source, byte[] payload)
     {
+        // ID-only legacy movement cannot identify an H4 life. The combined
+        // opt-in profile stays fenced until its life-aware envelope is enabled.
+        if (source != null && !source.AllowsLegacyMutation) return;
         if (payload == null || payload.Length < 4)
             return;
 
