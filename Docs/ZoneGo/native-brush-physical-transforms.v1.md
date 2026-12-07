@@ -33,7 +33,9 @@ Todos esos rangos `.pdata` están cubiertos salvo ocho bytes de AddGeometry: `35
 
 ## Matriz archivada y origen de celda
 
-El contrato [native-compiled-object-placement.v1.md](native-compiled-object-placement.v1.md) ya prueba el cuerpo tipo 1 de 128 bytes **después** del word de tipo de 4 bytes: 132 bytes en total. Los offsets `raw` cuentan desde ese word de tipo, incluyéndolo. Los doce words `raw+67..114` se copian en el brush como matriz 3×4 por filas, en `brush+70..9f`. Las traslaciones son `+7c`, `+8c`, `+9c`; el dispatcher suma `(float(cellX << 10), float(cellY << 10), 0)` a las traslaciones XY antes de la publicación.
+El contrato [native-compiled-object-placement.v1.md](native-compiled-object-placement.v1.md) ya prueba el cuerpo tipo 1 de 128 bytes **después** del word de tipo de 4 bytes: 132 bytes en total. Aquí `raw` apunta al cuerpo inmediatamente **después** del word de tipo; `record` apunta al word de tipo. La matriz empieza en `raw+67` (`0x43`), equivalente a `record+71` (`0x47`), y sus doce words ocupan `raw+67..114` / `record+71..118`. Se copian en el brush como matriz 3×4 por filas, en `brush+70..9f`. Las traslaciones son `+7c`, `+8c`, `+9c`; el dispatcher suma `(float(cellX << 10), float(cellY << 10), 0)` a las traslaciones XY antes de la publicación.
+
+La prueba estática de esta corrección de origen está en `artifacts/zonego/brush-pose-proof/raw-body-offset-correction.v1.json`: el caller lee el tipo y avanza cuatro bytes antes de entrar al dispatcher. El documento publicado y sus manifiestos anteriores se preservan en `brush-pose-proof/history`; no se reescriben esos manifiestos.
 
 Los seis bounds archivados, trasladados por el mismo offset, llegan a `brush+a4..bb`. Son datos separados de la pose y de los bounds físicos calculados a partir de las geometrías. Copiar esos bounds no demuestra el collider ni su caja final.
 

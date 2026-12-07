@@ -260,6 +260,13 @@ componen poses y proyectan rayos/contactos sin duplicar la escala de entidad.
 `python Scripts/RunAa10ZoneGoPhysicalFrameProof.py` prueba ambos componentes;
 el marco exterior numérico todavía no es una consulta del WorldServer.
 
+`ExtractBrushPoseIEEELab` deriva una pose numérica de los doce words de una
+matriz brush ya desplazada por su celda. La [integración con matrices
+archivadas](../Docs/ZoneGo/brush-pose-placement-proof.v1.md) coteja 116 brushes
+y tres orígenes de celda, pose, marco y proyecciones en bits. Se reproduce con
+`python Scripts/RunAa10ZoneGoBrushPoseProof.py`; la elegibilidad de modelos
+y la publicación de colliders mantienen sus gates separados.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.

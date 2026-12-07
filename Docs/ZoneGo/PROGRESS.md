@@ -1389,6 +1389,34 @@ Revisión independiente y evidencia en `artifacts/zonego/accepted-increment-44`.
 Faltan extracción Engine por instancia, materialización completa de escenas,
 filtros/BVH/selección World y medir la RAM/CPU de una Zone funcional equivalente.
 
+## Incremento 45: matriz brush archivada, pose numérica y marco
+
+La extracción `ExtractBrushPoseIEEELab` conserva el orden numérico Engine,
+el diagnóstico de escala y la presencia de columnas por cortocircuito.
+El resultado es un candidato separado de la admisión física del modelo.
+El autor verifica 1.803 vectores independientes, vet y fuzz 149.332, con
+cero asignaciones en la extracción válida. Su revisión no tiene bloqueos.
+[Componente y límites](brush-pose-ieee-lab.v1.md).
+
+La integración lee los 116 brushes originales de la celda y prueba tres
+orígenes explícitos: 348 casos de matriz→pose→marco y 1.044 proyecciones de
+rayos/contactos, cotejados en bits con intérpretes de instrucciones. La
+traslación de celda y la escala se incorporan una sola vez; la celda compartida
+permanece intacta. El build HEAD44+4 overlays y seis focalizadas sin saltos,
+incluidos los corpora del autor, pasan con vet. No se repite su fuzz ni la
+batería general. Hay 43 targets registrados.
+[Integración](brush-pose-placement-proof.v1.md).
+
+Se corrige una errata documental anterior: `raw` empieza después del tipo de
+cuatro bytes; matriz cuerpo+67 equivale a registro completo+71. Los lectores
+Go/Python ya eran correctos. La prueba del caller, dispatcher y lector original
+contrasta 793 instrucciones contra PE; el documento anterior y los manifiestos
+sellados se conservan en el historial, sin reescribir la evidencia original.
+
+Evidencia en `artifacts/zonego/accepted-increment-45`. El catálogo V2 paralelo
+queda fuera de este cierre. No se habilitan colliders, consultas World, AI ni
+ZoneLoaded; la equivalencia y la memoria de una Zone funcional siguen pendientes.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se
