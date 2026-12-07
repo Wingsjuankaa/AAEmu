@@ -126,6 +126,12 @@ func physicalUnsupported(reason string) error {
 // parsePhysicalBlobOwned takes exclusive ownership. The public file loader
 // prevents an external mutable alias from surviving verification.
 func parsePhysicalBlobOwned(b []byte) (*PhysicalBlob, error) {
+	return parsePhysicalBlobProfileOwned(b, false)
+}
+
+// The explicit voxel profile shares layout/range validation, never a rewritten
+// flags word. The original reader keeps its exact kind0/1 and flags20/40 gates.
+func parsePhysicalBlobProfileOwned(b []byte, voxelArchive bool) (*PhysicalBlob, error) {
 	if len(b) < 72 || len(b) > MaxPhysicalBlobBytes {
 		return nil, physicalBad("byte budget or envelope")
 	}
@@ -137,6 +143,9 @@ func parsePhysicalBlobOwned(b []byte) (*PhysicalBlob, error) {
 	p.layout.Metadata = r.span(64)
 	p.layout.KindWord = PhysicalSpan{uint32(r.at), 4}
 	p.kind = PhysicalKind(r.word())
+	if voxelArchive && p.kind != PhysicalTriMesh {
+		return nil, physicalUnsupported("voxel archive requires CTriMesh")
+	}
 	switch p.kind {
 	case PhysicalBox:
 		p.layout.Box = r.span(64)
@@ -154,7 +163,11 @@ func parsePhysicalBlobOwned(b []byte) (*PhysicalBlob, error) {
 		if nv == 0 || nv > MaxPhysicalVertices || nt == 0 || nt > MaxPhysicalTriangles {
 			return nil, physicalBad("vertex or triangle count budget")
 		}
-		if p.mesh.FlagsRaw != 0x20 && p.mesh.FlagsRaw != 0x40 {
+		if voxelArchive {
+			if p.mesh.FlagsRaw != PhysicalVoxelArchivedMeshFlags {
+				return nil, physicalUnsupported("voxel archive requires exact flags0x100040")
+			}
+		} else if p.mesh.FlagsRaw != 0x20 && p.mesh.FlagsRaw != 0x40 {
 			return nil, physicalUnsupported("CTriMesh flags must be exactly 0x20 or 0x40")
 		}
 		p.mesh.HasVertexMapRaw = r.octet()
@@ -162,6 +175,9 @@ func parsePhysicalBlobOwned(b []byte) (*PhysicalBlob, error) {
 			return nil, r.err
 		}
 		if p.mesh.HasVertexMapRaw != 0 {
+			if voxelArchive {
+				return nil, physicalUnsupported("voxel archive requires map0")
+			}
 			p.layout.VertexMap = r.span(uint64(nv) * 2)
 		}
 		p.mesh.ExternalSelectorRaw = r.octet()
@@ -176,6 +192,9 @@ func parsePhysicalBlobOwned(b []byte) (*PhysicalBlob, error) {
 		p.mesh.HasMaterialsRaw = r.octet()
 		if r.err != nil {
 			return nil, r.err
+		}
+		if voxelArchive && p.mesh.HasMaterialsRaw != 1 {
+			return nil, physicalUnsupported("voxel archive requires materials1")
 		}
 		if p.mesh.HasMaterialsRaw != 0 {
 			p.layout.Materials = r.span(uint64(nt))
@@ -195,6 +214,9 @@ func parsePhysicalBlobOwned(b []byte) (*PhysicalBlob, error) {
 		}
 		if p.mesh.TreeKindRaw != 0 && p.mesh.TreeKindRaw != 1 {
 			return nil, physicalUnsupported("only COBBTree or raw-node CAABBTree in CTriMesh profile")
+		}
+		if voxelArchive && p.mesh.TreeKindRaw != 1 {
+			return nil, physicalUnsupported("voxel archive requires raw CAABBTree1/tag-1")
 		}
 		if p.mesh.TreeKindRaw == 1 {
 			tag := int32(r.word())

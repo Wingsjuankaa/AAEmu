@@ -58,6 +58,10 @@ go test '-run=^$' '-fuzz=^FuzzCompiledSimplePayload$' -fuzztime="${fuzz_seconds}
 go test '-run=^$' '-fuzz=^FuzzCompiledSimpleCatalog$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' '-fuzz=^FuzzCompiledWaterRoadReferences$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' '-fuzz=^FuzzCompiledVoxelCloudReferences$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
+go test '-run=^$' '-fuzz=^FuzzVoxelBlockCGFLab$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
+go test '-run=^$' '-fuzz=^FuzzPhysicalMatrixPoseIEEE$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
+go test '-run=^$' '-fuzz=^FuzzPhysicalVoxelMeshBlobLab$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
+go test '-run=^$' '-fuzz=^FuzzVoxelPhysicalMeshLab$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' '-fuzz=^FuzzTransferComponentsRNELab$' -fuzztime="${fuzz_seconds}s" ./internal/aggro
 go test '-run=^$' -fuzz=FuzzNPCSnapshot -fuzztime="${fuzz_seconds}s" ./internal/entity
 go test '-run=^$' -fuzz=FuzzUnitMoves -fuzztime="${fuzz_seconds}s" ./internal/wire

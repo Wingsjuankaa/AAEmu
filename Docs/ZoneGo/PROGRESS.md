@@ -1742,6 +1742,64 @@ hashes congelados. Permanecen abiertos los bindings físicos/materiales/poses,
 el manifiesto runtime de Worlds, AI, operación/escala ymedición RAM/CPU con
 capacidades equivalentes. No se cambia lifecycle ni se anuncia ZoneLoaded.
 
+## Incremento 55: voxel físico compacto y pose Physics
+
+El [decoder](voxel-compiled-cgf-lab.v1.md) valida hashes de entrada/salida y
+un único stream zlib con tamaño, checksum y EOF exactos. El
+[importador](voxel-physical-mesh-lab.v1.md) verifica Node→Mesh→slot0 y copia
+únicamente el stream físico seleccionado a un propietario independiente del
+CGF. Conserva IDs, spans, hashes, matriz raw, material0 y suffix opaco por
+valor. No usa el binder brush que exige un material positivo.
+
+El [perfil físico separado](voxel-physical-archive-lab.v1.md) exige el tuple
+observado flags0x100040/map0/external0/materials1/mode0/CAABB1/tag−1. No
+enmascara el bit extra ni amplía la aceptación20/40 anterior. Los datos raw
+pueden conservar NaN/Inf; los kernels de consulta aplican sus gates finitos.
+El nuevo helper de pose lee los últimos48B, aplica traslación de celda una
+sola vez con SHL32/ADDSS y usa el adaptador Physics35135ab0/35023eb0.
+El contexto cellXY es explícito, sin inferir un binding World de un filename.
+
+La comparación Python→Go valida419CGF/streams físicos en42celdas originales,
+incluidos todos los vértices, índices archivados/mapeados, bytes de material,
+spans y nodos/frame CAABB por hashes canónicos. Verifica238poses con oráculo
+Fraction RNE independiente. La lectura principal fue107403315B, una celda y
+un CGF por vez; no quedan copias persistidas de esos payloads. Hay238primeros
+bloques candidatos y181segundos; esa distinción no equivale a419colliders.
+
+El [proof de datos originales](voxel-physical-dataset-proof.v1.md) añade nueve
+rayos sobre tres primeras mallas representativas: mínimo/mediana/máximo de
+triángulos. Coteja28431evaluaciones de hojas, seis contactos y su orden,
+face/materialraw, puntos y normales locales/proyectados con el oráculo
+independiente. Hit/reverse/miss por malla dan1/1/0. El suplemento reutiliza
+el mismo ELF y mantiene la lectura en124544610B de payload fuente más3072B
+de footer, bajo128MiB en total.
+Son consultas offline de esas tres mallas; no una consulta de World completa.
+
+Los streams propietarios suman11374553B por ocurrencias frente a28026148B de
+CGF decodificados. Hay238streams físicos únicos/7298971B. Son tamaños de
+payload y oportunidad de compartir datos, no una medición del heap, RSS o
+ahorro de una Zone funcional. Todavía no se ha mantenido el mundo entero
+residente y simulado con capacidades equivalentes al nativo.
+
+La integración compila el módulo completo HEAD54+12overlays explícitos en
+RAM:67pruebas focalizadas sinSKIP (49anteriores+18nuevas), vet./... y70targets
+de fuzz registrados frente a sus fuentes. Se reutilizan cuatro campañas de
+autor: decoder25395, MatPose103406, perfil71040 e importador44747ejecuciones.
+V2/V3single/compuesto siguen byteexact y conservan75579evaluaciones de hojas.
+Getters/vistas/pose medidos no asignan memoria; el importador sí crea su
+propietario compacto. No se oculta ese coste como zero-copy.
+
+La [frontera aggro](aggro-command-frontier.v1.md) añade cuatro cuerpos nativos
+y la auditoría de47fuentes World/SQLite: presencia de jugadores, baseline de
+stats y sincronización del mirror de loot/quests deben integrarse antes de
+aplicar una tabla de AI.22casos son propuestas, no aceptación ejecutada.
+
+Las revisiones independientes y fuentes congeladas se conservan en
+`artifacts/zonego/accepted-increment-55` al publicar. Continúan abiertos
+materiales/superficies, admisión de World, manifiesto runtime completo,
+navegación/AI, operación/escala y RAM/CPU de Zones funcionales. Sin lifecycle
+ni ZoneLoaded y sin reactivar CI remoto.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

@@ -344,6 +344,21 @@ ya pasa Python→Go en1.225/1.225celdas con370.906registros bajo SkipArchiveV5.
 integración de49pruebas; `RunAa10ZoneGoVoxelCloudProof.py` contrasta las fuentes.
 EOF completo no habilita el cargador voxel activo, colisión World ni AI.
 
+El [perfil físico voxel compacto](../Docs/ZoneGo/voxel-physical-archive-lab.v1.md)
+añade un lector separado para rawflags0x100040 y una pose de carga fresca con
+traslado de celda aplicado una sola vez. El
+[decoder de bloques](../Docs/ZoneGo/voxel-compiled-cgf-lab.v1.md) verifica el
+stream zlib y su CGF; el
+[importador](../Docs/ZoneGo/voxel-physical-mesh-lab.v1.md) conserva únicamente
+el stream físico elegido, con provenance por valor y sin retener el CGF visual.
+El [adaptador de matriz Physics](../Docs/ZoneGo/physics-matrix-pose-ieee-lab.v1.md)
+tiene contrato numérico propio. Leer geometría y consultar contactos en
+laboratorio no decide superficies, admisión nativa ni disponibilidad de World.
+La [prueba original completa](../Docs/ZoneGo/voxel-physical-dataset-proof.v1.md)
+contrasta419bloques y238poses; el suplemento comprueba nueve rayos sobre tres
+mallas originales representativas. El propietario físico no retiene el CGF
+visual que se utilizó para compilarlo.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.

@@ -133,3 +133,45 @@ Por ello no se integra una tabla parcialmente interpretada en el worker. La
 primitiva aritmética sigue siendo pura y no se confunde con recibir/aplicar WZ.
 Manifiesto privado `aggro-contract-frontier/mutation-v5/validation.json`, SHA
 `1b997f4ad28627a9b7a06aae326f8a5868326f138890268787f8fb4624591ad7`.
+
+## Incremento 55: integración necesaria con World
+
+La revisión de47fuentes actuales y del catálogo de modificadores separa las
+reglas numéricas originales de los datos que World entrega realmente. Una
+tabla limitada a NPC o un journal de comandos no satisface la operación de AI:
+faltan presencia y vida de jugadores, contexto estadístico y salidas aplicadas.
+`WZUnitState` es0x0007; `WZNpcState` es0x0002. El worker todavía no admite la
+primera entrada ni aplica44/45/47.
+
+Los comandos de aggro no transportan los valores calculados AggroMul e
+IncomingAggroMul. Sus IDs C# son90/62 y sus getters parten de100 más bonos;
+el helper nativo toma un stat y calcula `(stat+100)/100`. Coincidir en IDs no
+demuestra que se pueda pasar el total C# como bono nativo. La siguiente unidad
+debe cerrar esa representación y su actualización por lease. Una extensión
+compacta específica del backend Go podría transportar el contexto calculado
+por World y evitar reconstruir todos los items/buffs en cada Zone; sigue
+siendo una propuesta de contrato, sin implementación o aceptación implícita.
+
+World mantiene además un mirror `Npc.AggroTable`, con consumidores de loot,
+quests y suscripciones de curación. `ZWAiAggro`0x0034 valida y retransmite la
+lista a SC; no reemplaza ese mirror. Reset/Copy en ZoneAuthority sólo envían
+el comando y retornan. Reaplicar daño o llamar AddUnitAggro al recibir las
+filas ZW produciría una segunda vía de mutación. El diseño debe fijar cómo se
+sincroniza el mirror conservando esos consumidores, sin repetir daño, skills,
+curación o amenaza ya calculados por World.
+
+La auditoría propone22casos para presencia/retirada, stats, tabla/target,
+doble aplicación y ownership. No los presenta como pruebas ejecutadas. El
+consumidor C# de MakeHostile0x000D sí existe y retransmite CombatEngaged; esa
+observación de C# no cierra por sí sola el opcode del serializer nativo.
+
+`mutation-v6` añade cuatro cuerpos originales,340instrucciones/1263BPE:
+copia de una fila completa64B, incluidos flags/padding/factor/sufijo, sin
+rescaling en ese helper; un retorno con provider nulo deja el guard global
+en1, y la retirada de tres conjuntos conserva efectos aún
+pendientes de target/flags. No se traslada ese estado global a Go por analogía.
+Manifiestos privados `aggro-contract-frontier/mutation-v6/validation.json`
+SHA `9c311f5c35a512a147072f1af727d87e4cb392ec0d31494d521a92bc6c90383b`
+y `aggro-world-authority-frontier/validation.json`
+SHA `0394630a44f25ac0ecde093a9609b164535dc7e1885bdf8755bd1cc57cd4583f`.
+La autoridad funcional de aggro continúa abierta.
