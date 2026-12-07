@@ -1133,6 +1133,32 @@ de gameplay. Evidencia congelada: `artifacts/zonego/accepted-increment-36`.
 Siguen pendientes colocación/registro físico completo, kernels, AI y la medición
 con carga equivalente de Zones funcionales; el objetivo global permanece abierto.
 
+## Incremento 37: fuente cuantizada de terreno con perfil explícito
+
+`NativeTerrainCellSamplesV1` comparte su buffer SHA y arrays fijos de offsets
+y hojas, 1876 bytes de índices. Lee muestras en node+45; devuelve altura de
+fuente, tipo low5 con presencia y resultado de hueco por separado. El perfil
+v24/unit2/sector64, celdas lógicas0..7 y qlocal0..511 está declarado. No cambia
+Heightmap/TerrainSurface ni suma factores físicos o de cabecera ocultos.
+
+La revisión independiente cerró ownership, vecinos/LOD, orden float32 y
+ausencia explícita. Pasan 341 nodos/150.766 muestras por hash, 6400 consultas
+derivadas Python y negativos/concurrencia/0alloc. El primer pase y fuzz40.457
+usaron Go1.25.10 fijado; se conserva esa procedencia. La integración final
+usa Go1.27.4: tests del módulo en build, las mismas6400 derivaciones y nuevo
+fuzz de4493 casos. No se mezclan sus conteos como una sola batería.
+
+La imagen scratch UID65532 coteja metadata/streams y seis consultas en celdas
+0/7, más tres negativos CLI. Se construye desde HEAD y cuatro overlays propios,
+excluyendo PhysicalScene y RayTriangle en desarrollo. Índices y datos retenidos
+declarados son tamaños lógicos, no heap/RSS medidos. No se ejecutó una DLL ni
+se afirma paridad runtime universal: MXCSR/FTZ/DAZ permanecen sin observar.
+
+[Contrato](native-terrain-samples.v1.md) y evidencia congelada en
+`artifacts/zonego/accepted-increment-37`. Hay 35 fuzzers registrados, no un nuevo
+pase general de todos. World/worker/servicios siguen sin cambios; están fuera
+cache, costuras, materiales, transformaciones físicas y consultas de colisión.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

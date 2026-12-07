@@ -1,0 +1,99 @@
+"""Validate the native terrain source profile with frozen Go sources in Linux."""
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import time
+
+from BuildAa10ZoneGoImage import REPO, build_image
+from RunAa10ZoneGoCompiledAssetsProof import ROOT, NAV, PYTHON
+
+OUT = ROOT / "artifacts/zonego/native-terrain-proof"
+ASSET = ROOT / "forensics/output/aa10-client-forensics/sandbox-zone-separate-20261029/assets/donor-ga/worlds/instance_training_camp_1on1_ga/cells/000_000/client/terrain/heightmap.dat"
+VECTORS = NAV / "terrain-inputs/derived-native-terrain-inputs.v1.json"
+SHA = "230524b2111fda2bc45093cf834a6a6aa34d9bad1ae471e7c37614a4c3e98943"
+OVERLAYS = ["AAEmu.ZoneGo/Dockerfile", "AAEmu.ZoneGo/internal/geometry/nativeterrain.go",
+            "AAEmu.ZoneGo/internal/geometry/nativeterrain_test.go", "AAEmu.ZoneGo/cmd/zonenativeterrain/main.go"]
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def main():
+    OUT.mkdir(exist_ok=True)
+    run_out = OUT / dt.datetime.now(dt.timezone.utc).strftime("run-%Y%m%dT%H%M%S%fZ")
+    run_out.mkdir()
+    scripts = {name: sha(REPO / name) for name in ["Scripts/RunAa10ZoneGoNativeTerrainProof.py", "Scripts/BuildAa10ZoneGoImage.py", "Scripts/RunAa10ZoneGoCompiledAssetsProof.py"]}
+    assert sha(ASSET) == SHA
+    vector_sha = sha(VECTORS)
+    reference = json.loads(VECTORS.read_text())
+    assert reference["asset_sha256"] == SHA and len(reference["queries"]) == 6400
+    compiler = build_image("build", "aaemu10-zonego:native-terrain-build", OVERLAYS, run_out / "compiler")
+    image = build_image("native-terrain-inspector", "aaemu10-zonego:native-terrain-lab", OVERLAYS, run_out / "image")
+    assert compiler["source_sha256"] == image["source_sha256"]
+    assert image["image_user"] == "65532:65532" and image["image_entrypoint"] == ["/zonenativeterrain"]
+    assert not any("physicalscene" in name or "raytriangle" in name for name in image["source_sha256"])
+    timings = []
+    with (run_out / "validation.log").open("wb") as log:
+        def run(args, step, expected=0):
+            started, begin = dt.datetime.now(dt.timezone.utc).isoformat(), time.monotonic()
+            result = subprocess.run(["docker", *args], capture_output=True, timeout=240)
+            log.write(result.stdout); log.write(result.stderr); log.flush()
+            timings.append({"step": step, "started_utc": started, "elapsed_seconds": time.monotonic() - begin, "exit_code": result.returncode, "stdout_bytes": len(result.stdout)})
+            if result.returncode != expected or (expected and result.stdout):
+                raise RuntimeError("Container step failed: " + step)
+            return result.stdout
+        base = ["run", "--rm", "--pull", "never", "--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--cpus", "2", "--pids-limit", "128"]
+        fixture = ["-v", str(ASSET) + ":/input/heightmap.dat:ro"]
+        version = run(base + ["--memory", "128m", "--entrypoint", "go", compiler["image_id"], "version"], "compiler-version").decode().strip()
+        assert version == "go version go1.27.4 linux/amd64"
+        test = run(base + fixture + ["--memory", "1g", "--tmpfs", "/tmp:rw,exec,nosuid,size=128m", "-v", str(ROOT / "artifacts/zonego/go-cache") + ":/cache",
+                   "-v", str(VECTORS) + ":/input/vectors.json:ro", "-e", "GOCACHE=/cache", "-e", "AAEMU_NATIVE_TERRAIN_ASSET=/input/heightmap.dat",
+                   "-e", "AAEMU_NATIVE_TERRAIN_VECTORS=/input/vectors.json", "--entrypoint", "sh", compiler["image_id"], "-c",
+                   "go test ./internal/geometry -run '^TestNativeTerrainOriginalDerivedVectors$' -count=1 -v && go test ./internal/geometry -run '^$' -fuzz '^FuzzNativeTerrain$' -fuzztime 5s"], "derived-6400-and-fuzz-go1274")
+        (run_out / "derived-and-fuzz.log").write_bytes(test)
+        fuzz_counts = re.findall(rb"execs: ([0-9]+)", test)
+        assert fuzz_counts and b"--- PASS: TestNativeTerrainOriginalDerivedVectors" in test
+        def cli(cx, cy, *extra):
+            return base + fixture + ["--memory", "128m", image["image_id"], "--heightmap", "/input/heightmap.dat", "--sha256", SHA, "--cell-x", str(cx), "--cell-y", str(cy), *extra]
+        metadata = json.loads(run(cli(0, 0), "metadata"))
+        assert metadata["input_sha256"] == SHA and metadata["node_count"] == 341 and metadata["index_bytes"] == 1876
+        assert metadata["all_sample_u16_stream_sha256"] == reference["all_sample_stream_sha256"]
+        assert metadata["masked_height_then_low5_stream_sha256"] == reference["masked_height_then_low5_stream_sha256"]
+        assert metadata["world_collision_enabled"] is False and metadata["runtime_profile"]["unit_meters"] == 2
+        cases = []
+        for index in [0, 2048, 6399]:
+            want = reference["queries"][index]
+            qx, qy = want["qxy"]
+            for cell in [(0, 0), (7, 7)]:
+                report = json.loads(run(cli(*cell, "--q-x", str(qx), "--q-y", str(qy)), "query:" + str(index) + ":" + str(cell)))
+                got = report["query"]
+                expected_bits = format(int.from_bytes(bytes.fromhex(want["height_bits_le"]), "little"), "08x")
+                assert got["source_height_f32_bits"] == expected_bits and got["node_index"] == want["node"]
+                assert got["type_present"] is True and got["type_low5"] == want["type_low5"] and got["hole"] == want["hole"]
+                assert got["global_q"] == [cell[0]*512+qx, cell[1]*512+qy]
+                cases.append({"logical_cell": cell, "query": got})
+        for args, label in [(cli(8, 0), "bad-cell"), (cli(0, 0, "--q-x", "-1", "--q-y", "0"), "bad-query"),
+                            (base + fixture + ["--memory", "128m", image["image_id"], "--heightmap", "/input/heightmap.dat", "--sha256", "0"*64, "--cell-x", "0", "--cell-y", "0"], "bad-sha")]:
+            run(args, label, expected=1)
+    assert sha(VECTORS) == vector_sha and all(sha(REPO / n) == h for n, h in scripts.items())
+    assert all(sha(REPO / n) == h for n, h in image["overlay_sha256"].items())
+    proof = {"completed_utc": dt.datetime.now(dt.timezone.utc).isoformat(), "succeeded": True,
+             "source_base_commit": image["source_commit"], "source_sha256": {**image["source_sha256"], **scripts},
+             "image_id": image["image_id"], "compiler_image_id": compiler["image_id"], "compiler_version": version,
+             "input_sha256": SHA, "reference_sha256": vector_sha, "derived_query_vectors_verified": 6400,
+             "raw_sample_stream_sha256": reference["all_sample_stream_sha256"], "fuzz_executions": int(fuzz_counts[-1]),
+             "cli_query_cases": cases, "cli_negative_cases": 3, "timings": timings,
+             "runtime_lifecycle_changed": False, "world_collision_enabled": False, "functional_zone_memory_saving_measured": False}
+    (run_out / "proof.json").write_text(json.dumps(proof, indent=2) + "\n", encoding="utf-8")
+    (OUT / "proof-latest.json").write_text(json.dumps({**proof, "run_relative": run_out.relative_to(OUT).as_posix()}, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({"native_terrain_source": "passed", "derived_vectors": 6400, "cli_queries": len(cases), "fuzz_executions": int(fuzz_counts[-1]), "world_collision_enabled": False}))
+
+
+if __name__ == "__main__":
+    main()

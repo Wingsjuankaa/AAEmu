@@ -201,6 +201,13 @@ coteja los tres modelos completos y mide tres procesos por modo. El
 [perfil y las mediciones](../Docs/ZoneGo/physical-model-catalog.v1.md) separan
 heap del catálogo de RAM/RSS de una Zone funcional.
 
+`native-terrain-inspector` consulta el perfil explícito de muestras de terreno
+con FFE0/low5 y orden float32 documentado. Conserva el buffer u16 y 1876 bytes
+de índices, sin grids de alturas expandidos; no sustituye TerrainSurface ni
+registra colisión. `RunAa10ZoneGoNativeTerrainProof.py` valida 6400 derivaciones,
+los streams completos y consultas CLI en una imagen con fuentes congeladas.
+Véase el [alcance](../Docs/ZoneGo/native-terrain-samples.v1.md).
+
 Los inspectores `cgf-inspector` y `physical-inspector` leen contenedores CGF
 744/745 y el perfil documentado de streams físicos. Comparten buffers privados
 inmutables y devuelven valores o copias; no registran colliders en el worker.
