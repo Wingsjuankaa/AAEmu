@@ -49,6 +49,7 @@ type Summary struct {
 // Registry is owned exclusively by one session event loop. Shared content has
 // no mutable actor references. Native IDs are accepted only from World.
 type Registry struct {
+	goActorOwner              *GoActorSession // Only the opt-in Go lease profile claims this pool.
 	content                   *Content
 	requests                  []Spawn
 	pending                   map[spawnKey][]pendingSpawn // Native population buckets can contain repeated requests.

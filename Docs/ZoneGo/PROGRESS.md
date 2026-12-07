@@ -1897,6 +1897,36 @@ pendientes World/leases, aggro/AI, consultas espaciales aceleradas, manifiesto,
 operación/escala y el A/B RAM/CPU de Zones funcionales. Sin cambios de servicios
 o lifecycle y sin reactivar CI.
 
+## Incremento 58: presencia de actores con confirmación C# a Go
+
+Se incorporan el protocolo privado Go, el receptor `GoActorSession` y tres
+clases C# de emisión/ownership. La entrada BEGIN queda pendiente hasta recibir
+y validar el snapshot completo. Epoch/token/revisión/digest identifican la
+vida; un retiro o ACK antiguo no modifica al reemplazo. Player comparte el
+namespace de ObjID con NPC y no consume sus slots ni eventos de población.
+El pool NPC tiene un propietario exclusivo; Close revoca las referencias y
+lo deja fuera de reutilización.
+
+HEAD57 más overlays explícitos pasa 87 pruebas focales sin SKIP, vet y 75
+targets fuzz registrados iguales a las fuentes compiladas. Se reutilizan
+219742 ejecuciones de fuzz del protocolo y 107326 del receptor sobre fuentes
+sin cambios. Los negativos NPC usan digest válido para llegar al preflight
+y comprueban que no se consumen solicitudes ni se altera el pool al rechazar.
+
+La prueba TCP real aislada completa cuatro sesiones y 227 comprobaciones con
+el receptor Go de producción, once cuerpos Player del writer C# y un NPC
+recién generado con metadata compatible. La revisión de sus reports verifica
+50 frames, seis rechazos sin mutación y cuatro cierres. El intento previo
+falló en mayúsculas del helper JSON privado; se conserva su historia y no se
+modifica producción. La prueba contractual C# anterior sigue siendo distinta.
+
+Véanse [contrato y estado](go-actor-session-lab.v1.md) y
+[evidencia TCP y reproducción](go-actor-bridge-proof.v1.md). La biblioteca
+no está conectada a productores, worker ni routing World; no anuncia
+ZoneLoaded, aplica aggro o prueba ahorro de una Zone funcional. El índice
+geométrico del siguiente frente permanece separado de esta aceptación.
+Se preservan 58 archivos ajenos y el CI remoto sigue deshabilitado.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

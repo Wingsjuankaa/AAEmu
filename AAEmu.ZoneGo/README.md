@@ -376,6 +376,13 @@ prueba se ejecute sin un montaje opcional. La admisión de actores requiere
 todavía el puente Go de sesión/lease y su confirmación; el codec no habilita
 Registry, aggro, ZoneLoaded ni disponibilidad de juego.
 
+El [puente de actores privado](../Docs/ZoneGo/go-actor-session-lab.v1.md)
+ya dispone de emisor C# y receptor Go con pendientes, leases y receipts.
+Su [prueba TCP real](../Docs/ZoneGo/go-actor-bridge-proof.v1.md) valida cuatro
+sesiones y 227 comprobaciones, conservando separados Player y el pool NPC.
+La integración del módulo pasa 87 pruebas focales y vet. Estos componentes
+siguen sin hooks de productores ni routing World habilitados.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.

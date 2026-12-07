@@ -30,7 +30,7 @@
       "maximum_auxiliary_agents": 3,
       "coordination_ref": "parallel-execution.v1.md",
       "review": "Informe único tras una hora; medir resultados y no asumir una aceleración porcentual.",
-      "priority": "Aumentar puntos terminados, integrados y validados por hora; distinguir cadencia de entregas de duración de herramientas y conservar complejidad y alcance en la comparación."
+      "priority": "Aumentar puntos terminados, integrados y validados por hora; contar entregas aceptadas con alcance comparable, no tareas abiertas ni velocidad de una operación aislada."
     }
   },
   "tasks": [
@@ -450,7 +450,7 @@
   "updated": "2026-12-07",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 57,
+    "accepted_increment": 58,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -801,6 +801,17 @@
     "player_registry_admission_enabled": false,
     "player_session_context_protocol_negotiated": false,
     "player_actor_lease_world_bridge_applied": false,
-    "player_World_computed_factor_profile": "proposed; getter100/100f=1; not native signed-stat equivalence"
+    "player_World_computed_factor_profile": "proposed; getter100/100f=1; not native signed-stat equivalence",
+    "go_actor_private_profile": "go-actor-session-lab.v1.md",
+    "go_actor_TCP_proof": "go-actor-bridge-proof.v1.md",
+    "go_actor_receiver_unit_profile_accepted": true,
+    "go_actor_CSharp_to_Go_TCP_sessions": 4,
+    "go_actor_CSharp_to_Go_TCP_assertions": 227,
+    "go_actor_TCP_frames_verified": 50,
+    "go_actor_TCP_rejections_unchanged": 6,
+    "go_actor_module_focal_tests": 87,
+    "go_actor_registered_fuzz_targets": 75,
+    "go_actor_World_runtime_routing_enabled": false,
+    "go_actor_aggro_table_enabled": false
   }
 }
