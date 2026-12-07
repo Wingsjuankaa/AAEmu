@@ -247,6 +247,12 @@ visitor-stop y errores son resultados incompletos explícitos. Véanse el
 [contrato y los límites](../Docs/ZoneGo/mesh-ray-ieee-scan-lab.v1.md) y
 `python Scripts/RunAa10ZoneGoMeshRayProof.py`; no selecciona contactos de World.
 
+`IntersectBoxRayIEEELab` y `IntersectRayBoxIEEEInOutLab` separan la hoja directa
+del wrapper inverso, que modifica el feature incluso en miss. El
+[perfil IEEE](../Docs/ZoneGo/ray-box-ieee-lab.v1.md) y la
+[prueba con Box64 archivado](../Docs/ZoneGo/ray-box-catalog-proof.v1.md) se
+validan con `python Scripts/RunAa10ZoneGoBoxRayProof.py`.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.

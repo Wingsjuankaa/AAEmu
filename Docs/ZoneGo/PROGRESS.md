@@ -1323,6 +1323,35 @@ Revisión independiente y evidencia acotada en
 `artifacts/zonego/accepted-increment-42`. World/worker, BVH, filtros e integración
 de transformaciones siguen pendientes, junto con el ahorro de una Zone funcional.
 
+## Incremento 43: hoja Box/Ray y enlace con Box64 archivado
+
+Se porta3515f110 con basis/centro/semiextents y origen/desplazamiento explícitos.
+Conserva proyecciones f32 y comparaciones racionales f64 con bias1e−80, empates,
+signos por bits y normal sin renormalizar. El wrapper3515f690 se modela por
+separado: en miss conserva las nueve primeras palabras e invierte el feature
+previo; no niega la normal. Errores finitos adicionales preservan previous y
+se distinguen de miss. [Perfil](ray-box-ieee-lab.v1.md).
+
+El autor coteja1.712inputs en ambos órdenes,332instrucciones del modelo y ocho
+discriminadores del bias; vet, fuzz172.516, concurrencia y0alloc hit/miss pasan.
+No son capturas de DLL. Root agrega21consultas independientes sobre el Box64
+original de proxy_box cargado desde el pack13:18hit/3miss, salidas y fracción
+bit a bit. Cinco tests focalizados sin saltos y vet pasan con el build congelado
+HEAD42+3overlays. Consumidor UID65532, sin CGF y cache efímero en RAM; no se
+repite el fuzz del autor. [Prueba](ray-box-catalog-proof.v1.md).
+
+También se publica la investigación de los
+[seis modelos sin stream](physical-model-absent-streams.v1.md),22referencias.
+Se prueban slots0000, ctor vacío y ausencia de índices seleccionados por el
+generador con sus once subsets/materiales archivados. Los getters/compound y
+estado posterior siguen abiertos: no se convierten esos22brushes en cobertura
+resuelta ni se afirma ausencia global de colisión. La cobertura permanece84/32.
+
+Revisión independiente sin bloqueos y evidencia acotada en
+`artifacts/zonego/accepted-increment-43`. Hay40fuzzers registrados, sin otro pase
+general. Faltan materialización de primitivas, marcos/filtros/BVH y consulta de
+World, además de medir memoria/CPU con una Zone funcional equivalente.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se
