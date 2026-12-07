@@ -450,7 +450,7 @@
   "updated": "2026-12-07",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 58,
+    "accepted_increment": 59,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -812,6 +812,16 @@
     "go_actor_module_focal_tests": 87,
     "go_actor_registered_fuzz_targets": 75,
     "go_actor_World_runtime_routing_enabled": false,
-    "go_actor_aggro_table_enabled": false
+    "go_actor_aggro_table_enabled": false,
+    "mesh_ray_shared_index_profile": "mesh-ray-index-ieee-lab.v1.md",
+    "mesh_ray_index_module_focal_tests": 93,
+    "mesh_ray_index_registered_fuzz_targets": 76,
+    "mesh_ray_index_independent_queries": 120,
+    "mesh_ray_index_original_queries": 9,
+    "mesh_ray_index_shared_streams": 238,
+    "mesh_ray_index_nominal_retained_bytes": 4925920,
+    "mesh_ray_index_measured_heap_delta_bytes": 5261144,
+    "mesh_ray_index_runtime_callers_enabled": false,
+    "mesh_ray_index_whole_zone_saving_measured": false
   }
 }

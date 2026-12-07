@@ -1927,6 +1927,40 @@ ZoneLoaded, aplica aggro o prueba ahorro de una Zone funcional. El índice
 geométrico del siguiente frente permanece separado de esta aceptación.
 Se preservan 58 archivos ajenos y el CI remoto sigue deshabilitado.
 
+## Incremento 59: índice geométrico compartido y regresión de actores
+
+El nuevo índice IEEE LAB comparte certificados por stream físico inmutable.
+Sólo poda cuando puede demostrar un miss respetando el orden numérico del
+kernel anterior; incertidumbre, degeneración o control fuera del perfil usan
+el escáner exacto. Conserva orden de callbacks, Stop, presupuesto lógico,
+primer error y bits de salida. No cambia el escáner exhaustivo ni instala una
+caché global o callers en World.
+
+Su autor valida 120 consultas independientes/304 hits y nueve consultas
+originales/seis hits. Los últimos rayos reducen las evaluaciones de hoja de
+28431 a 22172. Tres muestras Go de nueve consultas completas tardan
+3,139–3,233ms frente a 3,452–3,466ms; ambas rutas tienen cero asignaciones por
+consulta. El índice añade 4925920B nominales para los 238 streams, con delta
+HeapAlloc observado de 5261144B y construcción de 100,478ms en esa muestra.
+Es un intercambio CPU/memoria que requiere compartir y presupuestar; no es
+ahorro de RAM de una Zone ni equivale al BVH del motor nativo.
+
+`RunAa10ZoneGoMeshRayIndexIntegrationProof.py` integra HEAD58 más dos fuentes
+nuevas y registro de fuzz explícito. Pasa 93 pruebas focales sin SKIP, vet y
+76 targets fuzz registrados iguales a sus fuentes. Los cuatro inputs del
+índice son obligatorios y están fijados por SHA. Se reutilizan 111029
+ejecuciones del fuzz diferencial y el benchmark de autor porque sus fuentes
+no cambian; el TCP58 de cuatro sesiones/227 comprobaciones se conserva como
+evidencia separada y se verifica que sus fuentes siguen idénticas.
+
+Los controles de World, SurfaceID, contextos de celdas y selección de colliders
+siguen pendientes. El índice no convierte 419 referencias en colliders ni
+habilita AI, ZoneLoaded o disponibilidad de juego. Contrato, límites numéricos,
+presupuestos y benchmark: [perfil de índice](mesh-ray-index-ieee-lab.v1.md).
+La aceptación conserva los informes originales, la revisión independiente y
+el fallo inicial de fixture corregido sólo en su test. Los 58 archivos ajenos
+permanecen intactos y no se reactiva CI.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

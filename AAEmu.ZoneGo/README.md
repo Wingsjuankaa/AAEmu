@@ -368,6 +368,14 @@ sus47600B de índice son una cuenta de descriptores, no la RAM de una Zone.
 Los [nombres archivados y la resolución de materiales](../Docs/ZoneGo/voxel-material-resolution.v1.md)
 mantienen separados los datos raw, los matches nominales y los SurfaceID de World.
 
+El [índice compartido de rayos IEEE](../Docs/ZoneGo/mesh-ray-index-ieee-lab.v1.md)
+acelera el escáner LAB conservando orden, errores y presupuesto lógico. El
+caller decide su uso y comparte un índice por stream: los 238 streams del
+corpus requieren 4925920B adicionales nominales. El benchmark local de nueve
+consultas tarda 3,14–3,23ms frente a 3,45–3,47ms exhaustivos; no mide una Zone
+ni activa colliders. La integración con actores pasa 93 pruebas focales,
+incluidas las 120 consultas independientes y nueve del pack original.
+
 El [codec Player](../Docs/ZoneGo/player-presence-stat-context.v1.md) consume el
 cuerpo Character completo de WZ0007 antes de devolver datos. Rechaza las
 variantes no admitidas; no crea un NPC ficticio para representar al jugador.
