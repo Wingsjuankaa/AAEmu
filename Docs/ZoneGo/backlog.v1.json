@@ -450,7 +450,7 @@
   "updated": "2026-12-07",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 59,
+    "accepted_increment": 60,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -822,6 +822,19 @@
     "mesh_ray_index_nominal_retained_bytes": 4925920,
     "mesh_ray_index_measured_heap_delta_bytes": 5261144,
     "mesh_ray_index_runtime_callers_enabled": false,
-    "mesh_ray_index_whole_zone_saving_measured": false
+    "mesh_ray_index_whole_zone_saving_measured": false,
+    "go_actor_peer_profile": "go-actor-peer-lab.v1.md",
+    "go_actor_worker_config_profile": "go-actor-worker-config-lab.v1.md",
+    "go_actor_peer_module_focal_tests": 105,
+    "go_actor_peer_registered_fuzz_targets": 76,
+    "go_private_frontend_lab_Hello_negotiated": true,
+    "go_private_frontend_real_Commons_Server_Session": true,
+    "go_private_frontend_actual_Go_CLI_assignments": 2,
+    "go_private_frontend_controlled_CSharp_checks": 192,
+    "go_private_frontend_full_World_compilation_passed": true,
+    "go_private_frontend_Program_or_gameplay_hooks_enabled": false,
+    "go_private_frontend_remote_authentication_accepted": false,
+    "go_private_frontend_durable_epoch_issuer_accepted": false,
+    "go_private_frontend_universal_pending_accept_socket_close_accepted": false
   }
 }

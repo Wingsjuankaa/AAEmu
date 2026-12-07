@@ -29,8 +29,9 @@ INPUTS = {
 
 def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
 
-def main():
-    OUT.mkdir(exist_ok=True)
+def main(*, output=None, overlays=None, additional_methods=()):
+    out = OUT if output is None else output
+    out.mkdir(exist_ok=True)
     method = 'Scripts/RunAa10ZoneGoMeshRayIndexIntegrationProof.py'
     initial = sha(REPO / method)
     inputs = {}
@@ -47,11 +48,11 @@ def main():
     reused = dict(path=tcp_path.relative_to(ROOT).as_posix(), sha256=sha(tcp_path),
                   production_and_harness_unchanged=True, repeated=False,
                   TCP_sessions=4, assertions=227)
-    (OUT / 'reused-tcp58.json').write_text(json.dumps(reused, indent=2) + '\n', encoding='utf-8')
-    baseline = run_player(output=OUT / 'baseline', overlays=OVERLAYS,
-                          additional_methods=[method])
+    (out / 'reused-tcp58.json').write_text(json.dumps(reused, indent=2) + '\n', encoding='utf-8')
+    baseline = run_player(output=out / 'baseline', overlays=OVERLAYS if overlays is None else overlays,
+                          additional_methods=[method, *additional_methods])
     assert baseline['total_focal_tests_passed'] == 78 and baseline['registered_fuzz_targets'] == 76
-    run = OUT / dt.datetime.now(dt.timezone.utc).strftime('run-%Y%m%dT%H%M%S%fZ')
+    run = out / dt.datetime.now(dt.timezone.utc).strftime('run-%Y%m%dT%H%M%S%fZ')
     run.mkdir()
     script = ("set -eu\ngo version\n"
         "go test ./internal/wire -run '^TestGoActorProtocol' -count=1 -v\n"
@@ -101,8 +102,8 @@ def main():
         'runtime_index_callers_enabled': False, 'World_runtime_routing_changed': False,
         'functional_zone_memory_saving_measured': False, 'full_goal_complete': False}
     (run / 'proof.json').write_text(json.dumps(proof, indent=2) + '\n', encoding='utf-8')
-    (OUT / 'proof-latest.json').write_text(json.dumps({**proof,
-        'run_relative': run.relative_to(OUT).as_posix()}, indent=2) + '\n', encoding='utf-8')
+    (out / 'proof-latest.json').write_text(json.dumps({**proof,
+        'run_relative': run.relative_to(out).as_posix()}, indent=2) + '\n', encoding='utf-8')
     print(json.dumps({k: proof[k] for k in ['succeeded', 'total_focal_tests_passed',
                      'registered_fuzz_targets', 'mesh_ray_index_focal_tests_passed']}))
     return proof

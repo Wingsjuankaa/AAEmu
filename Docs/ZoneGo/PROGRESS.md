@@ -1961,6 +1961,70 @@ La aceptación conserva los informes originales, la revisión independiente y
 el fallo inicial de fixture corregido sólo en su test. Los 58 archivos ajenos
 permanecen intactos y no se reactiva CI.
 
+## Incremento 60: frontend C# privado y worker Go real
+
+El nuevo frontend usa Commons.Server/Session reales y un directorio propio.
+No llama al handler legacy ni registra Go en ZoneSession. SessionId es un
+hash del endpoint en Commons: la identidad privada usa referencia de conexión,
+serial creciente, Zone/instancia y epoch. Una asignación ya ocupada rechaza
+al peer nuevo sin takeover ni PrimaryFallback. El issuer del laboratorio
+crece desde una semilla explícita; no se afirma continuidad durable tras
+reinicios o autenticación de backends remotos.
+
+Hello y receipts entrantes usan un framer propietario de 84B. El transporte
+comprueba el bool de Session.SendAsync y aplica un presupuesto total de envío;
+send true no publica actores. Tickets y capacidades Live quedan ligados a la
+vida exacta. Sólo un receipt coincidente puede confirmar Begin/Update; Retire
+revoca inmediatamente la capacidad anterior y un ACK de retiro viejo no
+elimina el reemplazo. Stop, deadlines absolutos y disconnect terminan waiters
+y retiran owners sin callbacks de gameplay.
+
+El adaptador Go `actorpeer.Run` ejecuta el core aceptado, con Hello/ACK exacto,
+timeouts, cierre por error y observadores por valor. No fabrica receipts de
+rechazo si el core no proporcionó una identidad válida. El pool se reclama
+tras ACK válido; cualquier salida posterior revoca el core y retira ese pool.
+La cancelación interrumpe I/O; un observer síncrono debe retornar y no puede
+ser interrumpido arbitrariamente. ReadTimeout limita el siguiente frame
+completo, incluida la espera sin datos, y no se reinicia por cada fragmento.
+
+El worker existente selecciona `--lab-actor-config` como alternativa exclusiva
+al self-test y bootstrap legacy. Valida todo antes de conectar; comparte un
+Content inmutable entre asignaciones y crea un Registry independiente por
+conexión. Los NPC configurados son expectativas locales: no se envían sus
+frames de spawn legacy. Un fallo cancela los siblings; esta política acotada
+de laboratorio no es recuperación de todo el mundo abierto.
+
+HEAD59 más cinco overlays Go explícitos pasa 105 pruebas focales sin SKIP y
+vet; los 76 targets fuzz registrados coinciden con las fuentes. Son las 93
+pruebas anteriores más ocho del adaptador y cuatro del arranque. No se repiten
+campañas históricas de fuzz. El CLI compilado se reutiliza por SHA en el pase
+contra C#; no se sustituye por un cliente Go efímero del probe.
+
+La prueba C# controlada conserva 192 comprobaciones, incluidos 20 Stop tras
+OnConnect confirmado y 100 carreras Stop/receipt con tareas terminales. La
+prueba del CLI Go usa dos asignaciones 129/7 y 129/8, Player/NPC, getter World
+150 y Begin/Update/Replace/Retire con cierre normal al vencer su duración.
+El writer NPC y los getters se ejecutan en un proceso administrado separado
+con assemblies existentes fijados por SHA; no se presentan como una ejecución
+del World completo. La compilación complementaria sí compila World, Game y
+Commons desde HEAD59 más sólo las tres clases C# nuevas: cero errores,
+152 advertencias existentes y ninguna en esas clases; no despliega binarios.
+
+Se corrigieron carreras de waiters, el cierre físico demasiado temprano y la
+validación de deadlines al recibir, conservando los intentos previos. La
+lectura estática del paquete NetCoreServer exacto confirma que OnConnecting
+y TryReceive preceden a Server.OnConnected. No demuestra el cierre de todos
+los AcceptSocket que el framework todavía no entregó al handler. Ese límite
+de operación/reinicio sigue pendiente; cero owners no sustituye esa prueba.
+
+Contratos y límites: [adaptador Go](go-actor-peer-lab.v1.md),
+[arranque](go-actor-worker-config-lab.v1.md) y dossier de frontend en
+`artifacts/zonego/go-private-frontend-lab`. Las revisiones independientes y
+la evidencia acotada quedan en la aceptación. Se conservan los 58 archivos
+ajenos y CI deshabilitado. Siguen pendientes los hooks de World/productores,
+aggro/AI, simulación y el A/B RAM/CPU con Zones funcionalmente equivalentes;
+no se habilita ZoneLoaded ni disponibilidad de juego.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

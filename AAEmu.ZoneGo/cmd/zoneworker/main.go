@@ -20,15 +20,55 @@ func main() {
 	zones := flag.Int("zones", 2, "laboratory transport sessions (1..32), not simulated Zones")
 	beats := flag.Int("heartbeats", 2, "heartbeats per laboratory session (1..100)")
 	worldConfig := flag.String("lab-world-config", "", "explicit isolated World bootstrap profile; no players or ZoneLoaded")
+	actorConfig := flag.String("lab-actor-config", "", "explicit private actor frontend profile on loopback; no ZoneLoaded")
 	runSeconds := flag.Int("run-seconds", 15, "bounded isolated World test duration")
 	flag.Parse()
-	if (*selfTest == (*worldConfig != "")) || flag.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "Select --lab-self-test or --lab-world-config; gameplay is unavailable.")
+	modes := 0
+	if *selfTest {
+		modes++
+	}
+	if *worldConfig != "" {
+		modes++
+	}
+	if *actorConfig != "" {
+		modes++
+	}
+	if modes != 1 || flag.NArg() != 0 {
+		fmt.Fprintln(os.Stderr, "Select --lab-self-test, --lab-world-config or --lab-actor-config; gameplay is unavailable.")
 		flag.PrintDefaults()
 		os.Exit(2)
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	if *actorConfig != "" {
+		if *runSeconds < 1 || *runSeconds > 3600 {
+			fmt.Fprintln(os.Stderr, "--run-seconds must be 1..3600")
+			os.Exit(2)
+		}
+		var output sync.Mutex
+		var outputError error
+		encoder := json.NewEncoder(os.Stdout)
+		actorCtx, stopActors := context.WithCancel(ctx)
+		defer stopActors()
+		err := lab.ConnectActorPeers(actorCtx, *actorConfig, time.Duration(*runSeconds)*time.Second, func(event lab.ActorPeerEvent) {
+			output.Lock()
+			defer output.Unlock()
+			if outputError == nil {
+				outputError = encoder.Encode(event)
+				if outputError != nil {
+					stopActors()
+				}
+			}
+		})
+		if err == nil {
+			err = outputError
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if *worldConfig != "" {
 		if *runSeconds < 1 || *runSeconds > 3600 {
 			fmt.Fprintln(os.Stderr, "--run-seconds must be 1..3600")

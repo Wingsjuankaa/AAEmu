@@ -391,6 +391,16 @@ sesiones y 227 comprobaciones, conservando separados Player y el pool NPC.
 La integración del módulo pasa 87 pruebas focales y vet. Estos componentes
 siguen sin hooks de productores ni routing World habilitados.
 
+El [adaptador de conexión Go](../Docs/ZoneGo/go-actor-peer-lab.v1.md) y el
+[arranque desde zoneworker](../Docs/ZoneGo/go-actor-worker-config-lab.v1.md)
+ya ejecutan este contrato sobre TCP con plazos y limpieza del owner. El
+frontend C# privado usa Commons.Server/Session reales, un directorio separado
+y asignación por conexión concreta, Zone e instancia. La prueba conjunta usa
+el CLI Go de producción como cliente y valida presencia Player/NPC y getters
+World en dos instancias. La integración Go pasa 105 pruebas focales y vet;
+World completo compila con las tres clases nuevas. El listener sigue sin
+hook en Program ni productores de juego: su aceptación es de laboratorio.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.
