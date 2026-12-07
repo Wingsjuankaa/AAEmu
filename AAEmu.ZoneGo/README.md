@@ -281,6 +281,13 @@ declarar completo un rayo sin candidatos. Se reproduce con
 `python Scripts/RunAa10ZoneGoArchivedSceneProof.py`; permanece fuera del World
 y de la admisión física runtime.
 
+La [malla física externa compacta](../Docs/ZoneGo/portable-external-physical-mesh.v1.md)
+se consulta mediante el mismo kernel que las mallas embebidas, preservando
+triangleMap, vertexMap, materiales y compacción por vista. La
+[prueba integrada](../Docs/ZoneGo/external-mesh-ray-ieee-lab.v1.md) se reproduce
+con `python Scripts/RunAa10ZoneGoExternalMeshProof.py`. La importación offline
+no amplía por sí sola el binding de Node ni la cobertura de la escena.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.

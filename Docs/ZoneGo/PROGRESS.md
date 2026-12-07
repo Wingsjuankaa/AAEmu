@@ -1484,6 +1484,39 @@ terreno/AI completos y el coste de una Zone funcional equivalente. No se
 habilita colisión de gameplay ni ZoneLoaded. Evidencia en
 `artifacts/zonego/accepted-increment-47`.
 
+## Incremento 48: mallas externas compactas y kernel de consulta común
+
+`ExternalPhysicalMesh` importa los streams CMesh externos mediante Mesh/slot
+explícitos, sin elegir Node, fabricar PhysicalBlob o retener CGF visual.
+Conserva blob original, XYZ/índices/materiales necesarios y provenance por
+valor. Shield ocupa 5.630B de buffer propio, sin extrapolar a heap/RSS/Zone.
+[Perfil y límites](portable-external-physical-mesh.v1.md).
+
+El kernel privado de normales/triángulos ahora comparte el recorrido de
+PhysicalBlob embebido y de la vista externa. TriangleMap precede a vertexMap;
+el kernel consume índices/vértices efectivos sin otro mapa ni compacción.
+Las firmas y los resultados de las consultas anteriores se conservan.
+[Integración](external-mesh-ray-ieee-lab.v1.md).
+
+El importador pasa cinco pruebas, 74 triángulos reales, 24 negativos, truncados,
+vet y fuzz4.867 como smoke limitado. La integración HEAD47+7 overlays pasa
+build, 22 focalizadas sin saltos, vet y fuzz consulta127.253. Nueve consultas
+independientes sobre tres marcos cotejan666hojas/12candidatos, además de las
+regresiones120locales/180enmarcadas/tresdeescena previas. Cero asignaciones
+en recorrido externo válido y ownership concurrente; hay50targets registrados.
+
+Se cierran el contrato de [CMesh externo](native-cmesh-external-streams.v1.md)
+y el efecto de [Node en carga simple compilada](native-cgf-node-transform-binding.v1.md).
+El segundo demuestra que no se aplica otra matriz Node a esos streams bajo
+sus precondiciones; conserva la matriz raw y no atribuye historia de bake al
+exportador. Ctor/allocator/setter de CMesh cierran el gate previo de faceCount
+para Mesh800 bajo la configuración exigida por el perfil. Illumi sigue compuesto.
+
+Evidencia en `artifacts/zonego/accepted-increment-48`. La escena permanece
+84/22/10: faltan binding Node explícito, formato/loader del pack ampliado y
+composición, además de admisión/filtros World y la Zone funcional equivalente.
+No se habilitan colisión de gameplay, AI ni ZoneLoaded.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

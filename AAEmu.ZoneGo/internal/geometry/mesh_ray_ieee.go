@@ -51,8 +51,17 @@ type MeshRayIEEEProgress struct {
 // caller/BVH/hints, inverse wrapper, hit selection, surface filters, transforms
 // or a World/worker collision query. Normal/leaf finite policies still apply.
 func ScanMeshRayIEEELab(blob *PhysicalBlob, q MeshRayIEEEQuery, visit func(MeshRayIEEEContact) bool) (MeshRayIEEEProgress, error) {
+	if blob == nil || blob.Kind() != PhysicalTriMesh {
+		return MeshRayIEEEProgress{}, ErrMeshRayIEEEProfile
+	}
+	return scanTriangleSourceRayIEEELab(blob, q, visit)
+}
+
+// Both supported sources expose mapped triangles and their matching effective
+// vertex view. The kernel does not apply another vertex map or compaction.
+func scanTriangleSourceRayIEEELab(blob triangleRaySourceIEEE, q MeshRayIEEEQuery, visit func(MeshRayIEEEContact) bool) (MeshRayIEEEProgress, error) {
 	var progress MeshRayIEEEProgress
-	if blob == nil || blob.Kind() != PhysicalTriMesh || visit == nil || q.TriangleBudget < 1 || q.TriangleBudget > MaxPhysicalTriangles {
+	if visit == nil || q.TriangleBudget < 1 || q.TriangleBudget > MaxPhysicalTriangles {
 		return progress, ErrMeshRayIEEEProfile
 	}
 	for _, v := range [...]float32{q.Origin.X, q.Origin.Y, q.Origin.Z, q.Delta.X, q.Delta.Y, q.Delta.Z, q.Control10} {
@@ -60,11 +69,11 @@ func ScanMeshRayIEEELab(blob *PhysicalBlob, q MeshRayIEEEQuery, visit func(MeshR
 			return progress, fmt.Errorf("%w: %w", ErrMeshRayIEEEProfile, ErrRayTriangleIEEENonFiniteInput)
 		}
 	}
-	h, err := blob.MeshHeader()
+	count, err := blob.meshRayIEEETriangleCount()
 	if err != nil {
 		return progress, fmt.Errorf("%w: %w", ErrMeshRayIEEEProfile, err)
 	}
-	progress.TrianglesTotal = int(h.TriangleCount)
+	progress.TrianglesTotal = count
 	for row := 0; row < progress.TrianglesTotal; row++ {
 		if progress.TrianglesProcessed == q.TriangleBudget {
 			return progress, ErrMeshRayIEEEBudget

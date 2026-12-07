@@ -39,13 +39,17 @@ func ScanFramedMeshRayIEEELab(blob *PhysicalBlob, frame PhysicalFrameIEEE, q Fra
 	if blob == nil || blob.Kind() != PhysicalTriMesh || visit == nil {
 		return FramedMeshRayIEEEProgress{}, ErrFramedMeshRayIEEEProfile
 	}
+	return scanFramedTriangleSourceRayIEEELab(blob, frame, q, visit)
+}
+
+func scanFramedTriangleSourceRayIEEELab(blob triangleRaySourceIEEE, frame PhysicalFrameIEEE, q FramedMeshRayIEEEQuery, visit func(FramedMeshRayIEEEContact) bool) (FramedMeshRayIEEEProgress, error) {
 	local, err := PhysicalFrameRayToLocalIEEELab(frame, q.Ray)
 	if err != nil {
 		return FramedMeshRayIEEEProgress{}, fmt.Errorf("%w: ray projection: %w", ErrFramedMeshRayIEEEProfile, err)
 	}
 	worldDelivered := 0
 	var projectionError error
-	progress, err := ScanMeshRayIEEELab(blob, MeshRayIEEEQuery{
+	progress, err := scanTriangleSourceRayIEEELab(blob, MeshRayIEEEQuery{
 		Origin: local.Origin, Delta: local.Delta, Control10: q.LocalControl10, TriangleBudget: q.TriangleBudget,
 	}, func(candidate MeshRayIEEEContact) bool {
 		world, e := PhysicalFrameContactToWorldIEEELab(frame, PhysicalContactIEEE{Point: candidate.Leaf.Points[0], Normal: candidate.Leaf.Normal})
