@@ -65,6 +65,7 @@ go test '-run=^$' '-fuzz=^FuzzVoxelPhysicalMeshLab$' -fuzztime="${fuzz_seconds}s
 go test '-run=^$' '-fuzz=^FuzzCompiledVoxelMaterialNamesLab$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' '-fuzz=^FuzzVoxelPhysicalCatalogLab$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' '-fuzz=^FuzzTransferComponentsRNELab$' -fuzztime="${fuzz_seconds}s" ./internal/aggro
+go test '-run=^$' '-fuzz=^FuzzUnitStatePlayer$' -fuzztime="${fuzz_seconds}s" ./internal/wire
 go test '-run=^$' -fuzz=FuzzNPCSnapshot -fuzztime="${fuzz_seconds}s" ./internal/entity
 go test '-run=^$' -fuzz=FuzzUnitMoves -fuzztime="${fuzz_seconds}s" ./internal/wire
 go test '-run=^$' -fuzz=FuzzScene -fuzztime="${fuzz_seconds}s" ./internal/placement

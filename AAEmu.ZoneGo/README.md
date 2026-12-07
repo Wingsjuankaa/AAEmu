@@ -368,6 +368,14 @@ sus47600B de índice son una cuenta de descriptores, no la RAM de una Zone.
 Los [nombres archivados y la resolución de materiales](../Docs/ZoneGo/voxel-material-resolution.v1.md)
 mantienen separados los datos raw, los matches nominales y los SurfaceID de World.
 
+El [codec Player](../Docs/ZoneGo/player-presence-stat-context.v1.md) consume el
+cuerpo Character completo de WZ0007 antes de devolver datos. Rechaza las
+variantes no admitidas; no crea un NPC ficticio para representar al jugador.
+Once snapshots sintéticos del writer C# actual quedan versionados para que la
+prueba se ejecute sin un montaje opcional. La admisión de actores requiere
+todavía el puente Go de sesión/lease y su confirmación; el codec no habilita
+Registry, aggro, ZoneLoaded ni disponibilidad de juego.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.

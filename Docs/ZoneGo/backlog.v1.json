@@ -450,7 +450,7 @@
   "updated": "2026-12-07",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 56,
+    "accepted_increment": 57,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -790,6 +790,17 @@
     "world_authoritative_clock_profile": "world-game-clock-lab.v1.md",
     "world_authoritative_monotonic_clock_implemented": true,
     "world_clock_independent_tcp_capture_verified": true,
-    "clock_connected_to_npc_lifecycle": false
+    "clock_connected_to_npc_lifecycle": false,
+    "player_presence_codec_profile": "player-presence-stat-context.v1.md",
+    "player_complete_body_profile_decoded": true,
+    "player_codec_synthetic_CSharp_bodies": 11,
+    "player_codec_versioned_mandatory_fixture_bytes": 20425,
+    "player_codec_fixture_SHA256": "806281d181a90312d779379ea471aacce124d0709894ad6b5876ab0353fba4f2",
+    "player_codec_incomplete_prefixes_rejected": 6746,
+    "player_codec_negative_cases": 17,
+    "player_registry_admission_enabled": false,
+    "player_session_context_protocol_negotiated": false,
+    "player_actor_lease_world_bridge_applied": false,
+    "player_World_computed_factor_profile": "proposed; getter100/100f=1; not native signed-stat equivalence"
   }
 }

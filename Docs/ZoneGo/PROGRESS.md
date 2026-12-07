@@ -1851,6 +1851,52 @@ Permanecen abiertos el manifiesto runtime, materiales/colisión World,
 navegación/AI, operación/escala y el A/B RAM/CPU con capacidades equivalentes.
 Sin cambios de lifecycle, ZoneLoaded o CI remoto.
 
+## Incremento 57: cuerpo Player completo y corpus C# obligatorio
+
+`wire.DecodeUnitStatePlayer` consume el perfil Character de WZ0007 hastaEOF
+antes de publicar una proyección independiente del buffer. Distingue ObjID
+de CharacterID, conserva nombres/contexto/pose/HP/MP/flags y hash del body;
+consume también equipos, apariencia, buffs, posturas, Character tail yAction.
+Items fuera detail0/1, bonding y otros discriminadores siguen unsupported:
+un prefijo compartido no se presenta como actor admitido.
+
+La [especificación y sus límites](player-presence-stat-context.v1.md) fijan
+fuentes C#, anchuras, gates y la diferencia entre porcentaje World y stat
+nativo. El probe Linux enlaza14fuentes actuales; usa dos assemblies existentes
+para writers anidados y tres inputs propios,19identidades de procedencia.
+No es una compilación completa del checkout ni una captura nativa. Una
+reproducción independiente produce el mismo JSON de11bodies y5casos degetters.
+
+El corpus sintético de20425B está ahora en `internal/wire/testdata` con SHA
+`806281d181a90312d779379ea471aacce124d0709894ad6b5876ab0353fba4f2`.
+El test lo usa por defecto y conserva el pin SHA incluso con override.
+Deja de omitir las once muestras cuando no hay un montaje externo. Los
+errores iniciales de preparación del probe y literal del test permanecen en
+historia; no se corrigió producción para acomodarlos.
+
+La integración HEAD56+4overlays explícitos pasa78focales sinSKIP:74de regresión
+geométrica y4Player, con corpus obligatorio sin mounts opcionales. vet./...
+pasa y los73targets registrados coinciden con las fuentes compiladas. Se
+reutiliza fuzzPlayer192378ejecuciones/5.090s porque producción y harness de
+fuzz no cambian. Las pruebas incluyen6746prefijos incompletos,17negativos,
+ramas anidadas, EOF, independencia del input ylectores compartidos. Copiar los
+nombres sí asigna memoria; no se afirma0alloc para el decoder.
+
+World devuelve porcentajes con baseline100 para atributos90/62:100→factor1.
+La transferencia nativeStatint32 es otro contrato; usar ese total como bono
+duplicaría el factor. La propuesta Go-only de getter/factor, epoch/token y
+ACK permanece separada del cuerpo nativo. No existe aún admisión Player en
+Registry ni aplicación de tabla/daño. El plan de bridge exige routing exacto,
+batch atómico, nueva vida por token yretiro etiquetado, sin fallback de sesión
+ni tratar Joined como ZoneLoaded.
+
+Fuente y revisiones históricas más el delta del corpus versionado quedan
+en `artifacts/zonego/accepted-increment-57` al publicar. Los nuevos archivos
+experimentales del bridge58 quedan fuera del índice y contexto57. Siguen
+pendientes World/leases, aggro/AI, consultas espaciales aceleradas, manifiesto,
+operación/escala y el A/B RAM/CPU de Zones funcionales. Sin cambios de servicios
+o lifecycle y sin reactivar CI.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se
