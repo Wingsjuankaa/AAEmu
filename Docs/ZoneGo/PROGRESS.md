@@ -2077,6 +2077,57 @@ Contratos: [tabla](world-direct-threat-table-lab.v1.md),
 Todavía no se actualiza Npc.AggroTable. No se repiten skills ni se anuncian AI,
 ZoneLoaded, disponibilidad de juego o ahorro de RAM de una Zone funcional.
 
+## Incremento 62: componentes World y recuperación de la réplica Go
+
+La integración del crédito hizo necesario cerrar la autoridad numérica. World
+ya consume Npc.AggroTable para contribución, relaciones, quests y muerte; sus
+consumidores forman parte de una secuencia síncrona. Se conserva esa autoridad
+y Go recibe una réplica compacta absoluta Damage/Heal/Direct para la futura AI.
+No hay un segundo mirror de filas en C# ni una continuación de gameplay desde
+el ACK. La decisión y sus límites constan en
+[autoridad World](world-threat-authority.v1.md).
+
+El perfil privado H3 negocia versión 3/features 0x2f. Sus vidas estables incluyen
+token, ObjID, tipo y SHA de admisión; revisiones World pueden saltar al coalescer
+snapshots completos. La tabla Go valida todo antes de aplicar, limita filas y
+capacidad retenida, conserva terminales y purga vidas retiradas. UPDATE de stats
+no modifica componentes confirmados. La integración pasa 144 pruebas focales
+únicas y vet; el script registra 80 fuzzers. Los conteos de checks y vectores
+no se suman como nuevas pruebas focales.
+
+Game captura Add/Heal/Reset/Copy/Clear, NoFight/Returning y muerte sin repetir
+los efectos. El pase original conserva 122 comprobaciones. El frontend tiene
+pases controlados de 34 y 110 checks, además de 192 V1 y 161 V2; los positivos
+históricos se mantienen ligados a sus fuentes exactas. El recorrido con Units
+originales pasó 55 comprobaciones: 16 snapshots, un replay y tres componentes
+iguales entre outbox World, C# y el store Go. La contribución y la muerte ocurren
+antes de liberar el ACK retenido; sus eventos se producen una vez. No se afirma
+pago de quests, XP ni botín con los fixtures de datos de este laboratorio.
+
+La prueba posterior con el código de cierre actual pasa 14 comprobaciones y
+compila World/Game/Commons completos en RAM dentro de Linux. Corta TCP con un
+ACK real retenido: World conserva 12 y aplica el siguiente efecto hasta 15,
+sin relay nativo ni retry. Otro epoch recupera un baseline WorldRevision 3 con
+15 en el CLI Go de producción. Ambos stores se purgan al cerrar. Se reutiliza
+el mismo ELF Go fijado por SHA, sin recompilarlo por cambios de C#.
+
+El cierre antiguo no puede afectar al stream nuevo. Cuatro API Game validan su
+StreamId y actúan bajo el mismo gate: dequeue, Unsynced, stop y detach. El delta
+pasa 82 comprobaciones focales, incluidas esperas controladas y límites de
+contador. Se preservó por SHA el helper anterior y se auditó que el delta no
+cambia aritmética, captura ni efectos; los 122 y 55 históricos no se repitieron
+ni se presentan como nuevas ejecuciones del helper modificado.
+
+Contratos: [captura Game](game-aggro-facts-lab.v1.md),
+[leases de stream](game-aggro-facts-stream-lease-lab.v1.md),
+[tabla/wire](world-threat-facts-lab.v1.md),
+[coordinador/receptor](go-world-threat-facts-core-lab.v1.md),
+[frontend](go-world-threat-facts-frontend-lab.v1.md) y
+[puente World](go-world-threat-facts-world-bridge-lab.v1.md).
+El perfil queda explícitamente fuera de Program. No acepta target/percepción,
+AI, cierre de todas las rutas de sockets del framework, operación prolongada,
+ZoneLoaded o ahorro de RAM/CPU de una Zone funcional.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

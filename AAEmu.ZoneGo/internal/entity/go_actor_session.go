@@ -47,6 +47,10 @@ type GoActorSessionSummary struct {
 // It owns the supplied NPC registry exclusively (never shared across sessions).
 // Player storage is typed and separate from spawn slots/population counters.
 // No damage, aggro table, faction update or raw legacy removal is applied here.
+// goActorStateOwner is the single profile-specific owner of attached mutable stores.
+// Core.Close revokes it before releasing actor lives.
+type goActorStateOwner interface{ closeTable() }
+
 type GoActorSession struct {
 	owner                 wire.GoActorHello
 	capacity              int
@@ -56,7 +60,7 @@ type GoActorSession struct {
 	lastToken, generation uint64
 	closed                bool
 	localSession          uint64
-	worldDirectOwner      *GoWorldDirectCoordinator // Claimed only by the explicitly negotiated V2 loop.
+	stateOwner            goActorStateOwner // Claimed only by a negotiated profile coordinator.
 }
 
 var goActorSessionSerial atomic.Uint64
@@ -131,8 +135,8 @@ func goReceipt(c wire.GoActorContext, status wire.GoActorReceiptStatus) wire.GoA
 // receipt until the entire typed snapshot commits. UPDATE/RETIRE are atomic.
 // Errors leave all session/pool maps, generations and counters unchanged.
 func (s *GoActorSession) ApplyContext(c wire.GoActorContext) (wire.GoActorReceipt, bool, error) {
-	if s != nil && s.worldDirectOwner != nil {
-		return wire.GoActorReceipt{}, false, goSessionBad("World Direct coordinator owns mutations")
+	if s != nil && s.stateOwner != nil {
+		return wire.GoActorReceipt{}, false, goSessionBad("profile coordinator owns mutations")
 	}
 	return s.applyContext(c)
 }
@@ -201,8 +205,8 @@ func goSameLife(a, b wire.GoActorContext) bool {
 // ApplySnapshot accepts only WZ7 Character or a matched WZ2 NPC spawn. All
 // complete-body, lease and capacity checks precede any NPC request consumption.
 func (s *GoActorSession) ApplySnapshot(frame wire.Frame) (wire.GoActorReceipt, error) {
-	if s != nil && s.worldDirectOwner != nil {
-		return wire.GoActorReceipt{}, goSessionBad("World Direct coordinator owns mutations")
+	if s != nil && s.stateOwner != nil {
+		return wire.GoActorReceipt{}, goSessionBad("profile coordinator owns mutations")
 	}
 	return s.applySnapshot(frame)
 }
@@ -300,9 +304,9 @@ func (s *GoActorSession) Close() {
 		return
 	}
 	s.closed = true
-	if s.worldDirectOwner != nil {
-		s.worldDirectOwner.closeTable()
-		s.worldDirectOwner = nil
+	if s.stateOwner != nil {
+		s.stateOwner.closeTable()
+		s.stateOwner = nil
 	}
 	clear(s.pending)
 	clear(s.live)

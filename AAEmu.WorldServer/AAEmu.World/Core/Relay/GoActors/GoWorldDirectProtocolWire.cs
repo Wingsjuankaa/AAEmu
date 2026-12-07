@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 
 namespace AAEmu.World.Core.Relay.GoActors;
 
-public enum GoActorProfile { ActorV1, WorldDirectV2 }
+public enum GoActorProfile { ActorV1, WorldDirectV2, WorldThreatFactsV3 }
 public readonly record struct GoWorldDirectLife(ulong Token, ulong Revision, uint ObjId, GoActorKind Kind, GoActorDigest SnapshotSha256, GoActorStatContext Stats);
 public readonly record struct GoWorldDirectCommand(ulong Epoch, ulong Sequence, ulong ExpectedTableRevision, GoActorEndpoint Endpoint, int Amount, GoWorldDirectLife Owner, GoWorldDirectLife Source);
 // Wire order is Direct,Damage,Heal; it differs from Game.AggroComponents.

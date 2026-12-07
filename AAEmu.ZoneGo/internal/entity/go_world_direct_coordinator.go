@@ -42,7 +42,7 @@ func worldDirectError(reason string) error {
 }
 
 func NewGoWorldDirectCoordinator(s *GoActorSession, limits aggro.WorldDirectLimitsLab) (*GoWorldDirectCoordinator, error) {
-	if s == nil || s.closed || s.worldDirectOwner != nil || len(s.live) != 0 || len(s.pending) != 0 ||
+	if s == nil || s.closed || s.stateOwner != nil || len(s.live) != 0 || len(s.pending) != 0 ||
 		s.owner.Profile != wire.GoActorProfileWorldDirectV2 || s.owner.Features != wire.GoActorWorldDirectFeaturesV2 {
 		return nil, worldDirectError("fresh negotiated V2 core required")
 	}
@@ -53,7 +53,7 @@ func NewGoWorldDirectCoordinator(s *GoActorSession, limits aggro.WorldDirectLimi
 		return nil, err
 	}
 	c := &GoWorldDirectCoordinator{actors: s, table: t, consumed: make(map[GoActorRef]uint64)}
-	s.worldDirectOwner = c
+	s.stateOwner = c
 	return c, nil
 }
 
@@ -64,7 +64,7 @@ func worldDirectLifeKey(ref GoActorRef) aggro.WorldDirectLifeKey {
 }
 
 func (c *GoWorldDirectCoordinator) live() bool {
-	return c != nil && !c.closed && c.actors != nil && !c.actors.closed && c.actors.worldDirectOwner == c
+	return c != nil && !c.closed && c.actors != nil && !c.actors.closed && c.actors.stateOwner == c
 }
 
 func (c *GoWorldDirectCoordinator) Summary() GoWorldDirectSummary {

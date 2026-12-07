@@ -14,7 +14,7 @@ public sealed partial class GoPrivateActorDirectory
 {
     private IGoWorldDirectOwner DirectOwner(GoPrivateAssignment ticket)
     {
-        if (ticket.Profile != GoActorProfile.WorldDirectV2) throw new GoActorProtocolException("WorldDirect requires V2 assignment");
+        if (ticket.Profile is not (GoActorProfile.WorldDirectV2 or GoActorProfile.WorldThreatFactsV3)) throw new GoActorProtocolException("queued actor operations require V2/V3 assignment");
         return (IGoWorldDirectOwner)Find(ticket, true);
     }
     public Task<GoPrivateActorCompletion> BeginAsync(GoPrivateAssignment ticket, GoActorKind kind, uint id, byte[] body, GoActorStatContext stats)
@@ -29,6 +29,7 @@ public sealed partial class GoPrivateActorDirectory
     public Task<GoWorldDirectResult> ApplyDirectAsync(GoWorldDirectLifeHandle owner, GoWorldDirectLifeHandle source, int amount, Func<Task<GoWorldDirectStatsSample>> captureOnWorldThread)
     {
         ArgumentNullException.ThrowIfNull(captureOnWorldThread);
+        if (owner.Assignment.Profile != GoActorProfile.WorldDirectV2) throw new GoActorProtocolException("WorldDirect requires V2 assignment");
         if (owner.Assignment != source.Assignment) throw new GoActorProtocolException("Direct cross-assignment");
         return DirectOwner(owner.Assignment).DirectQueued(owner, source, amount, captureOnWorldThread);
     }

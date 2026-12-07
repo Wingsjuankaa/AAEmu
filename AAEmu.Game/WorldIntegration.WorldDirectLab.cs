@@ -18,8 +18,11 @@ public static partial class WorldIntegration
         internal int Disposed;
         public void Dispose()
         {
-            Interlocked.Exchange(ref Disposed, 1);
-            Interlocked.CompareExchange(ref _worldDirectLabRegistration, null, this);
+            lock (GameAggroRegistrationGate)
+            {
+                Interlocked.Exchange(ref Disposed, 1);
+                Interlocked.CompareExchange(ref _worldDirectLabRegistration, null, this);
+            }
         }
     }
 
@@ -31,8 +34,12 @@ public static partial class WorldIntegration
     {
         ArgumentNullException.ThrowIfNull(handler);
         var registration = new WorldDirectLabRegistration(handler);
-        if (Interlocked.CompareExchange(ref _worldDirectLabRegistration, registration, null) != null)
-            throw new InvalidOperationException("World Direct lab producer already registered");
+        lock (GameAggroRegistrationGate)
+        {
+            if (_gameAggroFactsAuthorities != 0 ||
+                Interlocked.CompareExchange(ref _worldDirectLabRegistration, registration, null) != null)
+                throw new InvalidOperationException("World Direct lab producer or Game aggro facts authority already registered");
+        }
         return registration;
     }
 

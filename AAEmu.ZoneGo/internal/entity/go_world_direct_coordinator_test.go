@@ -244,7 +244,7 @@ func TestGoWorldDirectCoordinatorSelfRowAndCloseOwnership(t *testing.T) {
 		t.Fatal("closed coordinator accepted")
 	}
 	v1 := goNewSession(t, 1, nil)
-	if _, err := NewGoWorldDirectCoordinator(v1, aggro.WorldDirectLimitsLab{MaxOwners: 1, MaxRowsPerOwner: 1, MaxRelations: 1}); err == nil || v1.closed || v1.worldDirectOwner != nil {
+	if _, err := NewGoWorldDirectCoordinator(v1, aggro.WorldDirectLimitsLab{MaxOwners: 1, MaxRowsPerOwner: 1, MaxRelations: 1}); err == nil || v1.closed || v1.stateOwner != nil {
 		t.Fatal("V1 implicitly gained Direct")
 	}
 }

@@ -294,3 +294,32 @@ func TestActorPeerWorldDirectProfileAndLimitsAreExplicit(t *testing.T) {
 		t.Fatal("Direct relation budget exceeded")
 	}
 }
+
+func TestActorPeerWorldThreatFactsProfileAndLimitsAreExplicit(t *testing.T) {
+	c := actorLabConfig()
+	c.Profile = WorldThreatFactsPeerProfile
+	if _, err := decodeActorPeerConfig(actorLabJSON(t, c)); err == nil {
+		t.Fatal("missing H3 limits")
+	}
+	c.WorldFacts = &ActorPeerDirectLimits{MaxOwners: 4, MaxRowsPerOwner: 8, MaxRelations: 16}
+	parsed, err := decodeActorPeerConfig(actorLabJSON(t, c))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts, err := actorPeerOptions(parsed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts[0].Hello.Profile != wire.GoActorProfileWorldThreatFactsV3 || opts[0].Hello.Features != wire.GoActorWorldThreatFactsFeaturesV3 || opts[0].WorldFacts == nil || opts[0].WorldDirect != nil {
+		t.Fatal(opts)
+	}
+	c.WorldDirect = &ActorPeerDirectLimits{MaxOwners: 1, MaxRowsPerOwner: 1, MaxRelations: 1}
+	if _, err = decodeActorPeerConfig(actorLabJSON(t, c)); err == nil {
+		t.Fatal("mixed numeric authorities")
+	}
+	c.WorldDirect = nil
+	c.Profile = ActorPeerProfile
+	if _, err = decodeActorPeerConfig(actorLabJSON(t, c)); err == nil {
+		t.Fatal("facts silently enabled ActorV1")
+	}
+}

@@ -69,13 +69,24 @@ No se usará un segundo peer de la misma Zone en el World activo como prueba en 
 | Dominio | Autoridad prevista | Obligación de integración |
 |---|---|---|
 | Personajes, inventario, economía, persistencia, housing | World/Game C# | Go no escribe saldos ni objetos directamente |
-| Valores de skills, efectos y reglas ya implementadas | World/Game C# | Go entrega eventos espaciales y de AI; no duplica el cálculo |
-| AI, rutas, aggro, movimiento de NPC y simulación espacial | Go para la Zone asignada | Orden estable, IDs, coordenadas y eventos compatibles |
+| Valores de skills, efectos, componentes numéricos de amenaza y crédito | World/Game C# | Cálculo y efectos síncronos una vez; publica estado confirmado con vidas/revisiones |
+| AI, rutas, tabla operativa de amenaza, selección de target y movimiento | Go para la Zone asignada | Consume componentes confirmados sin recalcularlos; orden, IDs y eventos compatibles |
 | Colisión, navegación y consultas de espacio | Go o biblioteca portable validada | Cobertura de terreno, objetos dinámicos y física necesaria |
 | Timeline de cast, controllers, vehículos y cambios de Zone | Contrato coordinado | Una autoridad por fase; evitar aplicar efectos o movimientos dos veces |
 | Asignación, readiness, drenaje y reinicio | Control de ciclo de vida + World | Propiedad única y recuperación definida |
 
 La clave de asignación incluirá mundo/canal, Zone, instancia, backend, worker y generación. La semántica exacta de esos identificadores se cerrará en F0. World rechazará mensajes de propietarios antiguos antes de habilitar coexistencia para una misma clave. El `ZoneConnectionRegistry` actual no sustituye este control.
+
+**Decisión de autoridad, 2026-12-07:** la revisión del recorrido real de muerte
+mostró que esperar el ACK de un cálculo de amenaza remoto alteraría el orden de
+HP triggers, eventos Dungeon, contribuciones, loot y el tail de DamageEffect.
+World conservará los componentes y el crédito síncronos que ya consume. Go
+recibirá snapshots absolutos y revisionados para su tabla operativa y AI, sin
+repetir factores ni bloquear muerte por red. La caída de la réplica invalida su
+uso por AI; no revierte ni repite gameplay confirmado en World. El perfil Direct
+V2 del incremento61 permanece como evidencia experimental; este diseño requiere
+un perfil separado y una validación vertical nueva. Véase
+[autoridad de amenaza y réplica operativa](ZoneGo/world-threat-authority.v1.md).
 
 Un fallo no dispara una sustitución nativa automática en mitad del combate. Primero se bloquean nuevos ingresos, se retira al propietario y se recupera según un contrato explícito. La persistencia duradera permanece en World. Reanudar HP, rutas, temporizadores o pasajeros exige snapshots y reglas de recuperación; el canal actual de spawners de instancias no demuestra que eso exista para mundo abierto.
 

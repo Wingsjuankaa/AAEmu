@@ -1291,6 +1291,7 @@ public partial class Npc : Unit
 
     private void ClearAllAggroTargetsAndCheckCombatState()
     {
+        using var factsMutation = BeginGameAggroFactsMutation();
         // Snapshot before the base clear removes the entries. Clearing the dictionary first made
         // ClearAggroOfUnit return early and left Character.IsInAggroListOf permanently stale.
         var playerAggroList = AggroTable.Values
@@ -1518,6 +1519,7 @@ public partial class Npc : Unit
 
     public override void ClearAllAggro()
     {
+        using var factsMutation = BeginGameAggroFactsMutation();
         var lastAggroCount = AggroTable.Count;
         ClearAllAggroTargetsAndCheckCombatState();
         if (lastAggroCount > 0)

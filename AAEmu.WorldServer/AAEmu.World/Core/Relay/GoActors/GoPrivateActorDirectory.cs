@@ -50,7 +50,7 @@ public sealed partial class GoPrivateActorDirectory
             throw new GoActorProtocolException("private assignment/epoch domain");
         _identity = Interlocked.Increment(ref _lastDirectory);
         if (_identity <= 0) throw new GoActorProtocolException("directory identity exhausted");
-        if (profile is not (GoActorProfile.ActorV1 or GoActorProfile.WorldDirectV2)) throw new GoActorProtocolException("unknown directory profile");
+        if (profile is not (GoActorProfile.ActorV1 or GoActorProfile.WorldDirectV2 or GoActorProfile.WorldThreatFactsV3)) throw new GoActorProtocolException("unknown directory profile");
         Profile = profile; _nextEpoch = firstEpoch;
         foreach (var key in _allowed) _ready.Add(key, NewReady());
     }
@@ -98,7 +98,7 @@ public sealed partial class GoPrivateActorDirectory
         {
             RequireRunning();
             if (!_entries.TryGetValue(ticket.Endpoint, out var e) || !e.Ready || e.Ticket != ticket) throw new GoPrivateActorClosedException("stale assignment ticket");
-            if (ticket.Profile == GoActorProfile.WorldDirectV2 && !allowV2) throw new GoActorProtocolException("V2 actor operations require the bounded async queue");
+            if (ticket.Profile != GoActorProfile.ActorV1 && !allowV2) throw new GoActorProtocolException("profile actor operations require the bounded async queue");
             return e.Owner;
         }
     }

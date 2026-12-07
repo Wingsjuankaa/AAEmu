@@ -31,7 +31,7 @@ using static AAEmu.Game.Models.Game.Units.Buffs;
 
 namespace AAEmu.Game.Models.Game.Units;
 
-public class Unit : BaseUnit, IUnit
+public partial class Unit : BaseUnit, IUnit
 {
     public virtual UnitTypeFlag TypeFlag { get => UnitTypeFlag.None; }
     public virtual BaseUnitType BaseUnitType { get; set; } = BaseUnitType.Invalid;
@@ -2384,7 +2384,11 @@ public class Unit : BaseUnit, IUnit
     /// <param name="amount"></param>
     /// <returns>Returns true if it's initial aggro</returns>
     public bool AddUnitAggro(AggroKind kind, Unit unit, int amount)
+        => AddUnitAggroObserved(kind, unit, amount, null);
+
+    private bool AddUnitAggroObserved(AggroKind kind, Unit unit, int amount, Aggro expectedRelationship)
     {
+        using var factsMutation = BeginGameAggroFactsMutation();
         //var player = unit as Character; // TODO player.Region становится равным null | player.Region becomes null
         var player = unit as Character;
         var npc = this as Npc;
@@ -2418,21 +2422,31 @@ public class Unit : BaseUnit, IUnit
         amount = (int)(amount * (unit.AggroMul / 100.0f));
         amount = (int)(amount * (IncomingAggroMul / 100.0f));
 
-        if (AggroTable.TryGetValue(unit.ObjId, out var aggro))
+        Aggro aggro;
+        bool missingRow;
+        using (LockGameAggroFactsRows())
         {
-            aggro.AddAggro(kind, amount);
-            isNewAggro = true;
-        }
-        else
-        {
-            aggro = new Aggro(unit);
-            aggro.AddAggro(kind, amount);
-            if (AggroTable.TryAdd(unit.ObjId, aggro))
+            if (expectedRelationship != null &&
+                (!AggroTable.TryGetValue(expectedRelationship.Owner.ObjId, out var expectedCurrent) ||
+                 !ReferenceEquals(expectedCurrent, expectedRelationship))) return false;
+            missingRow = !AggroTable.TryGetValue(unit.ObjId, out aggro);
+            if (!missingRow)
             {
-                unit.Events.OnHealed += OnAbuserHealed;
-                unit.Events.OnDeath += OnAbuserDied;
+                if (!ReferenceEquals(aggro.Owner, unit))
+                    GameAggroFacts?.MarkUnsynced("source-reference-collision");
+                aggro.AddAggro(kind, amount);
+                isNewAggro = true;
             }
-
+            else
+            {
+                aggro = new Aggro(unit);
+                aggro.AddAggro(kind, amount);
+                if (AggroTable.TryAdd(unit.ObjId, aggro))
+                    SubscribeGameAggroRelationship(aggro);
+            }
+        }
+        if (missingRow)
+        {
             // TODO: make this party/raid wide? Take into account pets/slaves?
             // If there is a quest starter attached to this NPC, start it when unit gets added for the first time
             // to the aggro list
@@ -2453,9 +2467,9 @@ public class Unit : BaseUnit, IUnit
         if (player == null)
             return isNewAggro;
 
-        if (aggro.TotalAggro > 0 && !IsDead && Hp > 0 && !player.IsInAggroListOf.ContainsKey(this.ObjId))
+        if (aggro.TotalAggro > 0 && !IsDead && Hp > 0)
         {
-            player.IsInAggroListOf.Add(this.ObjId, this);
+            AddGameAggroReverse(player);
         }
         //player?.Quests.OnAggro(this);
         // инициируем событие
@@ -2469,12 +2483,18 @@ public class Unit : BaseUnit, IUnit
 
     public void ClearAggroOfUnit(Unit unit)
     {
+        using var factsMutation = BeginGameAggroFactsMutation();
         if (unit is null)
             return;
 
+        // A stale callback/reference must not clear a new source life which recycled its ObjId.
+        using (LockGameAggroFactsRows())
+            if (GameAggroFacts != null && AggroTable.TryGetValue(unit.ObjId, out var current) &&
+                !ReferenceEquals(current.Owner, unit)) return;
+
         if (unit is Character targetPlayer)
         {
-            targetPlayer.IsInAggroListOf.Remove(ObjId);
+            RemoveGameAggroReverse(unit);
             // Also remove from assault lists if both are players
             if (this is Character thisPlayer)
             {
@@ -2491,12 +2511,18 @@ public class Unit : BaseUnit, IUnit
         {
             return;
         }
-        if (AggroTable.TryRemove(unit.ObjId, out _))
+        bool removed;
+        using (LockGameAggroFactsRows())
         {
-            unit.Events.OnHealed -= OnAbuserHealed;
-            unit.Events.OnDeath -= OnAbuserDied;
+            var found = AggroTable.TryGetValue(unit.ObjId, out var current);
+            removed = false;
+            if (GameAggroFacts == null || !found || ReferenceEquals(current.Owner, unit))
+            {
+                removed = AggroTable.TryRemove(unit.ObjId, out var removedAggro);
+                if (removed) UnsubscribeGameAggroRelationship(removedAggro, unit);
+            }
         }
-        else
+        if (!removed)
         {
             Logger.Warn($"Failed to remove unit[{unit.ObjId}] aggro from NPC[{ObjId}]");
         }
@@ -2529,19 +2555,21 @@ public class Unit : BaseUnit, IUnit
         int directSelector,
         int applyValue)
     {
+        using var factsMutation = BeginGameAggroFactsMutation();
         if (damageSelector == 0 && healSelector == 0 && directSelector == 0 && applyValue == 0)
         {
             ClearAllAggro();
             return;
         }
 
-        foreach (var aggro in AggroTable.Values.ToArray())
+        foreach (var aggro in SnapshotGameAggroRows())
         {
-            aggro.ApplyComponentSelectors(
-                damageSelector != 0,
-                healSelector != 0,
-                directSelector != 0,
-                applyValue);
+            using (LockGameAggroFactsRows())
+                aggro.ApplyComponentSelectors(
+                    damageSelector != 0,
+                    healSelector != 0,
+                    directSelector != 0,
+                    applyValue);
 
             // IsEmpty/Count as a combat-state invariant and has no dormant-entry state, so the
             // equivalent zero-hostility result must remove the row and its reverse index here.
@@ -2556,13 +2584,16 @@ public class Unit : BaseUnit, IUnit
     /// </summary>
     public void CopyAggroFrom(Unit source)
     {
+        using var factsMutation = BeginGameAggroFactsMutation();
         ArgumentNullException.ThrowIfNull(source);
         if (ReferenceEquals(this, source))
             return;
 
-        var sourceEntries = source.AggroTable.Values
-            .Select(aggro => (aggro.Owner, Components: aggro.GetComponents()))
-            .ToArray();
+        (Unit Owner, AggroComponents Components)[] sourceEntries;
+        using (source.LockGameAggroFactsRows())
+            sourceEntries = source.AggroTable.Values
+                .Select(aggro => (aggro.Owner, Components: aggro.GetComponents()))
+                .ToArray();
 
         ClearAllAggro();
 
@@ -2574,29 +2605,30 @@ public class Unit : BaseUnit, IUnit
                 continue;
 
             var copiedAggro = new Aggro(owner, components);
-            if (!AggroTable.TryAdd(owner.ObjId, copiedAggro))
-                continue;
-
-            owner.Events.OnHealed += OnAbuserHealed;
-            owner.Events.OnDeath += OnAbuserDied;
-
-            if (owner is Character player && !IsDead && Hp > 0 &&
-                !player.IsInAggroListOf.ContainsKey(ObjId))
+            using (LockGameAggroFactsRows())
             {
-                player.IsInAggroListOf.Add(ObjId, this);
+                if (!AggroTable.TryAdd(owner.ObjId, copiedAggro))
+                    continue;
+                SubscribeGameAggroRelationship(copiedAggro);
+            }
+
+            if (owner is Character player && !IsDead && Hp > 0)
+            {
+                AddGameAggroReverse(player);
             }
         }
     }
 
     public virtual void ClearAllAggro()
     {
+        using var factsMutation = BeginGameAggroFactsMutation();
         // Adding for tagging
         CharacterTagging.ClearAllTaggers();
 
         // Remove while the table is still populated so ClearAggroOfUnit can also maintain event
         // subscriptions and Character.IsInAggroListOf. Clearing first leaves that reverse index
         // stale and keeps characters stuck in combat.
-        foreach (var aggro in AggroTable.Values.ToArray())
+        foreach (var aggro in SnapshotGameAggroRows())
             ClearAggroOfUnit(aggro.Owner);
     }
 }

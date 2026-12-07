@@ -413,6 +413,19 @@ pasa 63 comprobaciones con World/Game completos: 28 llamadas al efecto original,
 cinco Direct aplicados y dos procesos Go negativos. Todavía no actualiza el mirror de crédito de World ni habilita AI,
 daño/heal, ZoneLoaded o una sustitución funcional de las Zones.
 
+El nuevo [perfil H3 de hechos World](../Docs/ZoneGo/world-threat-authority.v1.md)
+conserva el cálculo y los efectos síncronos en Game y replica en Go los componentes
+absolutos Damage/Heal/Direct. Evita recalcular factores o esperar un ACK para la
+muerte y el crédito. La integración Go pasa 144 pruebas focales y vet, con 80
+fuzzers registrados. El [puente World](../Docs/ZoneGo/go-world-threat-facts-world-bridge-lab.v1.md)
+dispone de evidencia con Units y AggroEffect originales, muerte con ACK retenido,
+replay y reutilización de vidas. Una prueba posterior de recuperación corta TCP,
+conserva los efectos locales y publica un baseline en otro epoch. Las API con
+lease impiden que el bridge antiguo consuma o detenga el stream nuevo.
+El frontend conserva sólo metadata de confirmación; no añade otra tabla C# de
+filas. Es aceptación de laboratorio: faltan AI, operación prolongada, routing
+productivo y medición del coste total con Zones funcionalmente equivalentes.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.

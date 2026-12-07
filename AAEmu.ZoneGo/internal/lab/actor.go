@@ -23,6 +23,7 @@ import (
 
 const ActorPeerProfile = "go-private-actors-lab-v1"
 const WorldDirectPeerProfile = "go-private-world-direct-lab-v2"
+const WorldThreatFactsPeerProfile = "go-private-world-threat-facts-lab-v3"
 const maxActorPeerConfigBytes = 128 * 1024
 
 // ActorPeerConfig selects a separate, trusted loopback listener, not a native
@@ -37,6 +38,7 @@ type ActorPeerConfig struct {
 	Catalog            *ActorPeerCatalogRef   `json:"catalog,omitempty"`
 	Zones              []ActorPeerAssignment  `json:"zones"`
 	WorldDirect        *ActorPeerDirectLimits `json:"world_direct_limits,omitempty"`
+	WorldFacts         *ActorPeerDirectLimits `json:"world_threat_facts_limits,omitempty"`
 }
 
 type ActorPeerDirectLimits struct {
@@ -78,14 +80,20 @@ func decodeActorPeerConfig(data []byte) (ActorPeerConfig, error) {
 	if err := d.Decode(new(any)); err != io.EOF {
 		return c, errors.New("surplus actor peer config JSON")
 	}
-	if (c.Profile != ActorPeerProfile && c.Profile != WorldDirectPeerProfile) || len(c.Zones) < 1 || len(c.Zones) > 32 {
+	if (c.Profile != ActorPeerProfile && c.Profile != WorldDirectPeerProfile && c.Profile != WorldThreatFactsPeerProfile) || len(c.Zones) < 1 || len(c.Zones) > 32 {
 		return c, errors.New("actor peer requires its explicit profile and 1..32 assignments")
 	}
 	if (c.Profile == WorldDirectPeerProfile) != (c.WorldDirect != nil) {
 		return c, errors.New("World Direct limits require its exact V2 profile")
 	}
+	if (c.Profile == WorldThreatFactsPeerProfile) != (c.WorldFacts != nil) {
+		return c, errors.New("World facts limits require its exact H3 profile")
+	}
 	if l := c.WorldDirect; l != nil && (l.MaxOwners < 1 || l.MaxOwners > 10000 || l.MaxRowsPerOwner < 1 || l.MaxRowsPerOwner > 128 || l.MaxRelations < 1 || l.MaxRelations > 4096) {
 		return c, errors.New("invalid World Direct table limits")
+	}
+	if l := c.WorldFacts; l != nil && (l.MaxOwners < 1 || l.MaxOwners > 10000 || l.MaxRowsPerOwner < 1 || l.MaxRowsPerOwner > 128 || l.MaxRelations < 1 || l.MaxRelations > 4096) {
+		return c, errors.New("invalid World facts table limits")
 	}
 	host, port, err := net.SplitHostPort(c.Endpoint)
 	ip := net.ParseIP(host)
@@ -156,6 +164,11 @@ func actorPeerOptions(c ActorPeerConfig) ([]actorpeer.Options, error) {
 			o.Hello.Profile = wire.GoActorProfileWorldDirectV2
 			o.Hello.Features = wire.GoActorWorldDirectFeaturesV2
 			o.WorldDirect = &aggro.WorldDirectLimitsLab{MaxOwners: c.WorldDirect.MaxOwners, MaxRowsPerOwner: c.WorldDirect.MaxRowsPerOwner, MaxRelations: c.WorldDirect.MaxRelations}
+		}
+		if c.WorldFacts != nil {
+			o.Hello.Profile = wire.GoActorProfileWorldThreatFactsV3
+			o.Hello.Features = wire.GoActorWorldThreatFactsFeaturesV3
+			o.WorldFacts = &aggro.WorldThreatFactsLimitsLab{MaxOwners: c.WorldFacts.MaxOwners, MaxRowsPerOwner: c.WorldFacts.MaxRowsPerOwner, MaxRelations: c.WorldFacts.MaxRelations}
 		}
 		opts = append(opts, o)
 	}

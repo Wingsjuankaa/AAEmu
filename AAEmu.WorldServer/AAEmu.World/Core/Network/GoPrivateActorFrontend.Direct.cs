@@ -41,13 +41,14 @@ public sealed partial class GoPrivateActorFrontend
         private void InitializeDirect()
         {
             if (_front._directory.Profile == GoActorProfile.WorldDirectV2) { _threat = new(); _directCancellation = new(); }
+            else if (_front._directory.Profile == GoActorProfile.WorldThreatFactsV3) _directCancellation = new();
         }
         private Task<T> Enqueue<T>(Func<Task<T>> action)
         {
             var work = new Queued<T>(action); bool start;
             lock (_queueGate)
             {
-                if (_queueClosed || _threat == null) return Task.FromException<T>(new GoPrivateActorClosedException("V2 queue closed/unavailable"));
+                if (_queueClosed || _directCancellation == null) return Task.FromException<T>(new GoPrivateActorClosedException("profile queue closed/unavailable"));
                 if (_queue.Count >= 16) return Task.FromException<T>(new GoActorProtocolException("V2 pending submission queue full"));
                 _queue.Enqueue(work); start = !_queueRunning; _queueRunning = true;
             }
@@ -77,7 +78,7 @@ public sealed partial class GoPrivateActorFrontend
         private GoActorContext Current(GoWorldDirectLifeHandle life, bool allowWithdrawing = false)
         {
             Require(life.Assignment);
-            if (life.Assignment.Profile != GoActorProfile.WorldDirectV2 || !_peer!.TryGetActor(life.ObjId, out var a) || a.Status != GoActorLeaseStatus.Live || a.Acknowledged is not { } c || c.Token != life.Token || c.ActorKind != life.Kind || c.BodySha256 != life.SnapshotSha256 ||
+            if (life.Assignment.Profile is not (GoActorProfile.WorldDirectV2 or GoActorProfile.WorldThreatFactsV3) || !_peer!.TryGetActor(life.ObjId, out var a) || a.Status != GoActorLeaseStatus.Live || a.Acknowledged is not { } c || c.Token != life.Token || c.ActorKind != life.Kind || c.BodySha256 != life.SnapshotSha256 ||
                 (!allowWithdrawing && _withdrawing.Contains(life)))
                 throw new GoPrivateActorClosedException("V2 life no longer current/published");
             if (!(allowWithdrawing && _withdrawing.Contains(life)) &&
@@ -94,6 +95,7 @@ public sealed partial class GoPrivateActorFrontend
             if (!task.IsFaulted)
             {
                 _withdrawing.Add(life); _front._directory.Withdraw(this, _ticket, life.ObjId, life.Token); _lastDirect = null;
+                WithdrawWorldFacts(life, actions);
                 if (_captureWait is { } capture && (capture.Owner == life || capture.Source == life)) actions.Add(() => capture.Wake.TrySetResult(true));
                 if (_directPending != null) CloseLocked("local lifecycle invalidates in-flight Direct", actions);
             }
@@ -145,6 +147,7 @@ public sealed partial class GoPrivateActorFrontend
         });
         public Task<GoWorldDirectResult> DirectQueued(GoWorldDirectLifeHandle owner, GoWorldDirectLifeHandle source, int amount, Func<Task<GoWorldDirectStatsSample>> capture) => Enqueue(async () =>
         {
+            if (_ticket.Profile != GoActorProfile.WorldDirectV2) throw new GoActorProtocolException("Direct requires V2 profile");
             var wake = Run(_ =>
             {
                 Current(owner); Current(source); if (owner.Kind != GoActorKind.Npc || owner.Assignment != source.Assignment) throw new GoActorProtocolException("Direct ordinary NPC/same assignment required");
@@ -232,6 +235,7 @@ public sealed partial class GoPrivateActorFrontend
         }
         private void DirectActorAcknowledged(GoActorContext context)
         {
+            WorldFactsActorAcknowledged(context);
             if (_threat == null) return;
             var life = Handle(_ticket, context);
             if (context.Operation == GoActorOperation.Retire)
@@ -253,7 +257,7 @@ public sealed partial class GoPrivateActorFrontend
         }
         private bool HoldV2Begin(GoActorReceipt receipt)
         {
-            if (_ticket.Profile != GoActorProfile.WorldDirectV2 || receipt.Operation != GoActorOperation.Begin || !_pending.ContainsKey(Key.Of(receipt)) ||
+            if (_ticket.Profile == GoActorProfile.ActorV1 || receipt.Operation != GoActorOperation.Begin || !_pending.ContainsKey(Key.Of(receipt)) ||
                 !_pending.Keys.Any(k => k.Operation == GoActorOperation.Retire && k.Id == receipt.ObjId && k.Token != receipt.Token)) return false;
             if (_heldBegin is { } old && old != receipt) throw new GoActorProtocolException("V2 conflicting held Begin receipt");
             _heldBegin = receipt; return true;

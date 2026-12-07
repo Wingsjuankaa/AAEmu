@@ -31,6 +31,14 @@
       "coordination_ref": "parallel-execution.v1.md",
       "review": "Informe único tras una hora; medir resultados y no asumir una aceleración porcentual.",
       "priority": "Aumentar puntos terminados, integrados y validados por hora; contar entregas aceptadas con alcance comparable, no tareas abiertas ni velocidad de una operación aislada."
+    },
+    "threat_authority": {
+      "decision_ref": "world-threat-authority.v1.md",
+      "World": "canonical synchronous numeric components, relationships and credit",
+      "Go": "revisioned life-bound operational replica for simulation and AI; no repeated numeric factors",
+      "failure": "unsynced replica blocks its AI use; World gameplay never waits for ACK or rolls back from it",
+      "implementation_state": "lab_implemented",
+      "accepted_functional_profile": false
     }
   },
   "tasks": [
@@ -450,7 +458,7 @@
   "updated": "2026-12-07",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 61,
+    "accepted_increment": 62,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -859,6 +867,27 @@
     "go_world_direct_production_World_scheduler_accepted": false,
     "go_world_direct_World_credit_mirror_applied": false,
     "go_world_direct_native_AI_accepted": false,
-    "go_world_direct_functional_zone_memory_saving_measured": false
+    "go_world_direct_functional_zone_memory_saving_measured": false,
+    "world_threat_authority_profile": "world-threat-authority.v1.md",
+    "world_threat_facts_profile": "world-threat-facts-lab.v1.md",
+    "world_threat_facts_World_bridge_profile": "go-world-threat-facts-world-bridge-lab.v1.md",
+    "world_threat_facts_module_focal_tests": 144,
+    "world_threat_facts_registered_fuzz_targets": 80,
+    "world_threat_facts_Game_original_checks_historical": 122,
+    "world_threat_facts_Game_stream_lease_checks": 82,
+    "world_threat_facts_original_Game_to_Go_checks_historical": 55,
+    "world_threat_facts_original_Game_to_Go_snapshots_historical": 16,
+    "world_threat_facts_original_Game_to_Go_replays_historical": 1,
+    "world_threat_facts_recovery_checks": 14,
+    "world_threat_facts_local_Game_authority_in_lab": true,
+    "world_threat_facts_World_death_waits_for_ACK": false,
+    "world_threat_facts_recovery_new_epoch_baseline_verified": true,
+    "world_threat_facts_old_bridge_cannot_affect_new_stream": true,
+    "world_threat_facts_duplicate_CSharp_row_table": false,
+    "world_threat_facts_Program_registration_enabled": false,
+    "world_threat_facts_paid_quest_XP_loot_fixture_accepted": false,
+    "world_threat_facts_AI_or_target_accepted": false,
+    "world_threat_facts_long_running_operation_accepted": false,
+    "world_threat_facts_functional_zone_memory_saving_measured": false
   }
 }

@@ -19,13 +19,14 @@ var ErrProtocol = errors.New("invalid actor peer phase or opcode")
 var ErrObserver = errors.New("actor peer observer panicked")
 
 const (
-	MinTimeout       = time.Millisecond
-	MaxTimeout       = time.Hour
-	EventReady       = "ready"
-	EventContext     = "context"
-	EventSnapshot    = "snapshot"
-	EventClosed      = "closed"
-	EventWorldDirect = "world_direct"
+	MinTimeout            = time.Millisecond
+	MaxTimeout            = time.Hour
+	EventReady            = "ready"
+	EventContext          = "context"
+	EventSnapshot         = "snapshot"
+	EventClosed           = "closed"
+	EventWorldDirect      = "world_direct"
+	EventWorldThreatFacts = "world_threat_facts"
 )
 
 // Options are validated before any bytes are sent. Hello is a request (kind1,
@@ -40,6 +41,7 @@ type Options struct {
 	HandshakeTimeout, WriteTimeout, ReadTimeout time.Duration
 	Observe                                     func(Event)
 	WorldDirect                                 *aggro.WorldDirectLimitsLab
+	WorldFacts                                  *aggro.WorldThreatFactsLimitsLab
 }
 
 // Event contains detached values only. Context/snapshot events follow a
@@ -54,10 +56,15 @@ type Event struct {
 	HasActor            bool
 	Receipt             wire.GoActorReceipt
 	HasReceipt          bool
-	WorldDirect         wire.WorldDirectResult      `json:",omitzero"`
-	HasWorldDirect      bool                        `json:",omitzero"`
-	WorldDirectReplayed bool                        `json:",omitzero"`
-	Threat              entity.GoWorldDirectSummary `json:",omitzero"`
+	WorldDirect         wire.WorldDirectResult                 `json:",omitzero"`
+	HasWorldDirect      bool                                   `json:",omitzero"`
+	WorldDirectReplayed bool                                   `json:",omitzero"`
+	Threat              entity.GoWorldDirectSummary            `json:",omitzero"`
+	WorldFactsAck       wire.WorldThreatAck                    `json:",omitzero"`
+	HasWorldFacts       bool                                   `json:",omitzero"`
+	WorldFactsReplayed  bool                                   `json:",omitzero"`
+	WorldFacts          entity.GoWorldThreatFactsSummary       `json:",omitzero"`
+	WorldThreatOwner    aggro.WorldThreatFactsOwnerSnapshotLab `json:",omitzero"`
 }
 
 func (o Options) validate() error {
@@ -67,7 +74,13 @@ func (o Options) validate() error {
 	if (o.Hello.Profile == wire.GoActorProfileWorldDirectV2) != (o.WorldDirect != nil) {
 		return ErrOptions
 	}
+	if (o.Hello.Profile == wire.GoActorProfileWorldThreatFactsV3) != (o.WorldFacts != nil) {
+		return ErrOptions
+	}
 	if l := o.WorldDirect; l != nil && (l.MaxOwners < 1 || l.MaxOwners > 10000 || l.MaxRowsPerOwner < 1 || l.MaxRowsPerOwner > 128 || l.MaxRelations < 1 || l.MaxRelations > 4096) {
+		return ErrOptions
+	}
+	if l := o.WorldFacts; l != nil && (l.MaxOwners < 1 || l.MaxOwners > 10000 || l.MaxRowsPerOwner < 1 || l.MaxRowsPerOwner > 128 || l.MaxRelations < 1 || l.MaxRelations > 4096) {
 		return ErrOptions
 	}
 	for _, d := range [...]time.Duration{o.HandshakeTimeout, o.WriteTimeout, o.ReadTimeout} {
@@ -125,6 +138,10 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 		limits := *options.WorldDirect
 		options.WorldDirect = &limits
 	}
+	if options.WorldFacts != nil {
+		limits := *options.WorldFacts
+		options.WorldFacts = &limits
+	}
 	if ctx == nil || options.validate() != nil {
 		return ErrOptions
 	}
@@ -133,6 +150,7 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 	}
 	var owner *entity.GoActorSession
 	var direct *entity.GoWorldDirectCoordinator
+	var facts *entity.GoWorldThreatFactsCoordinator
 	defer func() {
 		// Close transport before callbacks, even if an observer panics/blocks.
 		conn.Close()
@@ -144,6 +162,9 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 		event := Event{Kind: EventClosed, Summary: summary}
 		if direct != nil {
 			event.Threat = direct.Summary()
+		}
+		if facts != nil {
+			event.WorldFacts = facts.Summary()
 		}
 		if e := observe(options.Observe, event); err == nil {
 			err = e
@@ -206,12 +227,21 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 			return e
 		}
 	}
+	if options.WorldFacts != nil {
+		facts, e = entity.NewGoWorldThreatFactsCoordinator(owner, *options.WorldFacts)
+		if e != nil {
+			return e
+		}
+	}
 	if e = ctx.Err(); e != nil {
 		return e
 	}
 	ready := Event{Kind: EventReady, Summary: owner.Summary()}
 	if direct != nil {
 		ready.Threat = direct.Summary()
+	}
+	if facts != nil {
+		ready.WorldFacts = facts.Summary()
 	}
 	if e = observe(options.Observe, ready); e != nil {
 		return e
@@ -256,6 +286,42 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 			}
 			continue
 		}
+		if frame.Opcode == wire.WorldThreatFactsSnapshotOpcode {
+			if facts == nil {
+				return fmt.Errorf("%w: World facts not negotiated", ErrProtocol)
+			}
+			snapshot, decodeErr := wire.DecodeWorldThreatSnapshot(frame.Body)
+			if decodeErr != nil {
+				return decodeErr
+			}
+			result, replayed, applyErr := facts.ApplyWorldSnapshot(snapshot)
+			if applyErr != nil {
+				return applyErr
+			}
+			encoded, encodeErr := wire.EncodeWorldThreatAck(result)
+			if encodeErr != nil {
+				return encodeErr
+			}
+			if e = conn.SetWriteDeadline(deadline(ctx, options.WriteTimeout)); e != nil {
+				return ioFailure(ctx, "facts ACK deadline", e)
+			}
+			if e = wire.WriteFrame(conn, wire.Frame{Opcode: wire.WorldThreatFactsAckOpcode, Body: encoded[:]}); e != nil {
+				return ioFailure(ctx, "facts ACK write", e)
+			}
+			actor, present := owner.Lookup(snapshot.Owner.ID)
+			if !present {
+				return fmt.Errorf("%w: committed facts lost actor", ErrProtocol)
+			}
+			stored, snapshotErr := facts.ThreatSnapshot(actor.Ref)
+			if snapshotErr != nil {
+				return snapshotErr
+			}
+			if e = observe(options.Observe, Event{Kind: EventWorldThreatFacts, Summary: owner.Summary(), Actor: actor, HasActor: true,
+				WorldFactsAck: result, HasWorldFacts: true, WorldFactsReplayed: replayed, WorldFacts: facts.Summary(), WorldThreatOwner: stored}); e != nil {
+				return e
+			}
+			continue
+		}
 		var receipt wire.GoActorReceipt
 		var has bool
 		var id uint32
@@ -267,14 +333,18 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 				return decodeErr
 			}
 			id = c.ID
-			if direct == nil {
+			if facts != nil {
+				receipt, has, e = facts.ApplyContext(c)
+			} else if direct == nil {
 				receipt, has, e = owner.ApplyContext(c)
 			} else {
 				receipt, has, e = direct.ApplyContext(c)
 			}
 		case 7, 2:
 			kind = EventSnapshot
-			if direct == nil {
+			if facts != nil {
+				receipt, e = facts.ApplySnapshot(frame)
+			} else if direct == nil {
 				receipt, e = owner.ApplySnapshot(frame)
 			} else {
 				receipt, e = direct.ApplySnapshot(frame)
@@ -302,6 +372,9 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 		event := Event{Kind: kind, Summary: owner.Summary(), Actor: actor, HasActor: present, Receipt: receipt, HasReceipt: has}
 		if direct != nil {
 			event.Threat = direct.Summary()
+		}
+		if facts != nil {
+			event.WorldFacts = facts.Summary()
 		}
 		if e = observe(options.Observe, event); e != nil {
 			return e
