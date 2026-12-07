@@ -274,6 +274,13 @@ Las tres herramientas de binding, catálogo y escena requieren el flag explícit
 anterior. [Prueba integrada](../Docs/ZoneGo/profiled-physical-catalog-proof.v1.md):
 `python Scripts/RunAa10ZoneGoProfiledCatalogProof.py`.
 
+La [escena geométrica archivada](../Docs/ZoneGo/archived-scene-ray-lab.v1.md)
+deriva instancias por demanda y recorre mallas/cajas con presupuestos globales
+de registros y hojas, compartiendo el catálogo. La cobertura pendiente impide
+declarar completo un rayo sin candidatos. Se reproduce con
+`python Scripts/RunAa10ZoneGoArchivedSceneProof.py`; permanece fuera del World
+y de la admisión física runtime.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.

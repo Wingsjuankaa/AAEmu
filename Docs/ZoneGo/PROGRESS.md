@@ -1450,6 +1450,40 @@ de juego ni se habilita colisión/AI/ZoneLoaded. Faltan los cuatro modelos de di
 referencias, admisión física por instancia, filtros/selección World y equivalencia
 de una Zone funcional para medir su ahorro real.
 
+## Incremento 47: instancias compartidas y rayos de escena sobre mallas/cajas
+
+`ArchivedPhysicalInstancesLab` retiene 16B por instancia en amd64: owner y
+CellXY, sin poses o geometría por brush. Deriva por demanda los candidatos,
+separa disponibilidad de pose/frame y mantiene NativeEligibilityUnknown.
+Las ausencias y los pendientes conservan raw y no adquieren partes/marcos.
+
+`ScanArchivedSceneRayCandidatesLab` integra mallas y cajas con presupuesto
+global de registros y hojas, slots explícitos y procedencia por instancia.
+La materialización Box usa el caller especializado original; su hoja ya
+devuelve world y no recibe otra proyección. Las cajas provienen de Box64
+físico. [Algoritmo, aceptación y límites](archived-scene-ray-lab.v1.md).
+
+En la celda real se consultan 55 mallas y 29 cajas compartidas. Tres rayos
+independientes, 32.013 evaluaciones y 15 candidatos coinciden en bits/orden;
+los tres dejan cobertura incompleta por las diez referencias pendientes,
+incluso el rayo con cero candidatos. Los 22 casos de ausencia inicial y los
+65 decals siguen separados. Se contrastan también los 348 casos de instancias
+y 922 derivaciones de materialización/hoja Box.
+
+El build HEAD46+7 overlays y trece focalizadas sin saltos pasan con vet y
+fuzz Scene final131.329. Candidate141.453 y Box150.269 se conservan como
+pruebas de sus snapshots; no se repite fuzz general. Hay 48 targets.
+El recorrido sintético y el candidato válido verifican0alloc y owners
+compartidos. La revisión corrigió el gate público de Box ante zero-value;
+la aceptación final usa span validado y una prueba negativa dedicada.
+
+Se publican el contrato de [admisión mínima](native-brush-physical-admission.v1.md)
+y el diagnóstico exacto de [cuatro modelos/diez referencias](native-physical-pending-models.v1.md).
+Faltan admisión/configuración, flags/maps/surfaces, filtros y reducción World,
+terreno/AI completos y el coste de una Zone funcional equivalente. No se
+habilita colisión de gameplay ni ZoneLoaded. Evidencia en
+`artifacts/zonego/accepted-increment-47`.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se
