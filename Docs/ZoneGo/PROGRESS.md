@@ -1190,6 +1190,33 @@ pase general de todos. El índice Git se compara por blobs con el snapshot
 compilado; los cambios Go posteriores sin stage de otros frentes no contaminan
 esta publicación. No cambian World/worker, colisión, poses o superficies runtime.
 
+## Incremento 39: hoja IEEE rayo-triángulo
+
+Se integra la hoja directa3515ab20 como función pura de laboratorio con
+normal y Control10 explícitos. Conserva las operaciones float32 separadas y
+la reducción final double de los edges, sin clamp adicional. La fracción
+expuesta se marca como derivada; no se inventa un campo del buffer original.
+Los errores por no finitos son política adicional, con límites MXCSR explícitos.
+[Contrato y procedencia](ray-triangle-ieee-lab.v1.md).
+
+La revisión independiente y la compilación congelada de publicación pasan.
+Se cotejan 3.732 casos contra un intérprete estático de las 395 instrucciones,
+incluidos 169 que cambiarían hit/miss al reducir los edges en float32.
+Son expectativas derivadas; no capturas ni ejecución de la DLL. El autor probó
+187.109 casos fuzz, vet, concurrencia y cero asignaciones por hit. El build de
+publicación prueba el módulo completo con Go1.27.4 y repite el corpus exacto;
+no se repite toda la batería fuzz. Quedan 37 targets registrados.
+
+También se cierra el [contrato de compactación](native-physical-mesh-compaction.v1.md):
+el Load puede recortar un prefijo y renumerar índices después de construir
+normales, topología y árbol. Se conserva cada triángulo XYZ bajo los rangos
+verificados; algunas entradas no usadas del mapa final pueden ser negativas.
+No cambia el lector Go ni se sobrescriben las proyecciones archivadas previas.
+
+Evidencia acotada en `artifacts/zonego/accepted-increment-39`.
+Sin cambios en World/worker, BVH, transformaciones o consultas físicas de juego.
+Este punto no mide el ahorro de una Zone funcional.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

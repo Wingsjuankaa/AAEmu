@@ -224,6 +224,12 @@ y coteja seis inputs originales en contenedores sin red ni privilegios.
 Véanse [CGF](../Docs/ZoneGo/portable-cgf-container.v1.md) y
 [STREAM físico](../Docs/ZoneGo/portable-physical-blob.v1.md) para sus límites.
 
+La hoja numérica interna `IntersectRayTriangleIEEELab` tiene inputs explícitos
+de normal y Control10. Su corpus derivado de instrucciones se valida con
+`python Scripts/RunAa10ZoneGoRayTriangleProof.py` desde la raíz del repositorio.
+Véase el [perfil IEEE](../Docs/ZoneGo/ray-triangle-ieee-lab.v1.md): no conecta
+colisión, BVH ni World.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.
