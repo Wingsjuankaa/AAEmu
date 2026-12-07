@@ -36,6 +36,10 @@ func (k PhysicalKind) String() string {
 		return "CBoxGeom"
 	case PhysicalTriMesh:
 		return "CTriMesh"
+	case PhysicalSphere:
+		return "CSphereGeom"
+	case PhysicalCylinder:
+		return "CCylinderGeom"
 	default:
 		return "UNKNOWN"
 	}

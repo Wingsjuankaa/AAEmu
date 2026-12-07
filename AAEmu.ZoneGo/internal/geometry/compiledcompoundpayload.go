@@ -235,14 +235,15 @@ func (c *compiledCompoundModelPayload) kinds() (ArchivedPhysicalDataKind, Archiv
 	if c == nil {
 		return 0, 0
 	}
-	embedded, external := false, false
+	embedded, external, simple := false, false, false
 	for _, p := range c.parts {
 		if p == nil {
 			continue
 		}
-		kind, _ := archivedCatalogV3Kinds(p)
+		kind, stage := archivedCatalogV3Kinds(p)
 		embedded = embedded || kind == ArchivedPhysicalEmbedded || kind == ArchivedPhysicalMixed
 		external = external || kind == ArchivedPhysicalExternal || kind == ArchivedPhysicalMixed
+		simple = simple || stage == ArchivedPhysicalRawPrimitiveRuntimeUnknown
 	}
 	if embedded && external {
 		return ArchivedPhysicalMixed, ArchivedPhysicalPostRenderUnknown
@@ -251,6 +252,9 @@ func (c *compiledCompoundModelPayload) kinds() (ArchivedPhysicalDataKind, Archiv
 		return ArchivedPhysicalExternal, ArchivedPhysicalPostRenderUnknown
 	}
 	if embedded {
+		if simple {
+			return ArchivedPhysicalEmbedded, ArchivedPhysicalRawPrimitiveRuntimeUnknown
+		}
 		return ArchivedPhysicalEmbedded, ArchivedPhysicalBlobStage
 	}
 	return 0, 0

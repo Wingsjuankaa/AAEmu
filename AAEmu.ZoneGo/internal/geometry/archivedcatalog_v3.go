@@ -40,6 +40,9 @@ const (
 	ArchivedPhysicalBlobStage               ArchivedPhysicalSourceStage = 1
 	ArchivedPhysicalPostRenderUnknown       ArchivedPhysicalSourceStage = 2
 	ArchivedPhysicalConditionalAbsenceStage ArchivedPhysicalSourceStage = 3
+	// Shape/tree bytes are archived, but native wrapper finalization and query
+	// semantics have not been accepted. This is never a collider-ready stage.
+	ArchivedPhysicalRawPrimitiveRuntimeUnknown ArchivedPhysicalSourceStage = 4
 )
 
 // One immutable buffer owns the unchanged V2 block, compact source metadata and
@@ -68,16 +71,20 @@ func archivedCatalogV3Kinds(payload *compiledModelPayload) (ArchivedPhysicalData
 	if payload == nil {
 		return ArchivedPhysicalConditionalAbsence, ArchivedPhysicalConditionalAbsenceStage
 	}
-	embedded, external := false, false
+	embedded, external, simple := false, false, false
 	for _, s := range payload.slots {
-		embedded = embedded || s.kind == compiledModelSlotEmbedded
+		embedded = embedded || s.kind == compiledModelSlotEmbedded || s.kind == compiledModelSlotSimpleNative
 		external = external || s.kind == compiledModelSlotExternal
+		simple = simple || s.kind == compiledModelSlotSimpleNative
 	}
 	if embedded && external {
 		return ArchivedPhysicalMixed, ArchivedPhysicalPostRenderUnknown
 	}
 	if external {
 		return ArchivedPhysicalExternal, ArchivedPhysicalPostRenderUnknown
+	}
+	if simple {
+		return ArchivedPhysicalEmbedded, ArchivedPhysicalRawPrimitiveRuntimeUnknown
 	}
 	return ArchivedPhysicalEmbedded, ArchivedPhysicalBlobStage
 }

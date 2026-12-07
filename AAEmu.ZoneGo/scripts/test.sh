@@ -52,6 +52,10 @@ go test '-run=^$' '-fuzz=^FuzzArchivedPhysicalCatalogV3$' -fuzztime="${fuzz_seco
 go test '-run=^$' '-fuzz=^FuzzArchivedSceneRayV3Lab$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' '-fuzz=^FuzzCompiledCompoundMetadata$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' '-fuzz=^FuzzCompiledCompoundPayload$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
+go test '-run=^$' '-fuzz=^FuzzCompiledVegetationReferences$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
+go test '-run=^$' '-fuzz=^FuzzPhysicalSimpleBlob$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
+go test '-run=^$' '-fuzz=^FuzzCompiledSimplePayload$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
+go test '-run=^$' '-fuzz=^FuzzCompiledSimpleCatalog$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' -fuzz=FuzzNPCSnapshot -fuzztime="${fuzz_seconds}s" ./internal/entity
 go test '-run=^$' -fuzz=FuzzUnitMoves -fuzztime="${fuzz_seconds}s" ./internal/wire
 go test '-run=^$' -fuzz=FuzzScene -fuzztime="${fuzz_seconds}s" ./internal/placement

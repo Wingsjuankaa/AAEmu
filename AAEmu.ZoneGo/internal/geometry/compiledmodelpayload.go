@@ -16,6 +16,8 @@ const (
 	compiledModelSlotAbsent uint32 = iota
 	compiledModelSlotEmbedded
 	compiledModelSlotExternal
+	// Archived native kind4/5 bytes only; runtime finalization remains unknown.
+	compiledModelSlotSimpleNative
 )
 
 var compiledModelPayloadMagic = [8]byte{'A', 'A', '1', '0', 'D', 'T', 'A', 0}
@@ -200,17 +202,25 @@ func compileCompiledMeshPayload(c *CGF, p *compiledModelMetadataProof, meshID in
 			if !errors.Is(embeddedErr, ErrPhysicalBlobProfile) {
 				return nil, fmt.Errorf("%w: slot%d: %w", ErrCompiledModelPayload, i, embeddedErr)
 			}
-			nv, ni := catalogWord(ev.MeshHeaderRaw[:], 24), catalogWord(ev.MeshHeaderRaw[:], 28)
-			estimate := uint64(32) + uint64(len(raw)) + uint64(nv)*12 + uint64(ni/3)*7
-			if total+estimate > MaxCGFBytes {
-				return nil, compiledModelPayloadBad("external aggregate byte budget")
+			if len(raw) >= 72 && (PhysicalKind(catalogWord(raw, 68)) == PhysicalSphere || PhysicalKind(catalogWord(raw, 68)) == PhysicalCylinder) {
+				if _, err := parsePhysicalSimpleBlobOwned(raw); err != nil {
+					return nil, fmt.Errorf("%w: simple slot%d: %w", ErrCompiledModelPayload, i, err)
+				}
+				kinds[i] = compiledModelSlotSimpleNative
+				bodies[i] = raw
+			} else {
+				nv, ni := catalogWord(ev.MeshHeaderRaw[:], 24), catalogWord(ev.MeshHeaderRaw[:], 28)
+				estimate := uint64(32) + uint64(len(raw)) + uint64(nv)*12 + uint64(ni/3)*7
+				if total+estimate > MaxCGFBytes {
+					return nil, compiledModelPayloadBad("external aggregate byte budget")
+				}
+				ext, externalErr := ImportCGFExternalPhysicalMesh(c, ev.ArchivedMeshID, uint32(i))
+				if externalErr != nil {
+					return nil, fmt.Errorf("%w: slot%d embedded(%v) external(%w)", ErrCompiledModelPayload, i, embeddedErr, externalErr)
+				}
+				kinds[i] = compiledModelSlotExternal
+				bodies[i] = ext.data
 			}
-			ext, externalErr := ImportCGFExternalPhysicalMesh(c, ev.ArchivedMeshID, uint32(i))
-			if externalErr != nil {
-				return nil, fmt.Errorf("%w: slot%d embedded(%v) external(%w)", ErrCompiledModelPayload, i, embeddedErr, externalErr)
-			}
-			kinds[i] = compiledModelSlotExternal
-			bodies[i] = ext.data
 		}
 		total += uint64(len(bodies[i]))
 		if total > MaxCGFBytes {
@@ -301,7 +311,7 @@ func parseCompiledMeshPayloadOwned(data []byte, p *compiledModelMetadataProof, m
 			}
 			continue
 		}
-		if (kind != compiledModelSlotEmbedded && kind != compiledModelSlotExternal) || table != info.SourceChunk.TableRow || n == 0 || uint64(off)+uint64(n) > uint64(len(data)) {
+		if (kind != compiledModelSlotEmbedded && kind != compiledModelSlotExternal && kind != compiledModelSlotSimpleNative) || table != info.SourceChunk.TableRow || n == 0 || uint64(off)+uint64(n) > uint64(len(data)) {
 			return nil, compiledModelPayloadBad("present row type/source/span")
 		}
 		previous := -1
@@ -329,11 +339,15 @@ func parseCompiledMeshPayloadOwned(data []byte, p *compiledModelMetadataProof, m
 		if !bytes.Equal(h[:], data[at+16:at+48]) {
 			return nil, compiledModelPayloadBad("body digest")
 		}
-		if kind == compiledModelSlotEmbedded {
+		if kind == compiledModelSlotEmbedded || kind == compiledModelSlotSimpleNative {
 			if n != info.Stream.Size {
 				return nil, compiledModelPayloadBad("embedded/native source size")
 			}
-			blob, err := parsePhysicalBlobOwned(body)
+			parse := parsePhysicalBlobOwned
+			if kind == compiledModelSlotSimpleNative {
+				parse = parsePhysicalSimpleBlobOwned
+			}
+			blob, err := parse(body)
 			if err != nil {
 				return nil, fmt.Errorf("%w: embedded slot%d: %w", ErrCompiledModelPayload, i, err)
 			}

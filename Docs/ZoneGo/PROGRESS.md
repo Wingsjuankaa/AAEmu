@@ -1609,6 +1609,48 @@ metadata/corpus/negativos y primeros intentos fallidos preservados. El mundo
 soportado, navegación/filtrosWorld, AI, operación y ahorro funcional siguen
 pendientes; no se habilita ZoneLoaded ni se cierra el objetivo completo.
 
+## Incremento 52: vegetación y primitivas raw con presencia explícita
+
+El [lector de vegetación](compiled-vegetation-references.v1.md) añade tipo2 sólo
+con opt-in: cuerpo64B/registro68B, índice global signed16 y campos raw packed.
+No lo confunde con las tablas locales260 ni le inventa pose/modelo/collider.
+El índice anterior sigue rechazando2; unknown/truncado detiene todo el perfil.
+Dos celdas main originales comparadas con Python coinciden en225type2/41brush,
+7673nodos y266registros completos.26falsificaciones de proyección y6negativos
+CLI se rechazan; el autor verifica31vectores,8focalizadas y fuzz119949.
+
+El [inventario ampliado](open-world-vegetation-inventory.v1.md) procesa de nuevo
+1225celdas sin persistir sus payloads:102708referencias type2 conocidas/990grupos,
+1026celdas completas frente a913anteriores(+113). Se recuperan7125364B de
+framing; quedan199celdas parciales y65985084Bopacos. Es un censo Python, no una
+ejecución Go de todo el mundo ni una clausura de geometría. Se conserva el
+inventario51. Prioridad siguiente11/13/6/14 por presencia y cotas explícitas.
+
+Los [streams Sphere/Cylinder](portable-physical-simple-streams.v1.md) kind4/5
+conservan bits de shape/árbol y no agrandan PhysicalBlob. Su
+[integración compacta](archived-raw-primitives.v1.md) usa filaDTA3 y etapa4
+RawPrimitiveRuntimeUnknown. Present=true evita tratarlos como ausencia; consultas
+seleccionadas producen Unsupported/ErrCoverage/Complete=false, conservando hits
+parciales de Box/Mesh admitidos. Stage2 tiene precedencia si además hay externo.
+Los dos blobs retail se archivan en envelopesCGF sintéticos explícitos:428/448B
+de payload; no se afirma binding de sus modelos retail ni finalizador nativo.
+
+Build completo HEAD51+14overlays, productor10/consumidor21 sinSKIP yvet./...;
+fuzzpayload61546/catálogo1340. Autor raw:4focalizadas/fuzz124731. Los paquetes
+retail V2/V3single/compuesto anteriores conservan sus bytes y la escena compuesta
+repite75579hojas. Consumidor sinCGFs;63targets registrados, sin repetir una
+campaña completa. No se midió ahorro de RAM/CPU de una Zone funcional.
+
+La [frontera aggro](aggro-command-frontier.v1.md) añade4cuerpos callback/149
+instrucciones/522B PE. Cierra routing Friendly/Hostile y Copy destino←origen;
+true también puede ser no-op. Los helpers numéricos y parte de la fila ZW siguen
+pendientes. No se implementa recepción vacía como sustituto de AI aplicada.
+
+Evidencia `artifacts/zonego/accepted-increment-52`, con revisiones separadas y
+fallos de desarrollo conservados. Permanecen abiertos el manifiesto runtime del
+mundo, bindings globales, geometría/navegación, AI, operación/escala y comparación
+funcional equivalente. No se modifica lifecycle ni se anuncia ZoneLoaded.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

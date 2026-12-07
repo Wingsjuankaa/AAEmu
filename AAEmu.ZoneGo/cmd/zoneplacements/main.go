@@ -25,6 +25,7 @@ type placementRow struct {
 func run() error {
 	path := flag.String("cell", "", "compiled object.dat file")
 	sha := flag.String("sha256", "", "required expected SHA256")
+	vegetation := flag.Bool("allow-vegetation-references", false, "include archived type2 global-group references; no model binding or collider")
 	flag.Parse()
 	if *path == "" || *sha == "" || flag.NArg() != 0 {
 		return fmt.Errorf("use --cell and --sha256")
@@ -33,22 +34,33 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	p, err := geometry.IndexCompiledPlacements(c)
+	index := geometry.IndexCompiledPlacements
+	if *vegetation {
+		index = geometry.IndexCompiledPlacementsVegetationLab
+	}
+	p, err := index(c)
 	if err != nil {
 		return err
 	}
-	brushes, decals := 0, 0
+	brushes, decals, vegetations := 0, 0, 0
 	for row := 0; row < p.RecordCount(); row++ {
 		m, _ := p.Record(row)
 		if m.Kind == geometry.CompiledPlacementBrush {
 			brushes++
-		} else {
+		} else if m.Kind == geometry.CompiledPlacementDecal {
 			decals++
+		} else if m.Kind == geometry.CompiledPlacementVegetation {
+			vegetations++
 		}
 	}
 	w := bufio.NewWriter(os.Stdout)
 	e := json.NewEncoder(w)
-	if _, err := fmt.Fprintf(w, "{\"schema_version\":1,\"profile\":\"compiled-placement-records-types-1-9-v1\",\"input_sha256\":%q,\"input_bytes\":%d,\"node_count\":%d,\"cell_index_bytes\":%d,\"record_index_bytes\":%d,\"record_count\":%d,\"brush_count\":%d,\"decal_count\":%d,\"collision_queries_enabled\":false,\"tables\":[", c.InputSHA256(), c.InputBytes(), c.NodeCount(), c.IndexBytes(), p.IndexBytes(), p.RecordCount(), brushes, decals); err != nil {
+	profile, extra := "compiled-placement-records-types-1-9-v1", ""
+	if *vegetation {
+		profile = "compiled-placement-records-types-1-2-9-reference-lab-v1"
+		extra = fmt.Sprintf(",\"vegetation_count\":%d,\"global_group_bindings_resolved\":false", vegetations)
+	}
+	if _, err := fmt.Fprintf(w, "{\"schema_version\":1,\"profile\":%q,\"input_sha256\":%q,\"input_bytes\":%d,\"node_count\":%d,\"cell_index_bytes\":%d,\"record_index_bytes\":%d,\"record_count\":%d,\"brush_count\":%d,\"decal_count\":%d%s,\"collision_queries_enabled\":false,\"tables\":[", profile, c.InputSHA256(), c.InputBytes(), c.NodeCount(), c.IndexBytes(), p.IndexBytes(), p.RecordCount(), brushes, decals, extra); err != nil {
 		return err
 	}
 	for table := geometry.CompiledCellStatObjects; table <= geometry.CompiledCellMaterials; table++ {
@@ -112,6 +124,21 @@ func run() error {
 				Bounds        [6]uint32  `json:"bounds_bits"`
 				Matrix        [12]uint32 `json:"matrix12_words"`
 			}{common, b.StatObjectIndex, b.MaterialIndex, b.BoundsBits, b.TransformBits}); err != nil {
+				return err
+			}
+		} else if m.Kind == geometry.CompiledPlacementVegetation {
+			v, err := p.Vegetation(row)
+			if err != nil {
+				return err
+			}
+			if err := e.Encode(struct {
+				placementRow
+				Bounds   [6]uint32 `json:"bounds_bits"`
+				Position [3]uint32 `json:"position_raw_bits"`
+				Scale    uint32    `json:"scale_raw_bits"`
+				Group    int16     `json:"global_group_index_i16"`
+				Tail     [7]byte   `json:"tail_raw"`
+			}{common, v.BoundsBits, v.PositionBits, v.ScaleBits, v.GlobalGroupIndex, v.TailRaw}); err != nil {
 				return err
 			}
 		} else {

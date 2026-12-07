@@ -312,6 +312,19 @@ fuentes y prioridades; los segmentos de placements aún opacos impiden extender
 esa cobertura a todo main_world. La [frontera de aggro](../Docs/ZoneGo/aggro-command-frontier.v1.md)
 separa cuerpos recibidos de la aplicación AI todavía pendiente.
 
+Las [referencias de vegetación](../Docs/ZoneGo/compiled-vegetation-references.v1.md)
+añaden un lector opt-in de placements tipo2. Sus índices globales no se resuelven
+con las tablas locales del cell. `RunAa10ZoneGoVegetationProof.py` contrasta dos
+celdas originales completas con Python, sin guardar sus payloads en disco.
+El [censo ampliado de main](../Docs/ZoneGo/open-world-vegetation-inventory.v1.md)
+reconoce102708referencias type2 y113celdas adicionales completas, sin equiparar
+ese framing con geometría física resuelta.
+El [archivo de primitivas raw](../Docs/ZoneGo/archived-raw-primitives.v1.md)
+conserva los kinds4/5 y los comparte desde V3, manteniendo pendiente su etapa
+runtime. `python Scripts/RunAa10ZoneGoSimplePrimitivesProof.py` prueba productor,
+consumidor sin CGFs y consultas con cobertura incompleta explícita. Ninguna de
+estas extensiones habilita colisión World ni demuestra ahorro funcional de RAM.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.

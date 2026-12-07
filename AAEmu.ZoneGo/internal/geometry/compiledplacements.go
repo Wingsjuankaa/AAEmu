@@ -60,6 +60,10 @@ type CompiledDecalPlacement struct {
 // 8-byte/record index. Unknown types and partial records fail the whole profile;
 // they are never skipped by a guessed size. Empty payloads are valid.
 func IndexCompiledPlacements(cell *CompiledObjectCell) (*CompiledPlacements, error) {
+	return indexCompiledPlacements(cell, false)
+}
+
+func indexCompiledPlacements(cell *CompiledObjectCell, permitVegetation bool) (*CompiledPlacements, error) {
 	if cell == nil || len(cell.nodes) == 0 || len(cell.data) == 0 {
 		return nil, ErrCompiledPlacements
 	}
@@ -83,6 +87,11 @@ func IndexCompiledPlacements(cell *CompiledObjectCell) (*CompiledPlacements, err
 					size = CompiledBrushRecordBytes
 				case CompiledPlacementDecal:
 					size = CompiledDecalRecordBytes
+				case CompiledPlacementVegetation:
+					if !permitVegetation {
+						return bad("type2 requires explicit vegetation reference profile")
+					}
+					size = CompiledVegetationRecordBytes
 				default:
 					return bad("unsupported type")
 				}
@@ -99,7 +108,7 @@ func IndexCompiledPlacements(cell *CompiledObjectCell) (*CompiledPlacements, err
 					if material >= 0 && uint32(material) >= cell.names[CompiledCellMaterials].count {
 						return bad("material reference out of range")
 					}
-				} else {
+				} else if kind == CompiledPlacementDecal {
 					material := binary.LittleEndian.Uint32(raw[107:111]) & 0x00ffffff
 					if material >= cell.names[CompiledCellMaterials].count {
 						return bad("decal material reference out of range")
@@ -145,6 +154,8 @@ func (p *CompiledPlacements) Record(row int) (CompiledPlacementRecord, error) {
 	size := uint32(CompiledBrushRecordBytes)
 	if kind == CompiledPlacementDecal {
 		size = CompiledDecalRecordBytes
+	} else if kind == CompiledPlacementVegetation {
+		size = CompiledVegetationRecordBytes
 	}
 	return CompiledPlacementRecord{i.node, i.offset, off, kind, size}, nil
 }

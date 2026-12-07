@@ -38,3 +38,35 @@ debe evitar esa reutilización o cerrar la sesión. Retiro/desconexión debe pur
 ambos extremos de relaciones y trabajo pendiente; una contraparte desconocida
 no crea un actor ficticio. No se emiten ZW de combate ni ZoneLoaded por recibir
 correctamente estos cuerpos. El objetivo funcional de AI continúa abierto.
+
+## Incremento 52: callbacks localizados y routing comprobado
+
+La unidad privada `callbacks-v2` conserva la evidencia aceptada 51 y añade
+cuatro funciones, 149 instrucciones y 522 bytes comprobados contra el PE.
+Manifiesto: `callbacks-v2/validation.json`, SHA
+`672a5f1995627afd3b5aa0520070ed014f38e12d4009df60d7d912cb569a975e`.
+Los callbacks anteriores ya tienen cuerpo inspeccionado; sus algoritmos
+numéricos continúan en los helpers que invocan.
+
+- Update `39363890` exige target y unitInCharge resueltos. Source no se comprueba
+  contra nulo en este nivel. Hostile cero selecciona Friendly `39321830`;
+  cualquier no cero selecciona Hostile `39322500`. Antes entrega CastAction a
+  `3931d0b0`; no se ha demostrado que ese helper sea sólo logging.
+- Reset `3936e200` busca el objeto y pasa su puntero `+68`, tres selectores y
+  applyValue a `39320e60`. El callback no demuestra que cuatro ceros borren la
+  tabla, ni define los componentes o las notificaciones.
+- Copy `39364ef0` no hace nada para IDs iguales. Con ambos objetos resueltos
+  llama `39321a10(destination+68, source+68)`: destino recibe desde origen.
+  El clear previo, snapshot, filas conservadas y eventos siguen pendientes.
+- La fila ZW `3938e790` serializa el Bc hostile y entrega aggro `+4` a
+  `3937e820`. Los valores/TopFlags y los 19 bytes esperados por C# no quedan
+  cerrados por esa delegación.
+
+Los tres callbacks devuelven true incluso en los no-op. Ese retorno no prueba
+que se haya aplicado aggro y no autoriza un contador `Applied` ni un nuevo ack.
+El parámetro ZoneClient no se usa en estos cuerpos; los resolvers compartidos y
+el gate del adaptador siguen pendientes para cerrar autoridad/liveness.
+No se añade un journal vacío como sustituto de la aplicación numérica.
+La siguiente unidad debe cerrar los helpers de mutación y la fila ZW antes de
+implementar esos efectos. El worker continúa rechazando estos WZ como capacidad
+no admitida, sin emitir salidas AI ni declarar disponibilidad de combate.
