@@ -230,6 +230,11 @@ de normal y Control10. Su corpus derivado de instrucciones se valida con
 Véase el [perfil IEEE](../Docs/ZoneGo/ray-triangle-ieee-lab.v1.md): no conecta
 colisión, BVH ni World.
 
+`TriangleNormalIEEELab` calcula la normal de un triángulo desde los índices
+remapeados y vértices compartidos, sin retener un array de normales. Su
+[perfil y coste local](../Docs/ZoneGo/triangle-normal-ieee-lab.v1.md) se verifican
+con `python Scripts/RunAa10ZoneGoTriangleNormalProof.py`.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.

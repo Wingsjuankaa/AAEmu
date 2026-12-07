@@ -26,7 +26,7 @@ def main():
     scripts = {n: sha(REPO / n) for n in ["Scripts/RunAa10ZoneGoRayTriangleProof.py", "Scripts/BuildAa10ZoneGoImage.py", "Scripts/RunAa10ZoneGoCompiledAssetsProof.py"]}
     vector_sha = sha(VECTORS)
     image = build_image("build", "aaemu10-zonego:ray-triangle-build", OVERLAYS, run_out / "build")
-    assert not any("trianglenormal" in n for n in image["source_sha256"])
+    assert set(image["overlay_sha256"]) == set(OVERLAYS)
     base = ["docker", "run", "--rm", "--pull", "never", "--network", "none", "--read-only", "--cap-drop", "ALL",
             "--security-opt", "no-new-privileges", "--cpus", "2", "--memory", "1g", "--pids-limit", "128",
             "--tmpfs", "/tmp:rw,exec,nosuid,size=128m", "-v", str(ROOT / "artifacts/zonego/go-cache") + ":/cache",

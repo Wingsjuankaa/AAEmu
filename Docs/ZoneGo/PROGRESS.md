@@ -1217,6 +1217,41 @@ Evidencia acotada en `artifacts/zonego/accepted-increment-39`.
 Sin cambios en World/worker, BVH, transformaciones o consultas físicas de juego.
 Este punto no mide el ahorro de una Zone funcional.
 
+## Incremento 40: normales de triángulo bajo demanda
+
+El helper toma un PhysicalBlob compartido, usa sus índices remapeados y calcula
+una normal por consulta. No agrega array, cache o campos al blob. Distingue la
+normal calculada, el fallback nativo degenerado (+0,+0,1) y los errores del
+perfil finito; un dato inválido no se convierte en fallback.
+[Productor original](native-physical-derived-mesh.v1.md) y
+[implementación y coste](triangle-normal-ieee-lab.v1.md).
+
+El corpus deriva del productor original350fdbe0: operaciones float32 separadas,
+norma² en orden ny²+nx²+nz², epsilon raw y recíproco redondeado antes de aplicar
+las tres multiplicaciones. La proyección sqrt64→float32 se justifica bajo RNE
+y se coteja con un oráculo racional exacto; no es ejecución de SQRTSS retail.
+
+Pasan los 296 triángulos reales, siete casos sintéticos, 1.144 proyecciones de
+raíz y cinco fronteras epsilon. Se preservan las 128 normas recompuestas que
+no son exactamente1 y las 171 diferencias frente a normalización en double.
+El autor verificó vet, fuzz152.978, remap, concurrencia e inmutabilidad, con
+cero asignaciones tanto en cálculo como fallback. El build congelado sobre
+HEAD39 prueba el módulo y repite los cuatro tests focalizados sin saltar corpus.
+La revisión independiente queda archivada con los hashes de las fuentes.
+
+El benchmark local mide aproximadamente72ns/consulta en las dos mallas, sin
+incluir carga de blobs ni comparar con el array nativo. No demuestra ahorro
+general de CPU, RSS o memoria de una Zone funcional. Hay 38 fuzzers registrados;
+no se repite toda la suite fuzz ni se habilita colisión en World/worker.
+
+Los runners congelados dejan de prohibir nombres de capacidades ya aceptadas
+en HEAD: comprueban sus overlays explícitos y conservan el manifiesto completo
+del compilador. Así una entrega posterior puede reutilizar las pruebas previas
+sin confundir fuentes aceptadas con cambios ajenos sin commit. Sintaxis de los
+cinco runners comprobada en Python Linux Docker.
+
+Evidencia acotada en `artifacts/zonego/accepted-increment-40`.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

@@ -37,7 +37,7 @@ def main():
     assert sha(CELL) == SHA and sha(pack) == prior["result"]["pack_sha256"]
     image = build_image("physical-scene-inspector", "aaemu10-zonego:physical-scene-lab", OVERLAYS, run_out / "build")
     assert image["image_user"] == "65532:65532" and image["image_entrypoint"] == ["/zonephysicalscene"]
-    assert not any("raytriangle" in name for name in image["source_sha256"])
+    assert set(image["overlay_sha256"]) == set(OVERLAYS)
     timings = []
     with (run_out / "validation.log").open("wb") as log:
         def run(args, step, expected=0, report_on_failure=False):

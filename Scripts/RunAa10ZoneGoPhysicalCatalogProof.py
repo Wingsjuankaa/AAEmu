@@ -29,9 +29,9 @@ def main():
     scripts = {name: sha(REPO / name) for name in SCRIPT_INPUTS}
     build = build_image("physical-catalog", "aaemu10-zonego:physical-catalog-lab", OVERLAYS, run_out / "build")
     assert build["image_user"] == "65532:65532" and build["image_entrypoint"] == ["/zonephysicalpack"]
-    # Only committed sources plus four explicit overlays were compiled. Other
-    # active Go development is intentionally absent, without copying a checkout.
-    assert not any("nativeterrain" in name for name in build["source_sha256"])
+    # Accepted features already in HEAD are valid compiler inputs. Only the
+    # explicit overlays may add work that has not been committed yet.
+    assert set(build["overlay_sha256"]) == set(OVERLAYS)
     records = json.loads((NAV / "physical-assets/extraction-manifest.json").read_text())["records"]
     assert len(records) == 3
     manifest = {"schema_version": 1, "sources": []}

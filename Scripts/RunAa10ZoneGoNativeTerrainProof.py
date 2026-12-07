@@ -37,7 +37,7 @@ def main():
     image = build_image("native-terrain-inspector", "aaemu10-zonego:native-terrain-lab", OVERLAYS, run_out / "image")
     assert compiler["source_sha256"] == image["source_sha256"]
     assert image["image_user"] == "65532:65532" and image["image_entrypoint"] == ["/zonenativeterrain"]
-    assert not any("physicalscene" in name or "raytriangle" in name for name in image["source_sha256"])
+    assert set(image["overlay_sha256"]) == set(OVERLAYS)
     timings = []
     with (run_out / "validation.log").open("wb") as log:
         def run(args, step, expected=0):
