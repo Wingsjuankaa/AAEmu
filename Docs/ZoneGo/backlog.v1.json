@@ -24,13 +24,19 @@
         "run": "world-capture-schedule-probe/run-20261207T221535834018Z",
         "behavior": "Original NPC detect/chase through configured real static source, original World Basic2, observed HP1000 to0, exact Player replica retirement, return within2m and cleanup.",
         "limits": "Configured original static source only; no complete native AI/global physics, production relays, death loot/quest gates or equivalent functional RAM acceptance.",
-        "next_essential_risk": "Player movement through original CSMoveUnitPacket.Decode -> same-life H4 -> NPC replan on existing real geometry/Tool; production serialization and ingress safety remain open.",
+        "next_essential_risk": "Identify and integrate real World dispatch exclusion between network/Game writers, Go capture and commits; reuse existing scene and actual production component, no synthetic scheduler claim.",
         "routing_increment70": {
           "run": "world-capture-schedule-probe/run-20261207T230839348756Z",
           "SDK_checks": 404,
           "scope": "Known Go runtime scope stays fenced across legacy fallbacks, preindex SpawnBuff and Closed; Native capture sinks only, Program compiled not executed."
         },
-        "Basic2_timing_correction": "Current original World/Game Basic2 uses delay0 inline; failed deferred hold candidate withdrawn. Deferred cancellation remains unaccepted for abilities that actually schedule."
+        "Basic2_timing_correction": "Current original World/Game Basic2 uses delay0 inline; failed deferred hold candidate withdrawn. Deferred cancellation remains unaccepted for abilities that actually schedule.",
+        "player_input_increment71": {
+          "run": "world-capture-schedule-probe/run-20261207T234106440993Z",
+          "SDK_checks": 836,
+          "behavior": "53 original CS bodies -> same-life Player H4 -> fresh NPC Move before Basic -> original World damage -> exact retirement/return/cleanup.",
+          "scope": "Original local CS branch with fixture dispatcher/connection; source-inferred replan, not distinct-path event; no production ingress/serialization/anticheat acceptance."
+        }
       }
     },
     "preserve": [
@@ -281,7 +287,7 @@
         "Sin atravesar obstáculos ni contaminar otra instancia",
         "Divergencias intencionales documentadas"
       ],
-      "notes": "Increment69 verifies the bounded original guard/Player/static obstacle/World Basic2/return scene. Increment70 preserves it and fences known-scope legacy routing. Basic2 is inline in current World/Game; no deferred-cancellation acceptance. Next: original Player movement packet and NPC replan. Full AI/skills, ingress, production serialization and other mechanics remain open. See PROGRESS.md."
+      "notes": "Increment69 verifies the bounded original guard/Player/static obstacle/World Basic2/return scene. Increment70 preserves it and fences known-scope legacy routing. Basic2 is inline in current World/Game; no deferred-cancellation acceptance. Next: original Player movement packet and NPC replan. Full AI/skills, ingress, production serialization and other mechanics remain open. See PROGRESS.md. Increment71 adds original Player CS movement, same-life H4, source-inferred replan and Basic pair baseline at changed destination, with original damage/return. Production dispatcher exclusion against network/Game writers remains unaccepted."
     },
     {
       "id": "ZG-011",
@@ -300,7 +306,7 @@
         "Repetición/desconexión no duplica efectos",
         "Casos de jugador y NPC cubiertos"
       ],
-      "notes": "Increment69 verifies the bounded original guard/Player/static obstacle/World Basic2/return scene. Increment70 preserves it and fences known-scope legacy routing. Basic2 is inline in current World/Game; no deferred-cancellation acceptance. Next: original Player movement packet and NPC replan. Full AI/skills, ingress, production serialization and other mechanics remain open. See PROGRESS.md."
+      "notes": "Increment69 verifies the bounded original guard/Player/static obstacle/World Basic2/return scene. Increment70 preserves it and fences known-scope legacy routing. Basic2 is inline in current World/Game; no deferred-cancellation acceptance. Next: original Player movement packet and NPC replan. Full AI/skills, ingress, production serialization and other mechanics remain open. See PROGRESS.md. Increment71 adds original Player CS movement, same-life H4, source-inferred replan and Basic pair baseline at changed destination, with original damage/return. Production dispatcher exclusion against network/Game writers remains unaccepted."
     },
     {
       "id": "ZG-012",
@@ -486,7 +492,7 @@
   "updated": "2026-12-07",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 70,
+    "accepted_increment": 71,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",

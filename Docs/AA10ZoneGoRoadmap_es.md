@@ -27,9 +27,10 @@ esta cohorte: ver los incrementos69–70 en [continuidad](ZoneGo/PROGRESS.md).
 El70 protege el routing legacy del scope Go y conserva el recorrido. Basic2
 actual aplica inline en World/Game; no acredita cancelación de efectos diferidos.
 Siguen abiertos la ejecución de relays productivos, el ingreso y la medición
-funcional equivalente de RAM. El siguiente paso comprueba movimiento del Player
-por su paquete original y replanificación NPC en los mismos componentes.
-El objetivo global permanece activo.
+funcional equivalente de RAM. El incremento71 comprueba movimiento del Player por su paquete original,
+nueva observación en Go, persecución actualizada, ataque y regreso. La rama CS
+es local en el laboratorio; el próximo bloqueo es la exclusión real de escritores
+World/Game frente a captura y commits Go. El objetivo global permanece activo.
 
 La elección de Go está tomada. El ahorro todavía es una hipótesis: vendrá de compartir datos, reducir duplicaciones y representar/simular el estado con menos coste. Docker aporta distribución y límites de recursos; no reduce por sí solo la memoria de una simulación.
 

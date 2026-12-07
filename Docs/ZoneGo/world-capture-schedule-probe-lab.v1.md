@@ -425,3 +425,77 @@ atrapado por DoodadManager DI ausente. No se aceptan loot, backpack, corpse,
 quests, recompensas completas, login, paridad de flags/física nativa ni ahorro
 RAM funcional. Esta ampliación prueba el routing y su regresión privada en la
 escena configurada; el objetivo completo sigue abierto.
+
+
+## Entrada CS del Player y persecución actualizada, base 70
+
+El modo `guard-player-move` del mismo Tool terminó con836 checks, exit0 y
+154,23549s en `run-20261207T234106440993Z`. Compiló con cero errores y154 warnings.
+Los conteos pertenecen sólo a esta ejecución, sin sumar los404 del routing70 ni
+los235 Go históricos. El ELF V15 se reutilizó sin reconstruir Go: sus349 inputs
+coinciden exactamente tanto con Git base70 como con el árbol actual. Las fuentes,
+el método, las dependencias, los inputs y los58 archivos ajenos permanecieron
+idénticos durante el pase.
+
+El estímulo del Player emplea53 cuerpos CS de36B:52 Move y un Stop. Cada cuerpo
+se escribe/lee con UnitMoveType original y entra por CSMoveUnitPacket.Decode en
+el dispatcher de la fixture, con la conexión y el Character exactos. Se declara
+la rama efectiva: ZoneAuthority=true, RelayMoveToZone=null y actualización local
+original; no es ingreso por socket Game, ejecución de Main, login ni aceptación
+del scheduler o anticheat de producción. No se instala un delegate ficticio ni
+se cambian el NPC, su HP, velocidad, skills o RNG desde el Tool.
+
+La ruta testigo admitida `201933266631Z/query.json`, SHAe82f2086…, fija22 segmentos
+con separación configurada en ambos sentidos. El Player recorre únicamente el
+último segmento en sentido inverso: del endpoint original al punto21. El destino
+fuente XY es15720,28515625/15087,1494140625; el writer original lo cuantiza a
+15720,28515625/15087,1484375, con Z World123,5553970336914. La fixture usa los getters
+reales de Player (BaseMoveSpeed1, Mul1), limita cada avance y comprueba XYZ contra
+speed por intervalo real, sin acreditar tiempo ni relajar el bound. La superficie
+para initial/steps de este modo es WorldTemplate.GetHeight bilinear original;
+GeoDataMode=false placement y sus alturas nearest se registran por separado.
+No se atribuye igualdad de altura o precisión entre Go y la física nativa.
+SusManager original se provisiona una vez como dependencia real de Transform.
+
+Antes del estímulo ya hay Move NPC Applied y H4 confirmado, fase chasing y ningún
+Basic. El Player conserva su vida token2 y se publica su pose final en H4rev102,
+sequence204; el ACK correspondiente aparece en GlobalObservationSequence756.
+Después, el Move NPC sequence103 usa su propio H4rev103 fresco, GOS761, sin Basic
+previo. Move contiene sólo baseline NPC. Por el flujo determinista de
+runtime_scene.go, un goalXY diferente del H4 Player obliga a plan antes de emitir
+el siguiente Move de persecución. Ésta es una inferencia anclada al código y a
+los bytes observados: no existe evento replan, no se afirma dirección distinta
+ni se presenta el baseline NPC como un digest del Player.
+
+Basic2 sequence128 sí contiene el target exacto token2/rev131. Su pair digest se
+reconstruye con los H4 NPC y Player reales y la pose nueva; el ACK Applied coincide
+con el SHA del request. LastSceneSkill confirma UseInvoked/Success/BodyEntered,
+sin error ni cancelación, y el HP World del Player baja1000→0. Después se retira
+su réplica exacta, el NPC vuelve a menos de2m del home observado, targets/aggro
+quedan vacíos y battle=false; source Capturing, Unsynced=false y Pending0.
+Los owners terminan cerrados/vacíos antes de quitar las raíces fixture del Player.
+Los dos eventos Go de cierre conservan read timeout, no un EOF limpio.
+
+Hay196 muestras World,2802 frames (2605actor/197normal) y1568 eventos Go;599 pares
+H4/ACK,465 mobility facts y5 pares H3/ACK. De460 requests/ACK H6,456 son Move
+(310 Applied/146 RejectedBeforeCommit), un Target y un Clear Applied; Basic2 tiene
+un Applied y un RejectedBeforeCommit. Los455 segmentos propuestos de Go no se
+cuentan como455 commits World ni como cobertura física global. El routing con
+sink simulado y las observaciones preíndice se vuelven a comprobar en este modo,
+incluida la frontera después de la entrada CS; Program sigue sólo compilado.
+
+Los tres intentos anteriores se preservan como fallidos, sin sumar sus checks:
+`232729926391Z` compiló pero falló en SusManager antes del primer Decode completo;
+`233117698501Z` completó45 CS y el siguiente fue rechazado antes de Decode porque
+la altura placement nearest saltó unos0,297m al cruzar una celda y excedió el bound
+XYZ; `233829528741Z` completó70 CS sobre la bilinear, pero Basic apareció antes
+de terminar el estímulo. El cuarto pase ajusta sólo el avance fixture a
+min(0,075m, speed×0,06s) por intervalo nominal100ms; conserva el bound XYZ con
+tiempo real y la prohibición de Basic durante todo el input.
+
+Persisten34WARN/4ERROR del entorno previamente descrito, incluido el death-drop
+atrapado por DoodadManager DI ausente. No se aceptan loot/quests/recompensas,
+CancelAndDrain de Basic2 diferido, paridad de timing/flags/AI/física nativa,
+autorización general por IDs, login ni ahorro RAM funcional. Se acredita este
+consumidor CS original y la persecución privada que consume su nueva observación;
+el objetivo completo permanece abierto.

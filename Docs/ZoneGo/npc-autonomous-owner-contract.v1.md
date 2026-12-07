@@ -1,8 +1,9 @@
 # Ciclo autónomo sobre el owner de Zone
 
-Contrato de implementación en curso sobre HEAD67
-`bbcca4ab119443f2e0f71bdac72376a694a750b0`. No acredita ejecución, AI completa,
-navegación admitida ni ahorro funcional de RAM. Conserva H1–H5 y la autoridad
+Contrato iniciado sobre HEAD67
+`bbcca4ab119443f2e0f71bdac72376a694a750b0`; los apartados de validación registran
+las cohortes aceptadas posteriormente. No acredita AI completa, navegación global
+ni ahorro funcional de RAM. Conserva los perfiles previos y la autoridad
 numérica/lifecycle de World. No activa Program ni ZoneLoaded.
 
 ## Captura periódica de World
@@ -236,3 +237,26 @@ diferido. El intento de interrupción diferida `run-20261207T223830017998Z`
 falló sin alcanzar el hold; su candidato se retiró conservando el fallo. La
 cancelación de habilidades que sí programen efectos permanece sin aceptación.
 No se modifica timing original para fabricar ese caso.
+
+### Movimiento del Player verificado en el incremento71
+
+El mismo Tool ejecuta53 cuerpos CS originales mediante Decode en el dispatcher
+de fixture:52 Move y1 Stop, sobre el último segmento del witness admitido201933.
+World conserva el Character y su vida; H4 Playerrev102/ACK756 precede a H4 NPC
+fresco y Move761. Ningún Basic precede a ese Move. El replanteo se infiere por
+la rama obligatoria de runtime_scene.go al cambiar XY; no hay evento ni prueba
+de dirección diferenciable. Move contiene sólo baseline NPC; Basic128 sí usa
+el digest NPC+Player reconstruido con el destino nuevo y produce daño real.
+
+La superficie del Player en este modo usa WorldTemplate.GetHeight bilinear
+original, sin atribuir igualdad a Go/native foot. SusManager real recibe una vez
+el WorldManager provisionado; su análisis permanece activo. El input se limita
+con getters reales y distancia XYZ por intervalo observado, sin modificar velocidad,
+reloj, NPC, skills o daño. Los intentos se conservan antes de admisión/Decode.
+Otros modos mantienen su altura original de placement.
+
+El SDK PASS836 del run `run-20261207T234106440993Z` termina daño, retiro ReplicaOnly,
+regreso y limpieza. La rama CS ejecutada es local, con RelayMoveToZone=null y
+conexión de fixture. No acredita socket Game, login, anticheat, Main ni exclusión
+productiva de escritores. El bloqueo siguiente es aportar esa autoridad real
+para captura y commit Go frente a red/Game, reutilizando la escena existente.

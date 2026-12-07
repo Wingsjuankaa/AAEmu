@@ -2549,6 +2549,56 @@ WZ. Quedan por demostrar esa interacción y la serialización productiva; no se
 atribuye al handler una validación de velocidad/fullLife que hoy no tiene.
 El objetivo global y las20 tareas conservan su alcance; el CI remoto sigue pausado.
 
+## Incremento71: entrada original del jugador y persecución actualizada
+
+El Player se desplaza por el último tramo admitido de la escena mediante
+CSMoveUnitPacket.Decode original, con su Character/GameConnection reales de
+fixture. Go recibe la nueva pose con la misma vida y el NPC continúa la
+persecución, aplica Basic2 World/Game, observa HP1000→0 y regresa tras retirar
+la réplica del Player. Se conservan las mismas vidas, targets y aggro terminan
+vacíos y la aserción ejecutada tras Drain verifica World vacío.
+
+El SDK Docker `run-20261207T234106440993Z` pasa836 comprobaciones con0 errores,
+154 warnings y fuentes/inputs estables. Son53 cuerpos CS36B:52 Move y1 Stop,
+con3,152m de recorrido3D en5,203s. Root decodifica sus posiciones por separado
+y contrasta los bits World y el límite XYZ de todos los pasos. El Player conserva
+sus getters reales1×1; la cota es una condición de la fixture y no una capacidad
+anticheat atribuida al handler. La rama ejecutada es la original local con
+ZoneAuthority=true y RelayMoveToZone=null; no es ingreso por socket ni Main.
+
+La auditoría enlaza H4 Playerrev102/ACK756, H4 NPCrev103 y Move posterior761
+sin Basic previo; el Basic Applied128 usa la misma vida Player y su rev131 en
+el digest conjunto reconstruido. El cambio de XY exige replanteo por el flujo
+determinista del código Go congelado. No hay evento de replanteo ni prueba de
+una dirección distinta del prefijo anterior. Las460 peticiones/ACK coinciden
+por ticket, vida, SHA y baselines. Las310 poses Move Applied aparecen en H4;
+los455 segmentos propuestos se separan de las1024 partes originales y cumplen
+la cota3D de50ms con su movilidad fresca (2,34 o7,02m/s según estado original).
+Los146 Move y1 Basic rechazados conservan sus guards. El regreso queda a1,977m.
+
+Se conservan tres intentos fallidos: faltaba SusManager real en la fixture;
+el muestreo raw de placement saltaba0,297m y excedía la cota XYZ; y el estímulo
+inicial demasiado lento permitía al NPC llegar a rango antes de finalizar.
+El pase vigente provisiona SusManager con el WorldManager real una vez, usa
+WorldTemplate.GetHeight bilinear original sólo para el Player de este modo y
+pide avances dentro del mismo límite de velocidad y tiempo real. Registra
+intentos antes de validar/Decode; no cambia el código del juego ni del worker.
+Las alturas C# no se declaran idénticas a las de Go o la física nativa.
+
+Se reutilizan PASS235 Go, vet y CLI con349 inputs idénticos al build y Git70;
+no se suman al836. Los dos owners Go terminan vacíos, con timeout de lectura al
+acabar la duración; no EOF limpio. Persisten4 ERROR/34 WARN de las dependencias
+incompletas descritas en el [dossier](world-capture-schedule-probe-lab.v1.md).
+Loot/quests, CancelAndDrain diferido, AI/física completa e ingreso/dispatcher
+productivos siguen abiertos. No hay medición de ahorro RAM funcional equivalente.
+
+Siguiente bloqueo esencial: la exclusión real entre captura/commit Go y escritores
+de red/Game. Identificar el punto de despacho existente que pueda proporcionar
+esa autoridad por World, sin declarar TaskManager o Task.Run como serialización.
+Se reutiliza la escena para probar el componente real que resulte necesario.
+Las58 fuentes ajenas siguen intactas y el CI remoto permanece deshabilitado.
+El objetivo global y el alcance completo de las20 tareas siguen en progreso.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

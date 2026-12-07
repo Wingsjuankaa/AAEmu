@@ -46,6 +46,16 @@ static class OriginalGuardData
     }
     static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
 
+    // The real FinalizeTransform player path calls this original analyzer.
+    // Register only for the explicit input mode, using its actual WorldManager.
+    internal static SusManager InitializePlayerMovementAnalysis(WorldManager worlds)
+    {
+        ArgumentNullException.ThrowIfNull(worlds);
+        if (!ReferenceEquals(WorldManager.Instance, worlds))
+            throw new InvalidOperationException("Player analysis requires the provisioned original WorldManager");
+        return Singleton(new SusManager(worlds));
+    }
+
     // contentRoot/Data/compact.sqlite3 is the bounded derived original closure;
     // extractedRoot contains pinned extracted World XML/terrain and combat-sync data.
     internal static Provision Initialize(string contentRoot, string extractedRoot)

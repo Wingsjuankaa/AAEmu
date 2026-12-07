@@ -3,13 +3,16 @@ using System.Collections.Concurrent;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text.Json;
+using AAEmu.Commons.Network;
 using AAEmu.Game;
 using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Network.Connections;
+using AAEmu.Game.Core.Packets.C2G;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Skills;
 using AAEmu.Game.Models.Game.Units;
+using AAEmu.Game.Models.Game.Units.Movements;
 using AAEmu.Game.Models.Game.World;
 using AAEmu.Game.Models.StaticValues;
 using AAEmu.World.Core.Relay.GoActors;
@@ -23,6 +26,215 @@ static partial class Probe
     // gate route; height is sampled afresh by the original Game terrain loader.
     const float SceneGoalX = 15723.26171875f, SceneGoalY = 15086.3916015625f;
     const string SceneStaticSha = "ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b";
+    const string PlayerInputRouteSha = "e82f208668867db2dd5f491943f8d003b93c3c8501c884bd687848923a9c1bca";
+    readonly record struct PlayerInputWitness(Vector2 Destination, Vector2 OriginalGoal);
+    sealed class PlayerCsInputAttempt(string bodyHex, object input)
+    {
+        public string BodyHex { get; set; } = bodyHex;
+        public object Input { get; set; } = input;
+        public int[]? QuantizedWorld { get; set; }
+        public bool Completed { get; set; }
+        public string? Failure { get; set; }
+        public int[]? WorldAfter { get; set; }
+    }
+    static PlayerInputWitness ReadPlayerInputWitness(string path)
+    {
+        var bytes = File.ReadAllBytes(path);
+        Check(Convert.ToHexString(SHA256.HashData(bytes)).Equals(PlayerInputRouteSha, StringComparison.OrdinalIgnoreCase),
+            "Player input consumes the current separated route witness, not the historical unadmitted query");
+        using var document = JsonDocument.Parse(bytes);
+        var root = document.RootElement;
+        Check(root.GetProperty("ConfiguredStaticSetSeparated").GetBoolean() &&
+            root.GetProperty("Input").GetProperty("StaticSceneSHA").GetString() == SceneStaticSha,
+            "Player input witness uses the same configured static source");
+        foreach (var direction in new[] { "Forward", "Reverse" })
+            Check(root.GetProperty(direction).GetArrayLength() == 22 &&
+                root.GetProperty(direction).EnumerateArray().All(x => x.GetInt32() == 2),
+                "all 22 corridor segments have archived separation in " + direction);
+        var points = root.GetProperty("Evidence").GetProperty("Route").GetProperty("Points");
+        Check(points.GetArrayLength() == 23, "current route has the expected 23 original points");
+        var destination = new Vector2(points[21].GetProperty("X").GetSingle(), points[21].GetProperty("Y").GetSingle());
+        var goal = new Vector2(points[22].GetProperty("X").GetSingle(), points[22].GetProperty("Y").GetSingle());
+        Check(goal == new Vector2(SceneGoalX, SceneGoalY) && destination != goal,
+            "input reverses only the last admitted segment from the actual scene goal");
+        return new(destination, goal);
+    }
+    static GoWorldThreatLife InputWireLife(GoWorldDirectLifeHandle life) =>
+        new(life.Token, life.ObjId, life.Kind, life.SnapshotSha256);
+    static IEnumerable<(ActionsTcpProxy.CapturedFrame Frame, GoActorObservation Value)> InputObservations(Scene s) =>
+        s.Actor.Frames.Where(f => f.Opcode == GoActorObservationProtocolWire.ObservationOpcode &&
+            f.Direction == "world_to_go" && f.ObservedZoneId == 179 && f.ObservedInstanceId == 7)
+        .Select(f => (f, GoActorObservationProtocolWire.DecodeObservation(Convert.FromHexString(f.Hex).AsSpan(4))));
+    static IEnumerable<(ActionsTcpProxy.CapturedFrame Frame, GoZoneActionRequest Value)> InputActions(Scene s) =>
+        s.Actor.Frames.Where(f => f.Opcode == GoSceneActionProtocolWire.RequestOpcode &&
+            f.Direction == "go_to_world" && f.ObservedZoneId == 179 && f.ObservedInstanceId == 7)
+        .Select(f => (f, GoSceneActionProtocolWire.DecodeRequest(Convert.FromHexString(f.Hex).AsSpan(4))));
+    static ActionsTcpProxy.CapturedFrame? InputObservationAck(Scene s, ActionsTcpProxy.CapturedFrame frame, GoActorObservation value)
+    {
+        foreach (var candidate in s.Actor.Frames.Where(f => f.Opcode == GoActorObservationProtocolWire.AckOpcode &&
+            f.Direction == "go_to_world" && f.GlobalObservationSequence > frame.GlobalObservationSequence))
+        {
+            var ack = GoActorObservationProtocolWire.DecodeAck(Convert.FromHexString(candidate.Hex).AsSpan(4));
+            if (ack.Epoch == value.Epoch && ack.Endpoint == value.Endpoint && ack.Life == value.Life &&
+                ack.Sequence == value.Sequence && ack.WorldStateRevision == value.WorldStateRevision &&
+                ack.ObservationSha256 == GoActorDigest.Hash(Convert.FromHexString(frame.Hex).AsSpan(4))) return candidate;
+        }
+        return null;
+    }
+    static bool InputHasBasic(Scene s) => InputActions(s).Any(x => x.Value.Kind == GoZoneActionKind.UseBasicSkill);
+    static bool InputMoveConfirmedBeforeStimulus(Scene s, Birth birth)
+    {
+        foreach (var frame in s.Actor.Frames.Where(f => f.Opcode == GoSceneActionProtocolWire.AckOpcode && f.Direction == "world_to_go"))
+        {
+            var ack = GoSceneActionProtocolWire.DecodeAck(Convert.FromHexString(frame.Hex).AsSpan(4));
+            if (ack.Kind != GoZoneActionKind.Move || ack.Status != GoZoneActionStatus.Applied || ack.Life != InputWireLife(birth.Life)) continue;
+            foreach (var sample in InputObservations(s).Where(x => x.Value.Life == ack.Life &&
+                x.Value.WorldStateRevision > ack.BaselineRevision && x.Frame.GlobalObservationSequence > frame.GlobalObservationSequence))
+                if (InputObservationAck(s, sample.Frame, sample.Value) != null) return true;
+        }
+        return false;
+    }
+
+    // A bounded sequence of real CS packet bodies, not a second movement handler.
+    // The fixture budget uses actual getters; the published handler itself has no speed bound.
+    static async Task<Vector3> MoveScenePlayerInput(Scene s, Character player, Birth birth,
+        PlayerInputWitness witness, List<object> steps)
+    {
+        var prior = await s.World.Read(() => player.Transform.World.Position);
+        Check(new Vector2(prior.X, prior.Y) == witness.OriginalGoal, "Player still starts at the witness endpoint before CS input");
+        var segment = witness.Destination - witness.OriginalGoal;
+        var progress = 0f;
+        var previousTick = Stopwatch.GetTimestamp();
+        for (var index = 0; index < 128 && progress < 1; index++)
+        {
+            await Task.Delay(100);
+            var next = await s.World.Read(() => {
+                var now = Stopwatch.GetTimestamp();
+                var elapsed = (double)(now - previousTick) / Stopwatch.Frequency;
+                var attempt = new PlayerCsInputAttempt("", new { index, world_before = Bits(prior), elapsed_seconds = elapsed, timestamp_ticks = now });
+                steps.Add(attempt); // Admission failures and partially applied Decode attempts both remain observable.
+                try
+                {
+                    Check(!InputHasBasic(s), "bounded Player input finishes during chasing, before any Basic request");
+                    Check(player.Hp == 1000 && player.IsVisible && !player.DisabledSetPosition &&
+                        player.Transform.Parent == null && player.Transform.StickyParent == null && player.Bonding == null &&
+                        ReferenceEquals(player.Connection.ActiveChar, player) && ReferenceEquals(s.Data.First.GetUnit(player.ObjId), player),
+                        "CS input uses the exact live unparented Character and its actual GameConnection");
+                    Check(s.First.TryGetNpc(birth.Id, out var npc, out var npcLife) && npcLife == birth.Life,
+                        "Player input never replaces the original NPC life");
+                    var npcBefore = npc.Transform.World.Position;
+                    var baseSpeed = player.BaseMoveSpeed; var mul = player.MoveSpeedMul; var speed = baseSpeed * mul;
+                    attempt.Input = new { index, world_before = Bits(prior), base_speed = baseSpeed, multiplier = mul,
+                        effective_speed = speed, elapsed_seconds = elapsed, timestamp_ticks = now };
+                    Check(float.IsFinite(baseSpeed) && baseSpeed > 0 && float.IsFinite(mul) && mul > 0 &&
+                        float.IsFinite(speed) && speed > 0, "actual Player movement getters must be finite and positive; no fallback speed");
+                    var advance = MathF.Min(.075f, speed * .06f) / segment.Length();
+                    var nextProgress = MathF.Min(1, progress + advance);
+                    var xy = Vector2.Lerp(witness.OriginalGoal, witness.Destination, nextProgress);
+                    var placementZ = s.Data.First.Template.GeoData.GetHeight(new Vector3(xy, 0));
+                    var z = s.Data.First.Template.GetHeight(xy.X, xy.Y);
+                    var branch = WorldIntegration.ZoneAuthority && WorldIntegration.RelayMoveToZone != null;
+                    attempt.Input = new { index, world_before = Bits(prior), npc_before = Bits(npcBefore),
+                        candidate_XY = new[] { xy.X, xy.Y }, placement_height = placementZ, original_bilinear_height = z,
+                        height_policy = "original WorldTemplate.GetHeight bilinear for Player input only; no Go/Native height equivalence",
+                        base_speed = baseSpeed, multiplier = mul, effective_speed = speed, elapsed_seconds = elapsed,
+                        xyz_budget = speed * elapsed, fixture_speed_bound_only = true, ZoneAuthority = WorldIntegration.ZoneAuthority,
+                        relay_delegate_installed = WorldIntegration.RelayMoveToZone != null,
+                        actual_handler_branch = branch ? "ZoneAuthority relay branch with local Transform update" : "original local branch; no relay delegate installed",
+                        packet_type = CSOffsets.CSMoveUnitPacket, level = 1, timestamp_ticks = now };
+                    Check(float.IsFinite(z) && z != 0, "every CS input step samples the original bilinear World surface");
+                    var velocity = Vector2.Normalize(segment) * MathF.Min(.5f, speed * .5f);
+                    var movement = new UnitMoveType { Type = MoveTypeEnum.Unit, Time = unchecked((uint)Environment.TickCount64),
+                        Flags = MoveTypeFlags.Moving, X = xy.X, Y = xy.Y, Z = z,
+                        VelX = (short)MathF.Round(velocity.X * 1000), VelY = (short)MathF.Round(velocity.Y * 1000), VelZ = 0,
+                        DeltaMovement = [0, 0, 0], Stance = (AAEmu.Game.Models.Game.Models.GameStanceType)0,
+                        Alertness = (MoveTypeAlertness)0, ActorFlags = 4 };
+                    var body = new PacketStream(); body.WriteBc(player.ObjId); body.Write((byte)MoveTypeEnum.Unit); body.Write(movement);
+                    var raw = body.GetBytes(); attempt.BodyHex = Convert.ToHexString(raw);
+                    var decoded = new PacketStream(raw) { StrictReads = true };
+                    Check(decoded.ReadBc() == player.ObjId && decoded.ReadByte() == (byte)MoveTypeEnum.Unit, "real CS header addresses only the Player");
+                    var canonical = new UnitMoveType(); canonical.Read(decoded);
+                    Check(decoded.LeftBytes == 0, "original UnitMoveType reader consumes the complete CS movement body");
+                    var expected = new Vector3(canonical.X, canonical.Y, canonical.Z);
+                    attempt.QuantizedWorld = Bits(expected);
+                    Check(Vector3.Distance(prior, expected) <= speed * elapsed,
+                        "quantized XYZ step fits actual Player speed times observed interval; this is only a fixture bound");
+                    var input = new PacketStream(raw) { StrictReads = true };
+                    new CSMoveUnitPacket { Connection = player.Connection }.Decode(input);
+                    Check(input.LeftBytes == 0 && player.Transform.World.Position == expected,
+                        "published CSMoveUnitPacket.Decode executes once and writes the original quantized World pose");
+                    Check(npc.Transform.World.Position == npcBefore, "executing Player CS input does not write NPC Transform");
+                    attempt.Completed = true;
+                    previousTick = now; progress = nextProgress; return expected;
+                }
+                catch (Exception error) { attempt.Failure = error.ToString(); throw; }
+                finally { attempt.WorldAfter = Bits(player.Transform.World.Position); }
+            });
+            prior = next;
+        }
+        Check(progress == 1 && steps.Count <= 128, "Player input reaches point21 within its bounded packet sequence");
+        await s.World.Dispatch(() => {
+            var stop = new UnitMoveType { Type = MoveTypeEnum.Unit, Time = unchecked((uint)Environment.TickCount64),
+                Flags = MoveTypeFlags.Stopping, X = prior.X, Y = prior.Y, Z = prior.Z,
+                DeltaMovement = [0, 0, 0], ActorFlags = 4 };
+            var body = new PacketStream(); body.WriteBc(player.ObjId); body.Write((byte)MoveTypeEnum.Unit); body.Write(stop);
+            var raw = body.GetBytes(); var input = new PacketStream(raw) { StrictReads = true };
+            var attempt = new PlayerCsInputAttempt(Convert.ToHexString(raw), new { stopping = true, world_before = Bits(prior), timestamp_ticks = Stopwatch.GetTimestamp() });
+            steps.Add(attempt);
+            try
+            {
+                new CSMoveUnitPacket { Connection = player.Connection }.Decode(input);
+                Check(input.LeftBytes == 0 && player.Transform.World.Position == prior && player.Hp == 1000,
+                    "real stopping packet preserves the live Player's final canonical pose");
+                attempt.Completed = true;
+            }
+            catch (Exception error) { attempt.Failure = error.ToString(); throw; }
+            finally { attempt.WorldAfter = Bits(player.Transform.World.Position); }
+        });
+        return prior;
+    }
+    static object VerifyPlayerInputCausality(Scene s, Birth birth, GoWorldDirectLifeHandle playerLife,
+        GoActorObservation changedPlayer, ActionsTcpProxy.CapturedFrame changedAck)
+    {
+        var npcLife = InputWireLife(birth.Life); var observations = InputObservations(s).ToArray();
+        var requests = InputActions(s).ToArray();
+        var move = requests.FirstOrDefault(x => x.Value.Kind == GoZoneActionKind.Move && (x.Value.Move.Flags & 2) != 0 && x.Value.Life == npcLife &&
+            x.Frame.GlobalObservationSequence > changedAck.GlobalObservationSequence && observations.Any(n => n.Value.Life == npcLife &&
+                n.Value.WorldStateRevision == x.Value.BaselineRevision && n.Frame.GlobalObservationSequence > changedAck.GlobalObservationSequence &&
+                InputObservationAck(s, n.Frame, n.Value) is { } ack && ack.GlobalObservationSequence < x.Frame.GlobalObservationSequence));
+        Check(move.Value.Sequence != 0, "NPC emits a Move using a fresh confirmed NPC H4 after the changed Player H4 ACK");
+        Check(!requests.Any(x => x.Value.Kind == GoZoneActionKind.UseBasicSkill &&
+            x.Frame.GlobalObservationSequence <= move.Frame.GlobalObservationSequence),
+            "no Basic request precedes or intervenes before the first fresh NPC Move after the Player change");
+        var npcSample = observations.First(n => n.Value.Life == npcLife && n.Value.WorldStateRevision == move.Value.BaselineRevision);
+        Check(move.Value.BaselineDigest == GoSceneActionProtocolWire.ActorBaselineDigest(npcSample.Value.Epoch,
+            npcSample.Value.Endpoint, npcLife, npcSample.Value.WorldStateRevision, npcSample.Value.Value),
+            "Move digest covers only its actual NPC baseline; no Player digest is attributed to Move");
+        var applied = s.Actor.Frames.Where(f => f.Opcode == GoSceneActionProtocolWire.AckOpcode && f.Direction == "world_to_go")
+            .Select(f => (Frame: f, Value: GoSceneActionProtocolWire.DecodeAck(Convert.FromHexString(f.Hex).AsSpan(4))))
+            .Where(x => x.Value.Kind == GoZoneActionKind.UseBasicSkill && x.Value.Status == GoZoneActionStatus.Applied).ToArray();
+        var skill = requests.FirstOrDefault(x => x.Value.Kind == GoZoneActionKind.UseBasicSkill && x.Value.Life == npcLife &&
+            x.Frame.GlobalObservationSequence > changedAck.GlobalObservationSequence && x.Value.Target.Token == playerLife.Token &&
+            x.Value.Target.ObjId == playerLife.ObjId && x.Value.Target.ObservationRevision >= changedPlayer.WorldStateRevision &&
+            applied.Any(a => a.Value.Sequence == x.Value.Sequence && a.Value.Life == x.Value.Life &&
+                a.Value.RequestSha256 == GoActorDigest.Hash(Convert.FromHexString(x.Frame.Hex).AsSpan(4))));
+        Check(skill.Value.Sequence != 0, "Basic uses the same exact Player life with an observation at or after its changed destination");
+        var targetSample = observations.First(n => n.Value.Life == InputWireLife(playerLife) && n.Value.WorldStateRevision == skill.Value.Target.ObservationRevision);
+        var casterSample = observations.First(n => n.Value.Life == npcLife && n.Value.WorldStateRevision == skill.Value.BaselineRevision);
+        Check(targetSample.Value.Value.WorldPosition == changedPlayer.Value.WorldPosition,
+            "Basic's confirmed target baseline contains the new Player destination");
+        var npcDigest = GoSceneActionProtocolWire.ActorBaselineDigest(casterSample.Value.Epoch, casterSample.Value.Endpoint,
+            npcLife, casterSample.Value.WorldStateRevision, casterSample.Value.Value);
+        var targetDigest = GoSceneActionProtocolWire.ActorBaselineDigest(targetSample.Value.Epoch, targetSample.Value.Endpoint,
+            targetSample.Value.Life, targetSample.Value.WorldStateRevision, targetSample.Value.Value);
+        Check(skill.Value.BaselineDigest == GoSceneActionProtocolWire.PairBaselineDigest(npcDigest, targetDigest),
+            "Basic pair digest is reconstructed from the actual changed Player and NPC H4 bytes");
+        return new { changed_Player_observation = changedPlayer, Player_ACK_global_sequence = changedAck.GlobalObservationSequence,
+            fresh_NPC_observation = npcSample.Value, first_fresh_Move = move.Value, Move_global_sequence = move.Frame.GlobalObservationSequence,
+            Basic = skill.Value, Basic_global_sequence = skill.Frame.GlobalObservationSequence, target_H4 = targetSample.Value,
+            inference = "runtime_scene.go:364 compares the existing route goal XY with the current Player H4; changed XY requires plan before the next chase Move",
+            replan_event_instrumented = false, distinct_route_direction_claimed = false, Move_includes_Player_baseline = false };
+    }
     static object WholeJourneyConfiguration() => new {
         policy = "world-basic2-front-guard8172-lab-v1", basic_skill_id = 2, basic_max_range = 4, max_route_distance = 100,
         navigation = new {
@@ -41,7 +253,8 @@ static partial class Probe
     // The same original Character constructor and initializers used by the
     // accepted fixture, without its historical hardcoded Scope129 preparation.
     // No Unit override, fake handoff relay, StateWorld or private zone write.
-    static void InitialVisibleScenePlayer(WorldInstance world, OriginalGameFixtures.PacketCapture packets, out Character player)
+    static void InitialVisibleScenePlayer(WorldInstance world, OriginalGameFixtures.PacketCapture packets, out Character player,
+        bool playerInputSurface = false)
     {
         player = new Character(new UnitCustomModelParams()) {
             ObjId = 1698, Id = 0x87654321, Name = "Jugador scene179", Level = 55, Hp = 1000, Mp = 500
@@ -54,7 +267,8 @@ static partial class Probe
         player.OriginFaction = player.Faction;
         Check(player.Transform.ZoneId == 0, "new original Character starts without a prior zone handoff");
         player.ParentWorld = world;
-        var z = world.Template.GeoData.GetHeight(new Vector3(SceneGoalX, SceneGoalY, 0));
+        var z = playerInputSurface ? world.Template.GetHeight(SceneGoalX, SceneGoalY) :
+            world.Template.GeoData.GetHeight(new Vector3(SceneGoalX, SceneGoalY, 0));
         Check(float.IsFinite(z) && z != 0, "Player gate goal height comes from original terrain");
         player.Transform.Local.SetPosition(SceneGoalX, SceneGoalY, z);
         player.Transform.ZoneId = 179;
@@ -197,9 +411,12 @@ static partial class Probe
             joined = joined.Select(z => new { session = z.Id, z.ZoneId, z.InstanceId, z.State }).ToArray() };
     }
 
-    static async Task RunGuardScene(string binary, string output, string contentRoot, string extractedRoot, bool routingChecks = false)
+    static async Task RunGuardScene(string binary, string output, string contentRoot, string extractedRoot,
+        bool routingChecks = false, bool playerInput = false, string? routePath = null)
     {
+        var inputWitness = playerInput ? ReadPlayerInputWitness(routePath ?? throw new ArgumentNullException(nameof(routePath))) : default;
         var provision = OriginalGuardData.Initialize(contentRoot, extractedRoot);
+        if (playerInput) OriginalGuardData.InitializePlayerMovementAnalysis(provision.WorldData.Worlds);
         Check(WorldIntegration.RelayUnitDamagedToZone == null, "private scene has no legacy UnitDamaged delegate");
         Check(WorldIntegration.RelayUnitPointsToZone == null, "private scene has no legacy UnitPoints delegate");
         Check(WorldIntegration.RelayCastingStoppedToZone == null, "private scene has no legacy CastingStopped delegate");
@@ -263,18 +480,27 @@ static partial class Probe
         GoZoneWorldCaptureSchedule? schedule = null;
         var worldFrames = new List<object>();
         var seenPhases = new List<string>();
+        var inputSteps = new List<object>();
+        GoActorObservation changedPlayerObservation = default;
+        ActionsTcpProxy.CapturedFrame? changedPlayerAck = null;
         Exception? primary = null;
         try
         {
             var initial = await s.World.Read(() => {
                 Check(s.First.TryGetNpc(birth.Id, out var npc, out var life) && life == birth.Life, "scene starts from the committed original factory NPC");
-                InitialVisibleScenePlayer(s.Data.First, packets, out player);
+                InitialVisibleScenePlayer(s.Data.First, packets, out player, playerInputSurface: playerInput);
                 Check(npc.Faction != null && player.Faction != null && (uint)npc.Faction.Id == 167 &&
                     (uint)npc.Faction.MotherId == 148 && (uint)player.Faction.Id == 149 &&
                     (uint)player.OriginFaction.Id == 149 && npc.CanAttack(player) && npc.CanSeeTarget(player),
                     "original faction and visibility guards admit the actual Character");
                 return new { NPC = OriginalGuardData.Describe(npc), Player = PlayerState(player),
                     original_CanAttack = npc.CanAttack(player), original_CanSeeTarget = npc.CanSeeTarget(player),
+                    player_input_bilinear_surface = playerInput,
+                    player_height_samples = playerInput ? new {
+                        placement = s.Data.First.Template.GeoData.GetHeight(new Vector3(SceneGoalX, SceneGoalY, 0)),
+                        original_bilinear = s.Data.First.Template.GetHeight(SceneGoalX, SceneGoalY),
+                        policy_scope = "Player input fixture only; no equivalence to Go terrain or Native feet"
+                    } : null,
                     private_lab_only = true, legacy_damage_points_casting_delegates_null = true };
             });
             Save(Path.Combine(output, "scene-initial.json"), initial);
@@ -329,7 +555,45 @@ static partial class Probe
                 throw new TimeoutException("scene phase " + desired);
             }
 
+            if (playerInput)
+            {
+                await WaitScenePhase("chasing");
+                await Until(() => InputMoveConfirmedBeforeStimulus(s, birth), "at least one NPC Move is applied and confirmed in H4 before Player input");
+                Check(!InputHasBasic(s), "input starts before any Basic request");
+                var start = await s.World.Read(() => {
+                    Check(player!.Hp == 1000, "chasing input starts with Player HP1000");
+                    Check(s.First.TryGetNpc(birth.Id, out var npc, out var life) && life == birth.Life,
+                        "chasing input starts with both original lives and Player HP1000");
+                    var npcPosition = npc.Transform.World.Position;
+                    Check(Vector2.Distance(new(npcPosition.X, npcPosition.Y), inputWitness.OriginalGoal) > 4 &&
+                        Vector2.Distance(new(npcPosition.X, npcPosition.Y), inputWitness.Destination) > 4,
+                        "NPC remains outside Basic range of both endpoints when the Player stimulus starts");
+                    return PlayerState(player);
+                });
+                Save(Path.Combine(output, "player-input-before.json"), start);
+                var beforeRevision = InputObservations(s).Where(x => x.Value.Life == InputWireLife(playerLife))
+                    .Select(x => x.Value.WorldStateRevision).DefaultIfEmpty().Max();
+                var finalPose = await MoveScenePlayerInput(s, player!, birth, inputWitness, inputSteps);
+                await Until(() => {
+                    foreach (var sample in InputObservations(s).Where(x => x.Value.Life == InputWireLife(playerLife) &&
+                        x.Value.WorldStateRevision > beforeRevision && x.Value.Value.WorldPosition == new GoActorObservationVector(finalPose.X, finalPose.Y, finalPose.Z)))
+                        if (InputObservationAck(s, sample.Frame, sample.Value) is { } ack)
+                        { changedPlayerObservation = sample.Value; changedPlayerAck = ack; return true; }
+                    return false;
+                }, "actual final Player pose reaches H4 and its matching exact-life ACK");
+                Check(!InputHasBasic(s) && changedPlayerObservation.Value.Hp == 1000,
+                    "changed Player H4 is confirmed while chasing and before any Basic request");
+                if (routing is { } inputRouting)
+                    routingEvidence.Add(await s.World.Read(() => CheckRouting(s, inputRouting, player!, birth.Id, "after-real-CS-Player-input")));
+                Save(Path.Combine(output, "player-input-confirmed.json"), new { changedPlayerObservation, changedPlayerAck,
+                    route_witness_sha256 = PlayerInputRouteSha, destination = new[] { inputWitness.Destination.X, inputWitness.Destination.Y },
+                    World_pose = Bits(finalPose), steps = inputSteps, login_accepted = false, production_player_speed_validation_claimed = false });
+            }
+
             var damage = await WaitScenePhase("damage_observed");
+            if (playerInput)
+                Save(Path.Combine(output, "player-input-causality.json"), VerifyPlayerInputCausality(s, birth, playerLife,
+                    changedPlayerObservation, changedPlayerAck ?? throw new InvalidOperationException("missing Player input ACK")));
             var beforeRetire = await s.World.Read(() => {
                 Check(s.First.TryGetNpc(birth.Id, out var npc, out _), "current NPC after actual World damage");
                 Check(player!.Hp < 1000, "original World skill lowers the actual Character HP");
@@ -337,8 +601,8 @@ static partial class Probe
                     target_is_exact = ReferenceEquals(npc.CurrentAggroTarget, player), damage };
             });
             Save(Path.Combine(output, "scene-damage-before-retire.json"), beforeRetire);
-            // This is the only post-birth test stimulus: remove the counterpart
-            // replica. No Tool request_move, target, skill or HP mutation occurs.
+            // After optional real Player CS input, retire only the counterpart
+            // replica. The Tool never moves the NPC or invokes its skill/HP mechanics.
             var retired = await s.First.RetirePlayerAsync(s.First.Ticket, player!, playerLife).WaitAsync(TimeSpan.FromSeconds(10));
             Check(retired.Retired && retired.Mode == GoActorBridgeRetireMode.ReplicaOnly, "counterpart replica retirement is exact-life ReplicaOnly");
             if (routing is { } afterRetire)
@@ -359,7 +623,8 @@ static partial class Probe
             schedule.Stop(); await schedule.DrainAsync(); await schedule.DisposeAsync();
             Save(Path.Combine(output, "scene-journey.json"), new { passed = true, birth.Life, playerLife, retired, returned, seenPhases,
                 world_sample_count = worldFrames.Count, observed_home_bits = Bits(observedHome), static_source_sha256 = SceneStaticSha,
-                no_Tool_movement_or_skill_commands = true, periodic_capture = true, last_scene_skill = s.First.LastSceneSkill,
+                no_Tool_movement_or_skill_commands = !playerInput, no_Tool_NPC_movement_or_skill_commands = true,
+                real_Player_CS_input = playerInput, periodic_capture = true, last_scene_skill = s.First.LastSceneSkill,
                 native_flag_parity = false, global_physics_parity = false, login_accepted = false, functional_RAM_saving = false });
             await s.Worker.WaitForExit(0, 100);
             await Until(() => (s.First.Summary.Revoking || s.First.Summary.Closed) &&
@@ -369,6 +634,7 @@ static partial class Probe
                 routingEvidence.Add(await s.World.Read(() => CheckRouting(s, afterClosed, player!, null, "after-Closed-before-fixture-Character-release")));
             await s.World.Dispatch(() => {
                 player!.Hide(); ChatManager.Instance.GetZoneChat(179).LeaveChannel(player);
+                if (playerInput) SusManager.Instance.ResetAnalyzePlayerDeltaMovement(player.Id);
                 RemoveFixturePlayer(player); player = null;
                 Check(!s.Data.First.GetAllUnits().Any() && !s.Data.Second.GetAllUnits().Any(), "scene cleanup releases indexed NPC and fixture Character");
             });
@@ -381,6 +647,7 @@ static partial class Probe
             Save(Path.Combine(output, "scene-world-samples.json"), worldFrames);
             Save(Path.Combine(output, "scene-client-packets.json"), packets.Packets.Select(b => Convert.ToHexString(b)).ToArray());
             Save(Path.Combine(output, "scene-progress.json"), new { seenPhases, primary_error = primary?.ToString(), checks });
+            if (playerInput) Save(Path.Combine(output, "player-input-steps.json"), new { steps = inputSteps, primary_error = primary?.ToString() });
             if (routingChecks)
                 Save(Path.Combine(output, "routing-checks.json"), new { routingEvidence, routing_APIs_executed = true,
                     Program_executed = false, native_TCP_server_executed = false, primary_error = primary?.ToString() });
@@ -393,7 +660,11 @@ static partial class Probe
                 }
                 if (player != null) await s.World.Dispatch(() => {
                     try { player.Hide(); ChatManager.Instance.GetZoneChat(179).LeaveChannel(player); }
-                    finally { ReleaseRemainingPlayerRoots(player); player = null; }
+                    finally
+                    {
+                        if (playerInput) SusManager.Instance.ResetAnalyzePlayerDeltaMovement(player.Id);
+                        ReleaseRemainingPlayerRoots(player); player = null;
+                    }
                 });
             }
             catch (Exception cleanup)
