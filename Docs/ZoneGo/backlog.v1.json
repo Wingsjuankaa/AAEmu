@@ -450,7 +450,7 @@
   "updated": "2026-12-06",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 41,
+    "accepted_increment": 42,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -466,6 +466,13 @@
       "ray_triangle_ieee_profile": "ray-triangle-ieee-lab.v1.md",
       "ray_triangle_derived_vectors_verified": 3732,
       "ray_triangle_mixed_precision_decision_discriminators": 169,
+      "mesh_ray_candidate_profile": "mesh-ray-ieee-scan-lab.v1.md",
+      "mesh_ray_original_meshes_verified": 6,
+      "mesh_ray_independent_queries_verified": 120,
+      "mesh_ray_independent_leaf_evaluations": 20760,
+      "mesh_ray_independent_candidates_verified": 304,
+      "native_ray_box_leaf_profile": "native-ray-box-leaf.v1.md",
+      "native_brush_physical_transform_profile": "native-brush-physical-transforms.v1.md",
       "triangle_normal_ieee_profile": "triangle-normal-ieee-lab.v1.md",
       "triangle_normal_real_projections_verified": 296,
       "triangle_normal_sqrt_projections_verified": 1144,

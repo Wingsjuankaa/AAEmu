@@ -1288,6 +1288,41 @@ Revisión independiente sin bloqueos y evidencia acotada en
 pase general de todos. World/worker, BVH, transformaciones e integración física
 de juego quedan pendientes. No se mide aquí ahorro de una Zone funcional.
 
+## Incremento 42: recorrido local de malla con datos compartidos
+
+El enumerador conecta remap, normal bajo demanda y la hoja ray-triangle en un
+recorrido exhaustivo por orden archivado. Obtiene los vértices una vez por cara
+y no conserva arrays de normales o contactos. Material/presencia, cara, índices
+raw/remapeados y diez palabras de salida se entregan por valor. No selecciona
+un hit final ni aplica filtros World. Presupuesto, visitor-stop y error producen
+progreso explícitamente incompleto, incluso si hubo contactos previos.
+[Contrato](mesh-ray-ieee-scan-lab.v1.md).
+
+El oráculo independiente combina normales Fraction/RNE e intérprete de opcodes,
+sin leer Go ni ejecutar DLLs. Sobre seis mallas originales prueba1.038normales,
+120consultas/20.760evaluaciones y304contactos bit a bit. Inputs de distancias
+locales1/30/45 son sintéticos sobre geometría real, no regresión de una skill
+en el cliente. Se conserva el primer fallo de labels de la proyección como
+metodología; los oráculos previos no se alteraron.
+
+El build congelado HEAD41+2overlays prueba el módulo. Cuatro focalizadas sin
+saltos, vet, fuzz138.235 y concurrencia pasan; recorrido sintético completo
+con0alloc. Consumidor UID65532 sin CGF, cache sólo en tmpfs acotado. El recorrido
+lineal es referencia de candidatos y necesita búsqueda espacial para escalar;
+no se presenta como rendimiento físico de todo el mundo. Hay39fuzzers
+registrados, sin repetir la suite fuzz general.
+
+Se publican además los contratos originales
+[Box/Ray y wrapper Ray/Box](native-ray-box-leaf.v1.md) y
+[brush→parte→marco físico](native-brush-physical-transforms.v1.md).
+Separan la matriz raw de la pose efectiva, la escala de parte ya incorporada,
+los redondeos mixtos y el CRT sqrtf. Conservan CTriMesh parcial, padding NOP y
+fronteras de compound/getters/callers; no inventan un collider de mundo.
+
+Revisión independiente y evidencia acotada en
+`artifacts/zonego/accepted-increment-42`. World/worker, BVH, filtros e integración
+de transformaciones siguen pendientes, junto con el ahorro de una Zone funcional.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

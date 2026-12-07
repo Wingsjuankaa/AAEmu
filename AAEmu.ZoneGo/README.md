@@ -241,6 +241,12 @@ remapeados y vértices compartidos, sin retener un array de normales. Su
 [perfil y coste local](../Docs/ZoneGo/triangle-normal-ieee-lab.v1.md) se verifican
 con `python Scripts/RunAa10ZoneGoTriangleNormalProof.py`.
 
+`ScanMeshRayIEEELab` enumera candidatos en el marco local de una malla,
+compartiendo el pack y calculando normales bajo demanda. Presupuesto agotado,
+visitor-stop y errores son resultados incompletos explícitos. Véanse el
+[contrato y los límites](../Docs/ZoneGo/mesh-ray-ieee-scan-lab.v1.md) y
+`python Scripts/RunAa10ZoneGoMeshRayProof.py`; no selecciona contactos de World.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.
