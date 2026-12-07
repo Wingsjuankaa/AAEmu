@@ -1651,6 +1651,53 @@ fallos de desarrollo conservados. Permanecen abiertos el manifiesto runtime del
 mundo, bindings globales, geometría/navegación, AI, operación/escala y comparación
 funcional equivalente. No se modifica lifecycle ni se anuncia ZoneLoaded.
 
+## Incremento 53: referencias variables y aritmética escalar de aggro
+
+El [perfil water/road](compiled-water-road-references.v1.md) interpreta tipos
+11/13 con listas de puntos de longitud variable. Calcula sus spans desde el
+buffer inmutable y conserva el índice de8B/registro; no expande los puntos.
+Los lectores anteriores siguen rechazando estos tipos. Se validan recuentos
+con aritmética u64, límites de nodo/archivo y materiales locales, sin aplicar
+transformaciones ni construir agua/caminos. Count13 negativo mantiene su raw
+ycola vacía; no prueba allocation/load nativo exitoso.
+
+Dos celdas originales117567B coinciden con Python en63registros/2903nodos y
+270triples completos. Hay24mutaciones de proyección y10negativosCLI. La salida
+Vegetation52 de dos celdas sigue byteexacta con el ELF actual, sin rebuild.
+El SHA usa32KiB scratch y los puntos se emiten uno a uno; testsCLI cubren cuerpos
+mayores de32KiB, distintos límites de chunk y errores de escritura.
+
+El [censo V4](open-world-water-road-inventory.v1.md) releyó1225celdas sin guardar
+sus payloads:1175completas(+149),50parciales,63136090Bopacos. Reconoce8390water/
+1259road y126172triples por spans Python, no ejecución Go de todo el mundo.
+Las seis celdas candidatas179/Solzreed ya tienen framing completo; esto no
+demuestra ownership por registro, binding de terreno o física/AI admitidas.
+Los primeros stops restantes son6/14; su volumen opaco incluye registros
+posteriores y no se atribuye entero al tamaño de esos tipos.
+
+La [fuente declarativa de vegetación](vegetation-global-group-source.v1.md)
+contiene4145IDsXML/1236rutas distintas. No se convierte en binding global por
+ordinal: el índice archivado4146 no tiene XMLid igual y el productor del vector
+nativo sigue pendiente. No se crea un diccionario de colliders por heurística.
+
+La [primitiva de componentes de aggro](aggro-component-transfer-lab.v1.md) ya
+ejecuta la secuencia escalar local original bajo perfil RNE explícito:
+stat signed/input unsigned, redondeos separados y wrap32. Está probada con50
+vectores racionales independientes, límites del dominio y0alloc. No recibe WZ,
+no posee tabla ni emite eventos; los caller gates, target/flags/lifecycle y
+fan-out Hostile siguen pendientes. Los dos batches nativos añaden9cuerpos/
+1340instrucciones/5163BPE, con `.pdata` encadenado verificado.
+
+Build completo HEAD52+9overlays,10productor/32consumidor focalizados sinSKIP y
+vet./...; paquetesV2/V3single/compuesto anteriores byteexact y75579hojas de la
+escena compuesta conservadas. Autor referencias:8focales/fuzz118603; autor
+scalar:4focales/fuzz197840. No se repiten esos fuzz en integración.65targets
+registrados, sin campaña completa. Revisiones independientes por dominio.
+
+Evidencia `artifacts/zonego/accepted-increment-53`. Sin cambios de lifecycle ni
+ZoneLoaded. El manifiesto runtime, colisión/navegación, AI, operación/escala y
+medición RAM/CPU de una Zone funcional siguen abiertos en el objetivo completo.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

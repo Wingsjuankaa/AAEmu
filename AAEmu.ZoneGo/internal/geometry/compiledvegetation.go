@@ -22,7 +22,7 @@ type CompiledVegetationPlacement struct {
 // the complete index; no byte resynchronization or guessed trailing width.
 // Existing physics scene planners reject type2 rather than invent model keys.
 func IndexCompiledPlacementsVegetationLab(cell *CompiledObjectCell) (*CompiledPlacements, error) {
-	return indexCompiledPlacements(cell, true)
+	return indexCompiledPlacements(cell, true, false)
 }
 func (p *CompiledPlacements) Vegetation(row int) (CompiledVegetationPlacement, error) {
 	m, e := p.Record(row)

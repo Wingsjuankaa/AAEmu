@@ -70,3 +70,41 @@ No se añade un journal vacío como sustituto de la aplicación numérica.
 La siguiente unidad debe cerrar los helpers de mutación y la fila ZW antes de
 implementar esos efectos. El worker continúa rechazando estos WZ como capacidad
 no admitida, sin emitir salidas AI ni declarar disponibilidad de combate.
+
+## Incremento 53: stores, transferencia escalar y fila ZW
+
+Dos unidades privadas `mutation-v3` y `mutation-v4` añaden nueve cuerpos,
+1.340 instrucciones/5.163 bytes PE. Se incluyen las entradas `.pdata`
+encadenadas de Reset, Add y Clear; sus callees siguen teniendo gates propios.
+
+Reset sustituye los componentes seleccionados cuando el selector es **no
+cero**, incluidos negativos. Los cuatro ceros delegan en una retirada con
+reason `0x11`, cuyos efectos finales siguen pendientes. Copy con origen vacío
+no limpia el destino; en otra rama conserva el suffix de sólo el primer match
+del snapshot, no de todos. Friendly y Hostile preparan `[0,0,amountRaw32]` y
+delegan; el tail Hostile hace además fan-out y no puede omitirse.
+
+Queda cerrado el layout de la fila nativa ZW: dos Bc24, tres words raw32 y un
+byte TopFlags, 19 bytes wire. No queda cerrado qué bits de flags se generan,
+cuándo se publica una fila o cómo se elige target en empates. El límite 128
+continúa siendo del perfil C#, no un clamp demostrado por ese serializer.
+
+La [primitiva escalar Go](aggro-component-transfer-lab.v1.md) implementa la
+aritmética local comprobada en `39321340`: stat signed32 convertido a f32,
+suma y división por 100 con redondeo separado, componentes **unsigned32** a
+f32, multiplicación, truncado i64 y suma de low32 con wrap. El guard posterior
+usa la suma raw de los inputs módulo32, no la suma de deltas calculados.
+El perfil RNE está declarado; no se afirma haber observado MXCSR nativo.
+
+La función es pura, por valor y sin asignaciones en los casos medidos. Sus
+50 vectores provienen de un intérprete racional independiente de instrucciones;
+no son una captura DLL. No recibe comandos ni posee tabla de aggro. Siguen
+pendientes validación del actor/stat, constructor de filas, thresholds,
+targets, flags, eventos, retirada, propagación y ownership por sesión.
+El worker conserva su rechazo de estos WZ hasta aceptar la operación completa.
+
+Manifiestos privados: mutation-v3 SHA
+`99acc18d7c2ec5792fb5c046d123b634c2a09aeaa6ad3bd8b4045a4b0607fd26`,
+mutation-v4 SHA
+`4d5ed3a38aab3e5d79a325c01443bc0316dfccd34a9601e57602c2d5be6d6628`.
+El objetivo de AI y combate funcional permanece abierto.

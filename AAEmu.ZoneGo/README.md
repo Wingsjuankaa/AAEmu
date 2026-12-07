@@ -325,6 +325,17 @@ runtime. `python Scripts/RunAa10ZoneGoSimplePrimitivesProof.py` prueba productor
 consumidor sin CGFs y consultas con cobertura incompleta explícita. Ninguna de
 estas extensiones habilita colisión World ni demuestra ahorro funcional de RAM.
 
+Las [referencias water/road](../Docs/ZoneGo/compiled-water-road-references.v1.md)
+añaden otro opt-in con puntos de longitud variable, compartidos desde la celda.
+El [censo ampliado](../Docs/ZoneGo/open-world-water-road-inventory.v1.md) deja
+1.175 de 1.225 celdas con framing completo; no equivale a geometría admitida.
+`python Scripts/RunAa10ZoneGoWorldReferencesProof.py` reproduce el build y la
+integración sin CGFs en el consumidor. La
+[aritmética escalar de aggro](../Docs/ZoneGo/aggro-component-transfer-lab.v1.md)
+tiene un perfil RNE puro y probado; todavía no aplica una tabla ni eventos AI.
+La [fuente XML de vegetación](../Docs/ZoneGo/vegetation-global-group-source.v1.md)
+está identificada; el binding de sus IDs con el vector nativo sigue pendiente.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.

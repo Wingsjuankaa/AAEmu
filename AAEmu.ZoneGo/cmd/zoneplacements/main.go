@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/geometry"
@@ -26,6 +27,7 @@ func run() error {
 	path := flag.String("cell", "", "compiled object.dat file")
 	sha := flag.String("sha256", "", "required expected SHA256")
 	vegetation := flag.Bool("allow-vegetation-references", false, "include archived type2 global-group references; no model binding or collider")
+	waterRoad := flag.Bool("allow-water-road-references", false, "include archived type2/11/13 references and raw point streams; no water/road geometry queries")
 	flag.Parse()
 	if *path == "" || *sha == "" || flag.NArg() != 0 {
 		return fmt.Errorf("use --cell and --sha256")
@@ -38,11 +40,14 @@ func run() error {
 	if *vegetation {
 		index = geometry.IndexCompiledPlacementsVegetationLab
 	}
+	if *waterRoad {
+		index = geometry.IndexCompiledPlacementsWaterRoadLab
+	}
 	p, err := index(c)
 	if err != nil {
 		return err
 	}
-	brushes, decals, vegetations := 0, 0, 0
+	brushes, decals, vegetations, waters, roads := 0, 0, 0, 0, 0
 	for row := 0; row < p.RecordCount(); row++ {
 		m, _ := p.Record(row)
 		if m.Kind == geometry.CompiledPlacementBrush {
@@ -51,6 +56,10 @@ func run() error {
 			decals++
 		} else if m.Kind == geometry.CompiledPlacementVegetation {
 			vegetations++
+		} else if m.Kind == geometry.CompiledPlacementWaterVolume {
+			waters++
+		} else if m.Kind == geometry.CompiledPlacementRoad {
+			roads++
 		}
 	}
 	w := bufio.NewWriter(os.Stdout)
@@ -59,6 +68,10 @@ func run() error {
 	if *vegetation {
 		profile = "compiled-placement-records-types-1-2-9-reference-lab-v1"
 		extra = fmt.Sprintf(",\"vegetation_count\":%d,\"global_group_bindings_resolved\":false", vegetations)
+	}
+	if *waterRoad {
+		profile = "compiled-placement-records-types-1-2-9-11-13-reference-lab-v1"
+		extra = fmt.Sprintf(",\"vegetation_count\":%d,\"water_volume_count\":%d,\"road_count\":%d,\"global_group_bindings_resolved\":false,\"water_road_geometry_queries_enabled\":false", vegetations, waters, roads)
 	}
 	if _, err := fmt.Fprintf(w, "{\"schema_version\":1,\"profile\":%q,\"input_sha256\":%q,\"input_bytes\":%d,\"node_count\":%d,\"cell_index_bytes\":%d,\"record_index_bytes\":%d,\"record_count\":%d,\"brush_count\":%d,\"decal_count\":%d%s,\"collision_queries_enabled\":false,\"tables\":[", profile, c.InputSHA256(), c.InputBytes(), c.NodeCount(), c.IndexBytes(), p.IndexBytes(), p.RecordCount(), brushes, decals, extra); err != nil {
 		return err
@@ -94,6 +107,7 @@ func run() error {
 	if _, err := w.WriteString("],\"records\":["); err != nil {
 		return err
 	}
+	var scratch [32 * 1024]byte
 	for row := 0; row < p.RecordCount(); row++ {
 		if row != 0 {
 			if _, err := w.WriteString(","); err != nil {
@@ -104,13 +118,11 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		var raw [128]byte
-		n, err := p.ReadRawAt(row, raw[:m.Bytes-4], 0)
+		h, err := rawSHA(p, row, scratch[:])
 		if err != nil {
 			return err
 		}
-		h := sha256.Sum256(raw[:n])
-		common := placementRow{m.Node, m.FileOffset, m.PayloadOffset, m.Kind, m.Bytes, hex.EncodeToString(h[:])}
+		common := placementRow{m.Node, m.FileOffset, m.PayloadOffset, m.Kind, m.Bytes, h}
 		if m.Kind == geometry.CompiledPlacementBrush {
 			b, err := p.Brush(row)
 			if err != nil {
@@ -141,6 +153,10 @@ func run() error {
 			}{common, v.BoundsBits, v.PositionBits, v.ScaleBits, v.GlobalGroupIndex, v.TailRaw}); err != nil {
 				return err
 			}
+		} else if m.Kind == geometry.CompiledPlacementWaterVolume || m.Kind == geometry.CompiledPlacementRoad {
+			if err := writeWaterRoadRow(w, e, p, row, common); err != nil {
+				return err
+			}
 		} else {
 			d, err := p.Decal(row)
 			if err != nil {
@@ -160,6 +176,128 @@ func run() error {
 		return err
 	}
 	return w.Flush()
+}
+
+// Hash an arbitrary verified record body with fixed scratch storage. Large
+// point streams do not require a second body buffer or expanded point array.
+func rawSHA(p *geometry.CompiledPlacements, row int, scratch []byte) (string, error) {
+	m, err := p.Record(row)
+	if err != nil {
+		return "", err
+	}
+	if len(scratch) == 0 {
+		return "", io.ErrShortBuffer
+	}
+	h := sha256.New()
+	for offset := uint32(0); offset < m.Bytes-4; {
+		n := min(uint32(len(scratch)), m.Bytes-4-offset)
+		got, err := p.ReadRawAt(row, scratch[:n], int64(offset))
+		if err != nil {
+			return "", err
+		}
+		if got != int(n) {
+			return "", io.ErrUnexpectedEOF
+		}
+		if _, err = h.Write(scratch[:n]); err != nil {
+			return "", err
+		}
+		offset += n
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func writeWaterRoadRow(w *bufio.Writer, e *json.Encoder, p *geometry.CompiledPlacements, row int, common placementRow) error {
+	var fixed [geometry.CompiledWaterVolumeHeaderBytes]byte
+	var metadata []byte
+	var streams []geometry.CompiledPlacementPointStream
+	var point func(int, int) ([3]uint32, error)
+	if common.Kind == geometry.CompiledPlacementWaterVolume {
+		v, err := p.WaterVolume(row)
+		if err != nil {
+			return err
+		}
+		if _, err = p.ReadRawAt(row, fixed[:], 0); err != nil {
+			return err
+		}
+		metadata, err = json.Marshal(struct {
+			placementRow
+			Header   string    `json:"fixed_header_hex"`
+			Bounds   [6]uint32 `json:"bounds_bits"`
+			Type     byte      `json:"volume_type_raw"`
+			Field2B  string    `json:"field2b_raw_hex"`
+			Material int32     `json:"material_index_i32"`
+			Field47  [4]uint32 `json:"field47_words"`
+			Counts   [2]uint32 `json:"point_counts_u32"`
+			Offsets  [2]uint32 `json:"point_stream_body_offsets"`
+		}{common, hex.EncodeToString(fixed[:]), v.BoundsBits, v.VolumeTypeRaw, hex.EncodeToString(fixed[0x2b:0x33]), v.MaterialIndex, v.Field47Words,
+			[2]uint32{v.PointStreams[0].Count, v.PointStreams[1].Count}, [2]uint32{v.PointStreams[0].BodyOffset, v.PointStreams[1].BodyOffset}})
+		if err != nil {
+			return err
+		}
+		streams = v.PointStreams[:]
+		point = func(stream, i int) ([3]uint32, error) { return p.WaterVolumePointBits(row, stream, i) }
+	} else {
+		v, err := p.Road(row)
+		if err != nil {
+			return err
+		}
+		if _, err = p.ReadRawAt(row, fixed[:geometry.CompiledRoadHeaderBytes], 0); err != nil {
+			return err
+		}
+		metadata, err = json.Marshal(struct {
+			placementRow
+			Header   string    `json:"fixed_header_hex"`
+			Bounds   [6]uint32 `json:"bounds_bits"`
+			Count    int32     `json:"point_count_raw_i32"`
+			Field2B  [4]uint32 `json:"field2b_words"`
+			Material uint32    `json:"material_word"`
+			Low      uint32    `json:"material_low24"`
+			High     byte      `json:"material_high8"`
+			Offsets  [1]uint32 `json:"point_stream_body_offsets"`
+		}{common, hex.EncodeToString(fixed[:geometry.CompiledRoadHeaderBytes]), v.BoundsBits, v.PointCountRaw, v.Field2BWords, v.MaterialWord, v.MaterialIndex, v.MaterialHighByte, [1]uint32{v.PointStream.BodyOffset}})
+		if err != nil {
+			return err
+		}
+		streams = []geometry.CompiledPlacementPointStream{v.PointStream}
+		point = func(_ int, i int) ([3]uint32, error) { return p.RoadPointBits(row, i) }
+	}
+	// The fixed metadata is small. Points are written individually, not marshaled
+	// into a second complete record-sized buffer, even for large native tails.
+	if _, err := w.Write(metadata[:len(metadata)-1]); err != nil {
+		return err
+	}
+	if _, err := w.WriteString(",\"point_streams_bits\":["); err != nil {
+		return err
+	}
+	for s, span := range streams {
+		if s != 0 {
+			if _, err := w.WriteString(","); err != nil {
+				return err
+			}
+		}
+		if _, err := w.WriteString("["); err != nil {
+			return err
+		}
+		for i := uint32(0); i < span.Count; i++ {
+			if i != 0 {
+				if _, err := w.WriteString(","); err != nil {
+					return err
+				}
+			}
+			v, err := point(s, int(i))
+			if err != nil {
+				return err
+			}
+			if err = e.Encode(v); err != nil {
+				return err
+			}
+		}
+		if _, err := w.WriteString("]"); err != nil {
+			return err
+		}
+	}
+	_, err := w.WriteString("]}")
+	return err
 }
 
 func main() {
