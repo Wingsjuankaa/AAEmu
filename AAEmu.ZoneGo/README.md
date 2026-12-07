@@ -175,6 +175,18 @@ bootstrap; la construcción vigente usa Go 1.27.4, comprobado en la
 [lista oficial de versiones](https://go.dev/dl/?mode=json). No se confunde la
 versión mínima del módulo con el toolchain efectivo registrado en cada ejecución.
 
+El inspector `cell-inspector` conserva las dos tablas de nombres de 260 bytes
+y el framing del octree compilado. Comparte el buffer de celda con un índice
+de 12 bytes por nodo; sus payloads no crean objetos ni colliders.
+`python Scripts/RunAa10ZoneGoCompiledCellProof.py` verifica una celda original
+de 285 nodos, con el [contrato documentado](../Docs/ZoneGo/native-compiled-object-placement.v1.md).
+
+`cgf-binding-inspector` resuelve las referencias Node/Mesh/Physics de un perfil
+de un solo Node con matriz identidad. Retiene el CGF completo y comparte sus
+streams físicos sin copiarlos. `RunAa10ZoneGoCGFBindingProof.py` coteja tres
+assets por ID y rango; no selecciona la rama runtime ni crea colliders.
+Véase el [perfil portable](../Docs/ZoneGo/portable-cgf-binding.v1.md).
+
 Los inspectores `cgf-inspector` y `physical-inspector` leen contenedores CGF
 744/745 y el perfil documentado de streams físicos. Comparten buffers privados
 inmutables y devuelven valores o copias; no registran colliders en el worker.

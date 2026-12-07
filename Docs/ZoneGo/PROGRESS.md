@@ -1021,6 +1021,42 @@ no copia clientes, índices ni runtime. Evidencia congelada bajo
 Quedan pendientes el vínculo Node/Mesh/STREAM, placements del mundo, materiales,
 registro de terreno y consultas de colisión; estos lectores no habilitan gameplay.
 
+## Incremento 34: contenedor de celda y referencias físicas compartidas
+
+Se aceptan dos componentes independientes: el framing raw de `object.dat` y
+el enlace archivado CGF Node823 → Mesh800 → streams físicos referenciados.
+El primero comparte un buffer con índice exacto de 12 bytes/nodo; el segundo
+retiene el CGF completo y vistas privadas de sus streams, sin volver a copiarlos.
+Ambos publican valores/copias y validan antes de exponer datos.
+
+La celda original donor406 cierra 23/25 nombres, 285 nodos y 22.787 bytes de
+payload hasta EOF. Sus registros fueron observados aparte como 116 brushes y
+65 decals; el lector de framing no los interpreta ni publica poses finales.
+Pasan tests/vet del módulo, cuatro tests Python, fuzz de 130.470 casos y el
+cotejo completo de nombres raw, bits, relaciones, tamaños y hashes. Hay revisión
+independiente sin bloqueos. [Contrato y límites](native-compiled-object-placement.v1.md).
+
+El binder resuelve las tres cadenas por ID, sin elegir chunks por posición o
+nombre. Preserva los cuatro slots y distingue ausencia de kind0. El perfil
+portable exige un Node con matriz identidad y excluye jerarquías/proxies no
+resueltos. Tests/vet, 62.338 casos fuzz y tres cotejos retail pasaron, junto con
+12 negativos de comparación y tres rechazos de SHA. Cada CLI se contrastó en
+dos procesos frescos. [Contrato original](native-cgf-physics-binding.v1.md).
+El [perfil portable](portable-cgf-binding.v1.md) detalla ownership y gates.
+
+Las dos imágenes scratch usan UID65532, sin red, privilegios ni puertos. Pruebas:
+`RunAa10ZoneGoCompiledCellProof.py` y `RunAa10ZoneGoCGFBindingProof.py`.
+La segunda prueba reutiliza la imagen construida durante la congelación de Go;
+el snapshot de compilación se conserva junto a la evidencia. Los 32 fuzzers
+registrados en el script general no se presentan como un pase general nuevo.
+Evidencia congelada: `artifacts/zonego/accepted-increment-34`.
+
+También se documentó la [procedencia del escalar AI](native-navigation-agent-scale.v1.md):
+es un cache de entidad con historial y, en ramas vinculadas, una operación CRT
+`powf`. No se reemplaza por `npcs.scale` ni se declara cerrada su reproducción
+numérica. World, servicios y capacidades de gameplay siguen sin cambios;
+faltan colocación/registro físico, materiales, kernels y equivalencia funcional.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

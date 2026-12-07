@@ -14,6 +14,18 @@ RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sh
 RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zonecontrol ./cmd/zonecontrol
 RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zoneareas ./cmd/zoneareas
 RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zonecgf ./cmd/zonecgf && go build -trimpath -ldflags="-s -w" -o /out/zonephysical ./cmd/zonephysical
+RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zonecell ./cmd/zonecell
+RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zonecgfbinding ./cmd/zonecgfbinding
+
+FROM scratch AS cgf-binding-inspector
+COPY --from=build /out/zonecgfbinding /zonecgfbinding
+USER 65532:65532
+ENTRYPOINT ["/zonecgfbinding"]
+
+FROM scratch AS cell-inspector
+COPY --from=build /out/zonecell /zonecell
+USER 65532:65532
+ENTRYPOINT ["/zonecell"]
 
 FROM scratch AS cgf-inspector
 COPY --from=build /out/zonecgf /zonecgf
