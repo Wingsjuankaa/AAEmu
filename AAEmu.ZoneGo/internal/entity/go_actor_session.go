@@ -31,11 +31,12 @@ type GoNPCPresence struct {
 }
 
 type GoActorView struct {
-	Ref         GoActorRef
-	Context     wire.GoActorContext
-	Player      wire.UnitStatePlayer
-	NPC         GoNPCPresence
-	Observation GoActorObservationView `json:",omitzero"`
+	Ref            GoActorRef
+	Context        wire.GoActorContext
+	Player         wire.UnitStatePlayer
+	NPC            GoNPCPresence
+	Observation    GoActorObservationView `json:",omitzero"`
+	npcSlotPlusOne uint16                 // Private reusable-slot handle; never serialized or used as life identity.
 }
 
 type GoActorSessionSummary struct {
@@ -57,6 +58,7 @@ type GoActorSession struct {
 	owner                   wire.GoActorHello
 	capacity                int
 	pool                    *Registry
+	npcSlots                *GoNPCSlotPool // Optional H4 policy; never mixed with legacy Registry.
 	pending                 map[uint32]wire.GoActorContext
 	live                    map[uint32]GoActorView
 	lastToken, generation   uint64
@@ -182,12 +184,21 @@ func (s *GoActorSession) applyContext(c wire.GoActorContext) (wire.GoActorReceip
 	}
 	if c.Operation == wire.GoActorRetire {
 		if a.Ref.Kind == wire.GoActorNPC {
-			if s.pool == nil || s.pool.actors[c.ID] == nil {
-				return zero, false, goSessionBad("NPC lifetime/pool mismatch")
+			if s.npcSlots != nil {
+				slot := int(a.npcSlotPlusOne) - 1
+				if !s.npcSlots.matches(s, slot, a.Ref) {
+					return zero, false, goSessionBad("NPC reusable slot life mismatch")
+				}
+				s.npcSlots.states[slot] = goNPCSlotState{}
+				s.npcSlots.live--
+			} else {
+				if s.pool == nil || s.pool.actors[c.ID] == nil {
+					return zero, false, goSessionBad("NPC lifetime/pool mismatch")
+				}
+				s.pool.lastRemovedSlot = s.pool.actors[c.ID].slot
+				s.pool.removeActor(c.ID)
+				s.pool.stats.Removed++
 			}
-			s.pool.lastRemovedSlot = s.pool.actors[c.ID].slot
-			s.pool.removeActor(c.ID)
-			s.pool.stats.Removed++
 		}
 		delete(s.live, c.ID)
 		if a.Ref.Kind == wire.GoActorCharacter {
@@ -250,7 +261,14 @@ func (s *GoActorSession) applySnapshot(frame wire.Frame) (wire.GoActorReceipt, e
 	if s.pool != nil && s.pool.actors[id] != nil {
 		return zero, goSessionBad("snapshot NPC namespace occupied")
 	}
-	if kind == wire.GoActorNPC {
+	npcSlot := -1
+	if kind == wire.GoActorNPC && s.npcSlots != nil {
+		var err error
+		npcSlot, err = s.npcSlots.preflight(s, npc)
+		if err != nil {
+			return zero, err
+		}
+	} else if kind == wire.GoActorNPC {
 		if e := s.preflightNPC(npc); e != nil {
 			return zero, e
 		}
@@ -273,6 +291,11 @@ func (s *GoActorSession) applySnapshot(frame wire.Frame) (wire.GoActorReceipt, e
 		a.Player = player
 	} else {
 		a.NPC = GoNPCPresence{ID: npc.ID, TemplateID: npc.TemplateID, Name: npc.Name, Position: npc.Position, Scale: npc.Scale, HP: npc.HP, MP: npc.MP}
+		if npcSlot >= 0 {
+			a.npcSlotPlusOne = uint16(npcSlot + 1)
+			s.npcSlots.states[npcSlot] = goNPCSlotState{id: id, generation: s.generation}
+			s.npcSlots.live++
+		}
 	}
 	s.live[id] = a
 	if kind == wire.GoActorCharacter {
@@ -320,6 +343,9 @@ func (s *GoActorSession) Close() {
 	clear(s.pending)
 	clear(s.live)
 	s.players, s.npcs, s.observed = 0, 0, 0
+	if s.npcSlots != nil {
+		s.npcSlots.close()
+	}
 	if r := s.pool; r != nil {
 		r.stats.Removed += len(r.actors)
 		clear(r.actors)

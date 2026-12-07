@@ -110,14 +110,49 @@ public sealed class GameAggroFactsSource : IDisposable
     {
         lock (Gate)
         {
-            if (!_attached || !_capturing || _depth.Count != 0)
-                throw new InvalidOperationException("Baseline requires attached, capturing, quiescent authority");
-            _outbox.Clear();
-            _stream = NextStream();
-            _unsynced = false;
-            _reason = "";
-            Publish(baseline: true);
+            ResyncBaselineCore();
         }
+    }
+
+    public bool TryResyncBaseline(ulong expectedStream)
+    {
+        lock (Gate)
+        {
+            if (!MatchesStreamLocked(expectedStream)) return false;
+            ResyncBaselineCore();
+            return true;
+        }
+    }
+
+    private void ResyncBaselineCore()
+    {
+        if (!_attached || !_capturing || _depth.Count != 0 || _owner.GameActorLifeUnavailable)
+            throw new InvalidOperationException("Baseline requires attached, capturing, quiescent authority");
+        _outbox.Clear();
+        _stream = NextStream();
+        _unsynced = false;
+        _reason = "";
+        Publish(baseline: true);
+    }
+
+    // Publication only, on the caller's quiescent World scheduler. It does not
+    // re-run numerical effects. The source, never the bridge, owns the revision.
+    public bool RequestCurrentSnapshot(ulong expectedStream)
+    {
+        lock (Gate)
+        {
+            if (!MatchesStreamLocked(expectedStream) || !_capturing || _unsynced || _depth.Count != 0 || _owner.GameActorLifeUnavailable) return false;
+            // All entries are absolute snapshots. Discard superseded snapshots
+            // so retired source references cannot remain in older queue rows.
+            _outbox.Clear();
+            Publish(baseline: false);
+            return !_unsynced;
+        }
+    }
+
+    public bool IsQuiescentForLifecycle(ulong expectedStream)
+    {
+        lock (Gate) return MatchesStreamLocked(expectedStream) && _depth.Count == 0;
     }
 
     // This NEVER restores relay/V2 routing, including on overflow or provider failure.
@@ -160,6 +195,21 @@ public sealed class GameAggroFactsSource : IDisposable
                 throw new InvalidOperationException("Detach requires bridge deprovisioning and stopped quiescent source");
             Unit.ChangeGameAggroHandler(ref _owner.Events.OnDeath, _death, add: false);
             _owner.ReleaseGameAggroRelationships();
+            _attached = false;
+            return true;
+        }
+    }
+
+    internal bool FinalizeWorldLifeCore(ulong expectedStream)
+    {
+        lock (Gate)
+        {
+            if (!MatchesStreamLocked(expectedStream)) return false;
+            if (_depth.Count != 0 || !_owner.AggroTable.IsEmpty || _owner.HasOwnedGameAggroHandlers)
+                throw new InvalidOperationException("World life finalization requires quiescent cleared relationships");
+            _capturing = false;
+            Unsync("world-life-ended");
+            Unit.ChangeGameAggroHandler(ref _owner.Events.OnDeath, _death, add: false);
             _attached = false;
             return true;
         }
@@ -243,9 +293,18 @@ public partial class Unit
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Unit, object> GameAggroAuthorityGates = new();
     private GameAggroFactsSource? _gameAggroFacts;
     private int _gameAggroFactsTerminal;
+    private int _gameActorLifeEnded;
+    private int _gameActorLifeEnding;
     private Dictionary<Aggro, (EventHandler<OnHealedArgs> Heal, EventHandler<OnDeathArgs> Death)>? _gameAggroRelationships;
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Unit, object> GameAggroReverseGates = new();
     public GameAggroFactsSource? GameAggroFacts => Volatile.Read(ref _gameAggroFacts);
+    public bool GameActorLifeEnded => Volatile.Read(ref _gameActorLifeEnded) != 0;
+    public bool GameActorLifeEnding => Volatile.Read(ref _gameActorLifeEnding) != 0;
+    public bool GameActorLifeUnavailable => GameActorLifeEnding || GameActorLifeEnded;
+    // A finalized reference must never return to V2/native routing merely
+    // because its capturing source and active reservation were released.
+    public bool HasWorldAggroAuthority => GameActorLifeUnavailable || GameAggroFacts != null;
+    internal bool HasOwnedGameAggroHandlers => _gameAggroRelationships?.Count > 0;
     internal bool GameAggroFactsTerminal => Volatile.Read(ref _gameAggroFactsTerminal) != 0;
     internal void MarkGameAggroFactsTerminal() => Volatile.Write(ref _gameAggroFactsTerminal, 1);
 
@@ -258,7 +317,7 @@ public partial class Unit
             throw new ArgumentOutOfRangeException(nameof(options));
         lock (GameAggroAuthorityGates.GetOrCreateValue(this))
         {
-            if (_gameAggroFacts != null) throw new InvalidOperationException("Game aggro facts already attached");
+            if (_gameAggroFacts != null || GameActorLifeUnavailable) throw new InvalidOperationException("Game aggro facts already attached or life ending/ended");
             WorldIntegration.ReserveGameAggroFactsAuthority();
             try
             {
@@ -268,6 +327,70 @@ public partial class Unit
             }
             catch { WorldIntegration.ReleaseGameAggroFactsAuthority(); throw; }
         }
+    }
+
+    // Actual World-life deprovisioning, not replica withdrawal or death credit.
+    // The caller clears canonical relationships first, on its World scheduler.
+    // A zero stream is valid only for a Unit that has no facts source.
+    public bool TryFinalizeGameActorLife(ulong expectedStream)
+    {
+        lock (GameAggroAuthorityGates.GetOrCreateValue(this))
+        {
+            if (GameActorLifeEnded || !GameActorLifeEnding) return false;
+            var source = _gameAggroFacts;
+            if (source == null)
+            {
+                if (expectedStream != 0) return false;
+                if (!AggroTable.IsEmpty || HasOwnedGameAggroHandlers)
+                    throw new InvalidOperationException("World life finalization requires cleared relationships");
+            }
+            else if (!source.FinalizeWorldLifeCore(expectedStream)) return false;
+            Volatile.Write(ref _gameActorLifeEnded, 1);
+            Volatile.Write(ref _gameActorLifeEnding, 0);
+            Volatile.Write(ref _gameAggroFacts, null);
+            if (source != null) WorldIntegration.ReleaseGameAggroFactsAuthority();
+            return true;
+        }
+    }
+
+    public bool TryBeginGameActorLifeEnd(ulong expectedStream)
+    {
+        lock (GameAggroAuthorityGates.GetOrCreateValue(this))
+        {
+            if (GameActorLifeUnavailable) return false;
+            if (_gameAggroFacts is { } source)
+            {
+                if (!source.IsQuiescentForLifecycle(expectedStream)) return false;
+            }
+            else if (expectedStream != 0) return false;
+            Volatile.Write(ref _gameActorLifeEnding, 1);
+            return true;
+        }
+    }
+
+    // Best effort after the first original virtual clear: callbacks may throw
+    // after a row was removed. Continue only with rows that actually remain;
+    // never replay a removed row's callback or retry an original death pipeline.
+    public void CleanupEndingGameActorRelationships()
+    {
+        if (!GameActorLifeEnding || GameActorLifeEnded)
+            throw new InvalidOperationException("Canonical lifecycle cleanup requires Ending state");
+        var errors = new List<Exception>();
+        try { ClearAllAggro(); }
+        catch (Exception e) { errors.Add(e); }
+        foreach (var row in SnapshotGameAggroRows())
+        {
+            try { ClearAggroOfUnit(row.Owner); }
+            catch (Exception e) { errors.Add(e); }
+        }
+        if (errors.Count != 0) throw new AggregateException("Canonical lifecycle cleanup callbacks failed", errors);
+    }
+
+    public bool HasExactGameAggroRelationship(Unit source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        using (LockGameAggroFactsRows())
+            return AggroTable.TryGetValue(source.ObjId, out var row) && ReferenceEquals(row.Owner, source);
     }
 
     internal void DetachGameAggroFacts(GameAggroFactsSource source, bool bridgeDeprovisioned)
@@ -281,6 +404,8 @@ public partial class Unit
         lock (GameAggroAuthorityGates.GetOrCreateValue(this))
         {
             if (!ReferenceEquals(_gameAggroFacts, source)) return false;
+            if (GameActorLifeEnding)
+                throw new InvalidOperationException("Ending World life requires repair/finalization, not legacy authority detach");
             if (!source.DetachCore(bridgeDeprovisioned, expectedStream)) return false;
             Volatile.Write(ref _gameAggroFacts, null);
             WorldIntegration.ReleaseGameAggroFactsAuthority();
@@ -380,7 +505,7 @@ public partial class Unit
     {
         if (source is not AAEmu.Game.Models.Game.Char.Character player) return;
         lock (GameAggroReverseGates.GetOrCreateValue(player))
-            if (GameAggroFacts == null ||
+            if ((!HasWorldAggroAuthority && !source.GameActorLifeUnavailable) ||
                 (player.IsInAggroListOf.TryGetValue(ObjId, out var owner) && ReferenceEquals(owner, this)))
                 player.IsInAggroListOf.Remove(ObjId);
     }

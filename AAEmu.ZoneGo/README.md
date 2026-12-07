@@ -450,6 +450,29 @@ reproduce los bytes C# archivados del incremento 63 contra el ELF Go nuevo:
 16 respuestas exactas y 19 eventos completos iguales. Reutiliza la evidencia
 del tramo C#/Game que no cambió; no vuelve a ejecutar sus 179 comprobaciones.
 
+El [pool privado reutilizable de NPC](../Docs/ZoneGo/reusable-npc-slots-lab.v1.md)
+permite nuevas vidas sobre slots autorizados tras RETIRE, sin duplicar el
+snapshot NPC en otro Registry. Es una política H4 explícita; el modo anterior
+conserva su configuración. La integración Go actual pasa 164 focales y vet,
+con 81 fuzzers registrados. Los 16 B de estado mutable por slot y los 472 B del
+view amd64 son cuentas locales; no representan el coste total de una Zone.
+
+El [ciclo de vida del puente](../Docs/ZoneGo/go-actor-bridge-lifecycle-lab.v1.md)
+separa ReplicaOnly de WorldLifeEnded. La limpieza de Game corre en el scheduler
+antes de devolver el Task de transporte; los ACK no ejecutan muerte ni crédito.
+La [prueba conjunta](../Docs/ZoneGo/actor-bridge-lifecycle-proof-lab.v1.md)
+verifica NPC y Player, World.AddObject/Delete originales, IDs reutilizados,
+ACK retenidos, reentrancia, cuarentena y reparación. Las referencias retiradas
+se recolectan manteniendo el puente, sus supervivientes y Tasks completados.
+Son 55 comprobaciones de autoridad adaptada, 14 de recuperación y 230 del nuevo
+ciclo de vida y fallos. El checker independiente correlaciona 356 frames con
+189 eventos del Go actual, incluyendo 20 admisiones y 20 retiradas.
+
+La [continuación de elegibilidad nativa](../Docs/ZoneGo/native-target-eligibility-spatial.v1.md)
+documenta fórmulas y caminos de muerte/resurrección del original sin asumir
+equivalencia con flags H4 o distancia/LOS. AI, integración del bootstrap y H4
+bajo un único owner, routing y coste de una Zone funcional siguen pendientes.
+
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.
 - Caché Go y resultados: `E:/AAEmu/rama_10/artifacts/zonego`, una ubicación reutilizada.
 - Logs y manifiesto `latest` se reemplazan; no se acumulan snapshots completos.

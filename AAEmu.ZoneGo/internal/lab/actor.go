@@ -54,10 +54,11 @@ type ActorPeerCatalogRef struct {
 }
 
 type ActorPeerAssignment struct {
-	ZoneID     int32          `json:"zone_id"`
-	InstanceID uint32         `json:"instance_id"`
-	Capacity   int            `json:"capacity"`
-	Spawns     []entity.Spawn `json:"expected_npc_spawns,omitempty"`
+	ZoneID        int32          `json:"zone_id"`
+	InstanceID    uint32         `json:"instance_id"`
+	Capacity      int            `json:"capacity"`
+	Spawns        []entity.Spawn `json:"expected_npc_spawns,omitempty"`
+	ReuseNPCSlots bool           `json:"reuse_npc_slots,omitempty"` // H4 closed-cohort policy; World remains spawn authority.
 }
 
 type ActorPeerEvent struct {
@@ -115,6 +116,9 @@ func decodeActorPeerConfig(data []byte) (ActorPeerConfig, error) {
 	}
 	seen := make(map[[2]uint64]bool, len(c.Zones))
 	for _, z := range c.Zones {
+		if z.ReuseNPCSlots && (c.Profile != WorldStatePeerProfile || len(z.Spawns) == 0) {
+			return c, errors.New("reusable NPC slots require H4 and explicit spawn expectations")
+		}
 		key := [2]uint64{uint64(z.ZoneID), uint64(z.InstanceID)}
 		if c.Profile == WorldStatePeerProfile && z.InstanceID == ^uint32(0) {
 			return c, errors.New("H4 assignment cannot use the unplaced instance sentinel")
@@ -145,7 +149,14 @@ func actorPeerOptions(c ActorPeerConfig) ([]actorpeer.Options, error) {
 	opts := make([]actorpeer.Options, 0, len(c.Zones))
 	for _, z := range c.Zones {
 		var pool *entity.Registry
-		if len(z.Spawns) != 0 {
+		var slots *entity.GoNPCSlotPool
+		if z.ReuseNPCSlots {
+			var err error
+			slots, err = entity.NewGoNPCSlotPool(content, z.Spawns, entity.SpawnContext{})
+			if err != nil {
+				return nil, err
+			}
+		} else if len(z.Spawns) != 0 {
 			var err error
 			pool, err = entity.NewRegistry(content, z.Spawns)
 			if err != nil {
@@ -159,7 +170,7 @@ func actorPeerOptions(c ActorPeerConfig) ([]actorpeer.Options, error) {
 		}
 		o := actorpeer.Options{
 			Hello:    wire.GoActorHello{Kind: 1, ZoneID: z.ZoneID, InstanceID: z.InstanceID, Features: wire.GoActorFeaturesV1},
-			Capacity: z.Capacity, NPCPool: pool,
+			Capacity: z.Capacity, NPCPool: pool, NPCSlots: slots,
 			HandshakeTimeout: time.Duration(c.HandshakeTimeoutMS) * time.Millisecond,
 			WriteTimeout:     time.Duration(c.WriteTimeoutMS) * time.Millisecond,
 			ReadTimeout:      time.Duration(c.ReadTimeoutMS) * time.Millisecond,

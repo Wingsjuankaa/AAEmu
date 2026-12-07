@@ -18,6 +18,8 @@ public sealed partial class GoWorldThreatFactsWorldBridge : IAsyncDisposable
     private sealed record ActorBinding(Unit Unit, uint ObjId, GoWorldDirectLifeHandle Life)
     {
         public ulong ObservationRevision;
+        public bool Retiring;
+        public bool Quarantined;
     }
     private sealed class SourceBinding(ActorBinding owner, GameAggroFactsSource source, ulong registeredStream)
     {
@@ -33,10 +35,13 @@ public sealed partial class GoWorldThreatFactsWorldBridge : IAsyncDisposable
     private readonly int _maxBindings, _maxSources;
     private readonly Dictionary<Unit, ActorBinding> _actors = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Unit, SourceBinding> _sources = new(ReferenceEqualityComparer.Instance);
+    private readonly Queue<SourceBinding> _sourceOrder = new();
     private TaskCompletionSource<bool>? _pump;
+    private TaskCompletionSource<GoActorBridgeRetirementResult>? _retirement;
+    private ulong _membershipSerial;
     private bool _closed, _closeFinished;
+    private bool _hasTransferredSources;
     private string _error = "";
-    private int _cursor;
 
     public GoWorldThreatFactsWorldBridge(GoPrivateActorDirectory directory, GoPrivateAssignment assignment,
         GoWorldDirectWorldScope scope, int maxBindings = 1024, int maxSources = 128)
@@ -56,19 +61,20 @@ public sealed partial class GoWorldThreatFactsWorldBridge : IAsyncDisposable
 
     public GoWorldThreatFactsBridgeSummary Summary
     {
-        get { lock (_gate) return new(_actors.Count, _sources.Count, _pump != null, _closed, _error); }
+        get { lock (_gate) return new(_actors.Count, _sources.Count, _pump != null || _retirement != null, _closed, _error); }
     }
 
     public void RegisterActor(Unit unit, GoWorldDirectLifeHandle life)
     {
         ArgumentNullException.ThrowIfNull(unit);
-        if (life.Assignment != _assignment || life.ObjId != unit.ObjId || life.Kind != Kind(unit) ||
+        if (unit.GameActorLifeUnavailable || life.Assignment != _assignment || life.ObjId != unit.ObjId || life.Kind != Kind(unit) ||
             Scope(unit) != _scope || !Current(life)) throw new GoActorProtocolException("World facts actor binding/life/scope");
         lock (_gate)
         {
-            if (_closed || _actors.Count == _maxBindings || _actors.ContainsKey(unit) || _actors.Values.Any(b => b.Life == life))
+            if (_closed || _pump != null || _retirement != null || _actors.Count == _maxBindings || _actors.ContainsKey(unit) || _actors.Values.Any(b => b.ObjId == unit.ObjId || b.Life == life))
                 throw new GoActorProtocolException("World facts actor binding capacity/occupancy");
             var binding = new ActorBinding(unit, unit.ObjId, life);
+            AdvanceMembershipLocked();
             _actors.Add(unit, binding);
             _observationActors?.Enqueue(binding);
         }
@@ -83,10 +89,13 @@ public sealed partial class GoWorldThreatFactsWorldBridge : IAsyncDisposable
             throw new GoActorProtocolException("facts source requires an attached, capturing baseline stream");
         lock (_gate)
         {
-            if (_closed || _sources.Count == _maxSources || !_actors.TryGetValue(owner, out var binding) ||
+            if (_closed || _pump != null || _retirement != null || _sources.Count == _maxSources || !_actors.TryGetValue(owner, out var binding) ||
                 binding.Life.Kind != GoActorKind.Npc || _sources.ContainsKey(owner))
                 throw new GoActorProtocolException("World facts source binding capacity/occupancy");
-            _sources.Add(owner, new(binding, source, status.StreamId));
+            AdvanceMembershipLocked();
+            var registered = new SourceBinding(binding, source, status.StreamId);
+            _sources.Add(owner, registered);
+            _sourceOrder.Enqueue(registered);
         }
     }
 
@@ -116,23 +125,28 @@ public sealed partial class GoWorldThreatFactsWorldBridge : IAsyncDisposable
             throw new ArgumentOutOfRangeException(nameof(maxOwners));
         SourceBinding[] selected;
         TaskCompletionSource<bool> pump;
+        ulong membership;
         lock (_gate)
         {
             if (_closed) return new(0, 0, false, true, _error);
-            if (_pump != null) return new(0, 0, true, false, "");
-            var all = _sources.Values.ToArray();
-            var count = Math.Min(maxOwners, all.Length);
+            if (_pump != null || _retirement != null) return new(0, 0, true, false, "");
+            membership = _membershipSerial;
+            var count = Math.Min(maxOwners, _sourceOrder.Count);
             selected = new SourceBinding[count];
-            for (var i = 0; i < count; i++) selected[i] = all[(_cursor + i) % all.Length];
-            _cursor = all.Length == 0 ? 0 : (_cursor + count) % all.Length;
+            for (var i = 0; i < count; i++)
+            {
+                selected[i] = _sourceOrder.Dequeue();
+                _sourceOrder.Enqueue(selected[i]);
+            }
             _pump = pump = new(TaskCreationOptions.RunContinuationsAsynchronously);
         }
         int acknowledged = 0, coalesced = 0;
+        var transportPending = false;
         try
         {
             foreach (var binding in selected)
             {
-                lock (_gate) if (_closed) break;
+                if (MembershipInterrupted(membership)) break;
                 var status = binding.Source.Summary;
                 if (!status.Capturing || !status.AuthorityAttached || status.Unsynced || status.StreamId != binding.RegisteredStream)
                     throw new GoActorProtocolException("Game facts source is stopped, detached or unsynced: " + status.Reason);
@@ -176,8 +190,18 @@ public sealed partial class GoWorldThreatFactsWorldBridge : IAsyncDisposable
                         rows[i] = new(actor.Life, row.Damage, row.Heal, row.Direct);
                     }
                 }
-                lock (_gate) if (_closed) break;
+                if (MembershipInterrupted(membership)) break;
+                transportPending = true;
                 var ack = await _directory.ApplyWorldThreatSnapshotAsync(binding.Owner.Life, latest.WorldRevision, flags, rows).ConfigureAwait(false);
+                transportPending = false;
+                // The exact frontend ACK consumed a first baseline even when
+                // a membership barrier now suppresses Unit diagnostics. Keep
+                // surviving source framing correct for its next full snapshot.
+                lock (_gate)
+                    if (!binding.Owner.Retiring && _sources.TryGetValue(binding.Owner.Unit, out var currentSource) &&
+                        ReferenceEquals(currentSource, binding) && binding.RegisteredStream == latest.StreamId)
+                        binding.Stream = latest.StreamId;
+                if (MembershipInterrupted(membership)) break;
                 // These reads only determine replica diagnostics. There is no
                 // numerical/gameplay continuation to replay or roll back.
                 Validate(binding.Owner, latest.OwnerObjId);
@@ -201,12 +225,17 @@ public sealed partial class GoWorldThreatFactsWorldBridge : IAsyncDisposable
                     throw new GoActorProtocolException("World facts confirmation withdrawn before local publication");
                 lock (_gate)
                 {
-                    if (_closed) break;
+                    if (_closed || _membershipSerial != membership) break;
                     binding.Stream = latest.StreamId; acknowledged++;
                 }
             }
         }
-        catch (Exception e) { Close(e.GetType().Name + ": " + e.Message); }
+        catch (Exception e)
+        {
+            // A membership barrier can invalidate Unit/scope diagnostics after
+            // an already valid ACK. Core/transport errors are NEVER suppressed.
+            if (transportPending || !MembershipInterrupted(membership)) Close(e.GetType().Name + ": " + e.Message);
+        }
         finally
         {
             lock (_gate)
@@ -220,7 +249,11 @@ public sealed partial class GoWorldThreatFactsWorldBridge : IAsyncDisposable
 
     public Task DrainAsync()
     {
-        lock (_gate) return _pump?.Task ?? Task.CompletedTask;
+        lock (_gate)
+        {
+            if (_retirement != null) return _retirement.Task;
+            return _pump?.Task ?? Task.CompletedTask;
+        }
     }
 
     public void Close(string reason)
@@ -253,11 +286,32 @@ public sealed partial class GoWorldThreatFactsWorldBridge : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         Close("World facts bridge disposed");
-        await DrainAsync().ConfigureAwait(false);
+        try { await DrainAsync().ConfigureAwait(false); }
+        finally { StopOwnedSourcesAfterDrain(); }
+    }
+
+    private void StopOwnedSourcesAfterDrain()
+    {
         SourceBinding[] sources;
         lock (_gate) sources = _sources.Values.ToArray();
         foreach (var source in sources)
-            source.Source.TryStopCapturing(source.RegisteredStream);
+        {
+            if (source.Source.TryStopCapturing(source.RegisteredStream)) continue;
+            // A newer source stream is another bridge's lease. Release our
+            // reference instead of retaining or stopping that actor forever.
+            lock (_gate)
+                if (_sources.TryGetValue(source.Owner.Unit, out var current) && ReferenceEquals(current, source) && !source.Owner.Quarantined)
+                {
+                    _hasTransferredSources = true;
+                    _sources.Remove(source.Owner.Unit);
+                }
+        }
+        lock (_gate)
+        {
+            _sourceOrder.Clear();
+            _observationActors?.Clear();
+            foreach (var actor in _actors.Values.Where(actor => !actor.Quarantined).ToArray()) _actors.Remove(actor.Unit);
+        }
     }
 
     public void DetachGameAuthorityAfterQuiescence()
@@ -265,8 +319,10 @@ public sealed partial class GoWorldThreatFactsWorldBridge : IAsyncDisposable
         SourceBinding[] sources;
         lock (_gate)
         {
-            if (!_closed || !_closeFinished || _pump != null || !_directory.Summary.Stopped)
+            if (!_closed || !_closeFinished || _pump != null || _retirement != null || !_directory.Summary.Stopped)
                 throw new InvalidOperationException("Game authority release requires stopped Directory and terminal bridge pump");
+            if (_hasTransferredSources)
+                throw new InvalidOperationException("Source ownership was transferred; this bridge cannot attest its authority release");
             sources = _sources.Values.ToArray();
         }
         if (sources.Any(source => source.Source.Summary.StreamId != source.RegisteredStream))
@@ -274,6 +330,6 @@ public sealed partial class GoWorldThreatFactsWorldBridge : IAsyncDisposable
         foreach (var source in sources)
             if (!source.Source.DetachAuthority(source.RegisteredStream, bridgeDeprovisioned: true))
                 throw new InvalidOperationException("Source stream changed before its authority could be detached");
-        lock (_gate) { _sources.Clear(); _actors.Clear(); _observationActors?.Clear(); }
+        lock (_gate) { _sources.Clear(); _sourceOrder.Clear(); _actors.Clear(); _observationActors?.Clear(); }
     }
 }

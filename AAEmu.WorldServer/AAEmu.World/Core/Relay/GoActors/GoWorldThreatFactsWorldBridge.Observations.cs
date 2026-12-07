@@ -34,12 +34,14 @@ public sealed partial class GoWorldThreatFactsWorldBridge
         if (maxActors is < 1 or > 10000) throw new ArgumentOutOfRangeException(nameof(maxActors));
         ActorBinding[] selected;
         TaskCompletionSource<bool> pump;
+        ulong membership;
         lock (_gate)
         {
             if (_assignment.Profile != GoActorProfile.WorldStateV4 || _observationActors == null)
                 throw new GoActorProtocolException("actor observations require an H4 bridge");
             if (_closed) return new(0, false, true, _error);
-            if (_pump != null) return new(0, true, false, "");
+            if (_pump != null || _retirement != null) return new(0, true, false, "");
+            membership = _membershipSerial;
             var count = Math.Min(maxActors, _observationActors.Count);
             if (count == 0) return new(0, false, false, "");
             selected = new ActorBinding[count];
@@ -51,6 +53,7 @@ public sealed partial class GoWorldThreatFactsWorldBridge
             _pump = pump = new(TaskCreationOptions.RunContinuationsAsynchronously);
         }
         var acknowledged = 0;
+        var transportPending = false;
         try
         {
             // Capture the complete bounded batch on the caller's scheduler
@@ -59,7 +62,7 @@ public sealed partial class GoWorldThreatFactsWorldBridge
             for (var i = 0; i < selected.Length; i++)
             {
                 var binding = selected[i];
-                lock (_gate) if (_closed) return new(0, false, true, _error);
+                if (MembershipInterrupted(membership)) break;
                 Validate(binding, binding.ObjId);
                 var sample = GameActorObservationLab.Capture(binding.Unit,
                     new(_scope.ParentWorldId, _scope.TransformInstanceId, checked((uint)_scope.ZoneId)));
@@ -76,7 +79,7 @@ public sealed partial class GoWorldThreatFactsWorldBridge
                 ulong revision;
                 lock (_gate)
                 {
-                    if (_closed) return new(0, false, true, _error);
+                    if (_closed || _membershipSerial != membership) break;
                     if (binding.ObservationRevision >= long.MaxValue)
                         throw new GoActorProtocolException("World observation revision exhausted");
                     revision = ++binding.ObservationRevision;
@@ -85,12 +88,16 @@ public sealed partial class GoWorldThreatFactsWorldBridge
             }
             foreach (var item in captured)
             {
+                if (MembershipInterrupted(membership)) break;
                 var binding = item.Binding;
                 var value = item.Value;
                 var revision = item.Revision;
-                lock (_gate) if (_closed) break;
+                if (MembershipInterrupted(membership)) break;
                 Validate(binding, binding.ObjId);
+                transportPending = true;
                 var ack = await _directory.ApplyActorObservationAsync(binding.Life, revision, value).ConfigureAwait(false);
+                transportPending = false;
+                if (MembershipInterrupted(membership)) break;
                 Validate(binding, binding.ObjId);
                 var life = new GoWorldThreatLife(binding.Life.Token, binding.ObjId, binding.Life.Kind, binding.Life.SnapshotSha256);
                 if (ack.Life != life || ack.Epoch != _assignment.Epoch || ack.Endpoint != _assignment.Endpoint ||
@@ -100,12 +107,15 @@ public sealed partial class GoWorldThreatFactsWorldBridge
                     throw new GoActorProtocolException("actor observation confirmation withdrawn or mismatched");
                 lock (_gate)
                 {
-                    if (_closed) break;
+                    if (_closed || _membershipSerial != membership) break;
                     acknowledged++;
                 }
             }
         }
-        catch (Exception e) { Close(e.GetType().Name + ": " + e.Message); }
+        catch (Exception e)
+        {
+            if (transportPending || !MembershipInterrupted(membership)) Close(e.GetType().Name + ": " + e.Message);
+        }
         finally
         {
             lock (_gate)

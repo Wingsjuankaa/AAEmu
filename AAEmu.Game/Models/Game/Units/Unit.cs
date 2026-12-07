@@ -2388,6 +2388,8 @@ public partial class Unit : BaseUnit, IUnit
 
     private bool AddUnitAggroObserved(AggroKind kind, Unit unit, int amount, Aggro expectedRelationship)
     {
+        if (GameActorLifeUnavailable || (unit?.GameActorLifeUnavailable ?? false) ||
+            (expectedRelationship?.Owner.GameActorLifeUnavailable ?? false)) return false;
         using var factsMutation = BeginGameAggroFactsMutation();
         //var player = unit as Character; // TODO player.Region становится равным null | player.Region becomes null
         var player = unit as Character;
@@ -2483,13 +2485,15 @@ public partial class Unit : BaseUnit, IUnit
 
     public void ClearAggroOfUnit(Unit unit)
     {
+        if (GameActorLifeEnded && AggroTable.IsEmpty) return;
         using var factsMutation = BeginGameAggroFactsMutation();
         if (unit is null)
             return;
+        var requireExactReference = HasWorldAggroAuthority || unit.GameActorLifeUnavailable;
 
         // A stale callback/reference must not clear a new source life which recycled its ObjId.
         using (LockGameAggroFactsRows())
-            if (GameAggroFacts != null && AggroTable.TryGetValue(unit.ObjId, out var current) &&
+            if (requireExactReference && AggroTable.TryGetValue(unit.ObjId, out var current) &&
                 !ReferenceEquals(current.Owner, unit)) return;
 
         if (unit is Character targetPlayer)
@@ -2516,7 +2520,7 @@ public partial class Unit : BaseUnit, IUnit
         {
             var found = AggroTable.TryGetValue(unit.ObjId, out var current);
             removed = false;
-            if (GameAggroFacts == null || !found || ReferenceEquals(current.Owner, unit))
+            if (!requireExactReference || !found || ReferenceEquals(current.Owner, unit))
             {
                 removed = AggroTable.TryRemove(unit.ObjId, out var removedAggro);
                 if (removed) UnsubscribeGameAggroRelationship(removedAggro, unit);
@@ -2555,6 +2559,7 @@ public partial class Unit : BaseUnit, IUnit
         int directSelector,
         int applyValue)
     {
+        if (GameActorLifeUnavailable) return;
         using var factsMutation = BeginGameAggroFactsMutation();
         if (damageSelector == 0 && healSelector == 0 && directSelector == 0 && applyValue == 0)
         {
@@ -2564,6 +2569,7 @@ public partial class Unit : BaseUnit, IUnit
 
         foreach (var aggro in SnapshotGameAggroRows())
         {
+            if (aggro.Owner.GameActorLifeUnavailable) continue;
             using (LockGameAggroFactsRows())
                 aggro.ApplyComponentSelectors(
                     damageSelector != 0,
@@ -2584,6 +2590,7 @@ public partial class Unit : BaseUnit, IUnit
     /// </summary>
     public void CopyAggroFrom(Unit source)
     {
+        if (GameActorLifeUnavailable || (source?.GameActorLifeUnavailable ?? false)) return;
         using var factsMutation = BeginGameAggroFactsMutation();
         ArgumentNullException.ThrowIfNull(source);
         if (ReferenceEquals(this, source))
@@ -2599,6 +2606,7 @@ public partial class Unit : BaseUnit, IUnit
 
         foreach (var (owner, components) in sourceEntries)
         {
+            if (owner.GameActorLifeUnavailable) continue;
             // A zero/negative entry is not a live hostility relationship and must not leave a
             // stale event subscription or Character.IsInAggroListOf reverse entry.
             if (components.Total <= 0)
@@ -2621,6 +2629,7 @@ public partial class Unit : BaseUnit, IUnit
 
     public virtual void ClearAllAggro()
     {
+        if (GameActorLifeEnded && AggroTable.IsEmpty) return;
         using var factsMutation = BeginGameAggroFactsMutation();
         // Adding for tagging
         CharacterTagging.ClearAllTaggers();

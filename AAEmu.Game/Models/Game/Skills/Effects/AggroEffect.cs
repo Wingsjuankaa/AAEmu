@@ -37,6 +37,7 @@ public class AggroEffect : EffectTemplate
             return;
 
         var casterUnit = (Unit)caster;
+        if (npc.GameActorLifeUnavailable || casterUnit.GameActorLifeUnavailable) return;
 
         Logger.Info($"AggroEffect: UseFixedAggro={UseFixedAggro}, UseLevelAggro={UseLevelAggro}, UseChargedBuff={UseChargedBuff}");
 
@@ -72,7 +73,8 @@ public class AggroEffect : EffectTemplate
         var sample = Random.Shared.Next(min, max);
         // Explicit World-signed Direct lab routing owns both submission and
         // rejection inside its scope. Never fall back to native on rejection.
-        var localWorldFacts = npc.GameAggroFacts != null;
+        // A retired World reference remains fenced even after its Source was released.
+        var localWorldFacts = npc.HasWorldAggroAuthority;
         if (!localWorldFacts && WorldIntegration.TryPublishWorldDirectLabSample(npc, casterUnit, sample))
             return;
 

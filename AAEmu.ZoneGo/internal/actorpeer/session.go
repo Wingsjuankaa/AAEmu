@@ -39,6 +39,7 @@ type Options struct {
 	Hello                                       wire.GoActorHello
 	Capacity                                    int
 	NPCPool                                     *entity.Registry
+	NPCSlots                                    *entity.GoNPCSlotPool // Explicit reusable H4 admission; mutually exclusive with NPCPool.
 	HandshakeTimeout, WriteTimeout, ReadTimeout time.Duration
 	Observe                                     func(Event)
 	WorldDirect                                 *aggro.WorldDirectLimitsLab
@@ -74,6 +75,9 @@ type Event struct {
 }
 
 func (o Options) validate() error {
+	if o.NPCSlots != nil && (o.NPCPool != nil || o.Hello.Profile != wire.GoActorProfileWorldStateV4) {
+		return ErrOptions
+	}
 	if o.Hello.Validate() != nil || o.Hello.Kind != 1 || o.Capacity < 1 || o.Capacity > 10000 {
 		return ErrOptions
 	}
@@ -229,7 +233,11 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 	if e = ctx.Err(); e != nil {
 		return e
 	}
-	owner, e = entity.NewGoActorSession(options.Hello, ack, options.Capacity, options.NPCPool)
+	if options.NPCSlots != nil {
+		owner, e = entity.NewGoActorSessionWithNPCSlots(options.Hello, ack, options.Capacity, options.NPCSlots)
+	} else {
+		owner, e = entity.NewGoActorSession(options.Hello, ack, options.Capacity, options.NPCPool)
+	}
 	if e != nil {
 		return e
 	}

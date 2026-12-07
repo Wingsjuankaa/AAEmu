@@ -2234,6 +2234,86 @@ El avance paralelo se evalúa por puntos cerrados, integrados y validados por
 hora con alcance comparable. Tareas abiertas, tests contados y mejoras de un
 microbenchmark no son por sí solos una medida de productividad del desarrollo.
 
+## Incremento 65: NPC continuos y retirada por vida World
+
+El perfil H4 puede seleccionar un pool privado reutilizable de expectativas de
+spawn validadas por catálogo. El Registry anterior consume cada petición una
+vez; el pool nuevo admite una vida por slot y lo libera sólo tras RETIRE válido.
+La nueva vida exige otro token/generación, incluso con ObjID o bytes de admisión
+idénticos. La decodificación completa y los checks de hash, namespace, capacidad
+y generación preceden al commit. No se fabrican pending Registry ni se emiten
+peticiones de spawn/removal nativas. World sigue creando el NPC.
+
+El pool no retiene otra copia completa del NPC. Guarda expectativas e índice
+inmutables y estado mutable fijo de 16 B por slot amd64; GoActorView mide 472 B
+con su nuevo handle privado no serializado. Ese campo afecta también al layout
+de perfiles anteriores. Estas cifras no incluyen strings, mapas o runtime y no
+son una medición de RSS de Zone. La cohorte explícita sigue limitada a 1024
+expectativas; el manifiesto mundial y contextos dinámicos no quedan cerrados.
+Ver [contrato y límites](reusable-npc-slots-lab.v1.md).
+
+La integración Go pasa 164 focales únicos y vet, con 81 fuzzers registrados.
+El pase focal anterior de este delta pasó 44 tests, incluidos cinco nuevos y
+64 vidas NPC sucesivas manteniendo un Player. Sólo se construyó una vez el CLI
+actual; los cambios C# posteriores reutilizan ese mismo ELF por SHA.
+
+El [puente por actor](go-actor-bridge-lifecycle-lab.v1.md) distingue ReplicaOnly
+de WorldLifeEnded. ReplicaOnly no borra relaciones ni crédito y rechaza una
+dependencia entrante de otro owner registrado. Permite readmitir la misma Unit
+viva con nueva vida Go y baseline/stream nuevos. WorldLifeEnded fija Ending
+antes de callbacks, limpia relaciones exactas sin esperar ACK y finaliza su
+Source/reserva una vez. Ended conserva un fence escalar y no vuelve a legacy
+por tener SourceNULL. Las limpiezas de fuentes antiguas siguen permitidas y no
+pueden eliminar una Unit nueva que reutilizó el ID.
+
+Los pumps comparten una barrera de membresía. Un request enviado se drena antes
+de RETIRE; no se validan después del await los campos de una Unit ya eliminada.
+El registro durante un pump rechaza sin perder un baseline. Facts y observación
+seleccionan O(batch) referencias y el retiro desvincula físicamente sus colas.
+Si una limpieza no puede terminar, queda Ending en cuarentena acotada; Repair
+requiere referencias, vida y stream exactos y quiescencia World. Repara lo
+pendiente sin reabrir la réplica ni inventar un retiro aceptado.
+
+La primera compilación World/Game/Commons pasó con 0 errores y 152 avisos, pero
+el harness histórico62 retiraba un Player directamente por Directory y dejaba
+el binding antiguo. Se conserva ese run fallido y sus fuentes reconstruidas
+con SHA comprobado. Una copia nueva del helper cambia sólo nombre y esa llamada
+por la API ReplicaOnly del puente; el original permanece intacto. El segundo
+build, justificado por esa adaptación y los casos nuevos de cuarentena, pasa
+también con 0 errores y 152 avisos. Los objetos, assemblies y contexto fuente
+se construyen en RAM Linux; no se copia un runtime completo a disco.
+
+La [prueba conectada actual](actor-bridge-lifecycle-proof-lab.v1.md) pasa 55
+comprobaciones de autoridad **adaptada**, 14 de recuperación y 230 del nuevo
+lifecycle/fallos; las 201 de churn sano están incluidas en esas 230. Prueba ocho
+ciclos con dos NPC y dos Player, excediendo el límite histórico de cuatro
+bindings, con 17 Tasks de retiro retenidos. Los NPC se registran en World y su
+Delete original retira los índices antes del await/ACK. Las weak references de
+16 NPC y 16 Sources retirados se recolectan mientras sobreviven puente, tareas y otras
+vidas. El recorrido original ReduceCurrentHp/DoDie conserva el orden de crédito
+y muerte con ACK retenido; no se presenta como aceptación completa de
+DamageEffect.Apply, quests, XP o todas las rutas de loot.
+
+El checker independiente reconstruye los ACK desde 356 frames TCP y compara
+189 eventos con vidas, revisiones, estados y filas realmente guardados en Go:
+20 admisiones —18 NPC y dos Player—, 20 RETIRE, 55 snapshots absolutos y 72
+observaciones. Cuatro ACK reales se retienen: dos de registro y dos durante
+retiro. Las filas supervivientes conservan sus componentes. Reentrancia y
+cuarentena cierran la réplica, purgan Go y no reciben un RETIRE exitoso falso.
+La reparación libera sólo la reserva correspondiente y conserva la otra fuente.
+
+La investigación paralela cerró diez cuerpos originales más, 599 instrucciones
+y 2535 bytes, con 25 derivaciones estáticas. Hay evidencia positiva de caminos
+de muerte/resurrección para el byte8592, sin demostrar iff HP ni H4 Dead. El
+helper espacial depende de fórmulas y callback aún abiertos; no prueba LOS/FOV
+ni una distancia euclídea. Ver [elegibilidad espacial](native-target-eligibility-spatial.v1.md).
+
+Esta entrega no instala hooks en Program, Npc.Delete o scheduler productivo.
+Sigue pendiente consolidar bootstrap, población y H4 bajo un único owner por
+ticket/Zone/instancia, resolver la identidad espacial y proteger movimientos
+frente a reutilización de IDs. AI, física completa, manifiesto mundial,
+operación prolongada y comparación RAM/CPU funcional continúan abiertos.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se
