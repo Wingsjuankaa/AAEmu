@@ -41,7 +41,7 @@ public sealed partial class GoPrivateActorFrontend
         private void InitializeDirect()
         {
             if (_front._directory.Profile == GoActorProfile.WorldDirectV2) { _threat = new(); _directCancellation = new(); }
-            else if (_front._directory.Profile == GoActorProfile.WorldThreatFactsV3) _directCancellation = new();
+            else if (_front._directory.Profile is GoActorProfile.WorldThreatFactsV3 or GoActorProfile.WorldStateV4) _directCancellation = new();
         }
         private Task<T> Enqueue<T>(Func<Task<T>> action)
         {
@@ -78,7 +78,7 @@ public sealed partial class GoPrivateActorFrontend
         private GoActorContext Current(GoWorldDirectLifeHandle life, bool allowWithdrawing = false)
         {
             Require(life.Assignment);
-            if (life.Assignment.Profile is not (GoActorProfile.WorldDirectV2 or GoActorProfile.WorldThreatFactsV3) || !_peer!.TryGetActor(life.ObjId, out var a) || a.Status != GoActorLeaseStatus.Live || a.Acknowledged is not { } c || c.Token != life.Token || c.ActorKind != life.Kind || c.BodySha256 != life.SnapshotSha256 ||
+            if (life.Assignment.Profile is not (GoActorProfile.WorldDirectV2 or GoActorProfile.WorldThreatFactsV3 or GoActorProfile.WorldStateV4) || !_peer!.TryGetActor(life.ObjId, out var a) || a.Status != GoActorLeaseStatus.Live || a.Acknowledged is not { } c || c.Token != life.Token || c.ActorKind != life.Kind || c.BodySha256 != life.SnapshotSha256 ||
                 (!allowWithdrawing && _withdrawing.Contains(life)))
                 throw new GoPrivateActorClosedException("V2 life no longer current/published");
             if (!(allowWithdrawing && _withdrawing.Contains(life)) &&
@@ -96,6 +96,7 @@ public sealed partial class GoPrivateActorFrontend
             {
                 _withdrawing.Add(life); _front._directory.Withdraw(this, _ticket, life.ObjId, life.Token); _lastDirect = null;
                 WithdrawWorldFacts(life, actions);
+                WithdrawObservation(life, actions);
                 if (_captureWait is { } capture && (capture.Owner == life || capture.Source == life)) actions.Add(() => capture.Wake.TrySetResult(true));
                 if (_directPending != null) CloseLocked("local lifecycle invalidates in-flight Direct", actions);
             }
@@ -236,6 +237,7 @@ public sealed partial class GoPrivateActorFrontend
         private void DirectActorAcknowledged(GoActorContext context)
         {
             WorldFactsActorAcknowledged(context);
+            ObservationActorAcknowledged(context);
             if (_threat == null) return;
             var life = Handle(_ticket, context);
             if (context.Operation == GoActorOperation.Retire)

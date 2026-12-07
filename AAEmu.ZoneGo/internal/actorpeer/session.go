@@ -27,6 +27,7 @@ const (
 	EventClosed           = "closed"
 	EventWorldDirect      = "world_direct"
 	EventWorldThreatFacts = "world_threat_facts"
+	EventActorObservation = "actor_observation"
 )
 
 // Options are validated before any bytes are sent. Hello is a request (kind1,
@@ -65,6 +66,11 @@ type Event struct {
 	WorldFactsReplayed  bool                                   `json:",omitzero"`
 	WorldFacts          entity.GoWorldThreatFactsSummary       `json:",omitzero"`
 	WorldThreatOwner    aggro.WorldThreatFactsOwnerSnapshotLab `json:",omitzero"`
+	ObservationAck      wire.ActorObservationAck               `json:",omitzero"`
+	HasObservation      bool                                   `json:",omitzero"`
+	ObservationReplayed bool                                   `json:",omitzero"`
+	Observation         entity.GoActorObservationView          `json:",omitzero"`
+	ObservationSequence uint64                                 `json:",omitzero"`
 }
 
 func (o Options) validate() error {
@@ -74,7 +80,7 @@ func (o Options) validate() error {
 	if (o.Hello.Profile == wire.GoActorProfileWorldDirectV2) != (o.WorldDirect != nil) {
 		return ErrOptions
 	}
-	if (o.Hello.Profile == wire.GoActorProfileWorldThreatFactsV3) != (o.WorldFacts != nil) {
+	if (o.Hello.Profile == wire.GoActorProfileWorldThreatFactsV3 || o.Hello.Profile == wire.GoActorProfileWorldStateV4) != (o.WorldFacts != nil) {
 		return ErrOptions
 	}
 	if l := o.WorldDirect; l != nil && (l.MaxOwners < 1 || l.MaxOwners > 10000 || l.MaxRowsPerOwner < 1 || l.MaxRowsPerOwner > 128 || l.MaxRelations < 1 || l.MaxRelations > 4096) {
@@ -165,6 +171,7 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 		}
 		if facts != nil {
 			event.WorldFacts = facts.Summary()
+			event.ObservationSequence = facts.ObservationSequence()
 		}
 		if e := observe(options.Observe, event); err == nil {
 			err = e
@@ -282,6 +289,43 @@ func Run(ctx context.Context, conn net.Conn, options Options) (err error) {
 			actor, present := owner.Lookup(command.Owner.ID)
 			if e = observe(options.Observe, Event{Kind: EventWorldDirect, Summary: owner.Summary(), Actor: actor, HasActor: present,
 				WorldDirect: result, HasWorldDirect: true, WorldDirectReplayed: replayed, Threat: direct.Summary()}); e != nil {
+				return e
+			}
+			continue
+		}
+		if frame.Opcode == wire.ActorObservationOpcode {
+			if facts == nil || options.Hello.Profile != wire.GoActorProfileWorldStateV4 {
+				return fmt.Errorf("%w: actor observations not negotiated", ErrProtocol)
+			}
+			snapshot, decodeErr := wire.DecodeActorObservation(frame.Body)
+			if decodeErr != nil {
+				return decodeErr
+			}
+			result, replayed, applyErr := facts.ApplyActorObservation(snapshot)
+			if applyErr != nil {
+				return applyErr
+			}
+			encoded, encodeErr := wire.EncodeActorObservationAck(result)
+			if encodeErr != nil {
+				return encodeErr
+			}
+			if e = conn.SetWriteDeadline(deadline(ctx, options.WriteTimeout)); e != nil {
+				return ioFailure(ctx, "observation ACK deadline", e)
+			}
+			if e = wire.WriteFrame(conn, wire.Frame{Opcode: wire.ActorObservationAckOpcode, Body: encoded[:]}); e != nil {
+				return ioFailure(ctx, "observation ACK write", e)
+			}
+			actor, present := owner.Lookup(snapshot.Actor.ID)
+			if !present {
+				return fmt.Errorf("%w: committed observation lost actor", ErrProtocol)
+			}
+			stored, valid := facts.Observation(actor.Ref)
+			if !valid {
+				return fmt.Errorf("%w: committed observation absent", ErrProtocol)
+			}
+			if e = observe(options.Observe, Event{Kind: EventActorObservation, Summary: owner.Summary(), Actor: actor, HasActor: true,
+				ObservationAck: result, HasObservation: true, ObservationReplayed: replayed, Observation: stored,
+				ObservationSequence: facts.ObservationSequence(), WorldFacts: facts.Summary()}); e != nil {
 				return e
 			}
 			continue

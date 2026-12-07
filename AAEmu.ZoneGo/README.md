@@ -428,6 +428,16 @@ productivo y medición del coste total con Zones funcionalmente equivalentes.
 
 ## Almacenamiento y límites de alcance
 
+El perfil [de observaciones H4](../Docs/ZoneGo/actor-observation-lab.v1.md) actualiza
+por vida y revisión la pose World, escala, HP/MP crudos y flags de estado; UPDATE
+de getters y el snapshot inicial ya no se confunden con esas muestras. Conserva
+los facts H3 y no aplica valores de vuelta a Game desde un ACK. La integración
+Go pasa 154 pruebas focales y vet, con 81 fuzzers registrados. El
+[recorrido C#/Game/TCP](../Docs/ZoneGo/go-actor-observation-frontend-lab.v1.md)
+incluye 155 checks controlados y 24 con el CLI Go de producción. La captura Game
+elimina 536 B temporales por llamada en el A/B local; esto no mide ahorro de una
+Zone funcional. Frecuencia, vigencia de muestras, percepción y AI siguen abiertas.
+
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.
 - Caché Go y resultados: `E:/AAEmu/rama_10/artifacts/zonego`, una ubicación reutilizada.
 - Logs y manifiesto `latest` se reemplazan; no se acumulan snapshots completos.

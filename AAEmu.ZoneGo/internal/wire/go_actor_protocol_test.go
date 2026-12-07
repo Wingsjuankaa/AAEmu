@@ -239,6 +239,11 @@ func FuzzGoActorProtocol(f *testing.F) {
 		f.Fatal(err)
 	}
 	f.Add(v3[:])
+	v4, err := EncodeGoActorHello(GoActorHello{Profile: GoActorProfileWorldStateV4, Kind: 1, ZoneID: 129, InstanceID: 0, Features: GoActorWorldStateFeaturesV4})
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(v4[:])
 	f.Fuzz(func(t *testing.T, b []byte) {
 		if len(b) > 256 {
 			return

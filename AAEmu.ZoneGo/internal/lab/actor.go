@@ -24,6 +24,7 @@ import (
 const ActorPeerProfile = "go-private-actors-lab-v1"
 const WorldDirectPeerProfile = "go-private-world-direct-lab-v2"
 const WorldThreatFactsPeerProfile = "go-private-world-threat-facts-lab-v3"
+const WorldStatePeerProfile = "go-private-world-state-lab-v4"
 const maxActorPeerConfigBytes = 128 * 1024
 
 // ActorPeerConfig selects a separate, trusted loopback listener, not a native
@@ -80,14 +81,14 @@ func decodeActorPeerConfig(data []byte) (ActorPeerConfig, error) {
 	if err := d.Decode(new(any)); err != io.EOF {
 		return c, errors.New("surplus actor peer config JSON")
 	}
-	if (c.Profile != ActorPeerProfile && c.Profile != WorldDirectPeerProfile && c.Profile != WorldThreatFactsPeerProfile) || len(c.Zones) < 1 || len(c.Zones) > 32 {
+	if (c.Profile != ActorPeerProfile && c.Profile != WorldDirectPeerProfile && c.Profile != WorldThreatFactsPeerProfile && c.Profile != WorldStatePeerProfile) || len(c.Zones) < 1 || len(c.Zones) > 32 {
 		return c, errors.New("actor peer requires its explicit profile and 1..32 assignments")
 	}
 	if (c.Profile == WorldDirectPeerProfile) != (c.WorldDirect != nil) {
 		return c, errors.New("World Direct limits require its exact V2 profile")
 	}
-	if (c.Profile == WorldThreatFactsPeerProfile) != (c.WorldFacts != nil) {
-		return c, errors.New("World facts limits require its exact H3 profile")
+	if (c.Profile == WorldThreatFactsPeerProfile || c.Profile == WorldStatePeerProfile) != (c.WorldFacts != nil) {
+		return c, errors.New("World facts limits require H3 or H4 profile")
 	}
 	if l := c.WorldDirect; l != nil && (l.MaxOwners < 1 || l.MaxOwners > 10000 || l.MaxRowsPerOwner < 1 || l.MaxRowsPerOwner > 128 || l.MaxRelations < 1 || l.MaxRelations > 4096) {
 		return c, errors.New("invalid World Direct table limits")
@@ -115,6 +116,9 @@ func decodeActorPeerConfig(data []byte) (ActorPeerConfig, error) {
 	seen := make(map[[2]uint64]bool, len(c.Zones))
 	for _, z := range c.Zones {
 		key := [2]uint64{uint64(z.ZoneID), uint64(z.InstanceID)}
+		if c.Profile == WorldStatePeerProfile && z.InstanceID == ^uint32(0) {
+			return c, errors.New("H4 assignment cannot use the unplaced instance sentinel")
+		}
 		if z.ZoneID <= 0 || z.Capacity < 1 || z.Capacity > 10000 || seen[key] || len(z.Spawns) > entity.MaxLabActors || len(z.Spawns) > z.Capacity {
 			return c, errors.New("invalid or duplicate actor peer assignment/capacity")
 		}
@@ -169,6 +173,13 @@ func actorPeerOptions(c ActorPeerConfig) ([]actorpeer.Options, error) {
 			o.Hello.Profile = wire.GoActorProfileWorldThreatFactsV3
 			o.Hello.Features = wire.GoActorWorldThreatFactsFeaturesV3
 			o.WorldFacts = &aggro.WorldThreatFactsLimitsLab{MaxOwners: c.WorldFacts.MaxOwners, MaxRowsPerOwner: c.WorldFacts.MaxRowsPerOwner, MaxRelations: c.WorldFacts.MaxRelations}
+		}
+		if c.Profile == WorldStatePeerProfile {
+			o.Hello.Profile = wire.GoActorProfileWorldStateV4
+			o.Hello.Features = wire.GoActorWorldStateFeaturesV4
+			if z.InstanceID == ^uint32(0) {
+				return nil, errors.New("H4 assignment cannot use the unplaced instance sentinel")
+			}
 		}
 		opts = append(opts, o)
 	}

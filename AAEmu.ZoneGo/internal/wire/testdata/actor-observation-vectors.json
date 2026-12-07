@@ -1,0 +1,149 @@
+{
+  "schema": "aa10-actor-observation-vectors-v1",
+  "synthetic": true,
+  "method": "Independent Python struct little-endian offsets + hashlib; no Go/C# output used as expectation",
+  "contract": {
+    "path": "Docs/ZoneGo/actor-observation-lab.v1.md",
+    "sha256": "38597f350fc6f31408dbae9041bc76b42ee5019d4df9e8b752f341f5d73e32d5"
+  },
+  "observation_bytes": 152,
+  "ack_bytes": 144,
+  "cases": [
+    {
+      "name": "player-world0-alive-signed-extrema-minuszero",
+      "epoch": 4000,
+      "sequence": 1,
+      "zone_id": 129,
+      "instance_id": 0,
+      "state_revision": 1,
+      "previous_revision": 0,
+      "life": {
+        "token": 1,
+        "obj_id": 1698,
+        "kind": 0,
+        "snapshot_sha256": "b842a6a1756b3133ed2ddd3cbc6de2dfb721ae32903599787cb73605bc91ac49"
+      },
+      "flags": 2,
+      "hp": 2147483647,
+      "mp": -2147483648,
+      "scale_bits": 1065353216,
+      "position_bits": [
+        2147483648,
+        1067450368,
+        3223322624
+      ],
+      "rotation_bits": [
+        2147483648,
+        0,
+        1070141403
+      ],
+      "runtime_world_id": 0,
+      "coordinate_frame": 1,
+      "observation_hex": "41413130414f53310100010098000000a00f00000000000001000000000000008100000000000000010000000000000000000000000000000100000000000000a206000000000000b842a6a1756b3133ed2ddd3cbc6de2dfb721ae32903599787cb73605bc91ac49000000000100000002000000ffffff7f000000800000803f000000800000a03f000020c00000008000000000db0fc93f",
+      "observation_sha256": "90e83994fc5946f4a6dbfc76c04f17c3539555b5775cf653bb9ea0dfab393171",
+      "ack_hex": "41413130414f41310100010090000000a00f00000000000001000000000000008100000000000000010000000000000000000000000000000100000000000000a206000000000000b842a6a1756b3133ed2ddd3cbc6de2dfb721ae32903599787cb73605bc91ac4990e83994fc5946f4a6dbfc76c04f17c3539555b5775cf653bb9ea0dfab3931710000000001000000"
+    },
+    {
+      "name": "npc-world7-dead-stealth-nofight",
+      "epoch": 4007,
+      "sequence": 1,
+      "zone_id": 129,
+      "instance_id": 7,
+      "state_revision": 7,
+      "previous_revision": 0,
+      "life": {
+        "token": 2,
+        "obj_id": 1122867,
+        "kind": 1,
+        "snapshot_sha256": "eacb4e0e9d0cdc6ddf9e9375104c35622e66b0baea2b83d15e0226e3ff2e86a7"
+      },
+      "flags": 13,
+      "hp": 0,
+      "mp": 2147483647,
+      "scale_bits": 1076887552,
+      "position_bits": [
+        3270934528,
+        1139032064,
+        1117536256
+      ],
+      "rotation_bits": [
+        0,
+        2147483648,
+        3209236443
+      ],
+      "runtime_world_id": 7,
+      "coordinate_frame": 1,
+      "observation_hex": "41413130414f53310100010098000000a70f000000000000010000000000000081000000070000000700000000000000000000000000000002000000000000003322110001000000eacb4e0e9d0cdc6ddf9e9375104c35622e66b0baea2b83d15e0226e3ff2e86a707000000010000000d00000000000000ffffff7f000030400080f6c20040e44300409c420000000000000080db0f49bf",
+      "observation_sha256": "4bdd0c620338bd346fc425677b143273e6129dae40945b2fb75c3ed06ff67266",
+      "ack_hex": "41413130414f41310100010090000000a70f000000000000010000000000000081000000070000000700000000000000000000000000000002000000000000003322110001000000eacb4e0e9d0cdc6ddf9e9375104c35622e66b0baea2b83d15e0226e3ff2e86a74bdd0c620338bd346fc425677b143273e6129dae40945b2fb75c3ed06ff672660700000001000000"
+    },
+    {
+      "name": "player-world0-dead-visible-returning",
+      "epoch": 4000,
+      "sequence": 2,
+      "zone_id": 129,
+      "instance_id": 0,
+      "state_revision": 9,
+      "previous_revision": 1,
+      "life": {
+        "token": 1,
+        "obj_id": 1698,
+        "kind": 0,
+        "snapshot_sha256": "b842a6a1756b3133ed2ddd3cbc6de2dfb721ae32903599787cb73605bc91ac49"
+      },
+      "flags": 19,
+      "hp": -2147483648,
+      "mp": -1,
+      "scale_bits": 1065353216,
+      "position_bits": [
+        2139095039,
+        1,
+        2147483648
+      ],
+      "rotation_bits": [
+        1048576000,
+        3204448256,
+        2147483648
+      ],
+      "runtime_world_id": 0,
+      "coordinate_frame": 1,
+      "observation_hex": "41413130414f53310100010098000000a00f00000000000002000000000000008100000000000000090000000000000001000000000000000100000000000000a206000000000000b842a6a1756b3133ed2ddd3cbc6de2dfb721ae32903599787cb73605bc91ac4900000000010000001300000000000080ffffffff0000803fffff7f7f01000000000000800000803e000000bf00000080",
+      "observation_sha256": "e8b0893890d7697f75c56ddffab91cb559310037d8e376ffb98aa403984df2e8",
+      "ack_hex": "41413130414f41310100010090000000a00f00000000000002000000000000008100000000000000090000000000000001000000000000000100000000000000a206000000000000b842a6a1756b3133ed2ddd3cbc6de2dfb721ae32903599787cb73605bc91ac49e8b0893890d7697f75c56ddffab91cb559310037d8e376ffb98aa403984df2e80000000001000000"
+    },
+    {
+      "name": "npc-world7-alive-flags-current-not-terminal",
+      "epoch": 4007,
+      "sequence": 2,
+      "zone_id": 129,
+      "instance_id": 7,
+      "state_revision": 8,
+      "previous_revision": 7,
+      "life": {
+        "token": 2,
+        "obj_id": 1122867,
+        "kind": 1,
+        "snapshot_sha256": "eacb4e0e9d0cdc6ddf9e9375104c35622e66b0baea2b83d15e0226e3ff2e86a7"
+      },
+      "flags": 30,
+      "hp": 1,
+      "mp": -2147483648,
+      "scale_bits": 1,
+      "position_bits": [
+        1065353216,
+        1073741824,
+        1077936128
+      ],
+      "rotation_bits": [
+        2147483648,
+        1056964608,
+        3204448256
+      ],
+      "runtime_world_id": 7,
+      "coordinate_frame": 1,
+      "observation_hex": "41413130414f53310100010098000000a70f000000000000020000000000000081000000070000000800000000000000070000000000000002000000000000003322110001000000eacb4e0e9d0cdc6ddf9e9375104c35622e66b0baea2b83d15e0226e3ff2e86a707000000010000001e0000000100000000000080010000000000803f0000004000004040000000800000003f000000bf",
+      "observation_sha256": "7125c17269d9d568a3dff43964ab75bc84868ffc7e05a3cf04e40d5b7355cc9c",
+      "ack_hex": "41413130414f41310100010090000000a70f000000000000020000000000000081000000070000000800000000000000070000000000000002000000000000003322110001000000eacb4e0e9d0cdc6ddf9e9375104c35622e66b0baea2b83d15e0226e3ff2e86a77125c17269d9d568a3dff43964ab75bc84868ffc7e05a3cf04e40d5b7355cc9c0700000001000000"
+    }
+  ]
+}

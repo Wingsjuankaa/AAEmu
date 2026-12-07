@@ -2128,6 +2128,67 @@ El perfil queda explícitamente fuera de Program. No acepta target/percepción,
 AI, cierre de todas las rutas de sockets del framework, operación prolongada,
 ZoneLoaded o ahorro de RAM/CPU de una Zone funcional.
 
+## Incremento 63: estado por vida, captura acotada y transporte H4
+
+Se conectó el estado actual de Character/Npc al store Go por vida y revisión,
+sin readmitir actores para moverlos o actualizar HP. El perfil H4 versiona pose
+World, rotación en radianes, Scale y HP/MP signed crudos, con flags efectivos
+Visible/Stealth/NoFight/Returning/Dead. No interpreta Invisible como percepción
+ni deduce CanAttack o rango de esos bits. Conserva los facts numéricos H3 y sus
+secuencias independientes.
+
+Game captura con sus getters originales y devuelve un DTO por valor, sin Unit,
+Transform o Buffs retenidos. El caller debe proporcionar un punto quiescente;
+los checks before/after no prometen atomicidad global. World instance 0 es válida
+si existe y se distingue del sentinel sin instancia. El pase inicial de captura
+conserva 79 checks; el delta de scratch pasa 20 sin repetirlos. Tres pares A/B
+de 2000 capturas muestran 536 B menos por captura: sin parent 536→0 B y con el
+parent del fixture 584→48 B. El getter original conserva esos 48 B. El helper
+anterior se reconstruye por fuente exacta y sólo se renombra para el A/B; no se
+presenta como ejecución de un DLL histórico ni medida de RSS de una Zone.
+
+Go guarda la última muestra en la entrada viva existente, sin otro mapa de
+actores. Los 64 B inline por actor amd64 también afectan a perfiles anteriores.
+El lookup no sustituye una muestra ausente por el snapshot BEGIN. UPDATE de
+stats la conserva; retiro y cierre la purgan. Raw HP0→positivo está permitido
+en la misma vida y no elimina terminalidad OwnerDead de H3.
+
+La integración completa pasa 154 pruebas focales únicas y vet; el script registra
+81 fuzzers. Cuatro vectores Python obligatorios verifican bits y offsets C#/Go,
+incluidos instancia 0, signed extremos y cero con signo. Se ejecutaron 39727 casos
+del fuzzer nuevo y 32674 del Hello modificado con semilla H4; no se atribuyen las
+campañas de versiones previas a estas fuentes nuevas.
+
+World/Game/Commons completos compilan desde HEAD62 más 19 overlays explícitos,
+en RAM Linux. El pase combinado tiene 0 errores y 152 warnings existentes, cero
+en overlays. Pasa 155 comprobaciones de wire/frontend controlado y 24 con Units
+originales y el CLI Go de producción. Ocho muestras y un replay coinciden con
+las capturas Game, bytes TCP, ACK y valores realmente guardados en Go; se verifican
+las mismas vidas, HP/MP crudos, parent/rotación/escala/tags, stats, retiro y purga.
+Se reutiliza el ELF Go fijado por SHA, sin reconstruirlo por los cambios C#.
+
+El puente captura todo el batch antes del primer await y comparte ownership del
+pump con facts. Los ACK sólo confirman muestras; no revierten cambios World ni
+aplican HP, pose o buffs. La prueba asigna HP directamente; no es una aceptación
+nueva de DamageEffect, muerte, resurrección o recompensas. El primer intento de
+compilación se conserva: tres nombres de campo incorrectos del puente se
+corrigieron y justificaron el segundo build, sin repetir Go.
+
+La investigación cerró además una unidad local de selección nativa con siete
+cuerpos, 1231 instrucciones y 4858 bytes PE: primer challenger, prioridad raw,
+histéresis y claves de orden distintas del score. No demuestra un máximo global
+ni estabilidad universal de empates. La
+[selección/cancelación nativa](native-aggro-target-selection.v1.md) conserva las
+evidencias previas, vectores estáticos y callees todavía abiertos; estas reglas
+no se presentan como AI ya aplicada por Go.
+
+Ver [contrato/alcance](actor-observation-lab.v1.md),
+[captura Game](game-actor-observation-lab.v1.md) y
+[frontend y prueba original](go-actor-observation-frontend-lab.v1.md).
+Las muestras confirmadas no prueban vigencia actual. Siguen pendientes frecuencia,
+expiración, scheduler productivo, percepción, reglas completas de target, física,
+operación prolongada, routing y el A/B RAM/CPU de Zones funcionalmente equivalentes.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

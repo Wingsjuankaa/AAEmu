@@ -21,9 +21,12 @@ type GoWorldThreatFactsSummary struct {
 // World already committed all arithmetic and gameplay. This coordinator only
 // resolves exact lives, replaces absolute state and returns a correlated ACK.
 type GoWorldThreatFactsCoordinator struct {
-	actors *GoActorSession
-	table  *aggro.WorldThreatFactsLab
-	closed bool
+	actors                 *GoActorSession
+	table                  *aggro.WorldThreatFactsLab
+	closed                 bool
+	observationSequence    uint64
+	observationReplay      goActorObservationReplay
+	observationReplayValid bool
 }
 
 func worldThreatFactsError(reason string) error {
@@ -32,8 +35,9 @@ func worldThreatFactsError(reason string) error {
 
 func NewGoWorldThreatFactsCoordinator(s *GoActorSession, limits aggro.WorldThreatFactsLimitsLab) (*GoWorldThreatFactsCoordinator, error) {
 	if s == nil || s.closed || s.stateOwner != nil || len(s.live) != 0 || len(s.pending) != 0 ||
-		s.owner.Profile != wire.GoActorProfileWorldThreatFactsV3 || s.owner.Features != wire.GoActorWorldThreatFactsFeaturesV3 {
-		return nil, worldThreatFactsError("fresh negotiated H3 core required")
+		!((s.owner.Profile == wire.GoActorProfileWorldThreatFactsV3 && s.owner.Features == wire.GoActorWorldThreatFactsFeaturesV3) ||
+			(s.owner.Profile == wire.GoActorProfileWorldStateV4 && s.owner.Features == wire.GoActorWorldStateFeaturesV4)) {
+		return nil, worldThreatFactsError("fresh negotiated H3/H4 core required")
 	}
 	table, err := aggro.NewWorldThreatFactsLab(aggro.WorldThreatFactsScopeLab{
 		Epoch: s.owner.Epoch, LocalSession: s.localSession, ZoneID: s.owner.ZoneID, InstanceID: s.owner.InstanceID,
@@ -66,6 +70,8 @@ func (c *GoWorldThreatFactsCoordinator) closeTable() {
 		return
 	}
 	c.closed = true
+	c.observationReplay = goActorObservationReplay{}
+	c.observationReplayValid = false
 	c.table.Close()
 }
 
@@ -87,6 +93,10 @@ func (c *GoWorldThreatFactsCoordinator) ApplyContext(ctx wire.GoActorContext) (w
 		return wire.GoActorReceipt{}, false, err
 	}
 	if wasLive && ctx.Operation == wire.GoActorRetire {
+		if c.observationReplayValid && c.observationReplay.Ref == prior.Ref {
+			c.observationReplay = goActorObservationReplay{}
+			c.observationReplayValid = false
+		}
 		if _, err = c.table.RemoveLife(worldThreatFactsKey(prior.Ref)); err != nil {
 			// Retirement already removed the actor. A failed purge cannot be
 			// acknowledged while any operational references remain usable.

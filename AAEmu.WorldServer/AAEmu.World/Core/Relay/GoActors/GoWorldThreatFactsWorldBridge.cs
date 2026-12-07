@@ -13,9 +13,12 @@ public readonly record struct GoWorldThreatFactsBridgeSummary(int ActorBindings,
 // Pull-only bridge. Gameplay has already completed synchronously in Game.
 // It never recalculates components, invokes gameplay from an ACK, or grants AI
 // readiness. One pump owns this assignment's bounded transport work at a time.
-public sealed class GoWorldThreatFactsWorldBridge : IAsyncDisposable
+public sealed partial class GoWorldThreatFactsWorldBridge : IAsyncDisposable
 {
-    private sealed record ActorBinding(Unit Unit, uint ObjId, GoWorldDirectLifeHandle Life);
+    private sealed record ActorBinding(Unit Unit, uint ObjId, GoWorldDirectLifeHandle Life)
+    {
+        public ulong ObservationRevision;
+    }
     private sealed class SourceBinding(ActorBinding owner, GameAggroFactsSource source, ulong registeredStream)
     {
         public readonly ActorBinding Owner = owner;
@@ -39,12 +42,16 @@ public sealed class GoWorldThreatFactsWorldBridge : IAsyncDisposable
         GoWorldDirectWorldScope scope, int maxBindings = 1024, int maxSources = 128)
     {
         ArgumentNullException.ThrowIfNull(directory);
-        if (directory.Profile != GoActorProfile.WorldThreatFactsV3 || assignment.Profile != GoActorProfile.WorldThreatFactsV3 ||
-            assignment.Endpoint != scope.Endpoint || scope.ParentWorldId == 0 || scope.ZoneId <= 0 ||
+        if (directory.Profile is not (GoActorProfile.WorldThreatFactsV3 or GoActorProfile.WorldStateV4) || assignment.Profile != directory.Profile ||
+            assignment.Endpoint != scope.Endpoint || scope.ZoneId <= 0 ||
+            (directory.Profile == GoActorProfile.WorldThreatFactsV3 && scope.ParentWorldId == 0) ||
+            (directory.Profile == GoActorProfile.WorldStateV4 && (scope.ParentWorldId != scope.TransformInstanceId || scope.TransformInstanceId == uint.MaxValue)) ||
             maxBindings is < 1 or > 10000 || maxSources is < 1 or > 10000 || maxSources > maxBindings)
             throw new ArgumentOutOfRangeException(nameof(scope), "World facts bridge profile/scope/bounds");
         _directory = directory; _assignment = assignment; _scope = scope;
         _maxBindings = maxBindings; _maxSources = maxSources;
+        if (directory.Profile == GoActorProfile.WorldStateV4)
+            _observationActors = new(Math.Min(maxBindings, 16));
     }
 
     public GoWorldThreatFactsBridgeSummary Summary
@@ -61,7 +68,9 @@ public sealed class GoWorldThreatFactsWorldBridge : IAsyncDisposable
         {
             if (_closed || _actors.Count == _maxBindings || _actors.ContainsKey(unit) || _actors.Values.Any(b => b.Life == life))
                 throw new GoActorProtocolException("World facts actor binding capacity/occupancy");
-            _actors.Add(unit, new(unit, unit.ObjId, life));
+            var binding = new ActorBinding(unit, unit.ObjId, life);
+            _actors.Add(unit, binding);
+            _observationActors?.Enqueue(binding);
         }
     }
 
@@ -265,6 +274,6 @@ public sealed class GoWorldThreatFactsWorldBridge : IAsyncDisposable
         foreach (var source in sources)
             if (!source.Source.DetachAuthority(source.RegisteredStream, bridgeDeprovisioned: true))
                 throw new InvalidOperationException("Source stream changed before its authority could be detached");
-        lock (_gate) { _sources.Clear(); _actors.Clear(); }
+        lock (_gate) { _sources.Clear(); _actors.Clear(); _observationActors?.Clear(); }
     }
 }

@@ -14,7 +14,7 @@ public sealed partial class GoPrivateActorDirectory
 {
     private IGoWorldDirectOwner DirectOwner(GoPrivateAssignment ticket)
     {
-        if (ticket.Profile is not (GoActorProfile.WorldDirectV2 or GoActorProfile.WorldThreatFactsV3)) throw new GoActorProtocolException("queued actor operations require V2/V3 assignment");
+        if (ticket.Profile is not (GoActorProfile.WorldDirectV2 or GoActorProfile.WorldThreatFactsV3 or GoActorProfile.WorldStateV4)) throw new GoActorProtocolException("queued actor operations require V2/V3/V4 assignment");
         return (IGoWorldDirectOwner)Find(ticket, true);
     }
     public Task<GoPrivateActorCompletion> BeginAsync(GoPrivateAssignment ticket, GoActorKind kind, uint id, byte[] body, GoActorStatContext stats)

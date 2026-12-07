@@ -458,7 +458,7 @@
   "updated": "2026-12-07",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 62,
+    "accepted_increment": 63,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -888,6 +888,24 @@
     "world_threat_facts_paid_quest_XP_loot_fixture_accepted": false,
     "world_threat_facts_AI_or_target_accepted": false,
     "world_threat_facts_long_running_operation_accepted": false,
-    "world_threat_facts_functional_zone_memory_saving_measured": false
+    "world_threat_facts_functional_zone_memory_saving_measured": false,
+    "actor_observation_profile": "actor-observation-lab.v1.md",
+    "actor_observation_Game_capture_profile": "game-actor-observation-lab.v1.md",
+    "actor_observation_CSharp_profile": "go-actor-observation-frontend-lab.v1.md",
+    "actor_observation_module_focal_tests": 154,
+    "actor_observation_registered_fuzz_targets": 81,
+    "actor_observation_Game_capture_checks_historical": 79,
+    "actor_observation_Game_inline_scratch_delta_checks": 20,
+    "actor_observation_CSharp_controlled_checks": 155,
+    "actor_observation_original_Game_to_Go_checks": 24,
+    "actor_observation_original_samples": 8,
+    "actor_observation_original_replays": 1,
+    "actor_observation_existing_live_entry_inline_bytes_amd64": 64,
+    "actor_observation_capture_scratch_allocation_delta_bytes_per_call_fixture": 536,
+    "actor_observation_capture_allocations_are_Zone_RSS": false,
+    "actor_observation_latest_sample_is_freshness_lease": false,
+    "actor_observation_AI_target_perception_accepted": false,
+    "actor_observation_Program_registration_enabled": false,
+    "actor_observation_functional_zone_memory_saving_measured": false
   }
 }

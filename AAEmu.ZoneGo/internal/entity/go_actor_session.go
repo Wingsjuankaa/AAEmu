@@ -31,16 +31,18 @@ type GoNPCPresence struct {
 }
 
 type GoActorView struct {
-	Ref     GoActorRef
-	Context wire.GoActorContext
-	Player  wire.UnitStatePlayer
-	NPC     GoNPCPresence
+	Ref         GoActorRef
+	Context     wire.GoActorContext
+	Player      wire.UnitStatePlayer
+	NPC         GoNPCPresence
+	Observation GoActorObservationView `json:",omitzero"`
 }
 
 type GoActorSessionSummary struct {
 	Epoch, LastWorldToken, LastGeneration uint64
 	Pending, Players, NPCs                int
 	Closed                                bool
+	Observed                              int `json:",omitzero"`
 }
 
 // GoActorSession is owned by one receive loop after the private Hello ACK.
@@ -105,6 +107,9 @@ func (s *GoActorSession) Summary() GoActorSessionSummary {
 	}
 	r := GoActorSessionSummary{Epoch: s.owner.Epoch, LastWorldToken: s.lastToken, LastGeneration: s.generation, Pending: len(s.pending), Closed: s.closed}
 	for _, a := range s.live {
+		if a.Observation.WorldStateRevision != 0 {
+			r.Observed++
+		}
 		if a.Ref.Kind == wire.GoActorCharacter {
 			r.Players++
 		} else {

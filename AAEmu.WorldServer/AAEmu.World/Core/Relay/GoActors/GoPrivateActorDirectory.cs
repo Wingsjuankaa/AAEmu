@@ -50,7 +50,7 @@ public sealed partial class GoPrivateActorDirectory
             throw new GoActorProtocolException("private assignment/epoch domain");
         _identity = Interlocked.Increment(ref _lastDirectory);
         if (_identity <= 0) throw new GoActorProtocolException("directory identity exhausted");
-        if (profile is not (GoActorProfile.ActorV1 or GoActorProfile.WorldDirectV2 or GoActorProfile.WorldThreatFactsV3)) throw new GoActorProtocolException("unknown directory profile");
+        if (profile is not (GoActorProfile.ActorV1 or GoActorProfile.WorldDirectV2 or GoActorProfile.WorldThreatFactsV3 or GoActorProfile.WorldStateV4)) throw new GoActorProtocolException("unknown directory profile");
         Profile = profile; _nextEpoch = firstEpoch;
         foreach (var key in _allowed) _ready.Add(key, NewReady());
     }
