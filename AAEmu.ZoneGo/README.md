@@ -20,9 +20,17 @@ fábrica original de NPCs, un único store operativo por asignación y retiro po
 vida. Su entrega66 pasó177 pruebas Go y223 comprobaciones conectadas.
 El [perfil H5 de acciones por vida](../Docs/ZoneGo/go-zone-actions-probe-lab.v1.md)
 añade movimiento WORLD, stop/idle, fanout original y retirada al mismo owner.
-La validación actual pasa203 pruebas Go y316 comprobaciones SDK (incluidas159
+La entrega67 pasó203 pruebas Go y316 comprobaciones SDK (incluidas159
 de wire), con diez modos negativos. No activa AI, población completa ni operación
 productiva, y todavía no acredita ahorro de RAM de una Zone funcional.
+La [captura periódica por owner](../Docs/ZoneGo/world-capture-schedule-probe-lab.v1.md)
+ya coalesce capturas, respeta Stop/Drain/Dispose y comprueba gates World de
+inmovilización, controller, modelo/stance y velocidad. La
+[visita de observaciones](../Docs/ZoneGo/npc-observation-scan-lab.v1.md) usa slots
+existentes y presupuesto explícito. Son prerrequisitos: todavía no ejecutan
+la escena autónoma. La siguiente prioridad es unir un NPC, un jugador y un
+obstáculo real, con detección, persecución, ataque World/Game y regreso, según
+[el mandato vigente](../Docs/AA10ZoneGoRoadmap_es.md#prioridad-funcional-vigente--decisión-del-usuario-2026-12-07).
 La [optimización del espacio de búsqueda](../Docs/ZoneGo/navigation-query-cost.v1.md)
 reduce asignaciones temporales del planificador y conserva las rutas medidas.
 

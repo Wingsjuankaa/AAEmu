@@ -102,6 +102,8 @@ type Owner struct {
 	actionPending       pendingAction
 	actionLast          wire.ZoneActionAck
 	actionLastValid     bool
+	visitCursor         int           // One scalar per owner; slot order is not life identity.
+	nextExpiry          time.Duration // Cached lower bound; stale completed deadlines are safe.
 }
 
 func New(o Options) (*Owner, error) {
@@ -158,6 +160,7 @@ func (o *Owner) Close() {
 	o.engine.Close()
 	clear(o.births)
 	clear(o.contexts)
+	o.nextExpiry = 0
 	o.held = 0
 	o.boot = nil
 }
@@ -187,19 +190,42 @@ func (o *Owner) check(t Ticket, now time.Duration) error {
 		o.Close()
 		return fmt.Errorf("%w: action timeout", ErrOwner)
 	}
+	if o.nextExpiry == 0 || now < o.nextExpiry {
+		return nil
+	}
+	// Completion/removal can leave an obsolete EARLIER cached deadline. Only
+	// when that bound is reached do we scan/recompute; the cache can never hide
+	// a real earlier deadline. Normal frame/tick checks do not scan every slot.
+	next := time.Duration(0)
+	remember := func(deadline time.Duration) {
+		if next == 0 || deadline < next {
+			next = deadline
+		}
+	}
 	for _, b := range o.births {
-		if b.active && now >= b.deadline {
+		if !b.active {
+			continue
+		}
+		if now >= b.deadline {
 			o.Close()
 			return fmt.Errorf("%w: birth timeout", ErrOwner)
 		}
+		remember(b.deadline)
 	}
 	for _, deadline := range o.contexts {
 		if now >= deadline {
 			o.Close()
 			return fmt.Errorf("%w: context timeout", ErrOwner)
 		}
+		remember(deadline)
 	}
+	o.nextExpiry = next
 	return nil
+}
+func (o *Owner) rememberExpiry(deadline time.Duration) {
+	if o.nextExpiry == 0 || deadline < o.nextExpiry {
+		o.nextExpiry = deadline
+	}
 }
 func (o *Owner) Expire(t Ticket, now time.Duration) error { return o.check(t, now) }
 func (o *Owner) RequestBirth(t Ticket, slot int, now time.Duration) (wire.Frame, error) {
@@ -228,6 +254,7 @@ func (o *Owner) RequestBirth(t Ticket, slot int, now time.Duration) (wire.Frame,
 		}
 	}
 	o.births[slot] = birth{active: true, deadline: now + o.timeout, echo: sha256.Sum256(frame.Body)}
+	o.rememberExpiry(o.births[slot].deadline)
 	return frame, nil
 }
 func (o *Owner) Handle(t Ticket, side Side, frame wire.Frame, now time.Duration) (step Step, err error) {
@@ -325,6 +352,7 @@ func (o *Owner) Handle(t Ticket, side Side, frame wire.Frame, now time.Duration)
 		if c.Operation == wire.GoActorBegin {
 			if _, ok := o.contexts[c.ID]; !ok {
 				o.contexts[c.ID] = now + o.timeout
+				o.rememberExpiry(o.contexts[c.ID])
 			}
 		}
 		if c.Operation == wire.GoActorRetire {

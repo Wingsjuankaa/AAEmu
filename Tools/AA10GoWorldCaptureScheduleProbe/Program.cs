@@ -1,0 +1,187 @@
+using System.Diagnostics;
+using System.Net;
+using System.Text.Json;
+using AAEmu.Commons.Network;
+using AAEmu.Commons.Network.Core;
+using AAEmu.Game.Models.Game.NPChar;
+using AAEmu.Game.Models.Game.World;
+using AAEmu.World.Core.Network;
+using AAEmu.World.Core.Relay.GoActors;
+using AAEmu.World.Core.Zone;
+
+static partial class Probe
+{
+    static int checks;
+    static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+    static void Check(bool ok, string why) { if (!ok) throw new Exception(why); checks++; }
+    static void Save(string path, object value) => File.WriteAllText(path, JsonSerializer.Serialize(value, Json));
+    static async Task Until(Func<bool> predicate, string why)
+    {
+        var timer = Stopwatch.StartNew();
+        while (!predicate()) { if (timer.Elapsed > TimeSpan.FromSeconds(6)) throw new TimeoutException(why); await Task.Delay(5); }
+        checks++;
+    }
+    static void Reject<T>(Action action, string why) where T : Exception
+    { try { action(); } catch (T) { checks++; return; } throw new Exception(why); }
+    static GoActorEndpoint Endpoint(uint instance) => new(129, instance);
+    static GoZoneBackendMapping Mapping(uint instance) => new(129, instance, instance, instance, 129, instance);
+    static readonly GoZoneWorldCaptureOptions Options = new(TimeSpan.FromMilliseconds(80), 1, TimeSpan.FromSeconds(3));
+    readonly record struct Birth(uint Id, GoWorldDirectLifeHandle Life, JsonElement GoReference);
+
+    sealed class Scene : IAsyncDisposable
+    {
+        internal readonly RuntimeGameFixtures.Context Data = RuntimeGameFixtures.Initialize();
+        internal readonly FixtureWorldDispatcher World = new();
+        internal readonly GoPrivateActorDirectory Directory = new([Endpoint(7), Endpoint(8)], 68000, GoActorProfile.WorldActionsV5);
+        internal readonly Dictionary<GoZoneBackendKey, GoZoneBackendReservation> Reservations = [];
+        internal readonly List<GoZoneWorldCaptureSchedule> Schedules = [];
+        internal readonly List<object> Observations = [];
+        internal readonly List<object> Controls = [];
+        internal readonly HashSet<GoZoneWorldCaptureSchedule> ExpectedFaults = [];
+        internal TaskCompletionSource<bool>? DispatchBlock;
+        internal TaskCompletionSource<bool>? DispatchEntered;
+        internal TaskCompletionSource<bool>? DispatchRelease;
+        internal uint DispatchTarget = 7;
+        internal readonly string Output;
+        internal GoPrivateActorNetwork Network = null!;
+        internal GoZoneBackendRegistry Registry = null!;
+        internal GoZoneBackendProtocolHandler Handler = null!;
+        internal Server NormalServer = null!;
+        internal ActionsTcpProxy Normal = null!, Actor = null!;
+        internal RuntimeWorkerProcess Worker = null!;
+        bool workerDisposed;
+        internal GoZoneBackendOwner First = null!, Second = null!;
+
+        internal Scene(string output) { Output = output; System.IO.Directory.CreateDirectory(output); }
+        internal async Task Open(string binary, int seconds)
+        {
+            Network = new(IPAddress.Loopback, 38412, Directory, new() {
+                ActorCapacity = 2, HelloTimeout = TimeSpan.FromSeconds(5), ReceiptTimeout = TimeSpan.FromSeconds(5), ActionTimeout = TimeSpan.FromSeconds(5) });
+            Network.Start();
+            Registry = new(ZoneSession.Instance);
+            foreach (var world in new[] { Data.First, Data.Second })
+                Reservations[new(129, world.Id)] = Registry.Reserve(new(129, world.Id), world, Mapping(world.Id), a => DispatchProvisioned(world.Id, a), new(Capacity: 2, MaxRows: 8));
+            Handler = new(Registry, (_, key) => Reservations[key]);
+            NormalServer = Handler.CreateServer(IPAddress.Loopback, 38410); NormalServer.Start();
+            Normal = new(38411, 38410, "normal"); Normal.Start(); Actor = new(38413, 38412, "actor"); Actor.Start();
+            var config = Path.Combine(Output, "runtime-capture.json");
+            var spawn = new { spawner_id = 100200u, spawner_type = 9075u, template_id = RuntimeGameFixtures.TemplateId,
+                scale = 1.25f, x = -64.125f, y = 456.5f, z = 78.125f };
+            Save(config, new { profile = "go-zone-actions-lab-v1", normal_endpoint = "127.0.0.1:38411", actor_endpoint = "127.0.0.1:38413",
+                handshake_timeout_ms = 5000, write_timeout_ms = 2000, read_timeout_ms = 60000, birth_timeout_ms = 5000,
+                action_timeout_ms = 5000, max_held_bytes = 16384,
+                world_threat_facts_limits = new { max_owners = 4, max_rows_per_owner = 8, max_relations = 16 },
+                catalog = new { path = "/catalog.zgpack", sha256 = "62cc7387c641d78ba2676d0aadda65471494ee1b5ebedf0652738bb3ea5a8485" },
+                zones = new uint[] { 7, 8 }.Select(i => new { owner_zone_id = 129, normal_instance_id = i, actor_instance_id = i,
+                    runtime_world_id = i, transform_instance_id = i, spatial_zone_id = 129, world_spawn_route_instance_id = i,
+                    capacity = 2, expected_npc_spawns = new[] { spawn, spawn } }).ToArray() });
+            Worker = new(binary, config, Output, seconds);
+            First = await Bind(7); Second = await Bind(8);
+        }
+        internal async Task<GoZoneBackendOwner> Bind(uint instance)
+        {
+            await Worker.WaitFor("runtime_transports_ready", instance);
+            ZoneConnection? exact = null;
+            await Until(() => {
+                var candidates = NormalServer.GetSessions().Select(s => Handler.TryGetConnection(s, out var c) ? c : null)
+                    .Where(c => c != null && c.ZoneId == 129 && c.InstanceId == instance && c.State == ZoneConnectionState.Joined).ToArray();
+                if (candidates.Length != 1) return false; exact = candidates[0];
+                return ReferenceEquals(ZoneSession.Instance.GetJoinedByZoneInstance(129, instance), exact);
+            }, "original exact joined connection before capture bind");
+            var assignment = await Directory.WaitForAssignmentAsync(Endpoint(instance)).WaitAsync(TimeSpan.FromSeconds(5));
+            var owner = Registry.Bind(Reservations[new(129, instance)], exact!, Directory, assignment);
+            await Control(owner.Ticket.Activation);
+            await Worker.WaitFor("owner_activated", instance);
+            await Worker.WaitWhere(e => e.GetProperty("kind").GetString() == "bootstrap" && e.GetProperty("normal_instance_id").GetUInt32() == instance &&
+                e.GetProperty("summary").GetProperty("Bootstrap").GetProperty("complete").GetBoolean(), "original bootstrap completes");
+            return owner;
+        }
+        internal async Task RestartWorker(string binary)
+        {
+            await Worker.DisposeAsync(); // Preserve first JSONL before replacing the process reference.
+            workerDisposed = true;
+            await Until(() => ZoneSession.Instance.GetJoinedByZoneInstance(129, 7) == null &&
+                ZoneSession.Instance.GetJoinedByZoneInstance(129, 8) == null, "old exact normal indices removed before new peer");
+            foreach (var world in new[] { Data.First, Data.Second })
+                Reservations[new(129, world.Id)] = Registry.Reserve(new(129, world.Id), world, Mapping(world.Id), a => DispatchProvisioned(world.Id, a), new(Capacity: 2, MaxRows: 8));
+            var next = Path.Combine(Output, "new-ticket-worker"); System.IO.Directory.CreateDirectory(next);
+            Worker = new(binary, Path.Combine(Output, "runtime-capture.json"), next, 4);
+            workerDisposed = false;
+            First = await Bind(7); Second = await Bind(8);
+        }
+        internal Task Control(object value) { Controls.Add(value); return Worker.Control(value); }
+        async Task DispatchProvisioned(uint runtime, Action action)
+        {
+            var block = runtime == DispatchTarget ? Interlocked.Exchange(ref DispatchBlock, null) : null;
+            if (block != null) { DispatchEntered!.TrySetResult(true); await block.Task; }
+            await World.Dispatch(action);
+        }
+        internal async Task<Birth> Spawn(GoZoneBackendOwner owner, int slot, int occurrence)
+        {
+            var raw = JsonSerializer.SerializeToElement(owner.Ticket.Activation);
+            var command = raw.EnumerateObject().ToDictionary(p => p.Name, p => (object?)p.Value.Clone());
+            command["command"] = "request_birth"; command["slot"] = slot; await Control(command);
+            var e = await Worker.WaitFor("birth_committed", owner.Ticket.Key.JoinInstanceId, occurrence);
+            var reference = e.GetProperty("actor").GetProperty("Actor").GetProperty("Ref").Clone(); var id = reference.GetProperty("ID").GetUInt32();
+            await Until(() => owner.TryGetNpc(id, out _, out _), "factory birth available after actual receipt");
+            return await World.Read(() => {
+                Check(owner.TryGetNpc(id, out var npc, out var life) && ReferenceEquals(npc.ParentWorld.GetUnit(id), npc), "original factory/owner/index share one NPC");
+                Check(npc.ParentWorld.Id == owner.Ticket.Key.JoinInstanceId && npc.Transform.InstanceId == npc.ParentWorld.Id, "normal/runtime copies are positive exact IDs, no0 alias");
+                return new Birth(id, life, reference);
+            });
+        }
+        internal GoZoneWorldCaptureSchedule Start(GoZoneBackendOwner owner, GoZoneWorldCaptureOptions? options = null, TimeProvider? time = null)
+        { var schedule = owner.StartCaptureSchedule(owner.Ticket, options ?? Options, time); Schedules.Add(schedule); return schedule; }
+        internal int ObservationCount(uint instance) => Actor.Frames.Count(f => f.Opcode == GoActorObservationProtocolWire.ObservationOpcode &&
+            f.Direction == "world_to_go" && f.ObservedInstanceId == instance);
+        internal async Task Record(string phase)
+        {
+            var units = await World.Read(() => new[] { Data.First, Data.Second }.Select(w => new { runtime = w.Id,
+                units = w.GetAllUnits().OfType<Npc>().Select(n => new { n.ObjId, n.Hp, n.Mp,
+                    x = n.Transform.World.Position.X, y = n.Transform.World.Position.Y, z = n.Transform.World.Position.Z,
+                    n.GameActorLifeEnded }).ToArray() }).ToArray());
+            Observations.Add(new { phase, timestamp_ticks = Stopwatch.GetTimestamp(), timestamp_frequency = Stopwatch.Frequency, units,
+                first = First.Summary, second = Second.Summary, schedules = Schedules.Select(s => s.Summary).ToArray() });
+        }
+        internal async Task Finish(int exit)
+        {
+            await Worker.WaitForExit(exit, 20);
+            await Until(() => First.Summary.Closed && Second.Summary.Closed, "both owners terminal after current peer close");
+            await First.DrainAsync(); await Second.DrainAsync();
+            await World.Dispatch(() => Check(!Data.First.GetAllUnits().Any() && !Data.Second.GetAllUnits().Any(), "original cleanup removes all indexed NPCs"));
+        }
+        public async ValueTask DisposeAsync()
+        {
+            var failures = new List<Exception>();
+            DispatchRelease?.TrySetResult(true);
+            Normal?.Release(); Actor?.Release();
+            foreach (var s in Schedules) s.Stop();
+            try { First?.Revoke("capture fixture cleanup"); Second?.Revoke("capture fixture cleanup"); }
+            catch (Exception e) { failures.Add(e); }
+            foreach (var s in Schedules) try { await s.DisposeAsync(); } catch (Exception e) { if (!ExpectedFaults.Contains(s)) failures.Add(e); }
+            try { if (First != null) await First.DrainAsync(); if (Second != null) await Second.DrainAsync(); }
+            catch (Exception e) { failures.Add(e); }
+            Save(Path.Combine(Output, "world-observations.json"), Observations); Save(Path.Combine(Output, "controls.json"), Controls);
+            if (Actor != null) Save(Path.Combine(Output, "actor-frames.json"), Actor.Frames);
+            if (Normal != null) Save(Path.Combine(Output, "normal-frames.json"), Normal.Frames);
+            if (Worker != null && !workerDisposed) await Worker.DisposeAsync();
+            if (Registry != null) await Registry.DisposeAsync();
+            NormalServer?.Stop(); Network?.Stop();
+            if (Normal != null) await Normal.DisposeAsync(); if (Actor != null) await Actor.DisposeAsync(); World.Dispose();
+            if (failures.Count > 0) throw new AggregateException("capture fixture cleanup errors", failures);
+        }
+    }
+
+    static async Task<int> Main(string[] args)
+    {
+        if (args.Length is not (3 or 4)) throw new ArgumentException("production Go ELF, output directory, mode, optional eligibility DATA required");
+        if (Environment.GetEnvironmentVariable("AAEMU_ZONE_OBJID_HOLD_MS") != "0") throw new Exception("lab hold0 explicit; default60s not accepted");
+        System.IO.Directory.CreateDirectory(args[1]);
+        if (args[2] is "eligibility" or "stop-drain") await RunSupplement(args[0], args[1], args[2], args.Length == 4 ? args[3] : "");
+        else await Run(args[0], args[1], args[2]);
+        Save(Path.Combine(args[1], "result.json"), new { passed = true, mode = args[2], checks,
+            geometry_positive = "BlockedGeometry", autonomous_movement = false, synthetic_DATA129 = true,
+            gameplay_ready = false, no_manual_movement_control = true });
+        Console.WriteLine("PASS World capture producer " + args[2] + ": " + checks); return 0;
+    }
+}

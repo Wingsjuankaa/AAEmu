@@ -1,5 +1,15 @@
 # Ejecución autónoma en paralelo
 
+## Prioridad vigente del objetivo — 2026-12-07
+
+Por instrucción del usuario, ordenar el trabajo para cerrar primero la escena mínima integrada definida en [la prioridad funcional del roadmap](../AA10ZoneGoRoadmap_es.md#prioridad-funcional-vigente--decisión-del-usuario-2026-12-07): NPC, jugador y obstáculo sobre geometría real; detección, persecución, ataque y retorno. Mantener esta prioridad en el objetivo activo y checkpoints, sin reemplazar el alcance global de la migración.
+
+Cada asignación debe identificar el paso que desbloquea, el bloqueo exacto y su prueba de aceptación. Distribuir sólo frentes que resuelvan esos bloqueos o un riesgo esencial demostrado. Posponer mejoras, generalizaciones y compatibilidad experimental ajenas al recorrido salvo justificación explícita. Mantener las pruebas esenciales y reutilizar evidencia válida; los informes de avance deben describir comportamiento integrado, bloqueo pendiente y siguiente acción, además de las verificaciones pertinentes.
+
+**Restricción de eficiencia aclarada por el usuario, 2026-12-07:** esta prioridad debe reordenar el trabajo existente para reducir desvíos, sin añadir una fase previa ni reiniciar lo validado. Continuar desde los componentes actuales; no reconstruir infraestructura, abrir otro harness ni repetir pruebas vigentes sólo por el cambio de foco. Incorporar planificación y seguimiento a los checkpoints ya usados, sin nuevos informes o ceremonias. Toda tarea adicional debe resolver un bloqueo concreto del recorrido o un riesgo esencial demostrado; conservar las verificaciones necesarias cuando cambien fuentes o aparezcan fallos. Evaluar el beneficio por comportamiento integrado validado por unidad de tiempo, sin prometer aceleración antes de medirla.
+
+## Política de ejecución y antecedentes
+
 Autorización del usuario: 2026-12-06, durante la ejecución activa. Se conserva
 íntegro el objetivo de reconstruir y validar las Zones en Go para Linux/Docker,
 con todas las fases, compatibilidad, mecánicas, arreglos propios, mediciones y

@@ -170,6 +170,8 @@ public sealed partial class GoZoneBackendOwner
                 catch (InvalidOperationException) { return; } // Unsupported physical state, finite response pose already captured.
                 var baseline = GoZoneActionProtocolWire.BaselineDigest(Ticket.ActorAssignment.Epoch, Ticket.ActorAssignment.Endpoint, request.Life, request.BaselineRevision, sample);
                 if (baseline != request.BaselineDigest) return;
+                try { if (!AutonomousMovementAllowed(npc, request.Move)) return; }
+                catch (InvalidOperationException) { return; } // Unsupported fresh autonomous state; manual owner never captures these getters.
                 ValidateActionUnit(birth, npc);
                 MovementRelay.ApplyExactWorldUnitMove(npc, request.Move, status =>
                 {

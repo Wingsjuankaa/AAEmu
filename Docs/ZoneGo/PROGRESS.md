@@ -2391,6 +2391,63 @@ no acepta el hold normal60s, todos los interleavings, cliente retail ni schedule
 productivo. Continúan abiertos AI, integración con población/geometría y el
 A/B funcional de RAM/CPU. El objetivo completo sigue en progreso.
 
+## Incremento68: captura periódica y gates de movimiento para la escena integrada
+
+Comportamiento conectado demostrado: World captura los NPC de la fábrica
+original en dos copias, entrega sus observaciones al mismo store Go y agrupa
+llamadas concurrentes sin una cola de vencimientos. Stop/Drain reúne el trabajo
+real pendiente; Dispose libera exactamente su inscripción. Timeout, pérdida de
+peer y callbacks viejos conservan la vida y el cierre de la asignación correcta.
+El [dossier de ejecución](world-capture-schedule-probe-lab.v1.md) distingue los
+158 checks del productor, los25 de Stop+Drain sin Dispose y los87 de elegibilidad.
+Estos últimos incluyen70 del helper, no87+70. El agregado del SDK intermedio
+falló después de completar StopDrain; no se presenta entero como aprobado.
+
+La policy World rechaza modelo/stance ausentes, Root, modificador de velocidad
+distinto de1 y controlador Running. Rechaza tanto Move como Stop sin cambiar
+pose ni forzar idle. Los positivos de esta policy son acciones directas World
+sin desplazamiento, con getters, buffs, bonus y controller originales. No prueban
+persecución ni peticiones H5 de acción por TCP. La fixture inicial omitía el cache
+BuffGameData; se corrigió cargando tres tablas DATA vacías con Load/PostLoad
+originales y conservando por separado errores primarios y de limpieza.
+
+Go ya puede [visitar sus slots y observaciones existentes](npc-observation-scan-lab.v1.md)
+con presupuesto y cursor estables. El guard de plazos usa una cota conservadora
+cacheada; su recomputación sigue siendo O(slots+contextos). No se añade otro
+almacén de actores ni estado por NPC. Pasan207 pruebas Go, vet y build Linux;
+84 fuzzers permanecen registrados, sin repetir campañas ni sumar los111 tests
+focales previos a ese207. Las fuentes productivas C# son idénticas en los tres
+pases. Los registros crudos permiten contrastar37 observaciones/ACK del productor
+y12 de los suplementos; los ACK retenidos prueban emisión Go, no recepción World.
+
+Bloqueo del recorrido completo: aún faltan la admisión de geometría de la ruta,
+el jugador y su target por vida en este owner, la locomoción en combate, el
+ataque World y el retorno integrado. La prioridad vigente del usuario es cerrar
+esa escena antes de generalizaciones u optimizaciones adicionales. La investigación
+acotada encontró un NPC existente8172 frente a la puerta real sol_villgate01:
+la línea hacia una posición provisional del jugador corta un triángulo físico.
+Una consulta al navmesh original ofrece un detour de26,344m y muestras de terreno
+para sus23 puntos; esto no admite el corredor, sus alturas intermedias ni el
+volumen del NPC. El jugador necesita una altura fundada en el terreno.
+
+Siguiente acción: cerrar ese corredor y su regreso contra todas las referencias
+físicas relevantes, y conectar detección/persecución/ataque sobre las mismas
+vidas y autoridad World. El inventario ya identifica un gate necesario: la
+policy actual sólo admite nonbattle, mientras el original usa flags InCombat.
+También Skill.Use omite el range check para NPC bajo ZoneAuthority; el ataque
+necesitará un guard World explícito basado en las reglas y datos originales.
+El NPC8172 aplica además el buff pasivo3590 desde su fábrica: entre sus
+modificadores figura MoveSpeedMul+300. No puede usarse una plantilla sin esos
+buffs para eludir el requisito actual de multiplicador1. La escena necesita
+transportar y validar su velocidad fresca junto con stance y estado de combate;
+el valor final debe medirse con todas sus dependencias originales cargadas.
+No se fuerza un estado fuera de combate ni se usa daño directo para ocultarlo.
+
+La prioridad queda conservada en roadmap, política del backlog y checkpoint de
+continuidad. El objetivo global permanece activo: no hay escena autónoma aceptada,
+ZoneLoaded, operación de Zones de jugadores ni medición de RAM funcional equivalente.
+Se mantienen las58 fuentes ajenas y el CI remoto deshabilitado.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

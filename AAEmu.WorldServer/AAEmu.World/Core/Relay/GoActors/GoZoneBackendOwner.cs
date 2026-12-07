@@ -248,20 +248,17 @@ public sealed partial class GoZoneBackendOwner
         // uses RetireNpcAsync(ticket, exactNpc, life); no ID lookup occurs here.
         throw new InvalidOperationException("Combined backend rejects ID-only normal removal until a life-aware envelope exists");
     }
-    public Task PumpWorldAsync(int maxActors = 16)
+    private async Task PumpWorldCoreAsync(int maxActors)
     {
-        if (maxActors is < 1 or > 10000) throw new ArgumentOutOfRangeException(nameof(maxActors));
-        return Enqueue(async () =>
-        {
-            RequireCurrent();
-            Task? facts = null;
-            await _reservation.DispatchWorld(() => { RequireCurrent(); facts = _bridge.PumpAsync(maxActors); }).ConfigureAwait(false);
-            await facts!.ConfigureAwait(false);
-            Task? observations = null;
-            await _reservation.DispatchWorld(() => { RequireCurrent(); observations = _bridge.PumpObservationsAsync(maxActors); }).ConfigureAwait(false);
-            await observations!.ConfigureAwait(false);
-            if (_bridge.Summary.Closed) throw new InvalidOperationException("Backend World bridge failed");
-        });
+        RequireCurrent();
+        Task? facts = null;
+        await _reservation.DispatchWorld(() => { RequireCurrent(); facts = _bridge.PumpAsync(maxActors); }).ConfigureAwait(false);
+        await facts!.ConfigureAwait(false);
+        Task? observations = null;
+        await _reservation.DispatchWorld(() => { RequireCurrent(); observations = _bridge.PumpObservationsAsync(maxActors); }).ConfigureAwait(false);
+        await observations!.ConfigureAwait(false);
+        RequireCurrent(); // Revocation while awaiting ACK must not publish a healthy pump.
+        if (_bridge.Summary.Closed) throw new InvalidOperationException("Backend World bridge failed");
     }
     private void DeleteAndRelease(Birth birth)
     {
@@ -326,6 +323,7 @@ public sealed partial class GoZoneBackendOwner
             Attempt(() => _registry.Revoke(_reservation));
             Attempt(() => subscription?.Dispose());
             Attempt(DisposeActionHandler);
+            Attempt(StopCaptureSchedule);
             Attempt(_stop.Cancel);
             Attempt(() => _bridge.Close(reason));
             Attempt(() => _directory.MarkWorldThreatUnsynced(Ticket.ActorAssignment, reason));
@@ -349,6 +347,11 @@ public sealed partial class GoZoneBackendOwner
     {
         // FIFO follows every admitted World operation. Directory close wakes
         // blocked ACK waits first. No ACK is needed for local World teardown.
+        // Every admitted pump precedes this FIFO item. Its public completion is
+        // terminal before its Work returns, so the schedule cannot wait on this
+        // cleanup through its pump. Observe the producer before releasing Units.
+        try { await DrainCaptureScheduleAsync().ConfigureAwait(false); }
+        catch { /* Producer faults already revoke this owner; local cleanup must continue. */ }
         try { await _bridge.DrainAsync().ConfigureAwait(false); }
         catch { /* Terminal transport failure does not prevent exact local World cleanup. */ }
         Birth[] births; lock (_gate) births = _births.Values.ToArray();

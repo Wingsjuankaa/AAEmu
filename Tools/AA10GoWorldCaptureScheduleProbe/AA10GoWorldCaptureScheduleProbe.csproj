@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><UseAppHost>false</UseAppHost></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../AAEmu.WorldServer/AAEmu.World/AAEmu.World.csproj" />
+    <ProjectReference Include="../../AAEmu.Game/AAEmu.Game.csproj" />
+    <Compile Include="../AA10GoZoneRuntimeProbe/RuntimeGameFixtures.cs" Link="Accepted66/RuntimeGameFixtures.cs" />
+    <Compile Include="../AA10GoZoneRuntimeProbe/FixtureWorldDispatcher.cs" Link="Accepted66/FixtureWorldDispatcher.cs" />
+    <Compile Include="../AA10GoZoneRuntimeProbe/RuntimeWorkerProcess.cs" Link="Accepted66/RuntimeWorkerProcess.cs" />
+    <Compile Include="../AA10GoWorldDirectMirrorProbe/OriginalGameFixtures.cs" Link="Accepted62/OriginalGameFixtures.cs" />
+    <Compile Include="../AA10GoZoneActionsProbe/ActionsTcpProxy.cs" Link="Accepted67/ActionsTcpProxy.cs" />
+  </ItemGroup>
+</Project>
