@@ -29,7 +29,8 @@
       "coordinator": 1,
       "maximum_auxiliary_agents": 3,
       "coordination_ref": "parallel-execution.v1.md",
-      "review": "Informe único tras una hora; medir resultados y no asumir una aceleración porcentual."
+      "review": "Informe único tras una hora; medir resultados y no asumir una aceleración porcentual.",
+      "priority": "Aumentar puntos terminados, integrados y validados por hora; distinguir cadencia de entregas de duración de herramientas y conservar complejidad y alcance en la comparación."
     }
   },
   "tasks": [

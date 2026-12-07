@@ -175,6 +175,14 @@ bootstrap; la construcción vigente usa Go 1.27.4, comprobado en la
 [lista oficial de versiones](https://go.dev/dl/?mode=json). No se confunde la
 versión mínima del módulo con el toolchain efectivo registrado en cada ejecución.
 
+Los inspectores `cgf-inspector` y `physical-inspector` leen contenedores CGF
+744/745 y el perfil documentado de streams físicos. Comparten buffers privados
+inmutables y devuelven valores o copias; no registran colliders en el worker.
+`python Scripts/RunAa10ZoneGoCompiledAssetsProof.py` construye las dos imágenes
+y coteja seis inputs originales en contenedores sin red ni privilegios.
+Véanse [CGF](../Docs/ZoneGo/portable-cgf-container.v1.md) y
+[STREAM físico](../Docs/ZoneGo/portable-physical-blob.v1.md) para sus límites.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.

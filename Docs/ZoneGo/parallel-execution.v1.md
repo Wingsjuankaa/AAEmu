@@ -22,12 +22,28 @@ presionan CPU, RAM o discos; compartir datos de sólo lectura y evitar copias
 completas. Las dependencias reales mantienen su orden: confirmar un contrato,
 implementar lo confirmado y validar la integración antes de desplegar.
 
+Tras medir Docker con 31,22 GiB totales, 14,44 GiB de uso reportado y 32 CPU,
+se permiten hasta dos consultas Ghidra simultáneas de sólo lectura sobre índices
+distintos, cada una limitada a 2 CPU/3 GiB. Las importaciones y los escritores
+siguen siendo seriales. Mantener un dueño por índice/helper y avisar al liberar
+un slot; no editar Java mientras otro export comprueba sus hashes. Reducir a
+una consulta si la memoria o CPU observadas dejan de sostener ese margen.
+
 La revisión solicitada tras una hora compara el estado con
 `artifacts/zonego/parallel-hour/baseline.json`: cambios terminados, pruebas,
 hallazgos nativos, trabajo pendiente y recursos medidos. No inventar porcentajes
 de aceleración ni confundir asignaciones/recolección con ahorro de una Zone
 funcional equivalente. La revisión es única; el objetivo autónomo sigue activo
 si no está logrado o el usuario no lo ha pausado.
+
+Prioridad aclarada por el usuario el 2026-12-06: aumentar los puntos terminados
+y validados por unidad de tiempo. Distribuir frentes independientes y medir
+cadencia de entregas aceptadas, manteniendo el alcance y sus comprobaciones.
+Registrar por separado tiempo de desarrollo y esperas/ejecución de herramientas;
+la duración de una batería de tests no mide por sí sola esa cadencia. Para la
+revisión horaria se observaron un incremento publicado en la hora previa y
+tres en la hora siguiente; sus complejidades difieren, por lo que ese conteo
+describe entregas y no una aceleración porcentual del modelo.
 
 Primera ronda: el coordinador corrige e integra el tipo de navegación de 16 bits
 confirmado en el original. `native_navigation_rules` tiene el uso exclusivo del

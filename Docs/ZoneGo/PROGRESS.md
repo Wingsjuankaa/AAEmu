@@ -988,6 +988,39 @@ El origen operativo, MXCSR, selección/IDs y física continúan pendientes. Las
 32/36 etapas de pases anteriores conservan su alcance y sus archivos inmutables;
 estos checks focalizados no se presentan como otro pase general completo.
 
+## Incremento 33: lectores compartidos CGF y STREAM físico
+
+Se integran dos lectores Go independientes y sus CLI en imágenes `scratch`
+sin privilegios. CGF conserva un buffer privado verificado y un índice de ocho
+bytes por chunk; el lector físico conserva el stream y offsets fijos, sin
+expandir arrays de vértices, índices o materiales por instancia. Los límites
+adicionales del perfil portable están documentados y no se atribuyen al nativo.
+
+El cotejo completo pasó tres CGF (50 chunks, incluidos IDs con orden firmado,
+versiones raw y hashes de cada payload) y tres streams físicos: una caja y dos
+mallas. Cada inspector produjo la misma salida en dos procesos frescos y
+rechazó un SHA incorrecto. Pasaron tests/vet de todo el módulo, los nuevos
+fuzzers CGF/STREAM con 185.713/173.341 casos y 91 tests Python. Una ejecución
+inicial de tests con `/tmp` no ejecutable se corrigió; se conserva su fallo.
+Las revisiones cruzadas no dejaron bloqueos. No es otro pase general de 36
+etapas ni una medición de memoria de una Zone funcional.
+
+Contratos y límites: [CGF](portable-cgf-container.v1.md),
+[STREAM físico](portable-physical-blob.v1.md),
+[assets originales](native-physical-assets.v1.md) y
+[lector nativo](native-physical-geometry-reader.v1.md).
+También se cierran por evidencia las
+[propiedades del agente](native-navigation-agent-properties.v1.md) y su
+[productor de descriptor](native-navigation-agent-producer.v1.md);
+la procedencia de la escala sigue investigándose.
+
+La prueba reproducible es `python Scripts/RunAa10ZoneGoCompiledAssetsProof.py`.
+Construye y ejecuta todo en Linux Docker, reutilizando seis fixtures existentes;
+no copia clientes, índices ni runtime. Evidencia congelada bajo
+`artifacts/zonego/accepted-increment-33`. No cambia World ni los servicios.
+Quedan pendientes el vínculo Node/Mesh/STREAM, placements del mundo, materiales,
+registro de terreno y consultas de colisión; estos lectores no habilitan gameplay.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

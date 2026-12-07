@@ -13,6 +13,17 @@ RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sh
 RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zonepopulation ./cmd/zonepopulation
 RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zonecontrol ./cmd/zonecontrol
 RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zoneareas ./cmd/zoneareas
+RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zonecgf ./cmd/zonecgf && go build -trimpath -ldflags="-s -w" -o /out/zonephysical ./cmd/zonephysical
+
+FROM scratch AS cgf-inspector
+COPY --from=build /out/zonecgf /zonecgf
+USER 65532:65532
+ENTRYPOINT ["/zonecgf"]
+
+FROM scratch AS physical-inspector
+COPY --from=build /out/zonephysical /zonephysical
+USER 65532:65532
+ENTRYPOINT ["/zonephysical"]
 
 FROM scratch AS areas-inspector
 COPY --from=build /out/zoneareas /zoneareas
