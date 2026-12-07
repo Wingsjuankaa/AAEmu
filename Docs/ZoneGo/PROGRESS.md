@@ -1159,6 +1159,37 @@ se afirma paridad runtime universal: MXCSR/FTZ/DAZ permanecen sin observar.
 pase general de todos. World/worker/servicios siguen sin cambios; están fuera
 cache, costuras, materiales, transformaciones físicas y consultas de colisión.
 
+## Incremento 38: cobertura completa de referencias de una celda
+
+El plan de referencias comparte los owners de celda/placements y catálogo,
+con ocho bytes de resolución por nombre (184 bytes en esta celda), sin copiar
+payloads o streams por brush. Conserva referencias negativas y estados de
+modelo faltante/nombre no admitido. Los consumers originales probados usan el
+C-string en row*260+4; el prefijo de cuatro bytes permanece opaco, sin asumir0.
+El match de claves es byte-exacto; UTF8 y NUL acotado son gates portables.
+
+Pasan cuatro tests, vet, 135.211 casos fuzz y dos procesos CLI deterministas.
+La integración scratch de fuentes congeladas prueba el módulo y coteja todos
+los 181 registros, 23 nombres, hashes, bounds, matrices y referencias contra
+la celda original. El catálogo inicial cubre 24/116 brushes y deja 92 faltantes;
+los 65 decals se conservan separados. El gate estricto devuelve error con el
+JSON completo; dos negativos SHA fallan sin reporte parcial. No es readiness.
+[Perfil inicial](physical-scene-coverage.v1.md).
+
+Después del inventario se extrajeron una sola vez los 20 CGF faltantes,
+1.578.345 bytes, con footer/índices/MD5/SHA verificados. Se reutilizaron los tres
+anteriores sin copiar cliente, runtime o índices. Seis modelos pasan el binder
+existente y catorce muestran su motivo de rechazo. El pack adicional de nueve
+modelos, 283.377 bytes, conserva 276.834 bytes físicos originales y cubre
+65/116 brushes; quedan 51 huecos explícitos. No se ampliaron lectores para
+ocultarlos. [Prueba posterior](physical-scene-expanded-catalog.v1.md).
+
+Revisión independiente sin bloqueos y evidencia congelada en
+`artifacts/zonego/accepted-increment-38`. Hay 36 fuzzers registrados, no otro
+pase general de todos. El índice Git se compara por blobs con el snapshot
+compilado; los cambios Go posteriores sin stage de otros frentes no contaminan
+esta publicación. No cambian World/worker, colisión, poses o superficies runtime.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

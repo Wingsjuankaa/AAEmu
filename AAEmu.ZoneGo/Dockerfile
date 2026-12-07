@@ -19,6 +19,12 @@ RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sh
 RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zoneplacements ./cmd/zoneplacements
 RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zonephysicalpack ./cmd/zonephysicalpack
 RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zonenativeterrain ./cmd/zonenativeterrain
+RUN --mount=type=cache,id=aaemu10-zonego-gobuild,target=/root/.cache/go-build,sharing=locked go build -trimpath -ldflags="-s -w" -o /out/zonephysicalscene ./cmd/zonephysicalscene
+
+FROM scratch AS physical-scene-inspector
+COPY --from=build /out/zonephysicalscene /zonephysicalscene
+USER 65532:65532
+ENTRYPOINT ["/zonephysicalscene"]
 
 FROM scratch AS native-terrain-inspector
 COPY --from=build /out/zonenativeterrain /zonenativeterrain

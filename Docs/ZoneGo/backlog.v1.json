@@ -450,7 +450,7 @@
   "updated": "2026-12-06",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 37,
+    "accepted_increment": 38,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -458,6 +458,12 @@
       "compiled_cell_profile": "native-compiled-object-placement.v1.md",
       "placement_records_profile": "compiled-placement-records.v1.md",
       "physical_catalog_profile": "physical-model-catalog.v1.md",
+      "physical_scene_reference_profile": "physical-scene-coverage.v1.md",
+      "physical_scene_expanded_catalog_profile": "physical-scene-expanded-catalog.v1.md",
+      "retail_scene_brush_records": 116,
+      "retail_scene_three_model_catalogued_brushes": 24,
+      "retail_scene_nine_model_catalogued_brushes": 65,
+      "retail_scene_nine_model_missing_brushes": 51,
       "native_terrain_source_profile": "native-terrain-samples.v1.md",
       "native_terrain_derived_queries_verified": 6400,
       "native_terrain_nodes_verified": 341,

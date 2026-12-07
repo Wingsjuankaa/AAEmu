@@ -208,6 +208,14 @@ registra colisión. `RunAa10ZoneGoNativeTerrainProof.py` valida 6400 derivacione
 los streams completos y consultas CLI en una imagen con fuentes congeladas.
 Véase el [alcance](../Docs/ZoneGo/native-terrain-samples.v1.md).
 
+`physical-scene-inspector` enlaza las referencias archivadas de cada brush con
+claves exactas del catálogo, compartiendo celda y modelos. Su JSON recorre todos
+los nombres y registros e informa los faltantes. `--require-all-brush-models`
+conserva ese reporte y termina con error ante huecos; no es readiness de mundo.
+`RunAa10ZoneGoPhysicalSceneProof.py` coteja la celda completa sin montar CGF.
+Véanse [perfil inicial](../Docs/ZoneGo/physical-scene-coverage.v1.md) y
+[catálogo ampliado](../Docs/ZoneGo/physical-scene-expanded-catalog.v1.md).
+
 Los inspectores `cgf-inspector` y `physical-inspector` leen contenedores CGF
 744/745 y el perfil documentado de streams físicos. Comparten buffers privados
 inmutables y devuelven valores o copias; no registran colliders en el worker.
