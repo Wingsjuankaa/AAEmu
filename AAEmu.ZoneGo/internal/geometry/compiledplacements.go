@@ -60,10 +60,14 @@ type CompiledDecalPlacement struct {
 // 8-byte/record index. Unknown types and partial records fail the whole profile;
 // they are never skipped by a guessed size. Empty payloads are valid.
 func IndexCompiledPlacements(cell *CompiledObjectCell) (*CompiledPlacements, error) {
-	return indexCompiledPlacements(cell, false, false)
+	return indexCompiledPlacementsProfile(cell, false, false, false)
 }
 
 func indexCompiledPlacements(cell *CompiledObjectCell, permitVegetation, permitWaterRoad bool) (*CompiledPlacements, error) {
+	return indexCompiledPlacementsProfile(cell, permitVegetation, permitWaterRoad, false)
+}
+
+func indexCompiledPlacementsProfile(cell *CompiledObjectCell, permitVegetation, permitWaterRoad, permitVoxelArchive bool) (*CompiledPlacements, error) {
 	if cell == nil || len(cell.nodes) == 0 || len(cell.data) == 0 {
 		return nil, ErrCompiledPlacements
 	}
@@ -101,6 +105,15 @@ func indexCompiledPlacements(cell *CompiledObjectCell, permitVegetation, permitW
 					if err != nil {
 						return bad("truncated water/road header or point streams")
 					}
+				case CompiledPlacementVoxel, CompiledPlacementDistanceCloud:
+					if !permitVoxelArchive {
+						return bad("unsupported type")
+					}
+					var err error
+					size, err = compiledVoxelCloudRecordBytes(kind, body)
+					if err != nil {
+						return bad("invalid voxel/cloud archive version, header or block spans")
+					}
 				default:
 					return bad("unsupported type")
 				}
@@ -131,6 +144,11 @@ func indexCompiledPlacements(cell *CompiledObjectCell, permitVegetation, permitW
 					material := binary.LittleEndian.Uint32(raw[0x3b:]) & 0x00ffffff
 					if material >= cell.names[CompiledCellMaterials].count {
 						return bad("road material reference out of range")
+					}
+				} else if kind == CompiledPlacementDistanceCloud {
+					material := int32(binary.LittleEndian.Uint32(raw[0x4b:]))
+					if material >= 0 && uint32(material) >= cell.names[CompiledCellMaterials].count {
+						return bad("cloud material reference out of range")
 					}
 				}
 				if index != nil {
@@ -175,11 +193,15 @@ func (p *CompiledPlacements) Record(row int) (CompiledPlacementRecord, error) {
 		size = CompiledDecalRecordBytes
 	} else if kind == CompiledPlacementVegetation {
 		size = CompiledVegetationRecordBytes
-	} else if kind == CompiledPlacementWaterVolume || kind == CompiledPlacementRoad {
+	} else if kind == CompiledPlacementWaterVolume || kind == CompiledPlacementRoad || kind == CompiledPlacementVoxel || kind == CompiledPlacementDistanceCloud {
 		node := p.cell.nodes[i.node].offset
 		end := node + 33 + binary.LittleEndian.Uint32(p.cell.data[node+28:])
 		var err error
-		size, err = compiledWaterRoadRecordBytes(kind, p.cell.data[off:end])
+		if kind == CompiledPlacementVoxel || kind == CompiledPlacementDistanceCloud {
+			size, err = compiledVoxelCloudRecordBytes(kind, p.cell.data[off:end])
+		} else {
+			size, err = compiledWaterRoadRecordBytes(kind, p.cell.data[off:end])
+		}
 		if err != nil {
 			return CompiledPlacementRecord{}, err
 		}

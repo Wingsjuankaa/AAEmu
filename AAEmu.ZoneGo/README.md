@@ -336,6 +336,14 @@ tiene un perfil RNE puro y probado; todavía no aplica una tabla ni eventos AI.
 La [fuente XML de vegetación](../Docs/ZoneGo/vegetation-global-group-source.v1.md)
 está identificada; el binding de sus IDs con el vector nativo sigue pendiente.
 
+El [lector Voxel/Cloud](../Docs/ZoneGo/compiled-voxel-cloud-references.v1.md)
+añade vistas de cuerpo e iteradores de bloques que comparten el propietario.
+El [inventario archivado de main](../Docs/ZoneGo/open-world-voxel-archive-inventory.v1.md)
+ya pasa Python→Go en1.225/1.225celdas con370.906registros bajo SkipArchiveV5.
+`python Scripts/RunAa10ZoneGoVoxelCloudIntegrationProof.py` reproduce la
+integración de49pruebas; `RunAa10ZoneGoVoxelCloudProof.py` contrasta las fuentes.
+EOF completo no habilita el cargador voxel activo, colisión World ni AI.
+
 ## Almacenamiento y límites de alcance
 
 - Contexto Docker: sólo este módulo; nunca el cliente, bases retail o runtime.

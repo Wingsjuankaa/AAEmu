@@ -108,3 +108,28 @@ Manifiestos privados: mutation-v3 SHA
 mutation-v4 SHA
 `4d5ed3a38aab3e5d79a325c01443bc0316dfccd34a9601e57602c2d5be6d6628`.
 El objetivo de AI y combate funcional permanece abierto.
+
+## Incremento 54: gates de fila y efectos todavía pendientes
+
+`mutation-v5` añade cinco cuerpos originales,402instrucciones/1487BPE. El
+predicate `3931dd40` busca el key unsigned `unit+8` en cualquiera de tres árboles;
+retorna bool en AL. No se interpreta el resto de RAX como ese booleano.
+
+El constructor copia cero a tres componentes, pero ejecuta postproceso antes
+de devolver: no se demuestra que sigan en cero justo antes del ADD del caller.
+Rechaza el propio owner y delega dos gates adicionales. Cuando el tamaño es
+exactamente100retira la última fila; no contiene una comparación `>=100`.
+El flag de primera fila procede de un byte global mutable aún no observado.
+La notificación `ZWMakeAggroTargetHostile` se construye antes de aplicar el
+importe; el nombre RTTI no cierra su body/opcode.
+
+El postproceso temporal usa resta unsigned32 y entra sólo si el elapsed es
+mayor de1000. Actualiza el timestamp antes del predicate y puede ejecutar
+actions0y2en orden, sin `else`. Una retirada con unit ausente todavía compacta
+y modifica estado; no es un no-op general. Sus helpers de compactación,
+targets, flags, eventos y gates de autoridad siguen pendientes.
+
+Por ello no se integra una tabla parcialmente interpretada en el worker. La
+primitiva aritmética sigue siendo pura y no se confunde con recibir/aplicar WZ.
+Manifiesto privado `aggro-contract-frontier/mutation-v5/validation.json`, SHA
+`1b997f4ad28627a9b7a06aae326f8a5868326f138890268787f8fb4624591ad7`.

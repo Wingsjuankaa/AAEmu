@@ -1698,6 +1698,50 @@ Evidencia `artifacts/zonego/accepted-increment-53`. Sin cambios de lifecycle ni
 ZoneLoaded. El manifiesto runtime, colisión/navegación, AI, operación/escala y
 medición RAM/CPU de una Zone funcional siguen abiertos en el objetivo completo.
 
+## Incremento 54: archivo voxel y comparación Go de todo main
+
+El [perfil Voxel/Cloud](compiled-voxel-cloud-references.v1.md) completa los tipos
+6/14 de archivo con opt-in ArchivalVoxelSkipV5. Conserva la cabecera densa como
+bytes compartidos, no como un grid expandido. Version5, signedcount/presencia,
+longitudes monotónicas y límites del nodo se comprueban antes de publicar el
+índice8B/registro. Los perfiles anteriores continúan rechazando6/14.
+
+RawBody retiene el propietario inmutable y permite ReadAt sin recalcular el
+extent en cada chunk. El iterador recorre cada lengthword una vez después de
+su construcción; los accesos aleatorios declaran el coste de recorrido. No hay
+cache mutable, copia198775B por vista ni tabla por bloque. Los accesores e
+iteradores medidos dieron0alloc; header/SHA/bloques de CLI usan32KiB scratch.
+
+La [verificación completa de fuentes main](open-world-voxel-archive-inventory.v1.md)
+compara Python→Go en1225/1225celdas y370906registros, sin gaps. Son238voxels/
+419bloques y16clouds, además de244297brush/102776vegetation/13930decal/
+8390water/1259road. Todos los headers/bloques opacos se cotejan por SHA yspans,
+y los campos expuestos por JSON completo. Sólo se guardan resúmenes main;
+no se persisten World/CGFs ni proyecciones completas de main.
+
+Se recuperan63136090B de framing yno quedan segmentos opacos para este perfil.
+El censo Python fue2pases415807123B; el proofGo leyó416770892B incluidas dos
+muestras mínimas. Cada pase permanece bajo512MiB. Go procesó una celda por vez:
+no se retuvo todo el mundo ni se midió la RAM de una Zone funcional. La carga
+voxel activa sigueUnknown por postprocesos nativos; EOF no habilita colisión.
+
+Build completo HEAD53+7overlays,10productor/39consumidor focalizados sinSKIP y
+vet./...;49pruebas en total. Se conservan paquetesV2/V3single/compuesto byteexact
+y75579hojas previas. AutorVoxel:5focalizadas/28fronteras+2clouds/fuzz24256.
+CLI añade2pruebas de count ausente/0/negativo, cuerpo denso ybloques grandes/
+errores de escritura.14negativosCLI y27falsificaciones de comparador pasan.
+66targets registrados; se reutiliza el fuzz de autor sin repetir la campaña.
+
+La [frontera aggro](aggro-command-frontier.v1.md) añade5funciones/402instrucciones/
+1487BPE sobre gates, constructor yretirada. Cero inicial antes de postproceso
+no demuestra cero al retornar; el evento Hostile se prepara antes del importe.
+Flags/target/efectos yautoridad siguen pendientes, sin tabla Go parcial.
+
+Evidencia `artifacts/zonego/accepted-increment-54`, revisiones separadas ysource
+hashes congelados. Permanecen abiertos los bindings físicos/materiales/poses,
+el manifiesto runtime de Worlds, AI, operación/escala ymedición RAM/CPU con
+capacidades equivalentes. No se cambia lifecycle ni se anuncia ZoneLoaded.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

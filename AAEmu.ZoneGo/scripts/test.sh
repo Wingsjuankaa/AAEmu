@@ -57,6 +57,7 @@ go test '-run=^$' '-fuzz=^FuzzPhysicalSimpleBlob$' -fuzztime="${fuzz_seconds}s" 
 go test '-run=^$' '-fuzz=^FuzzCompiledSimplePayload$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' '-fuzz=^FuzzCompiledSimpleCatalog$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' '-fuzz=^FuzzCompiledWaterRoadReferences$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
+go test '-run=^$' '-fuzz=^FuzzCompiledVoxelCloudReferences$' -fuzztime="${fuzz_seconds}s" ./internal/geometry
 go test '-run=^$' '-fuzz=^FuzzTransferComponentsRNELab$' -fuzztime="${fuzz_seconds}s" ./internal/aggro
 go test '-run=^$' -fuzz=FuzzNPCSnapshot -fuzztime="${fuzz_seconds}s" ./internal/entity
 go test '-run=^$' -fuzz=FuzzUnitMoves -fuzztime="${fuzz_seconds}s" ./internal/wire

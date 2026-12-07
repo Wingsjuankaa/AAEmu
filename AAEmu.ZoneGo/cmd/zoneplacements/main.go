@@ -28,6 +28,7 @@ func run() error {
 	sha := flag.String("sha256", "", "required expected SHA256")
 	vegetation := flag.Bool("allow-vegetation-references", false, "include archived type2 global-group references; no model binding or collider")
 	waterRoad := flag.Bool("allow-water-road-references", false, "include archived type2/11/13 references and raw point streams; no water/road geometry queries")
+	voxelArchive := flag.Bool("allow-voxel-archive", false, "include type6 archived skip-v5 blocks and type14 raw references; active voxel loader and geometry queries remain unknown")
 	flag.Parse()
 	if *path == "" || *sha == "" || flag.NArg() != 0 {
 		return fmt.Errorf("use --cell and --sha256")
@@ -43,11 +44,15 @@ func run() error {
 	if *waterRoad {
 		index = geometry.IndexCompiledPlacementsWaterRoadLab
 	}
+	if *voxelArchive {
+		index = geometry.IndexCompiledPlacementsVoxelArchiveLab
+	}
 	p, err := index(c)
 	if err != nil {
 		return err
 	}
 	brushes, decals, vegetations, waters, roads := 0, 0, 0, 0, 0
+	voxels, clouds := 0, 0
 	for row := 0; row < p.RecordCount(); row++ {
 		m, _ := p.Record(row)
 		if m.Kind == geometry.CompiledPlacementBrush {
@@ -60,6 +65,10 @@ func run() error {
 			waters++
 		} else if m.Kind == geometry.CompiledPlacementRoad {
 			roads++
+		} else if m.Kind == geometry.CompiledPlacementVoxel {
+			voxels++
+		} else if m.Kind == geometry.CompiledPlacementDistanceCloud {
+			clouds++
 		}
 	}
 	w := bufio.NewWriter(os.Stdout)
@@ -72,6 +81,10 @@ func run() error {
 	if *waterRoad {
 		profile = "compiled-placement-records-types-1-2-9-11-13-reference-lab-v1"
 		extra = fmt.Sprintf(",\"vegetation_count\":%d,\"water_volume_count\":%d,\"road_count\":%d,\"global_group_bindings_resolved\":false,\"water_road_geometry_queries_enabled\":false", vegetations, waters, roads)
+	}
+	if *voxelArchive {
+		profile = "compiled-placement-records-types-1-2-6-9-11-13-14-voxel-skip-v5-lab-v1"
+		extra = fmt.Sprintf(",\"vegetation_count\":%d,\"water_volume_count\":%d,\"road_count\":%d,\"voxel_count\":%d,\"distance_cloud_count\":%d,\"global_group_bindings_resolved\":false,\"water_road_geometry_queries_enabled\":false,\"voxel_active_loader_equivalence_proven\":false,\"voxel_geometry_queries_enabled\":false", vegetations, waters, roads, voxels, clouds)
 	}
 	if _, err := fmt.Fprintf(w, "{\"schema_version\":1,\"profile\":%q,\"input_sha256\":%q,\"input_bytes\":%d,\"node_count\":%d,\"cell_index_bytes\":%d,\"record_index_bytes\":%d,\"record_count\":%d,\"brush_count\":%d,\"decal_count\":%d%s,\"collision_queries_enabled\":false,\"tables\":[", profile, c.InputSHA256(), c.InputBytes(), c.NodeCount(), c.IndexBytes(), p.IndexBytes(), p.RecordCount(), brushes, decals, extra); err != nil {
 		return err
@@ -157,6 +170,10 @@ func run() error {
 			if err := writeWaterRoadRow(w, e, p, row, common); err != nil {
 				return err
 			}
+		} else if m.Kind == geometry.CompiledPlacementVoxel || m.Kind == geometry.CompiledPlacementDistanceCloud {
+			if err := writeVoxelCloudRow(w, e, p, row, common, scratch[:]); err != nil {
+				return err
+			}
 		} else {
 			d, err := p.Decal(row)
 			if err != nil {
@@ -181,17 +198,24 @@ func run() error {
 // Hash an arbitrary verified record body with fixed scratch storage. Large
 // point streams do not require a second body buffer or expanded point array.
 func rawSHA(p *geometry.CompiledPlacements, row int, scratch []byte) (string, error) {
-	m, err := p.Record(row)
+	body, err := p.RawBody(row)
 	if err != nil {
 		return "", err
 	}
+	return bodySpanSHA(body, 0, body.Bytes(), scratch)
+}
+
+func bodySpanSHA(body geometry.CompiledPlacementBody, start, size uint32, scratch []byte) (string, error) {
 	if len(scratch) == 0 {
 		return "", io.ErrShortBuffer
 	}
+	if uint64(start)+uint64(size) > uint64(body.Bytes()) {
+		return "", geometry.ErrCompiledPlacements
+	}
 	h := sha256.New()
-	for offset := uint32(0); offset < m.Bytes-4; {
-		n := min(uint32(len(scratch)), m.Bytes-4-offset)
-		got, err := p.ReadRawAt(row, scratch[:n], int64(offset))
+	for offset := uint32(0); offset < size; {
+		n := min(uint32(len(scratch)), size-offset)
+		got, err := body.ReadAt(scratch[:n], int64(start)+int64(offset))
 		if err != nil {
 			return "", err
 		}
@@ -204,6 +228,101 @@ func rawSHA(p *geometry.CompiledPlacements, row int, scratch []byte) (string, er
 		offset += n
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func writeVoxelCloudRow(w *bufio.Writer, e *json.Encoder, p *geometry.CompiledPlacements, row int, common placementRow, scratch []byte) error {
+	body, err := p.RawBody(row)
+	if err != nil {
+		return err
+	}
+	if common.Kind == geometry.CompiledPlacementDistanceCloud {
+		v, err := p.DistanceCloud(row)
+		if err != nil {
+			return err
+		}
+		var fixed [geometry.CompiledDistanceCloudBodyBytes]byte
+		if _, err = body.ReadAt(fixed[:], 0); err != nil {
+			return err
+		}
+		return e.Encode(struct {
+			placementRow
+			Header   string    `json:"fixed_header_hex"`
+			Bounds   [6]uint32 `json:"bounds_bits"`
+			Position [3]uint32 `json:"position_raw_bits"`
+			Fields   [6]uint32 `json:"field33_words"`
+			Material int32     `json:"material_index_i32"`
+		}{common, hex.EncodeToString(fixed[:]), v.BoundsBits, v.PositionBits, v.Field33Words, v.MaterialIndex})
+	}
+	v, err := p.Voxel(row)
+	if err != nil {
+		return err
+	}
+	headerSHA, err := bodySpanSHA(body, 0, geometry.CompiledVoxelHeaderBytes, scratch)
+	if err != nil {
+		return err
+	}
+	var prefix [128]byte
+	if _, err = body.ReadAt(prefix[:], 0); err != nil {
+		return err
+	}
+	var count *int32
+	if v.HasBlockCount {
+		count = &v.BlockCountRaw
+	}
+	metadata, err := json.Marshal(struct {
+		placementRow
+		HeaderBytes uint32    `json:"fixed_header_bytes"`
+		HeaderSHA   string    `json:"fixed_header_sha256"`
+		Prefix      string    `json:"fixed_header_prefix128_hex"`
+		Bounds      [6]uint32 `json:"bounds_bits"`
+		Version     int32     `json:"version_raw_i32"`
+		Flags       byte      `json:"flags_raw_u8"`
+		HasCount    bool      `json:"has_block_count"`
+		Count       *int32    `json:"block_count_raw_i32"`
+		Effective   uint32    `json:"block_count_effective"`
+	}{common, geometry.CompiledVoxelHeaderBytes, headerSHA, hex.EncodeToString(prefix[:]), v.BoundsBits, v.VersionRaw, v.FlagsRaw, v.HasBlockCount, count, v.BlockCount})
+	if err != nil {
+		return err
+	}
+	if _, err = w.Write(metadata[:len(metadata)-1]); err != nil {
+		return err
+	}
+	if _, err = w.WriteString(",\"blocks\":["); err != nil {
+		return err
+	}
+	it, err := p.VoxelBlocks(row)
+	if err != nil {
+		return err
+	}
+	for {
+		b, ok, err := it.Next()
+		if err != nil {
+			return err
+		}
+		if !ok {
+			break
+		}
+		if b.Index != 0 {
+			if _, err = w.WriteString(","); err != nil {
+				return err
+			}
+		}
+		digest, err := bodySpanSHA(body, b.Data.BodyOffset, b.Data.Bytes, scratch)
+		if err != nil {
+			return err
+		}
+		if err = e.Encode(struct {
+			Index      uint32 `json:"index"`
+			LengthWord uint32 `json:"length_word_body_offset"`
+			Offset     uint32 `json:"body_offset"`
+			Bytes      uint32 `json:"bytes"`
+			SHA        string `json:"sha256"`
+		}{b.Index, b.LengthWordBodyOffset, b.Data.BodyOffset, b.Data.Bytes, digest}); err != nil {
+			return err
+		}
+	}
+	_, err = w.WriteString("]}")
+	return err
 }
 
 func writeWaterRoadRow(w *bufio.Writer, e *json.Encoder, p *geometry.CompiledPlacements, row int, common placementRow) error {
