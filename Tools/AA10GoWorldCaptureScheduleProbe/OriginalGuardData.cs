@@ -56,6 +56,232 @@ static class OriginalGuardData
         return Singleton(new SusManager(worlds));
     }
 
+    // Fresh-process factory case: no Scene, fixture copies, housing cache flag,
+    // static NPC provisioning, client connection, Tick loop or Go worker.
+    internal static async Task<object> RunColdFactory(string outputPath, string contentRoot, string extractedRoot,
+        bool gated, Action<bool, string> check)
+    {
+        var db = Path.Combine(contentRoot, "Data", "compact.sqlite3");
+        var xml = Path.Combine(extractedRoot, "game/worlds/main_world/world.xml");
+        var terrain = Path.Combine(extractedRoot, "game/worlds/main_world/cells/015_014/client/terrain/heightmap.dat");
+        check(Hash(db) == CompactSHA && Hash(xml) == WorldXmlSHA && Hash(terrain) == TerrainSHA,
+            "cold factory uses the existing bounded DATA and unmodified main_world XML/terrain");
+        FileManager.SetAppPath(contentRoot);
+        ClientFileManager.ClearSources();
+        check(ClientFileManager.AddSource(extractedRoot), "original extracted client source opened");
+        var configuration = AAEmu.Game.Models.AppConfiguration.Instance;
+        configuration.World.GeoDataMode = false;
+        configuration.World.PreLoadTerrain = false;
+        configuration.World.PreLoadNavmesh = false;
+        configuration.World.SpawnDoodads = false; // Explicit no-persistent-doodads cohort.
+        AAEmu.Commons.Utils.DB.MySQL.SetConfiguration(new AAEmu.Commons.Models.MySqlConnectionSettings {
+            Host = "127.0.0.1", Port = 3306, User = "root", Password = "", Database = "zonego_factory",
+            SslMode = MySql.Data.MySqlClient.MySqlSslMode.Disabled });
+        var ticks = Singleton(new TickManager());
+        var tasks = Singleton(new TaskManager(ticks));
+        var worldIds = WorldIdManager.Instance;
+        check(worldIds.Initialize(), "original WorldId allocator initialized without persistent object tables");
+        var objects = ObjectIdManager.Instance;
+        check(objects.Initialize(), "original unit ObjectId allocator initialized");
+        var worlds = Singleton(new WorldManager(ticks, worldIds, null!, null!, null!));
+        // Empty original housing tables execute both original SELECT paths. Only
+        // these two dependencies are reached with zero rows; other constructor
+        // dependencies remain explicitly absent, never stubs or loaded caches.
+        var housing = Singleton(new HousingManager(null!, null!, null!, worlds, tasks,
+            null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!));
+        check(worlds.GetWorlds().Length == 0, "no World was constructed or published before the cold factory");
+        worlds.Load(); // Original XML, static World data and terrain loader.
+        var template = worlds.GetWorldTemplateByName("main_world");
+        check(template != null && template.Id == 0 && template.Name == "main_world" &&
+            template.XmlWorld.IsInstance == 0 && template.XmlWorld.Zones.Count > 1 &&
+            template.CellX == 35 && template.CellY == 38,
+            "real non-instanced main_world template0 loaded without renaming or IsInstance mutation");
+        check(worlds.GetWorlds().Length == 0, "template loading does not publish a World instance");
+        WorldManager.DefaultInstanceId = 0;
+
+        int Free(AAEmu.Game.Utils.IdManager manager) => (int)typeof(AAEmu.Game.Utils.IdManager)
+            .GetField("_freeIdCount", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(manager)!;
+        long CountRows(string table)
+        {
+            if (table is not ("housings" or "housing_ucc_slots")) throw new ArgumentException(nameof(table));
+            using var connection = AAEmu.Commons.Utils.DB.MySQL.CreateConnection();
+            using var command = connection.CreateCommand(); command.CommandText = "SELECT COUNT(*) FROM " + table;
+            return Convert.ToInt64(command.ExecuteScalar());
+        }
+        bool loggingEnabled; string loggingOutput; uint sqlServerPort;
+        using (var connection = AAEmu.Commons.Utils.DB.MySQL.CreateConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT @@GLOBAL.general_log, @@GLOBAL.log_output, @@port";
+            using var reader = command.ExecuteReader();
+            if (!reader.Read()) throw new InvalidOperationException("factory SQL server settings returned no row");
+            loggingEnabled = reader.GetBoolean(0); loggingOutput = reader.GetString(1); sqlServerPort = reader.GetUInt32(2);
+        }
+        check(loggingEnabled && loggingOutput == "TABLE" && sqlServerPort == 3306,
+            "final TCP SQL server has general_log enabled with TABLE output before the original housing load");
+        object[] SqlTrace()
+        {
+            using var connection = AAEmu.Commons.Utils.DB.MySQL.CreateConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT event_time, thread_id, command_type, argument FROM mysql.general_log " +
+                "WHERE command_type IN ('Query','Execute') AND (argument = 'SELECT * FROM housings' OR " +
+                "argument = 'SELECT house_id, slot, ucc_id, ucc_kind, ucc_position FROM housing_ucc_slots') ORDER BY event_time, thread_id";
+            using var reader = command.ExecuteReader(); var rows = new List<object>();
+            while (reader.Read()) rows.Add(new { time = reader.GetDateTime(0), thread_id = reader.GetUInt64(1),
+                command_type = reader.GetString(2), argument_hex = Convert.ToHexString((byte[])reader.GetValue(3)) });
+            return rows.ToArray();
+        }
+        object[] RawSqlTrace()
+        {
+            using var connection = AAEmu.Commons.Utils.DB.MySQL.CreateConnection();
+            using var command = connection.CreateCommand();
+            // Keep the server's command kind and exact argument bytes. Do not
+            // infer or strip driver wrappers before evidence establishes them.
+            command.CommandText = "SELECT event_time, thread_id, command_type, HEX(argument) FROM mysql.general_log " +
+                "ORDER BY event_time, thread_id LIMIT 4097";
+            using var reader = command.ExecuteReader(); var rows = new List<object>(); var bytes = 0;
+            while (reader.Read())
+            {
+                var hex = reader.GetString(3); bytes = checked(bytes + hex.Length / 2);
+                if (rows.Count == 4096 || bytes > 4 * 1024 * 1024)
+                    throw new InvalidOperationException("factory raw SQL witness exceeded its explicit bounds");
+                rows.Add(new { time = reader.GetDateTime(0), thread_id = reader.GetUInt64(1),
+                    command_type = reader.GetString(2), argument_hex = hex });
+            }
+            return rows.ToArray();
+        }
+        void SaveSqlWitness(string stage, object[] before, object[]? after)
+        {
+            var witness = new { stage, sql_acceptance = "unchanged exact server equality filter; Query/Execute only; no wrapper canonicalization",
+                server_settings = new { general_log = loggingEnabled, log_output = loggingOutput, port = sqlServerPort },
+                expected_added_housing_selects = 2, filtered_before = before, filtered_after = after,
+                raw_general_log = RawSqlTrace(), raw_argument_encoding = "HEX of original mysql.general_log.argument bytes",
+                limits = new { max_rows = 4096, max_argument_bytes = 4 * 1024 * 1024 } };
+            File.WriteAllText(Path.Combine(outputPath, "factory-sql-trace.json"),
+                System.Text.Json.JsonSerializer.Serialize(witness, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        }
+        var freeWorldBefore = Free(worldIds); var freeObjectBefore = Free(objects);
+        check(CountRows("housings") == 0 && CountRows("housing_ucc_slots") == 0,
+            "isolated original housing schemas have zero persistent rows");
+        var traceBefore = SqlTrace();
+        SaveSqlWitness("before-cold", traceBefore, null);
+        var packets = new OriginalGameFixtures.PacketCapture();
+        var notificationWitness = new AAEmu.Game.Models.Game.Char.Character(new UnitCustomModelParams());
+        notificationWitness.Connection = new AAEmu.Game.Core.Network.Connections.GameConnection(packets) { ActiveChar = notificationWitness };
+        var legacySignature = new[] { typeof(WorldTemplate), typeof(uint), typeof(bool), typeof(uint), typeof(AAEmu.Game.Models.Game.Char.Character) };
+        check(typeof(WorldManager).GetMethod(nameof(WorldManager.CreateWorldInstance), legacySignature) != null &&
+            typeof(IWorldManager).GetMethod(nameof(IWorldManager.CreateWorldInstance), legacySignature) != null,
+            "original five-argument public and interface factory signatures remain present");
+        WorldInstance? world = null;
+        object? initialized = null; object? reused = null;
+        int[] coldCallerThreads = [];
+        try
+        {
+            // The gated case calls the new explicit overload. The legacy case
+            // genuinely calls the old overload before any live World exists.
+            // Both real callers reach the common start barrier while the index
+            // is empty; inspect population only after BOTH API calls finish.
+            using var coldStart = new ManualResetEventSlim();
+            var readyA = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var readyB = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            WorldInstance ColdCall(TaskCompletionSource<int> ready)
+            {
+                ready.SetResult(Environment.CurrentManagedThreadId); coldStart.Wait();
+                return gated ? worlds.CreateWorldInstance(template!, 0, true, 0, notificationWitness, true)
+                    : worlds.CreateWorldInstance(template!, 0, true, 0, notificationWitness);
+            }
+            var coldA = Task.Run(() => ColdCall(readyA)); var coldB = Task.Run(() => ColdCall(readyB));
+            Exception? startFailure = null;
+            try
+            {
+                coldCallerThreads = await Task.WhenAll(readyA.Task, readyB.Task).WaitAsync(TimeSpan.FromSeconds(6));
+                check(worlds.GetWorlds().Length == 0 && coldCallerThreads[0] != coldCallerThreads[1],
+                    "two distinct cold callers are waiting at the common barrier with no indexed World");
+            }
+            catch (Exception ex) { startFailure = ex; }
+            finally { coldStart.Set(); }
+            var created = await Task.WhenAll(coldA, coldB);
+            if (startFailure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(startFailure).Throw();
+            world = created[0];
+            check(ReferenceEquals(created[0], created[1]), "both concurrently started cold factory calls return the same World0");
+            var gate = world.MutationGate;
+            check(world.Id == 0 && ReferenceEquals(world.Template, template) && ReferenceEquals(worlds.GetWorld(0), world) &&
+                worlds.GetWorlds().Length == 1 && (gate != null) == gated,
+                "actual cold factory publishes Main0 with its requested construction-time gate");
+            check(world.Regions.GetLength(0) == 560 && world.Regions.GetLength(1) == 608 &&
+                world.Regions.Cast<Region>().All(region => region != null), "all 340480 original Region instances initialized at factory return");
+            check(world.SphereQuestManager != null && world.SpawnManager != null && world.GimmickManager != null &&
+                world.SlaveManager != null && world.MateManager != null && world.TransferManager != null && world.Water != null,
+                "all remaining original factory managers and water are initialized at return");
+            check(tasks.GetQueueCount() == 2 && BitConverter.SingleToInt32Bits(world.Water!.OceanLevel) ==
+                BitConverter.SingleToInt32Bits(template!.OceanLevel),
+                "original housing/slave tasks are queued and original ocean-level initialization completed");
+            check(packets.Packets.Count == 1 && Free(worldIds) == freeWorldBefore && Free(objects) == freeObjectBefore,
+                "cold fixed0 notification sent once without consuming dynamic or unit IDs");
+            var traceCold = SqlTrace();
+            SaveSqlWitness("after-cold-before-sql-assert", traceBefore, traceCold);
+            check(traceCold.Length == traceBefore.Length + 2, "full cold housing loader executed both original SQL SELECTs once");
+            initialized = new { world.Id, template_id = template!.Id, template.Name, template.CellX, template.CellY,
+                regions_x = world.Regions.GetLength(0), regions_y = world.Regions.GetLength(1), regions = world.Regions.Length,
+                gate_present = gate != null, indexed_exact = ReferenceEquals(worlds.GetWorld(0), world),
+                housing_rows = CountRows("housings"), housing_ucc_rows = CountRows("housing_ucc_slots"),
+                sql_trace = traceCold, packets = packets.Packets.Select(p => Convert.ToHexString(p)).ToArray(),
+                cold_caller_threads = coldCallerThreads, original_scheduled_tasks = tasks.GetQueueCount(),
+                world_free_ids = Free(worldIds), unit_free_ids = Free(objects),
+                ocean_level_bits = BitConverter.SingleToInt32Bits(world.Water!.OceanLevel) };
+            check(ReferenceEquals(worlds.CreateWorldInstance(template, 0, true, 0, notificationWitness), world),
+                "legacy overload reuses the existing World preserving its gate selection");
+            check(ReferenceEquals(worlds.CreateWorldInstance(template, 0, true, 0, notificationWitness, gated), world),
+                "explicit matching reuse returns the same original instance");
+            RejectMismatch();
+            // Real concurrent calls after cold initialization: no duplicated
+            // population initialization, no readiness claim during publication.
+            using var start = new ManualResetEventSlim();
+            var matching = Task.Run(() => { start.Wait(); return worlds.CreateWorldInstance(template, 0, false, 0, notificationWitness, gated); });
+            var contrary = Task.Run(() => { start.Wait(); RejectMismatch(); });
+            start.Set(); await Task.WhenAll(matching, contrary);
+            check(ReferenceEquals(await matching, world), "concurrent matching factory reuse preserves the exact World");
+            check(ReferenceEquals(world.MutationGate, gate) && worlds.GetWorlds().Length == 1 &&
+                Free(worldIds) == freeWorldBefore && Free(objects) == freeObjectBefore && packets.Packets.Count == 1 &&
+                SqlTrace().Length == traceCold.Length,
+                "all reuse/mismatch calls leave gate, index, ID counters, notification and housing loads unchanged");
+            reused = new { concurrent_matching_and_mismatch = true, gate_identity_preserved = true,
+                world_free_ids = Free(worldIds), unit_free_ids = Free(objects), packets = packets.Packets.Count,
+                sql_trace = SqlTrace() };
+            void RejectMismatch()
+            {
+                try { worlds.CreateWorldInstance(template!, 0, false, 0, notificationWitness, !gated); }
+                catch (InvalidOperationException ex) when (ex.Message == "An existing World cannot change its construction-time mutation selection")
+                { check(true, "explicit incompatible reuse rejects before dynamic ID allocation, notification or population effects"); return; }
+                throw new Exception("incompatible factory reuse did not reject");
+            }
+        }
+        finally
+        {
+            try
+            {
+                // A failed factory may already have published its partial World.
+                // Dispose that actual index entry too; never create a substitute.
+                foreach (var published in worlds.GetWorlds()) published.Dispose();
+            }
+            finally { await tasks.StopAsync(CancellationToken.None); ticks.Stop(); }
+        }
+        check(world is { IsDisposed: true } && Free(worldIds) == freeWorldBefore && Free(objects) == freeObjectBefore,
+            "original World disposal and TaskManager drain preserve fixed0 and unit ID accounting");
+        check(tasks.GetQueueCount() == 0, "original TaskManager.StopAsync drains the original scheduled tasks");
+        return new { passed = true, factory_case = gated ? "gated" : "legacy", cold_Main0_original_factory = true,
+            initialized, reused, disposed = world!.IsDisposed, spawn_doodads = false,
+            housing_manager = housing.GetType().FullName, housing_tables_empty = true,
+            housing_constructor_dependencies_present = new[] { "WorldManager", "TaskManager" },
+            other_housing_dependencies = "explicitly absent, unreachable for zero houses; no stand-ins or loaded-cache flags",
+            scheduler_started = false, scheduled_tasks_cancelled_by_original_StopAsync = true,
+            respawn_thread = "original factory starts it; Dispose invokes Stop; no Join API or join assertion",
+            cold_concurrent_selection_tested = true, cold_caller_threads = coldCallerThreads,
+            cold_concurrency_limit = "two callers released together; no forced pause between original lookup and publication, no stress campaign",
+            concurrent_reuse_after_initialization_tested = true,
+            scene_or_gameplay_started = false, original_source_only = true, gameplay_ready = false };
+    }
+
     // contentRoot/Data/compact.sqlite3 is the bounded derived original closure;
     // extractedRoot contains pinned extracted World XML/terrain and combat-sync data.
     internal static Provision Initialize(string contentRoot, string extractedRoot, bool serializeMutations = false)

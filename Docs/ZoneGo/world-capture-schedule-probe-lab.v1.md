@@ -646,3 +646,73 @@ como evidencia controlada, sin presentarlos como fallos runtime ausentes.
 Siguen fuera login/Main/ingreso Game real, startup global, handoff, cobertura
 general de writers, paridad nativa, loot/quests/recompensas, readiness y ahorro
 RAM. La evidencia positiva72 y su historia se mantienen separadas e intactas.
+
+
+## Fábrica World cold real, base 73
+
+El agregado `guard-world-factory` pasó en `run-20261208T005824573440Z`:
+un build y dos procesos .NET frescos, gated26 checks y legacy26 checks,
+exit0 y80,418s; compilación0 errores/154 warnings. Cambian las dos fuentes
+productivas WorldManager/IWorldManager para seleccionar el gate al crear y
+rechazar una selección incompatible al reutilizar. Los consumidores de exclusión
+y cierre de72/73 se reutilizan como evidencia histórica de esos caminos sin
+repetir sus recorridos. No se afirma que todas las fuentes productivas sigan iguales.
+
+Cada caso usa WorldManager.Load y CreateWorldInstance originales con el XML
+main_world sin renombrar ni modificar IsInstance, template0/fixed Main0 real.
+No existía un World publicado al llegar dos callers distintos a la barrera común:
+hilos11/7 en gated y9/7 en legacy. Ambos invocan la API pública real al liberarse;
+se esperan AMBOS retornos antes de inspeccionar regiones o managers. Comparten la
+misma referencia indexada World0: la nueva firma explícita crea gated y la firma
+pública anterior crea legacy sin gate. Se comprueban340.480 regiones (560×608),
+agua y los seis managers originales; HousingTaxTask y SendMySlaveTask quedan
+programados2, sin arrancar TickManager/TaskManager, y StopAsync los deja en0.
+La notificación única al sink de paquetes es exactamente
+`0E00DD010000EB018100000000000000` (16B), sin login ni Character admitido.
+
+La fábrica ejecuta HousingManager real sobre MySQL8 efímero, aislado en tmpfs,
+sin puertos host ni acceso a servicios existentes. Se extraen sólo los dos DDL
+publicados originales housings/housing_ucc_slots, con0 filas y sin cuentas ni
+players. SpawnDoodads=false es configuración explícita de esta cohorte; no se
+prueba persistencia de doodads ni se marcan cachés housing como cargadas. Sólo
+WorldManager/TaskManager son dependencias housing alcanzadas con0 casas; las
+demás se declaran ausentes. Se verifica general_log activo/TABLE en el servidor
+TCP final3306. El log SQL conserva Query housings y Prepare+Execute ucc; el filtro
+exacto Query/Execute cuenta2 por cold, acumulado0→2→4, nunca cuenta Prepare como
+otra carga. Se guardan las filas y argumentos HEX antes de la aserción, además
+del export raw del servicio. El sidecar y SDK fueron eliminados y los errores
+de cleanup del runner están vacíos.
+
+Reutilización legacy y explícita compatible, y llamadas matching/contraria
+concurrentes tras inicializar, conservan el World/gate exactos, la única
+notificación y las cargas SQL. El mismatch lanza antes de efectos. Se conserva
+sin variación el contador raw WorldId−102: no es capacidad útil del allocator;
+el contador unit100743 tampoco cambia. Main0 es fixed, por lo que el rollback
+de IDs dinámicos sólo tiene revisión de fuente, no ejecución. La carrera cold
+usa dos callers liberados juntos, sin pausa forzada entre lookup/publicación
+ni campaña de stress. No se afirma init-ready al publicar. World.Dispose y
+TaskManager.StopAsync se ejecutan; Dispose no vacía por sí solo el índice de
+WorldManager ni constituye Stop/RemoveWorld. El RespawnThread original recibe
+Stop, sin afirmar un Join que la API no ofrece.
+
+SDK1 `run-20261208T005150728980Z` queda fallido tras compilar0 errores: la
+fábrica gated avanzó, pero el testigo SQL no pasó; general_log se activaba en el
+servidor temporal del entrypoint y no en el servidor TCP final. Ese primer log
+SQL no fue recuperado y no se inventa su conteo. SDK2
+`run-20261208T005558532649Z` conserva otro fallo Tool: GetString sobre el BLOB
+mysql.general_log.argument produjo InvalidCastException. Su export raw sí
+confirmó los dos SELECT exactos. SDK3 sólo corrige esa lectura a bytes→HEX y
+acepta ambos casos completos; los dos fallos y sus fuentes exactas permanecen
+separados, sin sumar sus checks al pase aceptado ni relajar el +2.
+
+El log runtime del PASS tiene10WARN/4ERROR: ocho avisos de reutilización
+main_world y dos de entities.xml ausente; dos errores por world_spawns.json
+ausente y dos por ZoneGameDataRoot no configurado para quest_area_sphere.g.
+Se ejecutan las llamadas originales de inicialización, sin afirmar población
+completa de spawns, spheres o gimmicks. No se ejecutan GoWorker,235 tests Go,
+Main/Program/GameServices ni escena NPC/Player; el ELF V15/349 inputs exactos se
+verifica como referencia, no como nueva ejecución. Tampoco se acepta handoff,
+startup general, cobertura global de writers, capacidad allocator, física/AI
+nativa, readiness ni ahorro RAM. El siguiente paso integrado pendiente es
+conectar la instancia seleccionada por esta fábrica a owner179, conservando
+este caso Main0 y el positivo72/73 con sus alcances propios.

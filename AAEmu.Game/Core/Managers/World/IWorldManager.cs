@@ -12,6 +12,8 @@ public interface IWorldManager : ILoadable
 
     WorldInstance CreateWorldInstance(WorldTemplate worldTemplate, uint channelId, bool overrideInstanceId = false, uint fixedInstanceId = 0, Character notifyPlayer = null);
 
+    WorldInstance CreateWorldInstance(WorldTemplate worldTemplate, uint channelId, bool overrideInstanceId, uint fixedInstanceId, Character notifyPlayer, bool serializeMutations);
+
     WorldTemplate CreateWorldTemplate(string worldName);
 
     Character GetCharacterByObjId(uint id);

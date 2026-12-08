@@ -8,6 +8,7 @@ import datetime as dt
 import hashlib
 import io
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -60,7 +61,7 @@ def main():
     parser.add_argument('--base-commit', default=DEFAULT_BASE)
     parser.add_argument('--go-published-snapshot', action='store_true')
     parser.add_argument('--supplement', action='store_true')
-    parser.add_argument('--mode', choices=('eligibility', 'stop-drain', 'player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown'))
+    parser.add_argument('--mode', choices=('eligibility', 'stop-drain', 'player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory'))
     parser.add_argument('--eligibility-slice', type=Path)
     parser.add_argument('--guard-db', type=Path)
     parser.add_argument('--extracted-assets', type=Path)
@@ -73,9 +74,9 @@ def main():
     BASE = args.base_commit
     assert len(BASE) == 40 and all(c in '0123456789abcdef' for c in BASE)
     assert subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO).decode().strip() == BASE
-    assert not args.supplement or args.mode not in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown')
+    assert not args.supplement or args.mode not in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory')
     private_inputs = {}
-    assert not args.mode or args.supplement or args.mode in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown'), '--mode requires --supplement or a focused scene mode'
+    assert not args.mode or args.supplement or args.mode in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory'), '--mode requires --supplement or a focused scene mode'
     if args.supplement:
         assert args.eligibility_slice
         p = args.eligibility_slice
@@ -85,7 +86,7 @@ def main():
     catalog_path = REPO / 'AAEmu.ZoneGo/internal/entity/testdata/content.zgpack'
     catalog_expected = CATALOG_SHA
     guard_mounts = []
-    if args.mode in ('guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown'):
+    if args.mode in ('guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory'):
         assert args.guard_db and args.extracted_assets and args.guard_catalog and args.movement_catalog and args.route_witness and args.combat_sync
         assets = args.extracted_assets.resolve()
         assert assets.is_relative_to(ROOT / 'artifacts/zonego') and assets.is_dir()
@@ -99,9 +100,9 @@ def main():
             args.combat_sync.resolve(): '9467bfbc2dc0d18af45fe33c891f691685238af18a506859f618bf0100a301f4',
             args.guard_catalog.resolve(): '3eec314ea7ada8265fc44b37a0c2d7e662b7ff28cd8857195174305bb00147b7',
             args.movement_catalog.resolve(): 'ad8e9c4483a7817c51452b6e4b5a83a91451aa4a42845cc66de61418b5f61d61',
-            args.route_witness.resolve(): ('e82f208668867db2dd5f491943f8d003b93c3c8501c884bd687848923a9c1bca' if args.mode in ('guard-player-move', 'guard-world-mutations', 'guard-world-teardown') else '7264f91dcd49ae71cb9bb76170a656ff3c057c904a7950c25daf5d22c2bf0c1c'),
+            args.route_witness.resolve(): ('e82f208668867db2dd5f491943f8d003b93c3c8501c884bd687848923a9c1bca' if args.mode in ('guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory') else '7264f91dcd49ae71cb9bb76170a656ff3c057c904a7950c25daf5d22c2bf0c1c'),
         }
-        if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown'):
+        if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory'):
             assert args.scene_static
             static_path = (ROOT / 'artifacts/zonego/npc-autonomous-owner-frontier/cell-015014-lot2/route-static-enclosure-admission.v1.json').resolve()
             assert args.scene_static.resolve() == static_path
@@ -124,14 +125,14 @@ def main():
             '--mount', f'type=bind,source={args.route_witness.resolve()},target=/guard-route.json,readonly',
             '--mount', f'type=bind,source={args.movement_catalog.resolve()},target=/movement.zgpack,readonly',
         ]
-    if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown'):
+    if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory'):
         guard_mounts += ['--mount', f'type=bind,source={args.scene_static.resolve()},target=/guard-static.json,readonly']
     go_proof = args.go_proof.resolve()
     assert go_proof.is_relative_to(ROOT / 'artifacts/zonego')
     go_proof_bytes = go_proof.read_bytes()
     worker = json.loads(go_proof_bytes.decode('utf-8-sig'))
     assert worker['succeeded'] and worker['exit_code'] == 0
-    if args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown'):
+    if args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory'):
         assert args.go_published_snapshot, 'scene routing/input reuse requires BASE blobs and all current accepted Go inputs'
     if not args.go_published_snapshot:
         assert worker['source_base_commit'] == BASE
@@ -159,7 +160,7 @@ def main():
         return cursor == len(raw)
     assert verify_go_snapshot()
     go_current_differences_before = [p for p, s in go_sources.items() if H(repo_path(p).read_bytes()) != s]
-    if args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown'):
+    if args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory'):
         assert not go_current_differences_before, 'routing proof excludes divergent current Go WIP'
 
     assert H(catalog_path.read_bytes()) == catalog_expected
@@ -274,6 +275,30 @@ def main():
         target = run / 'linked-tool-overlays' / Path(p).name
         target.parent.mkdir(exist_ok=True)
         target.write_bytes(files[p])
+    factory_mysql = None
+    if args.mode == 'guard-world-factory':
+        sql_name = 'SQL/aaemu_game.sql'
+        sql_base = subprocess.check_output(['git', 'show', BASE + ':' + sql_name], cwd=REPO)
+        sql_current = repo_path(sql_name).read_bytes()
+        assert sql_current.replace(b'\r\n', b'\n') == sql_base.replace(b'\r\n', b'\n')
+        tables = ('housings', 'housing_ucc_slots')
+        ddl = []
+        for table in tables:
+            pattern = rb'CREATE TABLE IF NOT EXISTS `' + table.encode() + rb'` \(.*?;'
+            matches = re.findall(pattern, sql_base, re.DOTALL)
+            assert len(matches) == 1, table
+            ddl.append(matches[0])
+        schema = (b'CREATE DATABASE zonego_factory;\nUSE zonego_factory;\n' + b'\n'.join(ddl) +
+            b"\nSET GLOBAL log_output='TABLE';\nSET GLOBAL general_log='ON';\n")
+        assert len(schema) < 8192 and b'INSERT' not in schema and b'CREATE USER' not in schema
+        schema_path = run / 'factory-empty-schema.sql'
+        schema_path.write_bytes(schema)
+        private_inputs[str(repo_path(sql_name))] = H(sql_current)
+        private_inputs[str(schema_path)] = H(schema)
+        factory_mysql = dict(image='mysql@sha256:a532724022429812ec797c285c1b540a644c15e248579c6bfdf12a8fbaab4964',
+            source=sql_name, published_source_sha256=H(sql_base), schema_sha256=H(schema), tables=list(tables),
+            seeded_rows=0, data_in_tmpfs=True, network='none; SDK shares only this namespace via container:id',
+            exposed_host_ports=[], accessed_existing_services=False)
     manifest = dict(base=BASE, source_hashes={p: H(b) for p, b in sorted(files.items())},
         own_overlays=own, dependency_overlays=overlays, Go_source_hashes=go_sources,
         Go_proof_sha256=H(go_proof_bytes), Go_ELF_SHA256=H(binary.read_bytes()),
@@ -286,20 +311,25 @@ def main():
         default_object_id_hold_60000ms_acceptance=False,
         compiled_foreign_handler_base_sha256=handler_base_sha,
         foreign_handler_current_sha256=H(repo_path(FOREIGN_HANDLER).read_bytes()))
-    manifest['Go_source_authority'] = ('published_BASE_blobs_and_exact_current_working_inputs' if args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown') else ('published_git_snapshot' if args.go_published_snapshot else 'current_working_inputs'))
+    manifest['Go_source_authority'] = ('published_BASE_blobs_and_exact_current_working_inputs' if args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory') else ('published_git_snapshot' if args.go_published_snapshot else 'current_working_inputs'))
     manifest['Go_proof_source_base_commit'] = worker['source_base_commit']
     manifest['Go_current_differing_inputs_before'] = go_current_differences_before
     manifest['declared_dependency_source_hashes'] = declared_dependencies
     manifest['declared_dependency_compiled_hashes'] = dependency_compiled
     manifest['declared_dependency_EOL_only_differences'] = dependency_eol_only
     manifest['private_input_sha256'] = private_inputs
-    manifest['scene_transcript_budgets'] = {'frames_per_channel': 16384, 'bytes_per_channel': 4 * 1024 * 1024, 'worker_events': 16384, 'worker_bytes': 16 * 1024 * 1024} if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown') else None
-    manifest['mode_group'] = args.mode if args.mode in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown') else ('supplement' if args.supplement else 'producer')
+    manifest['scene_transcript_budgets'] = {'frames_per_channel': 16384, 'bytes_per_channel': 4 * 1024 * 1024, 'worker_events': 16384, 'worker_bytes': 16 * 1024 * 1024} if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory') else None
+    manifest['mode_group'] = args.mode if args.mode in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory') else ('supplement' if args.supplement else 'producer')
     manifest['additional_csharp_freeze_sha256'] = {str(p): H(b) for p, b in freeze_inputs[1:]}
     manifest['catalog_input_sha256'] = catalog_expected
-    manifest['movement_catalog_consumed_by_setup'] = args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown') # Only the explicit H6 journey consumes the shared planner inputs.
-    manifest['World_mutation_exclusion'] = ('cold_construction_exact_World_gate_shared_by_Decode_region_tick_and_Go_dispatch_no_hotattach_or_global_writer_claim' if args.mode in ('guard-world-mutations', 'guard-world-teardown') else None)
+    manifest['movement_catalog_consumed_by_setup'] = args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory') # Only the explicit H6 journey consumes the shared planner inputs.
+    manifest['World_mutation_exclusion'] = ('cold_construction_exact_World_gate_shared_by_Decode_region_tick_and_Go_dispatch_no_hotattach_or_global_writer_claim' if args.mode in ('guard-world-mutations', 'guard-world-teardown', 'guard-world-factory') else None)
     manifest['lifecycle_control_cases'] = ['guard-world-revoke', 'guard-world-quarantine'] if args.mode == 'guard-world-teardown' else None
+    manifest['factory_mysql'] = factory_mysql
+    manifest['factory_control_cases'] = ['guard-world-factory-gated', 'guard-world-factory-legacy'] if args.mode == 'guard-world-factory' else None
+    if args.mode == 'guard-world-factory':
+        manifest['movement_catalog_consumed_by_setup'] = False
+        manifest['scene_transcript_budgets'] = None
     manifest['selected_mode'] = args.mode
     manifest['method_source_path'] = str(Path(__file__).resolve())
     save(run / 'source-manifest.json', manifest)
@@ -324,10 +354,16 @@ done
         shell = shell.replace('MODE_LIST', modes)
     if args.mode == 'player-scene':
         shell = shell.replace('for mode in healthy clock-phase slow-dispatch timeout peer-loss;', 'for mode in player-scene;')
-    if args.mode in ('guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown'):
+    if args.mode in ('guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory'):
         shell = shell[:shell.index('for mode in healthy')] + f'test ! -e /src/Data\nln -s /src/AAEmu.Game/Data /src/Data\nmkdir -p /out/{args.mode}\ndotnet /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll /zoneworker /out/{args.mode} {args.mode} /guard-content /guard-assets /guard-route.json\n'
     if args.mode == 'guard-world-teardown':
         shell = shell[:shell.index('mkdir -p /out/guard-world-teardown')] + '''for mode in guard-world-revoke guard-world-quarantine; do
+  mkdir -p "/out/$mode"
+  dotnet /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll /zoneworker "/out/$mode" "$mode" /guard-content /guard-assets /guard-route.json
+done
+'''
+    if args.mode == 'guard-world-factory':
+        shell = shell[:shell.index('mkdir -p /out/guard-world-factory')] + '''for mode in guard-world-factory-gated guard-world-factory-legacy; do
   mkdir -p "/out/$mode"
   dotnet /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll /zoneworker "/out/$mode" "$mode" /guard-content /guard-assets /guard-route.json
 done
@@ -347,8 +383,115 @@ done
     if guard_mounts:
         command[command.index('-e'):command.index('-e')] = guard_mounts
     tick = time.monotonic()
-    with (run / 'run.log').open('wb') as log:
-        result = subprocess.run(command, input=context, stdout=log, stderr=subprocess.STDOUT, timeout=360)
+    mysql_id = None
+    db_name = 'zonego-factory-mysql-' + run.name.removeprefix('run-').lower()
+    sdk_name = 'zonego-factory-sdk-' + run.name.removeprefix('run-').lower()
+    try:
+        if factory_mysql is not None:
+            command[2:2] = ['--name', sdk_name, '--label', 'aaemu.zonego.factory-run=' + run.name]
+            db_command = ['docker', 'run', '--detach', '--pull', 'never', '--name', db_name,
+                '--label', 'aaemu.zonego.factory-run=' + run.name,
+                '--network', 'none', '--read-only', '--user', '999:999', '--cap-drop', 'ALL',
+                '--security-opt', 'no-new-privileges', '--cpus', '1', '--memory', '512m', '--pids-limit', '128',
+                '--tmpfs', '/var/lib/mysql:rw,nosuid,size=512m,uid=999,gid=999',
+                '--tmpfs', '/var/run/mysqld:rw,nosuid,size=8m,uid=999,gid=999',
+                '--tmpfs', '/tmp:rw,nosuid,size=32m,uid=999,gid=999',
+                '--mount', f'type=bind,source={schema_path},target=/docker-entrypoint-initdb.d/10-world-factory.sql,readonly',
+                '-e', 'MYSQL_ALLOW_EMPTY_PASSWORD=yes', factory_mysql['image'],
+                '--bind-address=127.0.0.1', '--skip-log-bin', '--performance-schema=OFF',
+                '--innodb-buffer-pool-size=64M', '--innodb-redo-log-capacity=32M']
+            (run / 'factory-mysql-command.json').write_text(json.dumps(db_command, indent=2) + '\n', encoding='utf-8')
+            mysql_id = subprocess.check_output(db_command, timeout=20).decode().strip()
+            assert re.fullmatch('[0-9a-f]{64}', mysql_id)
+            factory_mysql['container_id'] = mysql_id
+            ready_until = time.monotonic() + 60
+            while True:
+                remaining = ready_until - time.monotonic()
+                if remaining <= 0:
+                    raise RuntimeError('isolated factory MySQL readiness deadline expired; see retained log')
+                try:
+                    ready = subprocess.run(['docker', 'exec', mysql_id, 'mysql', '--protocol=tcp', '-h127.0.0.1',
+                        '-uroot', '--batch', '--skip-column-names', '-e', 'SELECT COUNT(*) FROM zonego_factory.housings'],
+                        capture_output=True, timeout=min(3, remaining))
+                except subprocess.TimeoutExpired:
+                    continue
+                if ready.returncode == 0 and ready.stdout.strip() == b'0':
+                    break
+                remaining = ready_until - time.monotonic()
+                if remaining <= 0:
+                    continue
+                alive = subprocess.run(['docker', 'inspect', '--format', '{{.State.Running}}', mysql_id],
+                    capture_output=True, timeout=min(3, remaining))
+                if alive.returncode != 0 or alive.stdout.strip() != b'true':
+                    raise RuntimeError('isolated factory MySQL stopped before readiness; see retained log')
+                time.sleep(min(.5, max(0, ready_until - time.monotonic())))
+            # Init SQL runs in the image's temporary socket-only server.
+            # Configure and verify the final TCP server, whose globals start fresh.
+            log_settings = subprocess.run(['docker', 'exec', mysql_id, 'mysql', '--protocol=tcp', '-h127.0.0.1',
+                '-uroot', '--batch', '--skip-column-names', '-e',
+                "SET GLOBAL log_output='TABLE'; SET GLOBAL general_log='ON'; SELECT @@GLOBAL.general_log, @@GLOBAL.log_output;"],
+                capture_output=True, timeout=5)
+            (run / 'factory-mysql-log-settings.tsv').write_bytes(log_settings.stdout + log_settings.stderr)
+            if log_settings.returncode != 0 or log_settings.stdout.strip() != b'1\tTABLE':
+                raise RuntimeError('final isolated MySQL server logging was not enabled and verified')
+            factory_mysql['final_TCP_server_general_log_verified'] = True
+            command[command.index('--network') + 1] = 'container:' + mysql_id
+        with (run / 'run.log').open('wb') as log:
+            result = subprocess.run(command, input=context, stdout=log, stderr=subprocess.STDOUT, timeout=360)
+    except BaseException as error:
+        if factory_mysql is not None:
+            factory_mysql['setup_or_execution_error'] = repr(error)
+        raise
+    finally:
+        if factory_mysql is not None:
+            cleanup_errors = []
+            def remove_own_container(name, log_name=None):
+                # A successful empty listing proves absence. Docker/daemon errors
+                # are not interpreted as NotFound, and name collisions are never
+                # removed unless the exact per-run ownership label matches.
+                try:
+                    def present():
+                        probe = subprocess.run(['docker', 'container', 'ls', '--all', '--quiet',
+                            '--filter', 'name=^/' + name + '$'], capture_output=True, timeout=5)
+                        if probe.returncode != 0:
+                            raise RuntimeError('cannot verify container absence: ' + probe.stderr.decode(errors='replace'))
+                        return bool(probe.stdout.strip())
+                    if not present():
+                        return True
+                    owner = subprocess.run(['docker', 'inspect', '--format',
+                        '{{ index .Config.Labels "aaemu.zonego.factory-run" }}', name], capture_output=True, timeout=5)
+                    if owner.returncode != 0 or owner.stdout.decode().strip() != run.name:
+                        raise RuntimeError('container ownership could not be verified: ' + name)
+                    if log_name is not None:
+                        try:
+                            db_log = subprocess.run(['docker', 'logs', '--tail', '200', name], capture_output=True, timeout=5)
+                            if db_log.returncode != 0:
+                                raise RuntimeError('owned container log read failed')
+                            (run / log_name).write_bytes(db_log.stdout + db_log.stderr)
+                            # Keep raw SQL server evidence even when the Tool's
+                            # higher-level witness fails. HEX preserves exact
+                            # statement bytes; only this empty isolated DB exists.
+                            sql_log = subprocess.run(['docker', 'exec', name, 'mysql', '--protocol=tcp', '-h127.0.0.1',
+                                '-uroot', '--batch', '--raw', '-e',
+                                'SELECT event_time, thread_id, command_type, HEX(argument) FROM mysql.general_log '
+                                'ORDER BY event_time, thread_id LIMIT 1024'], capture_output=True, timeout=5)
+                            if sql_log.returncode != 0:
+                                raise RuntimeError('isolated SQL server log export failed: ' + sql_log.stderr.decode(errors='replace'))
+                            (run / 'factory-mysql-general-log.tsv').write_bytes(sql_log.stdout)
+                        except Exception as error:
+                            cleanup_errors.append(dict(container=name, phase='retain-log', error=repr(error)))
+                    removal = subprocess.run(['docker', 'rm', '--force', name], capture_output=True, timeout=10)
+                    if removal.returncode != 0:
+                        raise RuntimeError('owned container removal failed: ' + removal.stderr.decode(errors='replace'))
+                    return not present()
+                except Exception as error:
+                    cleanup_errors.append(dict(container=name, error=repr(error)))
+                    return False
+            # The SDK shares this namespace, so remove it before its sidecar.
+            factory_mysql['SDK_removed_after_run'] = remove_own_container(sdk_name)
+            factory_mysql['removed_after_run'] = remove_own_container(db_name, 'factory-mysql.log')
+            factory_mysql['cleanup_errors'] = cleanup_errors
+            save(run / 'factory-mysql-result.json', factory_mysql)
     private_stable = all(H(Path(p).read_bytes()) == s for p, s in private_inputs.items())
     method_stable = H(Path(__file__).read_bytes()) == method_before
     freeze_stable = all(path.read_bytes() == raw for path, raw in freeze_inputs)
@@ -356,7 +499,7 @@ done
     go_stable = (verify_go_snapshot() and H(binary.read_bytes()) == worker['CLI_ELF_SHA256'] and
                  go_proof.read_bytes() == go_proof_bytes)
     go_current_differences_after = [p for p, s in go_sources.items() if H(repo_path(p).read_bytes()) != s]
-    if args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown'):
+    if args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory'):
         go_stable = go_stable and not go_current_differences_after
     foreign_stable = all(H(repo_path(p).read_bytes()) == s for p, s in foreign_before.items())
     same_tool_set = own == sorted(p.relative_to(REPO).as_posix() for p in tool_directory.iterdir()
@@ -369,20 +512,30 @@ done
         Go_proof_sha256=H(go_proof_bytes), source_manifest_sha256=H((run / 'source-manifest.json').read_bytes()),
         csharp_freeze_inputs_before_after_equal=freeze_stable, additional_csharp_freeze_sha256=manifest['additional_csharp_freeze_sha256'], catalog_input_sha256=catalog_expected,
         method_sha256=method_before, method_before_after_equal=method_stable, method_source_path=str(Path(__file__).resolve()),
-        mode_group=args.mode if args.mode in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown') else ('supplement' if args.supplement else 'producer'),
-        Go_source_authority=manifest['Go_source_authority'], Go_current_working_tree_asserted_equal=(not args.go_published_snapshot or args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown')),
+        mode_group=args.mode if args.mode in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory') else ('supplement' if args.supplement else 'producer'),
+        Go_source_authority=manifest['Go_source_authority'], Go_current_working_tree_asserted_equal=(not args.go_published_snapshot or args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory')),
         Go_current_differing_inputs_before=go_current_differences_before, Go_current_differing_inputs_after=go_current_differences_after, selected_mode=args.mode, private_input_sha256=private_inputs, private_inputs_before_after_equal=private_stable, Go_rebuilt=False,
         test_environment={'AAEMU_ZONE_OBJID_HOLD_MS': '0'}, default_object_id_hold_60000ms_acceptance=False,
-        player_input_scope=('Original CSMoveUnitPacket.Decode, Player XY movement, H4 and autonomous NPC replan. Dispatcher/gate and concurrent-writer acceptance is mode-specific; no socket/login/velocity/fullLife guard acceptance.' if args.mode in ('guard-player-move', 'guard-world-mutations', 'guard-world-teardown') else None),
+        player_input_scope=('Original CSMoveUnitPacket.Decode, Player XY movement, H4 and autonomous NPC replan. Dispatcher/gate and concurrent-writer acceptance is mode-specific; no socket/login/velocity/fullLife guard acceptance.' if args.mode in ('guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory') else None),
         World_mutation_exclusion=manifest['World_mutation_exclusion'],
         lifecycle_control_cases=manifest['lifecycle_control_cases'],
         lifecycle_scope=('Controlled revoke/dispose and one pre-cleanup dispatch failure with real Repair API; reused positive72 scene; no new general writer/handoff/startup/RAM acceptance.' if args.mode == 'guard-world-teardown' else None),
-        routing_scope=('Real PlayerEnterService routing APIs and registry alias/population fences, simulated Loaded Native0/9 sinks only; Program not executed and native TCP/gameplay not proven.' if args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown') else None),
-        scope=('Integrated original NPC8172/visible Character/World179 through one H6 owner: Go autonomous target/chase, original World basic skill, counterpart replica retirement and return; configured static source only, no native flag/global physics/login/functional RAM parity.' if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown') else ('Original NPC8172/World179 provision, equipment/passive/getters and Player presence in same H5 owner; side-effect-free original heading primitives only; no movement/AI/attack/clearance.' if args.mode == 'guard-setup' else ('Player prerequisite: original Character admission, observations and ReplicaOnly lifecycle in the same existing H5 owner as a factory NPC; no detection/chase/attack/navigation claim.' if args.mode == 'player-scene' else (('Eligibility-only: eight direct World owner policy calls, real H4 baselines; no H5 request TCP/Go planner or navigation clearance.' if args.mode == 'eligibility' else 'Supplement: Stop+Drain without Dispose and eight direct World eligibility API calls, real H4 baselines but no H5 request TCP/Go planner or navigation clearance.') if args.supplement else 'Producer-only periodic capture through real TCP/World, DATA129 copies7/8; no autonomous movement.')))))
+        routing_scope=('Real PlayerEnterService routing APIs and registry alias/population fences, simulated Loaded Native0/9 sinks only; Program not executed and native TCP/gameplay not proven.' if args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory') else None),
+        scope=('Integrated original NPC8172/visible Character/World179 through one H6 owner: Go autonomous target/chase, original World basic skill, counterpart replica retirement and return; configured static source only, no native flag/global physics/login/functional RAM parity.' if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory') else ('Original NPC8172/World179 provision, equipment/passive/getters and Player presence in same H5 owner; side-effect-free original heading primitives only; no movement/AI/attack/clearance.' if args.mode == 'guard-setup' else ('Player prerequisite: original Character admission, observations and ReplicaOnly lifecycle in the same existing H5 owner as a factory NPC; no detection/chase/attack/navigation claim.' if args.mode == 'player-scene' else (('Eligibility-only: eight direct World owner policy calls, real H4 baselines; no H5 request TCP/Go planner or navigation clearance.' if args.mode == 'eligibility' else 'Supplement: Stop+Drain without Dispose and eight direct World eligibility API calls, real H4 baselines but no H5 request TCP/Go planner or navigation clearance.') if args.supplement else 'Producer-only periodic capture through real TCP/World, DATA129 copies7/8; no autonomous movement.')))))
     if args.mode == 'guard-world-teardown':
         proof['scope'] = 'Lifecycle controls only on original NPC/Character/gated World before Basic: revoke/dispose while an original Go action is held, then exact cleanup or injected dispatch fault/quarantine/real Repair. Positive scene72 is reused, not rerun or newly claimed.'
         proof['player_input_scope'] = 'Original CS Decode contender from a separate thread; partial input for retained-writer lifecycle control only, not the complete Player journey.'
         proof['routing_scope'] = 'Existing registry fences during controlled revoke/quarantine/repair/disposal. Positive native-sink routing proof72 is reused, not newly executed by these lifecycle cases.'
+    if args.mode == 'guard-world-factory':
+        proof['factory_control_cases'] = manifest['factory_control_cases']
+        proof['factory_mysql'] = factory_mysql
+        proof['passed'] = (proof['passed'] and factory_mysql['removed_after_run'] and
+            factory_mysql['SDK_removed_after_run'] and not factory_mysql['cleanup_errors'])
+        proof['scope'] = 'Actual public World factory cold Main0 from original main_world XML, selection/reuse/defaults and complete original factory initialization over empty isolated persistence; no Main/Program/services/player/Go ingress acceptance.'
+        proof['player_input_scope'] = None
+        proof['routing_scope'] = None
+        proof['World_mutation_exclusion'] = 'Construction-time gate selection at actual factory; known writer exclusion/lifecycle positive72/73 reused, not rerun.'
+        proof['Go_executed'] = False
     save(run / 'proof.json', proof)
     if proof['passed']:
         save(OUT / ((args.mode + '-proof-latest.json') if args.mode else ('supplement-proof-latest.json' if args.supplement else 'proof-latest.json')), proof)

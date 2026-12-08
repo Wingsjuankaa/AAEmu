@@ -320,3 +320,31 @@ sin cambios productivos ni Go. El código1 Go corresponde a EOF controlado, sin
 timeouts ni errores de protocolo aceptados. Son controles de lifecycle anteriores
 a Basic; el recorrido positivo72 conserva su evidencia y no se repite. No amplía
 la aceptación a otros writers, handoff, arranque/ingreso ni RAM funcional.
+
+### Selección explícita en la factory real, incremento74
+
+WorldManager/IWorldManager preservan el método público de cinco argumentos. Su
+omisión crea legacy, pero reutiliza un World ya creado conservando su selección.
+La overload de seis argumentos exige bool serializeMutations explícito: una
+selección incompatible con el singleton existente falla antes de IDs, notificación
+o carga. El gate se construye antes de publicar; no hay habilitación en caliente.
+Un lock de creación cubre lookup, selección, asignación del ID, constructor y
+TryAdd. La inicialización posterior y las notificaciones quedan fuera del lock.
+La devolución de un ID dinámico no publicado ante fallo tiene revisión de fuente;
+el caso de ejecución aquí usa fixed0 y no acredita esa rama dinámica.
+
+Dos procesos originales MainWorld0 (gated/legacy) completan la factory con el XML
+original,340480 regiones y managers. Dos callers concurrentes matching comparten
+instancia; tras inicializar, reuse matching y mismatch conservan identidad, IDs,
+notificación y lecturas SQL. La persistencia es un MySQL efímero sin filas sobre
+dos tablas con su esquema original: no se marca housing como cargado para evitar consultas.
+Se ejecutan Dispose de World y StopAsync de TaskManager; no se afirma índice
+World vacío ni Join o confirmación individual de salida de RespawnThread;
+ambos procesos .NET terminan.
+
+SDK26+26, `run-20261208T005824573440Z`. La publicación sigue precediendo a la
+carga de managers, como antes: selección atómica no es una garantía init-ready.
+Stop/Remove concurrentes, startup Program/GameService, ingreso Go, población
+persistente y RAM funcional siguen fuera. El recorrido72 y lifecycle73 se
+reutilizan; no se ejecuta Go ni otra escena en este pase. Próximo consumidor:
+los owners/transportes existentes del recorrido179 sobre este Main0 real.

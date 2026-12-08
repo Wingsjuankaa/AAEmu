@@ -34,9 +34,11 @@ a Decode, tick completo y acciones Go, y repite el recorrido con contención y
 regeneración originales. El73 verifica cierre con una acción Go retenida y un
 Decode CS esperando, y un fallo de limpieza seguido de la reparación real:
 conserva referencias durante el fallo y libera el NPC una sola vez al completar.
-Reutiliza el recorrido72, sin repetirlo ni cambiar producción. Siguen pendientes
-otros productores, handoff e integración de arranque/ingreso; el siguiente paso
-es seleccionar el gate en la factory real antes de publicar el World.
+Reutiliza el recorrido72, sin repetirlo ni cambiar producción. El74 añade selección
+explícita a la factory real y verifica MainWorld0 protegido y legacy, con sus
+regiones/managers originales y persistencia vacía aislada. No habilita el arranque
+Go: falta conectar ese Main0 a los owners y transportes del recorrido179, además
+de otros productores, handoff e ingreso productivo.
 El objetivo global permanece activo.
 
 La elección de Go está tomada. El ahorro todavía es una hipótesis: vendrá de compartir datos, reducir duplicaciones y representar/simular el estado con menos coste. Docker aporta distribución y límites de recursos; no reduce por sí solo la memoria de una simulación.

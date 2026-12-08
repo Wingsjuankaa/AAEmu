@@ -2691,6 +2691,51 @@ y ahorro RAM funcional. El próximo cambio concreto es conectar la selección de
 gate a la factory real antes de publicar el World, preservando el modo legacy y
 rechazando habilitación tardía. El objetivo global y las20 tareas permanecen abiertos.
 
+## Incremento74: selección en frío en la factory real de World
+
+WorldManager e IWorldManager conservan la firma anterior de cinco argumentos y
+ofrecen una llamada explícita de seis para seleccionar el gate. La llamada vieja
+crea un World sin gate y respeta el modo de uno existente. Una selección explícita
+incompatible rechaza antes de IDs, notificación o carga; nunca habilita ni retira
+un gate en caliente. Lookup, selección, construcción y publicación se serializan;
+los callbacks y la carga de managers quedan fuera de ese lock.
+
+El SDK `run-20261208T005824573440Z` pasa26+26 comprobaciones en80,42s con una
+compilación, cero errores y154 warnings. Son dos procesos .NET: MainWorld0
+protegido y MainWorld0 legacy, ambos creados mediante WorldManager.Load y la API
+pública real, con el XML main_world original de164 zonas. Dos callers distintos
+salen de una barrera con el índice vacío y obtienen la misma instancia. Se esperan
+ambas llamadas antes de comprobar las340480 regiones y los managers originales;
+no es una prueba de disponibilidad durante la inicialización ni una campaña de
+stress. La reutilización compatible conserva la referencia, el gate y una sola
+notificación; la incompatible no repite cargas ni cambia los contadores de IDs.
+
+La factory ejecuta housing persistente incondicionalmente para MainWorld0. Para atravesar
+esa ruta sin tocar datos existentes, el mismo runner usa MySQL8 efímero: dos DDL
+originales, cero filas, almacenamiento tmpfs y red aislada compartida sólo con el
+SDK, sin puertos del host. El log SQL confirma una lectura real de cada tabla
+por caso; las entradas Prepare no se cuentan como ejecuciones. World.Dispose y
+TaskManager.StopAsync se ejecutan y dejan cero tareas de las dos programadas.
+No se afirma que Dispose por sí solo vacíe el índice World. Ambos contenedores se
+eliminan y su ausencia queda verificada.
+
+Se conservan dos intentos fallidos del testigo: el primero activaba el log sólo
+en el servidor temporal de MySQL; el segundo leía un BLOB como String. Se corrigió
+la observación, sin relajar las dos consultas ni cambiar el producto entre esos
+intentos. El pase mantiene4 ERROR/10 WARN: world_spawns.json falta o está vacío y
+ZoneGameDataRoot no está configurado en el entorno acotado. También hay avisos de
+entities ausentes y reutilización esperada.
+No se valida población persistente ni doodads. El contador raw WorldId negativo
+se compara sólo por su conservación; no acredita capacidad del allocator.
+
+Go no se ejecuta ni cambia:349 inputs y ELF idénticos. Las rutas del recorrido72
+y lifecycle73 no usan esta factory y conservan su evidencia; no se suman sus checks
+como nuevos. El [dossier](world-capture-schedule-probe-lab.v1.md) registra fuentes
+y límites. No se activa Program, GameService, ingreso Go ni Zones de jugadores.
+La siguiente acción conecta este Main0 real a los owners y transportes existentes
+del recorrido179. El objetivo global y las20 tareas siguen abiertos; todavía no
+hay comparación funcional de RAM.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

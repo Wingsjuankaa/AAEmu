@@ -292,14 +292,25 @@ static partial class Probe
     static async Task<int> Main(string[] args)
     {
         if (args.Length is not (3 or 4 or 6)) throw new ArgumentException("production Go ELF, output directory, mode, optional selected DATA roots required");
+        var factory = args[2] is "guard-world-factory-gated" or "guard-world-factory-legacy";
         var teardown = args[2] is "guard-world-revoke" or "guard-world-quarantine";
         var scene = args[2] is "guard-scene" or "guard-routing" or "guard-player-move" or "guard-world-mutations" || teardown;
         var input = args[2] is "guard-player-move" or "guard-world-mutations" || teardown;
         var routing = args[2] is "guard-routing" or "guard-player-move" or "guard-world-mutations";
         var mutations = args[2] == "guard-world-mutations" || teardown;
-        if ((args[2] == "guard-setup" || scene) && args.Length != 6) throw new ArgumentException("guard modes require content, extracted assets and route paths");
+        if ((args[2] == "guard-setup" || scene || factory) && args.Length != 6) throw new ArgumentException("guard modes require content, extracted assets and route paths");
         if (Environment.GetEnvironmentVariable("AAEMU_ZONE_OBJID_HOLD_MS") != "0") throw new Exception("lab hold0 explicit; default60s not accepted");
         System.IO.Directory.CreateDirectory(args[1]);
+        if (factory)
+        {
+            Save(Path.Combine(args[1], "factory-case.json"), await OriginalGuardData.RunColdFactory(args[1], args[3], args[4],
+                args[2] == "guard-world-factory-gated", Check));
+            Save(Path.Combine(args[1], "result.json"), new { passed = true, mode = args[2], checks,
+                cold_original_Main0_factory = true, synthetic_DATA129 = false, original_DATA = true,
+                autonomous_movement = false, Go_worker_executed = false, scene_or_gameplay_executed = false,
+                persistent_doodads_loaded = false, gameplay_ready = false });
+            Console.WriteLine("PASS World cold factory " + args[2] + ": " + checks); return 0;
+        }
         if (scene)
             await RunGuardScene(args[0], args[1], args[3], args[4], routingChecks: routing,
                 playerInput: input, routePath: input ? args[5] : null, worldMutations: mutations,

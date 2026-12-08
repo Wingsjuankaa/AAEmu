@@ -73,6 +73,9 @@ public class WorldManager(
     /// </summary>
     private ConcurrentDictionary<uint, WorldInstance> _worlds = new();
 
+    // Serialize selection and publication, never population loading or callbacks.
+    private readonly object _worldCreationGate = new();
+
     /// <summary>
     /// WorldTemplateId by ZoneId list (zoneId, worldTemplateId)
     /// </summary>
@@ -549,32 +552,64 @@ public class WorldManager(
     /// <param name="notifyPlayer"></param>
     /// <returns>Newly created instance, or the previously instance created instance if a static instance with the same name already exists</returns>
     public WorldInstance CreateWorldInstance(WorldTemplate worldTemplate, uint channelId, bool overrideInstanceId = false, uint fixedInstanceId = 0, Character notifyPlayer = null)
+        => CreateWorldInstanceCore(worldTemplate, channelId, overrideInstanceId, fixedInstanceId, notifyPlayer, null);
+
+    /// <summary>
+    /// Select mutation serialization before constructing a World. An explicit
+    /// selection must match an existing persistent World; it cannot attach or
+    /// remove a gate after publication. The original overload preserves the
+    /// selection of an existing World and creates an unselected World by default.
+    /// </summary>
+    public WorldInstance CreateWorldInstance(WorldTemplate worldTemplate, uint channelId, bool overrideInstanceId,
+        uint fixedInstanceId, Character notifyPlayer, bool serializeMutations)
+        => CreateWorldInstanceCore(worldTemplate, channelId, overrideInstanceId, fixedInstanceId, notifyPlayer, serializeMutations);
+
+    private WorldInstance CreateWorldInstanceCore(WorldTemplate worldTemplate, uint channelId, bool overrideInstanceId,
+        uint fixedInstanceId, Character notifyPlayer, bool? requestedSerialization)
     {
         // Check if it's a Persistent single Instance like main_world
         // If it's marked as an instance or if it only has 1 zone defined, then it's a "dungeon"
         var canBeInstanced = worldTemplate.XmlWorld.IsInstance > 0 || worldTemplate.XmlWorld.Zones.Count <= 1;
         // TODO: Add code that if indun_zones.select_channel is set, that it is also a static instance 
 
-        // If only one instance is allowed, check if it already exists, if it does, return that instead
-        if (!canBeInstanced)
+        WorldInstance world;
+        WorldInstance previousWorld;
+        lock (_worldCreationGate)
         {
-            var previousWorld = _worlds.FirstOrDefault(w => w.Value.Template.Id == worldTemplate.Id).Value;
+            previousWorld = canBeInstanced ? null : _worlds.FirstOrDefault(w => w.Value.Template.Id == worldTemplate.Id).Value;
             if (previousWorld != null)
             {
-                Logger.Warn($"Tried to create a new instance of {worldTemplate.Name} which does not allow multiple instances. Using InstanceId {previousWorld.Id} instead!");
-                return previousWorld;
+                if (requestedSerialization.HasValue &&
+                    (previousWorld.MutationGate != null) != requestedSerialization.Value)
+                    throw new InvalidOperationException("An existing World cannot change its construction-time mutation selection");
+                world = previousWorld;
+            }
+            else
+            {
+                if (fixedInstanceId > 100)
+                    throw new GameException("Fixed Instance ID is too large");
+
+                var instanceId = overrideInstanceId ? fixedInstanceId : worldIdManager.GetNextId();
+                try
+                {
+                    world = new WorldInstance(worldTemplate, channelId, overrideInstanceId, instanceId,
+                        requestedSerialization == true);
+                    if (!_worlds.TryAdd(world.Id, world))
+                        throw new InvalidOperationException($"World instance with id {world.Id} already exists");
+                }
+                catch
+                {
+                    // Only this call's unpublished dynamic allocation belongs to us.
+                    if (!overrideInstanceId) worldIdManager.ReleaseId(instanceId);
+                    throw;
+                }
             }
         }
-
-        if (fixedInstanceId > 100)
+        if (previousWorld != null)
         {
-            throw new GameException("Fixed Instance ID is too large");
+            Logger.Warn($"Tried to create a new instance of {worldTemplate.Name} which does not allow multiple instances. Using InstanceId {previousWorld.Id} instead!");
+            return previousWorld;
         }
-
-        // Create a new instance
-        var world = new WorldInstance(worldTemplate, channelId, overrideInstanceId, overrideInstanceId ? fixedInstanceId : worldIdManager.GetNextId());
-        if (!_worlds.TryAdd(world.Id, world))
-            throw new InvalidOperationException($"World instance with id {world.Id} already exists");
 
         notifyPlayer?.SendPacket(
             new SCProcessingInstancePacket(

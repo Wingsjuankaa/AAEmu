@@ -24,7 +24,7 @@
         "run": "world-capture-schedule-probe/run-20261207T221535834018Z",
         "behavior": "Original NPC detect/chase through configured real static source, original World Basic2, observed HP1000 to0, exact Player replica retirement, return within2m and cleanup.",
         "limits": "Configured original static source only; no complete native AI/global physics, production relays, death loot/quest gates or equivalent functional RAM acceptance.",
-        "next_essential_risk": "Connect cold gate selection to the actual World factory before publication; preserve legacy defaults and reject late incompatible selection, then actual ingress. No player Zones.",
+        "next_essential_risk": "Connect actual factory-created MainWorld0 to the existing Zone179 scene owners/transports; no easier unrelated lab variant. Productive Program/ingress and other writers remain unaccepted.",
         "routing_increment70": {
           "run": "world-capture-schedule-probe/run-20261207T230839348756Z",
           "SDK_checks": 404,
@@ -48,6 +48,12 @@
           "SDK_checks": 108,
           "behavior": "Revoke/Dispose while original Go closure holds real gate and original CS waits; unchanged references until release, canceled original action, exact NPC cleanup. One actual pre-Cleanup dispatch failure retains owner fence/IDs and repeated Dispose faults; real Repair then Drain/Dispose succeeds.",
           "scope": "Two lifecycle controls before Basic; original positive72 and unchanged235 Go tests reused. No ActorBinding quarantine/Ending, general writer, handoff, startup/ingress or functional RAM acceptance."
+        },
+        "World_cold_factory_increment74": {
+          "run": "world-capture-schedule-probe/run-20261208T005824573440Z",
+          "SDK_checks": 52,
+          "behavior": "Actual public World factory creates original Main0 gated/legacy from empty index, two matching cold callers share one instance; full regions/managers initialized, exact original empty-persistence SQL, matching reuse and incompatible rejection preserve side effects, actual disposal and scheduled-task drain.",
+          "scope": "No Go worker/Scene/Program/ingress or persistent population. Publication precedes remaining initialization; no init-ready or Stop/Remove concurrency. Prior72/73 relevant paths reused, not rerun. Dynamic unpublished-ID rollback source-reviewed only."
         }
       }
     },
@@ -1180,6 +1186,18 @@
         "Go_rebuilt": false,
         "full_positive_journey_repeated": false,
         "quarantine_actual_repair_accepted_in_cohort": true,
+        "functional_RAM_saving_measured": false
+      },
+      "actual_cold_World_factory": {
+        "increment": 74,
+        "SDK_checks": 52,
+        "run": "world-capture-schedule-probe/run-20261208T005824573440Z",
+        "production_factory_files_changed": 2,
+        "Go_executed": false,
+        "Go_inputs_unchanged": 349,
+        "legacy_default_preserved": true,
+        "Main0_actual_original_factory": true,
+        "housing_persistent_rows": 0,
         "functional_RAM_saving_measured": false
       }
     }
