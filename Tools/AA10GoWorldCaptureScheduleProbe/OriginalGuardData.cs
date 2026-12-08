@@ -56,6 +56,46 @@ static class OriginalGuardData
         return Singleton(new SusManager(worlds));
     }
 
+    // Only the Main0 socket case reaches the original account/logout path.
+    // These are fresh original services, with no domain Load/Initialize calls,
+    // account authentication, rewards, guild/family population or fake methods.
+    internal static object InitializeGameSocketServices(RuntimeGameFixtures.Context data)
+    {
+        if (!ReferenceEquals(WorldManager.Instance, data.Worlds) || data.First.Id != 0)
+            throw new InvalidOperationException("Game socket services require the actual provisioned Main0");
+        using (var connection = AAEmu.Commons.Utils.DB.MySQL.CreateConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT account_id,access_level,last_login FROM accounts";
+            using var reader = command.ExecuteReader();
+            if (!reader.Read() || reader.GetUInt32(0) != 0x7f000001u || reader.GetInt32(1) != 0 ||
+                reader.GetDateTime(2) != new DateTime(2000, 1, 1) || reader.Read())
+                throw new InvalidOperationException("the isolated real account seed must exist before any Game session");
+        }
+        var tasks = TaskManager.Instance;
+        var ticks = TickManager.Instance;
+        var chat = ChatManager.Instance;
+        var rewards = Singleton(new TimedRewardsManager(tasks));
+        Singleton(new AccountManager(ticks, rewards));
+        Singleton(new MusicManager(MusicIdManager.Instance, ItemManager.Instance));
+        Singleton(new FamilyManager(data.Worlds, chat, FamilyIdManager.Instance));
+        var teams = Singleton(new TeamManager(data.Worlds, chat, TeamIdManager.Instance, ticks));
+        Singleton(new ExpeditionManager(ExpeditionIdManager.Instance, teams, data.Worlds, chat));
+        Singleton(new PortalManager(LocalizationManager.Instance, data.Worlds, data.Zones,
+            SubZoneManager.Instance, data.Npcs, data.ObjectIds, tasks));
+        var names = Singleton(new NameManager());
+        Singleton(new MailManager(MailIdManager.Instance, names, ItemManager.Instance, tasks, data.Worlds,
+            new Lazy<IHousingManager>(() => HousingManager.Instance), LocalizationManager.Instance));
+        _ = ScheduleItemManager.Instance; _ = DuelManager.Instance; _ = InstantGameManager.Instance;
+        _ = JusticeManager.Instance; _ = TrialManager.Instance; _ = RadarManager.Instance;
+        _ = StreamManager.Instance; _ = AccountAttendanceManager.Instance; _ = ArchePassManager.Instance;
+        return new { original_service_constructors = true, social_mail_or_account_Load_or_Initialize_called = false,
+            ephemeral_account_id = 0x7f000001u, authenticated_login = false,
+            original_LoadUserItems_executed = true, main0_user_cache_bypass = false,
+            original_ItemTimerTask_scheduled = true, required_empty_Character_inventory_constructor = "Inventory(Character)",
+            empty_domains = new[] { "music ensemble", "duel", "matchmaking", "family", "expedition", "trial", "portal", "attendance", "schedule reward", "ArchePass", "mail", "persistent item rows before the scene" } };
+    }
+
     // Fresh-process factory case: no Scene, fixture copies, housing cache flag,
     // static NPC provisioning, client connection, Tick loop or Go worker.
     internal static async Task<object> RunColdFactory(string outputPath, string contentRoot, string extractedRoot,
@@ -329,10 +369,28 @@ static class OriginalGuardData
         var skills = Singleton(new SkillManager(animations, plots));
         var factions = Singleton(new FactionManager(localization));
         var items = Singleton(new ItemManager(skills, ItemIdManager.Instance, ContainerIdManager.Instance, localization, tasks, worlds));
-        // This isolated no-login fixture has no persistent user inventory.
-        // Keep all original static mappers and runtime policy validation;
-        // skip only the final unrelated MySQL user-cache load.
-        Field(typeof(ItemManager), items, "_loadedUserItems", true);
+        if (mainWorldFactory)
+        {
+            // The real socket logout saves through ItemManager. Let its
+            // ORIGINAL LoadUserItems initialize every persistent cache/monitor,
+            // over isolated empty original tables, before any NPC/Character.
+            AAEmu.Commons.Utils.DB.MySQL.SetConfiguration(new AAEmu.Commons.Models.MySqlConnectionSettings {
+                Host = "127.0.0.1", Port = 3306, User = "root", Password = "", Database = "zonego_factory",
+                SslMode = MySql.Data.MySqlClient.MySqlSslMode.Disabled });
+            using var connection = AAEmu.Commons.Utils.DB.MySQL.CreateConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT (SELECT COUNT(*) FROM items), (SELECT COUNT(*) FROM item_containers)";
+            using var reader = command.ExecuteReader();
+            if (!reader.Read() || reader.GetInt64(0) != 0 || reader.GetInt64(1) != 0)
+                throw new InvalidOperationException("Main0 requires empty original persistent item/container tables before loading");
+            if (!ContainerIdManager.Instance.Initialize())
+                throw new InvalidOperationException("original persistent container allocator failed to initialize");
+        }
+        else
+        {
+            // Historical no-login/no-Save cases retain their accepted scope.
+            Field(typeof(ItemManager), items, "_loadedUserItems", true);
+        }
         var ids = new ObjectIdManager(); Field(typeof(ObjectIdManager), null, "_instance", ids);
         if (!ids.Initialize()) throw new InvalidOperationException("original ObjectId initialization failed");
         var npcs = Singleton(new NpcManager(ids, models, factions, items, tasks));

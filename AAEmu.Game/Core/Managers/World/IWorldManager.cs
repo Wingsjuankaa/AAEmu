@@ -32,5 +32,6 @@ public interface IWorldManager : ILoadable
     void BroadcastPacketToServer(GamePacket packet);
     Character GetTargetOrSelf(Character character, string targetName, out int firstNonNameArgument);
     bool TryRemoveCharacter(uint playerObjId);
+    bool TryRemoveCharacter(Character exactCharacter);
     void Initialize();
 }

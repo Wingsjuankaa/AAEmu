@@ -283,23 +283,46 @@ def main():
         sql_current = repo_path(sql_name).read_bytes()
         assert sql_current.replace(b'\r\n', b'\n') == sql_base.replace(b'\r\n', b'\n')
         tables = ('housings', 'housing_ucc_slots')
+        if args.mode == 'guard-main-world':
+            tables += ('accounts', 'characters', 'abilities', 'character_collections',
+                       'character_active_buffs', 'character_zone_scores', 'items', 'item_containers')
         ddl = []
         for table in tables:
-            pattern = rb'CREATE TABLE IF NOT EXISTS `' + table.encode() + rb'` \(.*?;'
-            matches = re.findall(pattern, sql_base, re.DOTALL)
-            assert len(matches) == 1, table
+            # A column COMMENT can contain a semicolon (characters does).
+            # Keep its complete closing-body line: item_containers has COLLATE
+            # there and deliberately no explicit ENGINE in the published DDL.
+            pattern = rb'^CREATE TABLE IF NOT EXISTS `' + table.encode() + rb'` \(.*?^\)[^\r\n]*;(?=\r?$)'
+            matches = re.findall(pattern, sql_base, re.DOTALL | re.MULTILINE)
+            assert len(matches) == 1 and matches[0].count(b'CREATE TABLE') == 1, table
             ddl.append(matches[0])
+        seed = b''
+        if args.mode == 'guard-main-world':
+            # This is game.accounts, not a login/authentication account. The
+            # old UTC sentinel distinguishes the real UpdateLoginTime write.
+            seed = (b"SET SESSION time_zone = '+00:00';\n"
+                    b"INSERT INTO accounts (account_id, last_login) VALUES (2130706433, '2000-01-01 00:00:00');\n")
         schema = (b'CREATE DATABASE zonego_factory;\nUSE zonego_factory;\n' + b'\n'.join(ddl) +
-            b"\nSET GLOBAL log_output='TABLE';\nSET GLOBAL general_log='ON';\n")
-        assert len(schema) < 8192 and b'INSERT' not in schema and b'CREATE USER' not in schema
-        schema_path = run / 'factory-empty-schema.sql'
+            b'\n' + seed + b"SET GLOBAL log_output='TABLE';\nSET GLOBAL general_log='ON';\n")
+        assert len(schema) < (16384 if args.mode == 'guard-main-world' else 8192) and b'CREATE USER' not in schema
+        assert schema.count(b'INSERT INTO ') == (1 if args.mode == 'guard-main-world' else 0)
+        schema_path = run / ('main-world-fixture-schema.sql' if args.mode == 'guard-main-world' else 'factory-empty-schema.sql')
         schema_path.write_bytes(schema)
         private_inputs[str(repo_path(sql_name))] = H(sql_current)
         private_inputs[str(schema_path)] = H(schema)
         factory_mysql = dict(image='mysql@sha256:a532724022429812ec797c285c1b540a644c15e248579c6bfdf12a8fbaab4964',
             source=sql_name, published_source_sha256=H(sql_base), schema_sha256=H(schema), tables=list(tables),
-            seeded_rows=0, data_in_tmpfs=True, network='none; SDK shares only this namespace via container:id',
+            seeded_rows=(1 if args.mode == 'guard-main-world' else 0), data_in_tmpfs=True, network='none; SDK shares only this namespace via container:id',
             exposed_host_ports=[], accessed_existing_services=False)
+        if args.mode == 'guard-main-world':
+            factory_mysql.update(cohort='main0_original_logout_save_game_account_fixture',
+                seeded_rows_by_table={table: (1 if table == 'accounts' else 0) for table in tables},
+                published_table_DDL_sha256={table: H(statement) for table, statement in zip(tables, ddl)},
+                seed_sql_sha256=H(seed), seed_session_time_zone='+00:00',
+                game_account_seed=dict(account_id=2130706433, account_id_hex='0x7f000001',
+                    last_login_utc='2000-01-01T00:00:00Z', access_level_default=0,
+                    login_auth_account_created=False, real_credentials_used=False),
+                character_rows_seeded=0, character_save_expected_after_delete=True,
+                original_update_login_time_uses_UTC=True)
     manifest = dict(base=BASE, source_hashes={p: H(b) for p, b in sorted(files.items())},
         own_overlays=own, dependency_overlays=overlays, Go_source_hashes=go_sources,
         Go_proof_sha256=H(go_proof_bytes), Go_ELF_SHA256=H(binary.read_bytes()),
@@ -336,8 +359,8 @@ def main():
             manifest['Go_source_authority'] = 'fresh_exact_current_Go_inputs_from_same_BASE'
         manifest['World_mutation_exclusion'] = 'Actual cold factory MainWorld0 shared by CS Decode, original region tick and Go dispatch; one real World/owner, no new crossWorld claim.'
         manifest['actual_factory_Main0_scene'] = True
-        manifest['actual_World_count'] = 1
-        manifest['actual_owner_count'] = 1
+        manifest['planned_World_count'] = 1
+        manifest['planned_owner_count'] = 1
     manifest['selected_mode'] = args.mode
     manifest['method_source_path'] = str(Path(__file__).resolve())
     save(run / 'source-manifest.json', manifest)
@@ -378,7 +401,7 @@ done
 '''
     (run / 'run.sh').write_text(shell, encoding='utf-8', newline='\n')
     command = ['docker', 'run', '--rm', '-i', '--pull', 'never', '--network', 'none', '--read-only',
-        '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--cpus', '2', '--memory', '3g', '--pids-limit', '256',
+        '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--cpus', '2', '--memory', '3g', '--pids-limit', '256', '--ulimit', 'core=0',
         '--tmpfs', '/src:rw,exec,nosuid,size=256m', '--tmpfs', '/tmp:rw,exec,nosuid,size=768m',
         '--mount', f'type=bind,source={ROOT}/artifacts/cache/nuget,target=/nuget,readonly',
         '--mount', f'type=bind,source={run},target=/out',
@@ -549,11 +572,14 @@ done
         proof['passed'] = (proof['passed'] and factory_mysql['removed_after_run'] and
             factory_mysql['SDK_removed_after_run'] and not factory_mysql['cleanup_errors'])
         proof['scope'] = 'Integrated original guard8172/Character/static-obstacle journey on actual factory-created MainWorld0 with one owner179 and exact normal/runtime/transform/spawn-route0; no second synthetic World, Program/login/global readiness or functional RAM acceptance.'
-        proof['player_input_scope'] = 'Original CS Decode and original region tick contend with Go under the actual MainWorld0 gate, then integrated movement/World basic/retirement/return; no Game socket/login/anticheat claim.'
+        proof['player_input_scope'] = 'Original GameNetwork TCP/Commons.Session and GameProtocolHandler OnConnect/OnReceive/OnDisconnect, fixture-preauthenticated Character, exact backend lease and original logout/SQL. Client sender thread is not attributed as the server Decode thread. No authentication/login, complete CSNotify/Program/GameService startup, anticheat or functional RAM acceptance.'
         proof['routing_scope'] = 'One actual MainWorld0 private owner and exact mapping0; prior native-sink/alias routing proof reused, not repeated.'
-        proof['Go_executed'] = True
-        proof['actual_World_count'] = 1
-        proof['actual_owner_count'] = 1
+        runtime_log = run / 'guard-main-world' / 'go-runtime.jsonl'
+        proof['Go_executed'] = runtime_log.is_file() and runtime_log.stat().st_size > 0
+        bootstrap_path = run / 'guard-main-world' / 'main-world-bootstrap.json'
+        bootstrap = read(bootstrap_path) if bootstrap_path.is_file() else None
+        proof['actual_World_count'] = len(bootstrap['actual_world_ids']) if bootstrap else None
+        proof['actual_owner_count'] = len(bootstrap['actual_owner_tickets']) if bootstrap else None
     save(run / 'proof.json', proof)
     if proof['passed']:
         save(OUT / ((args.mode + '-proof-latest.json') if args.mode else ('supplement-proof-latest.json' if args.supplement else 'proof-latest.json')), proof)

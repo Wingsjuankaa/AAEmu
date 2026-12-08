@@ -11,4 +11,6 @@ public interface IEnterWorldManager
     void Leave(GameConnection connection, LeaveWorldTargetType leaveWorldTargetType);
     bool ReturnToCharacterSelect(GameConnection connection, string reason);
     void LeaveWorldTask(GameConnection connection, LeaveWorldTargetType leaveWorldTarget, Character activeChar);
+    void LeaveWorldTask(GameConnection connection, LeaveWorldTargetType leaveWorldTarget,
+        Character activeChar, IGameCharacterBackendSession expectedBackend);
 }

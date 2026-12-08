@@ -4,6 +4,7 @@ using AAEmu.Commons.Network.Core;
 using AAEmu.Commons.Utils.DB;
 using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Managers.UnitManagers;
+using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Network.Game;
 using AAEmu.Game.Models;
 using AAEmu.Game.Models.Account;
@@ -12,7 +13,7 @@ using AAEmu.Game.Models.Game.Housing;
 
 namespace AAEmu.Game.Core.Network.Connections;
 
-public class GameConnection
+public partial class GameConnection
 {
     private readonly ISession _session;
     /// <summary>
@@ -103,7 +104,7 @@ public class GameConnection
     /// </summary>
     public void OnDisconnect()
     {
-        AccountManager.Instance.Remove(AccountId);
+        AccountManager.Instance.Remove(this);
         ScheduleItemManager.Instance.NoteDisconnected(AccountId);
 
         if (ActiveChar != null)
@@ -249,6 +250,9 @@ public class GameConnection
 
         // Hide/Despawn the player
         activeChar.Delete();
+        // The instance index and the global online index have separate ownership.
+        // An old logout must never remove a new Character reusing this numeric id.
+        WorldManager.Instance.TryRemoveCharacter(activeChar);
         // Removed ReleaseId here to try and fix party/raid disconnect and reconnect issues. Replaced with saving the data
         //ObjectIdManager.Instance.ReleaseId(ActiveChar.ObjId);
 

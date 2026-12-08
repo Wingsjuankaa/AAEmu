@@ -2822,6 +2822,56 @@ El siguiente bloqueo es integrar esa composición con el ciclo de arranque y
 sesión real, conservando el cierre y la autoridad. No hay ahorro funcional de RAM
 aceptado ni despliegue de Zones de jugadores. El objetivo global sigue activo.
 
+## Incremento77: sesión Game TCP, retirada y persistencia originales
+
+La sesión Game seleccionada posee una lease exacta de Character/backend, sin
+otro almacén de actores. La preparación no emite BEGIN ni acredita readiness;
+la admisión empieza después del registro del jugador. La retirada une admisión
+y recibo de vida fuera del gate, antes del logout/Delete/Save original. La salida
+ordenada captura la lease antes del temporizador; una sesión antigua no puede
+cerrar otra vida aunque se reutilice el mismo objeto Character.
+
+OnDisconnect publica una Task pendiente observable. Su finally retira token y
+entrada de transporte sólo para la conexión exacta; un cierre obsoleto y un
+connect duplicado no afectan al reemplazo. Un error de logout queda como Task
+fallida. El registro retiene sus reservas mientras conserve leases. StopAsync
+une sesiones antes de detener el scheduler; CSNotify, Leave y GameService están
+cableados, sin atribuirles una ejecución completa en esta prueba.
+
+`run-20261208T024504749195Z` pasa1378 comprobaciones en168,13s. Usa GameNetwork,
+Commons.Session y OnConnect/Receive/Disconnect originales, con un Character y
+token provisionados, sin handshake/login. Los53 frames CS de44B/fragmentos3+41
+mueven al jugador3,152m; su ACK911 precede al Move916 y al Basic999. Hay daño
+original HP1070→0, retirada por EOF real y regreso NPC a1,9775m. El hilo registrado
+en los inputs es el emisor cliente; no se inventa el ID del callback servidor.
+
+La auditoría reconstruye733 pares H4 y586 H6 con vida/ticket/baselines exactos,
+581 propuestas separadas de1024 partes estáticas y308 Move Applied confirmados
+en H4 con las cotas de movilidad. El guardia conserva su owner durante la salida
+del jugador. La lease pasa1→0, desaparecen réplica, índices y token/conexión.
+Después cierran owner/productores y World0 vacío/dispuesto, tareas0 e índice[0]
+retenido. Go termina0 al plazo90s con un read I/O timeout explícito; no EOF limpio.
+
+El MySQL privado usa10 DDL originales y una cuenta efímera, sin credenciales.
+LoadUserItems, Inventory, allocator y ItemTimerTask reales sustituyen el bypass
+histórico del caso Main0. Se verifican1 Character,29 abilities,7 containers y el
+last_login actualizado. SQL conserva su precisión original; no se afirma que la
+posición guardada sea idéntica bit a bit al f32 del World. Las caches de containers
+pueden retener al Character: no hay aceptación de WeakReference ni ahorro RAM.
+
+Se conservan tres intentos fallidos: import de namespace, endpoint dual IPv4/IPv6
+y persistencia sin inicializar. Este último ejecutó fallo observable y rechazo
+de Registry.Dispose, pero su guard antiguo sí dispuso World. El nuevo guard exige
+también leases0; pasa el cierre positivo, sin atribuirle esa ejecución fallida.
+El [dossier](world-capture-schedule-probe-lab.v1.md) distingue fuentes y resultados.
+Se reutilizan Go237/349 inputs y los controles anteriores pertinentes; compilación
+con0 errores/157 warnings, runtime8 ERROR/37 WARN con los fallos controlados
+separados de los datos incompletos. No se opera ninguna Zone de jugadores.
+
+Siguiente: bootstrap opt-in de Program y admisión completa de Character, manteniendo
+identidad y cierre. Autenticación, otros writers/handoff, reparación canónica y
+memoria funcional siguen abiertos; las20 tareas mantienen sus estados.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

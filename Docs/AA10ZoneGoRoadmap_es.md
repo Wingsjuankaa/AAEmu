@@ -48,6 +48,14 @@ persecución, daño y regreso. Reutiliza Go237 y el mismo laboratorio.
 Siguen pendientes Program/orden de listeners, socket Game con autenticación y
 logout, otros productores y handoff. El parser usa un jugador provisionado en
 la prueba; no acredita un login ni el arranque productivo completo.
+El77 conecta una lease por sesión Game al backend: prepara antes de Spawn,
+admite después de su registro y espera retirada antes del logout original.
+El recorrido usa GameNetwork/Commons.Session por TCP real, y verifica guardado
+SQL, token, índices y cierre. Conserva el temporizador y cargador reales de
+inventario, con persistencia aislada. El Character sigue provisionado por la
+prueba: no se acredita autenticación, CSNotify completo ni Program/GameService.
+Las reservas activas o fallidas impiden desmontar el registro; no hay reparación
+automática ni liberación por WeakReference/RAM demostradas.
 El objetivo global permanece activo.
 
 La elección de Go está tomada. El ahorro todavía es una hipótesis: vendrá de compartir datos, reducir duplicaciones y representar/simular el estado con menos coste. Docker aporta distribución y límites de recursos; no reduce por sí solo la memoria de una simulación.

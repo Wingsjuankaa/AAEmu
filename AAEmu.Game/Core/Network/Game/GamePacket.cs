@@ -120,6 +120,8 @@ public abstract class GamePacket(ushort typeId, byte level) : PacketBase<GameCon
     public override PacketBase<GameConnection> Decode(PacketStream ps)
     {
         var connection = Connection;
+        if (connection?.IsClosing == true)
+            throw new InvalidOperationException("Game connection is closing its Character or transport");
         var character = connection?.ActiveChar;
         var world = character?.ParentWorld;
         if (world?.MutationGate == null && !WorldMutationGate.IsAnyEnteredByCurrentThread)
@@ -133,7 +135,7 @@ public abstract class GamePacket(ushort typeId, byte level) : PacketBase<GameCon
             // A queued packet must not execute against a different Character
             // or World after waiting for this exact mutation gate.
             if (world?.MutationGate != null &&
-                (!ReferenceEquals(Connection, connection) || !ReferenceEquals(connection.ActiveChar, character) ||
+                (connection.IsClosing || !ReferenceEquals(Connection, connection) || !ReferenceEquals(connection.ActiveChar, character) ||
                  !ReferenceEquals(character.ParentWorld, world)))
                 throw new InvalidOperationException("Game packet Character or World changed before mutation admission");
             DecodeBody(ps); // Read can mutate too; protect the entire Decode.

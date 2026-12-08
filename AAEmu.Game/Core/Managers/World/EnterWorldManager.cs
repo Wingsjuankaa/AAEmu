@@ -155,10 +155,14 @@ public class EnterWorldManager(
 
                     connection.CancelTokenSource = new CancellationTokenSource();
                     var token = connection.CancelTokenSource.Token;
+                    var leavingCharacter = connection.ActiveChar;
+                    var leavingBackend = connection.BackendSession;
                     connection.LeaveTask = Task.Run(async () =>
                     {
                         await Task.Delay(logoutTime, token);
-                        Instance.LeaveWorldTask(connection, leaveWorldTargetType, connection.ActiveChar);
+                        if (ReferenceEquals(connection.ActiveChar, leavingCharacter) &&
+                            ReferenceEquals(connection.BackendSession, leavingBackend))
+                            Instance.LeaveWorldTask(connection, leaveWorldTargetType, leavingCharacter, leavingBackend);
                     }, token);
                 }
 
@@ -212,7 +216,7 @@ public class EnterWorldManager(
 
                 // return-to-lobby path. No SCPrepareLeaveWorld is sent because this is immediate and cannot
                 // be canceled by the client.
-                LeaveWorldTask(connection, LeaveWorldTargetType.CharacterSelect, activeChar);
+                LeaveWorldTask(connection, LeaveWorldTargetType.CharacterSelect, activeChar, connection.BackendSession);
                 return true;
             }
             catch (Exception ex)
@@ -245,6 +249,40 @@ public class EnterWorldManager(
     /// <param name="leaveWorldTarget"></param>
     /// <param name="activeChar"></param>
     public void LeaveWorldTask(GameConnection connection, LeaveWorldTargetType leaveWorldTarget, Character activeChar)
+    {
+        if (connection?.BackendSession != null)
+            throw new InvalidOperationException("A selected backend leave requires its exact session lease");
+        LeaveWorldTaskCore(connection, leaveWorldTarget, activeChar);
+    }
+
+    public void LeaveWorldTask(GameConnection connection, LeaveWorldTargetType leaveWorldTarget,
+        Character activeChar, IGameCharacterBackendSession expectedBackend)
+    {
+        if (!ReferenceEquals(connection?.BackendSession, expectedBackend))
+            throw new InvalidOperationException("Character leave changed its backend lease");
+        if (expectedBackend is { } backend)
+        {
+            if (!ReferenceEquals(backend.Character, activeChar) || !ReferenceEquals(connection.ActiveChar, activeChar))
+                throw new InvalidOperationException("Orderly backend leave changed its Character reference");
+            connection.LeaveTask = connection.CompleteBackendCharacterLeaveAsync(backend, activeChar,
+                () => LeaveWorldTaskCore(connection, leaveWorldTarget, activeChar));
+            _ = ObserveBackendLeaveAsync(connection, connection.LeaveTask);
+            return;
+        }
+        LeaveWorldTaskCore(connection, leaveWorldTarget, activeChar);
+    }
+
+    private static async Task ObserveBackendLeaveAsync(GameConnection connection, Task leave)
+    {
+        try { await leave.ConfigureAwait(false); }
+        catch (Exception error)
+        {
+            Logger.Error(error, "Backend Character leave failed; closing its Game connection");
+            connection.Shutdown();
+        }
+    }
+
+    private void LeaveWorldTaskCore(GameConnection connection, LeaveWorldTargetType leaveWorldTarget, Character activeChar)
     {
         if (activeChar != null)
         {
@@ -324,7 +362,7 @@ public class EnterWorldManager(
                 subscriber.Dispose();
 
             // Remove from server
-            worldManager.TryRemoveCharacter(activeChar.ObjId);
+            worldManager.TryRemoveCharacter(activeChar);
         }
 
         GameConnection.SaveAndRemoveFromWorld(activeChar);

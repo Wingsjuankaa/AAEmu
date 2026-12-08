@@ -22,8 +22,20 @@ public class CSNotifyInGamePacket() : GamePacket(CSOffsets.CSNotifyInGamePacket,
 
     public override void Execute()
     {
+        var backendPrepared = false;
+        if (Connection.ActiveChar is { } exactCharacter)
+        {
+            try { backendPrepared = Connection.PrepareBackendCharacterSession(exactCharacter); }
+            catch (Exception error)
+            {
+                Logger.Error(error, "NotifyInGame: backend preparation refused the exact Character");
+                if (!EnterWorldManager.Instance.ReturnToCharacterSelect(Connection, "the requested backend is not available"))
+                    Connection.Shutdown();
+                return;
+            }
+        }
         // Commercial World: zone is sim authority. No healthy zone → do not enter on local Game sim.
-        if (WorldIntegration.ZoneAuthority)
+        if (WorldIntegration.ZoneAuthority && !backendPrepared)
         {
             if (Connection.ActiveChar == null)
             {
@@ -63,7 +75,16 @@ public class CSNotifyInGamePacket() : GamePacket(CSOffsets.CSNotifyInGamePacket,
 
         // Temporary: still Spawn for CS/SC client glue until World relays ZW→SC fully.
         // Zone already owns presence when ZoneAuthority + TryEnterZone succeeded above.
-        Connection.ActiveChar.Spawn();
+        try
+        {
+            Connection.ActiveChar.Spawn();
+            Connection.NotifyBackendCharacterSpawned();
+        }
+        catch
+        {
+            if (backendPrepared) Connection.Shutdown();
+            throw;
+        }
 
         // GetWorldLevel binds to the local player unit created by Spawn. Sending it in the
         // select burst leaves that unit link null and the HUD provider null-derefs.

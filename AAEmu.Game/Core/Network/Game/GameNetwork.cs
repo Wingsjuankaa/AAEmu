@@ -4,6 +4,8 @@ using AAEmu.Commons.Network.Core;
 using AAEmu.Commons.Utils;
 using AAEmu.Game.Core.Packets.C2G;
 using AAEmu.Game.Core.Packets.Proxy;
+using AAEmu.Game.Core.Network.Connections;
+using AAEmu.Game.Models.Game.World;
 using AAEmu.Game.Models;
 
 using NLog;
@@ -548,6 +550,7 @@ public class GameNetwork : Singleton<GameNetwork>
     public void Start()
     {
         var config = AppConfiguration.Instance.Network;
+        _handler.ResumeAcceptingConnections();
         _server = new Server(config.Host.Equals("*") ? IPAddress.Any : IPAddress.Parse(config.Host), config.Port, _handler);
         _server.Start();
 
@@ -556,10 +559,24 @@ public class GameNetwork : Singleton<GameNetwork>
 
     public void Stop()
     {
+        _handler.BeginStopConnections();
         if (_server?.IsStarted ?? false)
             _server.Stop();
 
         Logger.Info("Network stopped");
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken = default)
+    {
+        if (WorldMutationGate.IsAnyEnteredByCurrentThread)
+            throw new InvalidOperationException("Game network stop must be joined outside a World mutation gate");
+        var connections = _handler.BeginStopConnections();
+        // Server callbacks may arrive after Stop returns. Claim the same exact
+        // disconnect now; their later notifications cannot start another logout.
+        foreach (var connection in connections) _handler.OnDisconnect(connection.TransportSession);
+        Stop();
+        await Task.WhenAll(connections.Select(connection => connection.DisconnectCompletion))
+            .WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private void RegisterPacket(uint type, byte level, Type classType)

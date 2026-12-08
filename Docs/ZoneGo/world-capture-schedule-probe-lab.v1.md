@@ -874,3 +874,90 @@ spawns/spheres/gimmicks, loot/quests/recompensas, Program/Main/GameServices,
 ingreso autenticado, handoff, otros writers o paquetes, cadencia productiva,
 paridad nativa, readiness global ni ahorro RAM. CrossWorld8/routing y la
 cuarentena73 conservan sus pruebas anteriores, sin atribuir nuevas ejecuciones.
+## Incremento77: GameTCP real y cierre de la sesión Main0
+
+El mismo Tool termina `run-20261208T024504749195Z` con PASS1378, exit0,
+168,131s y compilación0 errores/157 warnings. Ejecuta un Main0 de fábrica y un
+owner179 con normal/runtime/transform/route0. El ELF Go237 publicado se reutiliza:
+349 inputs exactos contrastados con GitBASE76 y working tree, sin reconstruir ni
+repetir la suite. El freeze combina22 overlays y65 dependencias declaradas; las
+diferencias exclusivamente CRLF/LF del compilado constan en el manifest.
+
+GameNetwork.Start registra los paquetes originales y abre un socket loopback
+real. La GameConnection se selecciona por endpoint y referencia ISession exactos,
+no por orden ni sólo SessionId. La cuenta efímera2130706433 se provisiona sin
+credenciales ni autenticación; el avatar sigue siendo una fixture preautenticada.
+Los53 inputs (52Move y Stop) cruzan OnReceive/Decode reales:44B, header8B más
+body36B, fragmentados3B/41B. El primero no muta estado, el segundo drena el buffer
+y actualiza actividad. Position11 coincide independientemente con cada
+WorldAfter; el Player recorre≈3,152m. El thread17 es el emisor cliente, no el
+callback servidor: ServerThreadId es null y WaitingWriters no identifica un hilo.
+
+Antes de Add/Notify, la preparación deja una lease de sesión contada1, Admission
+pendiente y ningún Player live en Directory. Tras admitir Player1698/token2,
+Dispose del Registry rechaza exactamente conservar leases activas sin revocar al
+owner ni perder índice/fence/vida. Los controles anteriores al avatar ejecutan
+OnDisconnect con una ISession distinta de igual ID y OnConnect duplicado: ambos
+preservan tabla, token y DisconnectCompletion pendiente de la conexión actual.
+Una conexión parcial separada, sin World/Go y con Craft nulo deliberado, falla en
+logout original; su Task fault se observa y finally retira sus propios token y
+entrada exacta. Es un control de fallo, no paridad de una sesión Native sana.
+
+La exclusión productiva vuelve a bloquear input y tick1s con una acción Go
+original: holder11, emisor17, tick18 y dos waiters; no se atribuye un hook después
+del digest ni cadencia productiva. Regen original cambia HP/MP1000/500→1070/578.
+PlayerH4rev126/ACKglobal911 precede Move127/global916 y Basic137/global999, cuyo
+pairdigest usa la nueva observación Playerrev139. Basic2 original entra en su
+body y lleva HP1070→0. La persecución/replan se infiere del flujo source y las
+observaciones; no hay contador replan ni prueba de dirección contrafactual.
+
+El EOF del socket Game real inicia el cierre original. La lease Player exacta se
+retira antes de logout/Delete/Save; no se llama Retire ni Delete del Player desde
+el Tool. Count1→0, Directory Player ausente, tabla/token retirados y
+DisconnectCompletion unido con éxito. La ausencia de ambos índices Character
+se comprueba en las aserciones ejecutadas antes de publicar
+`game-socket-disconnect.json`; el snapshot posterior `game-socket-close-state`
+fue sobrescrito por el cierre con Character null y no demuestra por sí solo esos
+dos índices. En esa frontera el NPC sigue Live1; su cleanup ocurre después.
+
+MySQL8 aislado conserva10 DDL byteexactos de GitBASE, sin puertos host ni acceso
+a servicios existentes. Sólo se inserta la cuenta efímera con sentinelUTC2000;
+las otras nueve tablas empiezan vacías. LoadUserItems e Inventory originales
+inicializan las cachés reales; ItemTimerTask queda agendado junto a las dos tareas
+housing/slave, sin bypass de caché de usuarios. El SQL real, excluyendo Prepare,
+contiene REPLACE characters1/abilities29/item_containers7, DELETE collections1 y
+active_buffs1, INSERT zone_scores1 y UPDATE accounts1. Save original ocurre
+DESPUÉS de Delete en memoria. Quedan Character2271560481 HP0/MP578/zone179,
+29 abilities,7 containers,85 bytes de slots y last_login UTC02:46:30. Los XYZ SQL
+≈15720,2998/15087,0996/123,5550 reflejan la serialización/esquema originales y
+difieren de los bits World: no se afirma persistencia exacta de pose raw.
+
+Se guardan251 muestras World y3349 frames (3249actor/100normal),1945 eventos Go,
+733 pares H4/ACK y586 pares H6 con ticket/life/SHA/baselines reconstruidos.
+Move582=308Applied+274Rejected; Target y Clear un Applied cada uno, Basic un
+Applied/un Rejected. Root corroboró581 propuestas traslacionales contra las1024
+AABB originales/celda y los308 commits en H4 posterior con mobility fresca2,34/
+7,02 y cap50ms; camino NPC≈34,080m. El retorno queda≈1,98m del home (1,97751387m
+restaurando Single a f32), sin targets, battle ni aggro canónico/relaciones facts.
+Owner/source NPC siguen vivos hasta cleanup. Finalmente un owner cerrado con
+Births/Live/Pending0, leases0 y drains unidos permite World.Dispose; units0 y
+TaskStop0. WorldManager conserva el índice0. El guard nuevo exige además count0;
+su rama de fallo no se ejecuta aquí. Los containers pueden retener Owner/ParentUnit:
+no se reclama WeakRef, liberación global ni ahorro RAM.
+
+Go sale0 al plazo propio90s; su único runtime_closed registra un error real de
+lectura side2 `i/o timeout`, con stderr vacío. No se confunde con el EOF Game ni
+se presenta como EOF Go limpio. SDK/MySQL propios quedan eliminados con
+cleanup_errors vacío. Runtime registra8ERROR/37WARN: baseline6ERROR/35WARN,
+controles parcial/duplicado2ERROR y stale1WARN, más ActiveRegionTick879ms1WARN.
+Persisten datos incompletos y death-drop atrapado por DoodadManager ausente;
+no se acepta muerte/loot/quests completos ni cero errores runtime.
+
+Los tres intentos previos quedan inmutables y no se suman:022250 falla compilación
+por namespace, sin ejecución Go/World aunque su metadata antigua los marcaba;
+022804 falla selección endpoint dual-mode;023118 llega al daño/logout pero falla
+por caché Item no inicializada y Mail. En este último el guard World anterior sí
+dispuso World; la retención de count posterior es inferencia, no una lectura nueva.
+CSNotify/Leave/ServiceStop están cableados y revisados, pero no se ejecutan completos.
+No se acepta login/auth, logout de una sesión nativa completa, Program/Main,
+GameServices globales, anticheat, otros writers, paridad física/flags/timing ni RAM.

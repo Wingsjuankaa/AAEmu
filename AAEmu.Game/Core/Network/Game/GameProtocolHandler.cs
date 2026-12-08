@@ -19,6 +19,18 @@ public class GameProtocolHandler : BaseProtocolHandler
     /// List of packet handlers (level, id, class type)
     /// </summary>
     private readonly ConcurrentDictionary<byte, ConcurrentDictionary<uint, Type>> _packets;
+    private readonly object _connectionLifecycleGate = new();
+    private bool _stopping;
+
+    internal void ResumeAcceptingConnections() { lock (_connectionLifecycleGate) _stopping = false; }
+    internal List<GameConnection> BeginStopConnections()
+    {
+        lock (_connectionLifecycleGate)
+        {
+            _stopping = true;
+            return GameConnectionTable.Instance.GetConnections();
+        }
+    }
 
     public GameProtocolHandler()
     {
@@ -39,7 +51,9 @@ public class GameProtocolHandler : BaseProtocolHandler
         {
             var con = new GameConnection(session);
             con.OnConnect();
-            GameConnectionTable.Instance.AddConnection(con);
+            lock (_connectionLifecycleGate)
+                if (_stopping || !GameConnectionTable.Instance.TryAddConnection(con))
+                    throw new InvalidOperationException("Game listener is stopping or another connection owns this session id");
         }
         catch (Exception e)
         {
@@ -54,35 +68,59 @@ public class GameProtocolHandler : BaseProtocolHandler
     /// <param name="session"></param>
     public override void OnDisconnect(ISession session)
     {
-        try
+        var table = GameConnectionTable.Instance;
+        var con = table.GetConnection(session.SessionId);
+        if (con == null || !con.BelongsToSession(session))
         {
-            var con = GameConnectionTable.Instance.GetConnection(session.SessionId);
-            if (con != null)
+            Logger.Warn("Disconnect ignored for an absent or replaced Game session {0}", session.SessionId);
+            return;
+        }
+        con.StartDisconnect(async () =>
+        {
+            try
             {
-                if (con.ActiveChar != null)
+                await con.BackendPreparation.ConfigureAwait(false);
+                var backend = con.BackendSession;
+                if (backend != null)
                 {
-                    // On crash, force people out of the chat channels so we don't get phantom or duplicates
-                    Managers.ChatManager.Instance.LeaveAllChannels(con.ActiveChar);
-                    // One-to-one sessions are per-connection state with nowhere to be persisted.
-                    Managers.ChatManager.Instance.CloseDirectChatSessions(con.ActiveChar);
-                    // ObjectIdManager.Instance.ReleaseId(con.ActiveChar.BcId);
+                    Exception earlierFailure = null;
+                    try { con.CancelTokenSource?.Cancel(); }
+                    catch (ObjectDisposedException) { } // An orderly leave can dispose it concurrently.
+                    catch (Exception error) { earlierFailure = error; }
+                    if (con.LeaveTask is { } leave)
+                        try { await leave.ConfigureAwait(false); }
+                        catch (OperationCanceledException) { }
+                        catch (Exception error) { earlierFailure = earlierFailure == null ? error : new AggregateException(earlierFailure, error); }
+                    try
+                    {
+                        if (con.BackendSession != null)
+                            await con.CompleteBackendCharacterLeaveAsync(backend, backend.Character, Logout).ConfigureAwait(false);
+                        else Logout(); // An already joined orderly leave cleared the avatar.
+                    }
+                    catch (Exception error) when (earlierFailure != null)
+                    { throw new AggregateException("Orderly leave and disconnect cleanup failed", earlierFailure, error); }
+                    if (earlierFailure != null)
+                        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(earlierFailure).Throw();
+                }
+                else Logout();
+            }
+            finally
+            {
+                // This runs even if chat, retirement or persistence fails. A
+                // replacement with the same numeric id owns different resources.
+                table.CompleteDisconnect(con);
+                Logger.Info($"Client from {session.Ip} disconnected");
+            }
+            void Logout()
+            {
+                if (con.ActiveChar is { } character)
+                {
+                    Managers.ChatManager.Instance.LeaveAllChannels(character);
+                    Managers.ChatManager.Instance.CloseDirectChatSessions(character);
                 }
                 con.OnDisconnect();
-                StreamManager.Instance.RemoveToken(con.Id);
-                GameConnectionTable.Instance.RemoveConnection(session.SessionId);
             }
-            else
-            {
-                Logger.Error($"{nameof(OnDisconnect)}: connection for session id {session.SessionId} is null");
-            }
-        }
-        catch (Exception e)
-        {
-            session.Close();
-            Logger.Error(e);
-        }
-
-        Logger.Info($"Client from {session.Ip} disconnected");
+        }, con.BackendSession != null);
     }
 
     /// <summary>
@@ -97,7 +135,7 @@ public class GameProtocolHandler : BaseProtocolHandler
         try
         {
             var connection = GameConnectionTable.Instance.GetConnection(session.SessionId);
-            if (connection == null)
+            if (connection == null || !connection.BelongsToSession(session) || connection.IsClosing)
             {
                 Logger.Error($"{nameof(OnReceive)}: connection for session id {session.SessionId} is null");
                 return;
@@ -121,6 +159,7 @@ public class GameProtocolHandler : BaseProtocolHandler
     /// <param name="bytes"></param>
     public void OnReceive(GameConnection connection, byte[] buf, int offset, int bytes)
     {
+        if (connection.IsClosing) return;
         try
         {
             var stream = new PacketStream();

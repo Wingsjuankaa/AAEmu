@@ -1609,6 +1609,13 @@ public class WorldManager(
         return _characters.TryRemove(playerObjId, out _);
     }
 
+    public bool TryRemoveCharacter(Character exactCharacter)
+    {
+        ArgumentNullException.ThrowIfNull(exactCharacter);
+        return ((ICollection<KeyValuePair<uint, Character>>)_characters)
+            .Remove(new(exactCharacter.ObjId, exactCharacter));
+    }
+
     /// <summary>
     /// Gets all active worlds for a given template
     /// </summary>

@@ -320,12 +320,13 @@ static partial class Probe
             var ownersAfterDrain = Owners.Select(o => o.Summary).ToArray();
             // Summary.Error also contains the normal Revoke reason. The actual
             // cleanup barrier is successful Drain plus terminal Closed.
-            var mayDisposeFactoryWorld = allOwnerDrainsSucceeded && ownersAfterDrain.All(o => o.Closed);
+            var activePlayerSessionLeases = Registry?.PlayerSessionCount ?? 0;
+            var mayDisposeFactoryWorld = allOwnerDrainsSucceeded && ownersAfterDrain.All(o => o.Closed) && activePlayerSessionLeases == 0;
             if (FactoryMainWorld && mayDisposeFactoryWorld)
                 foreach (var world in AllWorlds)
                     try { world.Dispose(); } catch (Exception e) { failures.Add(e); }
             else if (FactoryMainWorld)
-                failures.Add(new InvalidOperationException("Factory World retained: owner cleanup has not successfully drained and closed"));
+                failures.Add(new InvalidOperationException("Factory World retained: owner or Player session cleanup has not successfully joined"));
             if (originalSchedulerStarted || FactoryMainWorld)
             {
                 try { await TaskManager.Instance.StopAsync(CancellationToken.None); }
@@ -337,6 +338,7 @@ static partial class Probe
                     w.IsDisposed, units = w.GetAllUnits().Count(), gate_present = w.MutationGate != null }).ToArray(),
                     actual_owners = Owners.Select(o => o.Summary).ToArray(), original_tasks_after_StopAsync = TaskManager.Instance.GetQueueCount(),
                     all_owner_drains_succeeded = allOwnerDrainsSucceeded, owners_after_drain = ownersAfterDrain,
+                    active_Player_session_leases = activePlayerSessionLeases,
                     World_dispose_admitted = mayDisposeFactoryWorld, World_retained_for_owner_cleanup_failure = !mayDisposeFactoryWorld,
                     indexed_world_ids_after_Dispose = Data.Worlds.GetWorlds().Select(w => w.Id).ToArray(),
                     Dispose_removes_WorldManager_index_claimed = false, respawn_Join_API_claimed = false,

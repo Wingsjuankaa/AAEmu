@@ -378,6 +378,13 @@ public class AccountManager(ITickManager tickManager, ITimedRewardsManager timed
         _accounts.TryRemove(id, out _);
     }
 
+    public bool Remove(GameConnection exactConnection)
+    {
+        ArgumentNullException.ThrowIfNull(exactConnection);
+        return ((ICollection<KeyValuePair<uint, GameConnection>>)_accounts)
+            .Remove(new(exactConnection.AccountId, exactConnection));
+    }
+
     public bool Contains(uint id)
     {
         return _accounts.ContainsKey(id);

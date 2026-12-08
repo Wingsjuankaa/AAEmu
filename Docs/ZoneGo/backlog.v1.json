@@ -24,7 +24,7 @@
         "run": "world-capture-schedule-probe/run-20261207T221535834018Z",
         "behavior": "Original NPC detect/chase through configured real static source, original World Basic2, observed HP1000 to0, exact Player replica retirement, return within2m and cleanup.",
         "limits": "Configured original static source only; no complete native AI/global physics, production relays, death loot/quest gates or equivalent functional RAM acceptance.",
-        "next_essential_risk": "Actual opt-in Program/listener/owner bootstrap and Game connection admission/logout lifecycle; preserve authority/life and essential affected writer, persistence and memory checks. No new preparatory phase or harness.",
+        "next_essential_risk": "Actual opt-in Program/bootstrap, backend worker lifetime and complete Character admission, using current Linux container/registry/configuration/runner. Preserve exact lease/life through stop and logout. No new preparatory phase or harness.",
         "routing_increment70": {
           "run": "world-capture-schedule-probe/run-20261207T230839348756Z",
           "SDK_checks": 404,
@@ -69,6 +69,12 @@
           "scene_checks": 1270,
           "behavior": "Real CreateStaticInstances consumes default-false/explicit gate selection before Main0 publication; mismatch cannot hot-change gate. Original GameProtocolHandler.OnReceive(ISession), exact temporary table lookup and fragmented level1 frames feed canonical Player, updated pursuit, World Basic1070to0, ReplicaOnly retire, return1.9763m and joined empty closure.",
           "scope": "Fixture-provisioned ISession/Character; no Game socket/authentication/logout/Program/listener-order/fullwriters/handoff/persistence-population/functional RAM acceptance. Reuse published Go237 and existing runner, all349 inputs exact."
+        },
+        "actual_Game_TCP_session_increment77": {
+          "run": "world-capture-schedule-probe/run-20261208T024504749195Z",
+          "SDK_checks": 1378,
+          "behavior": "Actual GameNetwork/Commons.Session TCP, original OnConnect/Receive/Disconnect, exact prepared/admitted player lease, real EOF joins replica retirement before original logout/Delete/Save. Original SQL persists Character29abilities7containers/account login timestamp. Full NPC World-damage1070to0 and return1.9775m, token/table/both indices removed and lease1to0 before final World/owner closure.",
+          "scope": "Preauthenticated Character/token fixture; no login/RSA, complete CSNotify/Leave/GameService/Program flow or general writer/native/RAM parity. Client sender thread not server callback identity. Container caches may retain Character; no WeakReference acceptance. Canonical cleanup automatic repair not implemented."
         }
       }
     },
@@ -525,7 +531,7 @@
   "updated": "2026-12-07",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 76,
+    "accepted_increment": 77,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -1189,7 +1195,7 @@
       "World_probe": "world-capture-schedule-probe-lab.v1.md",
       "SDK_passed": true,
       "Go_tests": 237,
-      "SDK_checks": 1270,
+      "SDK_checks": 1378,
       "manual_per_step_actions": false,
       "functional_RAM_saving_measured": false,
       "full_goal_complete": false,
@@ -1237,6 +1243,24 @@
         "GameProtocolHandler_ISession_executed": true,
         "Game_socket_executed": false,
         "authentication_or_logout_accepted": false,
+        "functional_RAM_saving_measured": false,
+        "full_goal_complete": false
+      },
+      "actual_Game_TCP_session": {
+        "increment": 77,
+        "run": "world-capture-schedule-probe/run-20261208T024504749195Z",
+        "SDK_checks": 1378,
+        "original_TCP_protocol_and_disconnect": true,
+        "preauthenticated_fixture": true,
+        "SQL_original_DDL_tables": 10,
+        "persisted_abilities": 29,
+        "persisted_containers": 7,
+        "PlayerSessionCount_before_after": [
+          1,
+          0
+        ],
+        "automatic_repair_accepted": false,
+        "weak_reference_release_accepted": false,
         "functional_RAM_saving_measured": false,
         "full_goal_complete": false
       }

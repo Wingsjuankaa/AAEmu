@@ -397,3 +397,30 @@ Game, autenticación, logout ni ejecución de Program aceptados. La tabla tempor
 se retira fuera del gate, sin fingir OnDisconnect. El plazo del worker termina
 con store vacío y sin error reportado en76; no acredita EOF ni otra política de
 cierre. Se conservan todos los límites de geometría, persistencia y memoria.
+
+## Incremento77: lease de conexión y cierre Game real
+
+GameConnection conserva una lease exacta, con preparación previa al registro,
+admisión posterior y retirada asíncrona antes del logout original. La salida
+captura tanto Character como lease: reusar la referencia de Character no concede
+permiso sobre otra sesión. No se espera un ACK bajo World/connection gate.
+El retiro ReplicaOnly no borra crédito canónico para forzar aceptación; un fallo
+incierto revoca y une al owner. Un cleanup fallido conserva lease/referencias y
+reserva; no hay reparación automática aceptada.
+
+La prueba ejecuta GameNetwork/Commons.Session TCP y el protocolo original, con
+Character/token provisionados. EOF retira la réplica exacta y ejecuta Delete,
+remoción global por referencia, Save y UpdateLoginTime originales. Verifica las
+filas y el cierre de token/tabla/índices, además del recorrido hasta regreso NPC.
+OnDisconnect conserva Task fallida y finally exacto ante un logout parcial;
+stale-session y connect duplicado no reemplazan la conexión actual.
+
+PlayerSessionCount impide desmontar una reserva activa y pasa1→0 en el cierre
+positivo. World.Dispose exige también cero leases. El fallo de persistencia del
+tercer intento ocurrió antes de ese nuevo guard de World; no se presenta como
+prueba de recuperación o retención correcta por dicho guard.
+
+CSNotify/Leave/GameService tienen consumidores nuevos, pero no se ejecuta su
+flujo completo ni Program/login. El hilo cliente observado no acredita identidad
+del callback servidor. Inventario/caches persistentes, otros writers, handoff,
+física nativa y RAM funcional conservan sus límites abiertos.

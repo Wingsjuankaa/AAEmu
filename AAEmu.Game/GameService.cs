@@ -181,8 +181,10 @@ public sealed class GameService : IHostedService, IDisposable
         }
 
         // SpawnManager.Instance.Stop(); Moved to World Instance
+        await GameNetwork.Instance.StopAsync(cancellationToken);
+        // Backend retirement/cleanup may need the live World dispatcher. Join
+        // Game sessions before stopping its scheduler and World managers.
         await TaskManager.Instance.StopAsync(cancellationToken);
-        GameNetwork.Instance.Stop();
         StreamNetwork.Instance.Stop();
         LoginNetwork.Instance.Stop();
 

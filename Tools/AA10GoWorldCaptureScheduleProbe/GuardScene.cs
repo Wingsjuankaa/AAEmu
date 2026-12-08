@@ -149,7 +149,8 @@ static partial class Probe
     readonly record struct CsDecodeReport(int ThreadId, int LeftBytes, bool OutsideGateBeforeDecode,
         bool OutsideGateAfterDecode, bool ProtocolBufferDrained, int FirstFragmentBytes,
         int FullFrameBytes, string FullFrameHex, bool FirstFragmentStateUnchanged,
-        long ActivityBeforeTicks, long ActivityAfterTicks, string IngressScope);
+        long ActivityBeforeTicks, long ActivityAfterTicks, string IngressScope,
+        string ThreadRole = "dedicated original parser caller", int? ServerThreadId = null);
     sealed class DedicatedCsInput : IDisposable
     {
         GameConnection? connection;
@@ -173,6 +174,12 @@ static partial class Probe
             var fullFrameHex = "";
             try
             {
+                if (activeGameSocket is { } socket && ReferenceEquals(socket.Connection, exact))
+                {
+                    report = socket.SendInputAsync(body!, Started.Set).GetAwaiter().GetResult();
+                }
+                else
+                {
                 var session = (ISession)typeof(GameConnection).GetField("_session", BindingFlags.Instance | BindingFlags.NonPublic)!
                     .GetValue(exact)!;
                 var character = exact.ActiveChar ?? throw new InvalidOperationException("CS ingress requires the canonical fixture Character");
@@ -220,6 +227,7 @@ static partial class Probe
                     !WorldMutationGate.IsAnyEnteredByCurrentThread, drained, firstBytes, frame.Length, fullFrameHex,
                     incompleteUnchanged, activityBefore, activityAfter,
                     "original GameProtocolHandler.OnReceive(ISession); fixture provisioned Character; plaintext level1; no socket/authentication/logout claim");
+                }
             }
             catch (Exception error) { failure = new InvalidOperationException("CS parser ingress failed; full_frame_hex=" + fullFrameHex, error); }
             finally
@@ -546,6 +554,7 @@ static partial class Probe
             using var input = new DedicatedCsInput(player.Connection, body, index);
             var report = await input.Completion.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Check(report.OutsideGateBeforeDecode && report.OutsideGateAfterDecode && report.LeftBytes == 0,
+                s.FactoryMainWorld ? "TCP sender completes after original server pose/activity confirmation; sender has no World permit" :
                 "dedicated CS input enters the productive Decode without a fixture or inherited gate");
             return report;
         }
@@ -586,9 +595,12 @@ static partial class Probe
             await Until(() => s.Data.First.MutationGate!.WaitingWriters >= 2 &&
                 (contender.Thread.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0 && !contender.Completion.Task.IsCompleted &&
                 (tick.Thread.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0 && !tick.Completion.Task.IsCompleted,
+                s.FactoryMainWorld ? "TCP sender and original tick remain pending while the World gate reports at least two waiting writers" :
                 "started dedicated CS and original tick threads wait physically at the exact World gate");
             var contention = new { waiting_writers = s.Data.First.MutationGate!.WaitingWriters,
                 contender_thread_id = contender.Thread.ManagedThreadId, contender_thread_state = contender.Thread.ThreadState.ToString(),
+                contender_thread_role = s.FactoryMainWorld ? "TCP client sender waiting for observed server commit" : "original parser caller",
+                server_callback_thread_id = (int?)null, scalar_waiter_count_is_identity_proof = false,
                 contender_started = contender.Started.IsSet, contender_completed = contender.Completion.Task.IsCompleted,
                 tick_thread_id = tick.Thread.ManagedThreadId, tick_thread_state = tick.Thread.ThreadState.ToString(),
                 tick_started = tick.Started.IsSet, tick_completed = tick.Completion.Task.IsCompleted,
@@ -602,7 +614,9 @@ static partial class Probe
             var goCommit = await hold.Completed.Task.WaitAsync(TimeSpan.FromSeconds(3));
             var result = await contender.Completion.Task.WaitAsync(TimeSpan.FromSeconds(3));
             var tickThread = await tick.Completion.Task.WaitAsync(TimeSpan.FromSeconds(3));
-            Check(result.LeftBytes == 0 && result.OutsideGateBeforeDecode && result.OutsideGateAfterDecode && result.ThreadId != before.ThreadId,
+            Check(result.LeftBytes == 0 && result.OutsideGateBeforeDecode && result.OutsideGateAfterDecode &&
+                (s.FactoryMainWorld || result.ThreadId != before.ThreadId),
+                s.FactoryMainWorld ? "actual TCP frame confirms original World commit after gate release; server callback thread ID is not measured" :
                 "actual original Decode completes from a distinct thread only after productive exclusion releases");
             await queuedCapture.WaitAsync(TimeSpan.FromSeconds(5));
             var resourcesAfterTick = await s.World.Read(() => new { player.Hp, player.Mp, player.MaxHp, player.MaxMp,
@@ -698,7 +712,9 @@ static partial class Probe
                 attempt.Input = new { index, timestamp_ticks = now, elapsed_seconds = elapsed, base_speed = baseSpeed,
                     multiplier, effective_speed = speed,
                     world_before = Bits(prior), npc_before = Bits(npc.Transform.World.Position), expected_world = Bits(expected),
-                    productive_gate_preparation = true, actual_handler_branch = "original CS Decode on a dedicated thread; no relay delegate installed",
+                    productive_gate_preparation = true, actual_handler_branch = s.FactoryMainWorld ?
+                        "original GameNetwork socket OnReceive/Decode; server callback thread not measured; no relay delegate installed" :
+                        "original CS Decode on a dedicated thread; no relay delegate installed",
                     fixture_speed_bound_only = true, original_bilinear_height = z };
                     return (raw, expected, nextProgress, now);
                 }
@@ -894,14 +910,28 @@ static partial class Probe
     // accepted fixture, without its historical hardcoded Scope129 preparation.
     // No Unit override, fake handoff relay, StateWorld or private zone write.
     static void InitialVisibleScenePlayer(WorldInstance world, OriginalGameFixtures.PacketCapture packets, out Character player,
-        bool playerInputSurface = false)
+        bool playerInputSurface = false, GameConnection? socketConnection = null,
+        Action<GameConnection, Character>? inspectPrepared = null)
     {
         player = new Character(new UnitCustomModelParams()) {
             ObjId = 1698, Id = 0x87654321, Name = "Jugador scene179", Level = 55, Hp = 1000, Mp = 500
         };
         player.Skills = new CharacterSkills(player); player.Abilities = new CharacterAbilities(player);
         player.VisualOptions = new CharacterVisualOptions(); player.Appellations = new CharacterAppellations(player);
-        player.Buffs = new Buffs(player); player.Connection = new GameConnection(packets) { ActiveChar = player };
+        player.Buffs = new Buffs(player); player.Connection = socketConnection ?? new GameConnection(packets) { ActiveChar = player };
+        if (socketConnection != null)
+        {
+            socketConnection.ActiveChar = player;
+            player.AccountId = ToolSocketIngress.Account; player.Created = DateTime.UtcNow;
+            player.FactionName = ""; // Original CharacterManager creation uses the empty custom-faction name.
+            player.Craft = new CharacterCraft(player);
+            player.Slots = Enumerable.Range(0, Character.MaxActionSlots).Select(_ => new ActionSlot()).ToArray();
+            // The original persistent item timer visits these containers. Use
+            // the real creation constructor, with the original SQL defaults
+            // for this explicit empty preauthenticated inventory fixture.
+            player.NumInventorySlots = 50; player.NumBankSlots = 50;
+            player.Inventory = new Inventory(player);
+        }
         player.Faction = FactionManager.Instance.GetFaction(FactionsEnum.HaranyaAlliance)
             ?? throw new InvalidOperationException("original faction149 required");
         player.OriginFaction = player.Faction;
@@ -912,7 +942,11 @@ static partial class Probe
         Check(float.IsFinite(z) && z != 0, "Player gate goal height comes from original terrain");
         player.Transform.Local.SetPosition(SceneGoalX, SceneGoalY, z);
         player.Transform.ZoneId = 179;
+        if (socketConnection != null) Check(socketConnection.PrepareBackendCharacterSession(player),
+            "original backend preparation selects the exact owner before Character publication");
+        if (socketConnection != null) inspectPrepared?.Invoke(socketConnection, player);
         world.AddObject(player); player.Show();
+        if (socketConnection != null) socketConnection.NotifyBackendCharacterSpawned();
         Check(ReferenceEquals(world.GetUnit(player.ObjId), player) && player.IsVisible &&
             player.ParentWorld.Id == world.Id && player.Transform.InstanceId == world.Id && player.Transform.ZoneId == 179,
             "original AddObject/Show index visible Character in the actual World179 instance");
@@ -1120,6 +1154,10 @@ static partial class Probe
         });
         var packets = new OriginalGameFixtures.PacketCapture();
         Character? player = null;
+        ToolSocketIngress? gameSocket = null;
+        var previousBackendPreparation = WorldIntegration.PreparePlayerBackendSession;
+        object? preparedSessionSnapshot = null;
+        var admittedSessionCount = 0;
         GoZoneWorldCaptureSchedule? schedule = null;
         var worldFrames = new List<object>();
         var seenPhases = new List<string>();
@@ -1130,9 +1168,25 @@ static partial class Probe
         Exception? primary = null;
         try
         {
+            if (mainWorldFactory)
+            {
+                Save(Path.Combine(output, "game-socket-services.json"), OriginalGuardData.InitializeGameSocketServices(s.Data));
+                WorldIntegration.PreparePlayerBackendSession = s.Registry.PreparePlayerSession;
+                gameSocket = await ToolSocketIngress.OpenAsync(output);
+            }
             var initial = await s.World.Read(() => {
                 Check(s.First.TryGetNpc(birth.Id, out var npc, out var life) && life == birth.Life, "scene starts from the committed original factory NPC");
-                InitialVisibleScenePlayer(s.Data.First, packets, out player, playerInputSurface: playerInput);
+                InitialVisibleScenePlayer(s.Data.First, packets, out player, playerInputSurface: playerInput,
+                    socketConnection: gameSocket?.Connection, inspectPrepared: gameSocket == null ? null : (connection, character) => {
+                        Check(ReferenceEquals(connection.BackendSession?.Character, character) && !connection.BackendAdmission.IsCompleted &&
+                            !s.Directory.TryGetLive(s.First.Ticket.ActorAssignment.Endpoint, character.ObjId, out _) &&
+                            s.Registry.PlayerSessionCount == 1,
+                            "prepared exact Character session is counted before Notify without BEGIN admission");
+                        preparedSessionSnapshot = new { character.Id, character.ObjId, player_session_count = s.Registry.PlayerSessionCount,
+                            backend_present = true, admission_completed = connection.BackendAdmission.IsCompleted,
+                            directory_Player_live = false, before_Add_and_Notify = true,
+                            world_gate_entered = s.Data.First.MutationGate!.IsEnteredByCurrentThread };
+                    });
                 Check(npc.Faction != null && player.Faction != null && (uint)npc.Faction.Id == 167 &&
                     (uint)npc.Faction.MotherId == 148 && (uint)player.Faction.Id == 149 &&
                     (uint)player.OriginFaction.Id == 149 && npc.CanAttack(player) && npc.CanSeeTarget(player),
@@ -1149,7 +1203,40 @@ static partial class Probe
             });
             Save(Path.Combine(output, "scene-initial.json"), initial);
             var originalBody = await s.World.Read(() => CurrentPlayerBody(player!));
-            var playerLife = await s.First.AdmitPlayerAsync(s.First.Ticket, player!).WaitAsync(TimeSpan.FromSeconds(5));
+            GoWorldDirectLifeHandle playerLife;
+            if (gameSocket != null)
+            {
+                await gameSocket.Connection.BackendAdmission.WaitAsync(TimeSpan.FromSeconds(5));
+                Check(s.Directory.TryGetLive(s.First.Ticket.ActorAssignment.Endpoint, player!.ObjId, out var admitted),
+                    "original Character spawn hook completes its exact backend admission");
+                playerLife = GoWorldDirectLifeHandle.From(admitted);
+                Check(gameSocket.Connection.BackendSession != null, "canonical socket connection owns the prepared backend session");
+                admittedSessionCount = s.Registry.PlayerSessionCount;
+                Check(admittedSessionCount == 1, "admitted exact Game Character retains one registry session lease");
+                Check(!WorldMutationGate.IsAnyEnteredByCurrentThread, "registry live-session Dispose control runs outside every World gate");
+                var rejected = false;
+                try { await s.Registry.DisposeAsync(); }
+                catch (InvalidOperationException error) when (error.Message == "Backend registry retains active Player session leases")
+                { rejected = true; }
+                Check(rejected && s.Registry.PlayerSessionCount == 1 && !s.First.Summary.Revoking && !s.First.Summary.Closed &&
+                    s.Registry.IsKeyFenced(s.First.Ticket.Key) && s.Registry.IsRuntimeScopeFenced(179, s.PrimaryRuntime),
+                    "live-session Dispose rejects before revocation and preserves the counted owner and runtime fence");
+                var afterRejectedDispose = await s.World.Read(() => {
+                    Check(ReferenceEquals(s.Data.First.GetUnit(player!.ObjId), player) &&
+                        ReferenceEquals(s.Data.Worlds.GetCharacterByObjId(player.ObjId), player) &&
+                        ReferenceEquals(gameSocket.Connection.BackendSession?.Character, player) &&
+                        s.Directory.TryGetLive(s.First.Ticket.ActorAssignment.Endpoint, player.ObjId, out var current) &&
+                        GoWorldDirectLifeHandle.From(current) == playerLife,
+                        "rejected registry Dispose preserves both Character indices and the exact admitted life");
+                    return new { player_session_count = s.Registry.PlayerSessionCount, owner = s.First.Summary,
+                        exact_life = playerLife, indexed_exact = true, runtime_fenced = true };
+                });
+                Save(Path.Combine(output, "game-session-registry-fence.json"), new { preparedSessionSnapshot,
+                    after_admission_and_rejected_Dispose = afterRejectedDispose,
+                    rejected_message = "Backend registry retains active Player session leases",
+                    unsafe_repair_or_cleanup_failure_case_executed = false });
+            }
+            else playerLife = await s.First.AdmitPlayerAsync(s.First.Ticket, player!).WaitAsync(TimeSpan.FromSeconds(5));
             Check(playerLife.Kind == GoActorKind.Player && playerLife.Assignment == birth.Life.Assignment,
                 "scene Player and factory NPC share one H6 owner");
             Check(s.Actor.Frames.Any(f => f.Opcode == 7 && f.Direction == "world_to_go" && f.ObservedZoneId == s.SpatialZoneId &&
@@ -1258,16 +1345,46 @@ static partial class Probe
             // After optional real Player CS input, retire only the counterpart
             // replica. The Tool never moves the NPC or invokes its skill/HP mechanics.
             Task? concurrentCapture = worldMutations ? Task.Run(() => s.First.PumpWorldAsync(2)) : null;
-            var retirement = worldMutations ? Task.Run(() => s.First.RetirePlayerAsync(s.First.Ticket, player!, playerLife)) :
-                s.First.RetirePlayerAsync(s.First.Ticket, player!, playerLife);
+            object retired;
             var concurrentBefore = worldMutations ? new { capture_pending = !concurrentCapture!.IsCompleted,
-                retirement_pending = !retirement.IsCompleted, exact_life = playerLife, timestamp_ticks = Stopwatch.GetTimestamp() } : null;
-            var retired = await retirement.WaitAsync(TimeSpan.FromSeconds(10));
+                exact_life = playerLife, actual_TCP_close = gameSocket != null, timestamp_ticks = Stopwatch.GetTimestamp() } : null;
+            if (gameSocket != null)
+            {
+                var closingResources = await s.World.Read(() => {
+                    Check(player!.Hp <= 0, "actual original World damage reaches Player death before the TCP close stimulus");
+                    return (player.Hp, player.Mp, player.Id, player.ObjId);
+                });
+                await gameSocket.CloseAndDrainAsync(s, player); // Original OnDisconnect owns backend RETIRE, Delete and Save.
+                Check(s.Registry.PlayerSessionCount == 0, "original EOF cleanup and Release decrement the counted Player session exactly once");
+                Check(!s.Directory.TryGetLive(s.First.Ticket.ActorAssignment.Endpoint, closingResources.ObjId, out _),
+                    "original socket disconnect retires the exact admitted Player from the same owner");
+                await s.World.Dispatch(() => Check(s.Data.First.GetUnit(closingResources.ObjId) == null &&
+                    s.Data.Worlds.GetCharacterByObjId(closingResources.ObjId) == null,
+                    "original logout removes the Character from both actual World indices"));
+                var persisted = gameSocket.ReadPersistence(closingResources.Id, closingResources.Hp, closingResources.Mp);
+                retired = new { original_socket_EOF = true, exact_life = playerLife,
+                    actual_Game_session_id = gameSocket.Connection.Id, container_loopback_port = gameSocket.Port,
+                    prepared_player_session_count = 1, admitted_player_session_count = admittedSessionCount,
+                    after_EOF_player_session_count = s.Registry.PlayerSessionCount,
+                    disconnect_completion_joined = gameSocket.Connection.DisconnectCompletion.IsCompletedSuccessfully,
+                    directory_Player_absent = true, no_Tool_retirement_or_Delete_call = true, persisted };
+                Save(Path.Combine(output, "game-socket-disconnect.json"), retired);
+            }
+            else
+            {
+                var retirement = worldMutations ? Task.Run(() => s.First.RetirePlayerAsync(s.First.Ticket, player!, playerLife)) :
+                    s.First.RetirePlayerAsync(s.First.Ticket, player!, playerLife);
+                var result = await retirement.WaitAsync(TimeSpan.FromSeconds(10));
+                Check(result.Retired && result.Mode == GoActorBridgeRetireMode.ReplicaOnly, "counterpart replica retirement is exact-life ReplicaOnly");
+                retired = result;
+            }
             if (concurrentCapture != null)
             {
                 await concurrentCapture.WaitAsync(TimeSpan.FromSeconds(10));
                 var current = await s.World.Read(() => {
-                    Check(ReferenceEquals(s.Data.First.GetUnit(player!.ObjId), player), "concurrent capture/ReplicaOnly preserve canonical Character");
+                    Check(gameSocket != null ? s.Data.First.GetUnit(player!.ObjId) == null :
+                        ReferenceEquals(s.Data.First.GetUnit(player!.ObjId), player),
+                        "concurrent capture respects the original socket logout or historical ReplicaOnly Character lifecycle");
                     Check(s.First.TryGetNpc(birth.Id, out var npc, out var exactLife) && exactLife == birth.Life &&
                         npc.GameAggroFacts is { } facts && facts.Summary.AuthorityAttached, "concurrent retirement preserves NPC life and canonical authority");
                     return new { Player = PlayerState(player), NPC = birth.Life, source = npc.GameAggroFacts!.Summary };
@@ -1276,7 +1393,6 @@ static partial class Probe
                     capture_joined = concurrentCapture.IsCompletedSuccessfully, retired, current,
                     network_waits_inside_World_gate = false, single_atomic_async_retirement_claimed = false });
             }
-            Check(retired.Retired && retired.Mode == GoActorBridgeRetireMode.ReplicaOnly, "counterpart replica retirement is exact-life ReplicaOnly");
             if (routing is { } afterRetire)
                 routingEvidence.Add(await s.World.Read(() => CheckRouting(s, afterRetire, player!, birth.Id, "after-Player-ReplicaOnly")));
             var returned = await WaitScenePhase("returned");
@@ -1288,7 +1404,9 @@ static partial class Probe
                 Check(npc.CurrentTarget == null && npc.CurrentAggroTarget == null && !npc.IsInBattle &&
                     npc.AggroTable.IsEmpty && npc.GameAggroFacts is { } source && !source.Summary.Unsynced,
                     "return clears canonical scene target and aggro while retaining the source");
-                Check(ReferenceEquals(s.Data.First.GetUnit(player!.ObjId), player), "ReplicaOnly retains canonical Character");
+                Check(gameSocket != null ? s.Data.First.GetUnit(player!.ObjId) == null :
+                    ReferenceEquals(s.Data.First.GetUnit(player!.ObjId), player),
+                    "Player canonical lifecycle matches actual socket logout or historical ReplicaOnly");
             });
             foreach (var phase in new[] { "idle", "acquiring", "chasing", "attacking", "waiting_damage", "damage_observed", "clearing", "returning", "returned" })
                 Check(seenPhases.Contains(phase), "connected scene phase observed: " + phase);
@@ -1298,6 +1416,7 @@ static partial class Probe
                 no_Tool_movement_or_skill_commands = !playerInput, no_Tool_NPC_movement_or_skill_commands = true,
                 real_Player_CS_input = playerInput, productive_World_gate = worldMutations,
                 actual_Main0_factory = mainWorldFactory, actual_world_ids = s.AllWorlds.Select(w => w.Id).ToArray(),
+                actual_Game_TCP_ingress_and_logout = mainWorldFactory, preauthenticated_fixture_not_login = mainWorldFactory,
                 actual_owner_tickets = s.Owners.Select(o => o.Ticket).ToArray(),
                 periodic_capture = true, last_scene_skill = s.First.LastSceneSkill,
                 native_flag_parity = false, global_physics_parity = false, login_accepted = false, functional_RAM_saving = false });
@@ -1307,7 +1426,13 @@ static partial class Probe
             foreach (var owner in s.Owners) await owner.DrainAsync();
             if (routing is { } afterClosed)
                 routingEvidence.Add(await s.World.Read(() => CheckRouting(s, afterClosed, player!, null, "after-Closed-before-fixture-Character-release")));
-            await s.World.Dispatch(() => {
+            if (gameSocket != null)
+            {
+                await gameSocket.CloseAndDrainAsync(s, player);
+                if (playerInput) SusManager.Instance.ResetAnalyzePlayerDeltaMovement(player!.Id);
+                player = null; // Original logout already performed Delete/Save and both index removals.
+            }
+            else await s.World.Dispatch(() => {
                 player!.Hide(); ChatManager.Instance.GetZoneChat(179).LeaveChannel(player);
                 if (playerInput) SusManager.Instance.ResetAnalyzePlayerDeltaMovement(player.Id);
                 RemoveFixturePlayer(player); player = null;
@@ -1320,7 +1445,8 @@ static partial class Probe
         finally
         {
             Save(Path.Combine(output, "scene-world-samples.json"), worldFrames);
-            Save(Path.Combine(output, "scene-client-packets.json"), packets.Packets.Select(b => Convert.ToHexString(b)).ToArray());
+            Save(Path.Combine(output, "scene-client-packets.json"), (gameSocket?.Frames ?? packets.Packets.ToArray())
+                .Select(b => Convert.ToHexString(b)).ToArray());
             Save(Path.Combine(output, "scene-progress.json"), new { seenPhases, primary_error = primary?.ToString(), checks });
             if (playerInput) Save(Path.Combine(output, "player-input-steps.json"), new { steps = inputSteps, primary_error = primary?.ToString() });
             if (routingChecks)
@@ -1333,7 +1459,15 @@ static partial class Probe
                     foreach (var owner in s.Owners) owner.Revoke("failed scene fixture cleanup");
                     foreach (var owner in s.Owners) await owner.DrainAsync();
                 }
-                if (player != null) await s.World.Dispatch(() => {
+                if (gameSocket != null)
+                {
+                    await gameSocket.CloseAndDrainAsync(s, player);
+                    if (playerInput && player != null) SusManager.Instance.ResetAnalyzePlayerDeltaMovement(player.Id);
+                    player = null;
+                    await gameSocket.DisposeAsync();
+                    gameSocket = null;
+                }
+                else if (player != null) await s.World.Dispatch(() => {
                     try { player.Hide(); ChatManager.Instance.GetZoneChat(179).LeaveChannel(player); }
                     finally
                     {
@@ -1356,6 +1490,15 @@ static partial class Probe
             }
             finally
             {
+                // Stop the original listener even after an observed logout or
+                // persistence fault. Never replace its cleanup with fixture Delete.
+                try { if (gameSocket != null) await gameSocket.DisposeAsync(); }
+                catch (Exception stopFailure)
+                {
+                    if (primary != null) throw new AggregateException("scene primary failure and original GameNetwork stop failure", primary, stopFailure);
+                    throw;
+                }
+                finally { WorldIntegration.PreparePlayerBackendSession = previousBackendPreparation; }
                 if (routing is { } fixture)
                 {
                     try { Check(ZoneSession.Instance.RemoveExact(fixture.Native), "remove exact simulated Native9 sink from the original normal registry"); }
