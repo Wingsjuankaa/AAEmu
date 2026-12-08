@@ -764,7 +764,7 @@ cat /out/application-bootstrap/run.log
             proof['Go_execution_in_application'] = 'see the actual host/worker observations in application-bootstrap.json; absent means unproved'
             proof['passed'] = proof['passed'] and bool(app and app.get('passed'))
             if args.application_bootstrap_only:
-                proof['scope'] = 'Actual application bootstrap with complete canonical Character select/spawn/notify/completed/leave through Game TCP; preauthenticated fixture, no login or new movement/geometry claim.'
+                proof['scope'] = 'Actual application with original canonical Character Create/Load/Select/Spawn/Notify/Completed, Game TCP movement, existing Go obstacle/chase/basic journey, death/EOF persistence and NPC return; explicit preauthenticated fixture, no Login/RSA/global physics/RAM claim. CharacterSelect leave80 is reused, not repeated by the combat exit.'
                 proof['Go_executed_in_application'] = bool(app and app.get('H4_observation_event'))
                 proof['Go_executed'] = proof['Go_executed_in_application']
                 proof['actual_World_count'] = len(app['World_live']['actual_world_ids']) if app and app.get('World_live') else None
@@ -773,10 +773,13 @@ cat /out/application-bootstrap/run.log
                 proof['Scene_journey_reexecuted'] = False
                 proof['frontend_regression_reexecuted'] = False
                 proof['Go_executed_in_scene'] = False
-                proof['player_input_scope'] = 'Actual original Character Create/Save/LoadAccount and Game TCP Select/Spawn/Notify/Completed/CharacterSelect leave/EOF; explicit preauthenticated account, no Login/RSA authentication.'
-                proof['routing_scope'] = 'One actual MainWorld0 and existing owner179; no new native routing or geometry evidence.'
+                proof['player_input_scope'] = 'Actual original Character Create/Save/LoadAccount and Game TCP Select/Spawn/Notify/Completed/Move/Stop/EOF; explicit preauthenticated account, no Login/RSA authentication or anticheat acceptance.'
+                proof['routing_scope'] = 'One actual MainWorld0 and existing owner179 using the installed original Program relay callbacks and existing configured static source; no mixed Native/Go routing or global physics acceptance.'
                 canonical_path = run / 'application-bootstrap/canonical-character-session.json'
                 canonical = (app.get('canonical_character') if app else None) or (read(canonical_path) if canonical_path.is_file() else {})
+                proof['canonical_combat_journey'] = canonical.get('combat_journey')
+                proof['canonical_combat_journey_executed'] = bool(canonical.get('combat_journey'))
+                proof['canonical_CharacterSelect_leave80_reexecuted'] = False
                 log_path = run / 'application-bootstrap/run.log'
                 log = log_path.read_text(encoding='utf-8', errors='replace') if log_path.is_file() else ''
                 character_id = canonical.get('canonical_entry', {}).get('character', {}).get('Id')
@@ -802,7 +805,8 @@ cat /out/application-bootstrap/run.log
                 tail_log['passed'] = (tail_log['ordered'] and not dispatch_errors and not entry_errors and
                     bool(tail_log['Notify_tail_sequence']) and bool(tail_log['Completed_CraftOrder_tail_sequence']))
                 proof['canonical_handler_tail_log_validation'] = tail_log
-                proof['passed'] = proof['passed'] and bool(canonical.get('passed')) and tail_log['passed']
+                proof['passed'] = (proof['passed'] and bool(canonical.get('passed')) and tail_log['passed'] and
+                    bool(canonical.get('combat_journey', {}).get('passed')))
     save(run / 'proof.json', proof)
     if proof['passed']:
         save(OUT / ((args.mode + '-proof-latest.json') if args.mode else ('supplement-proof-latest.json' if args.supplement else 'proof-latest.json')), proof)

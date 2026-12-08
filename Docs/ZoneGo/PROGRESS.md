@@ -3006,3 +3006,27 @@ El combate/obstáculo79 y Go240 se reutilizan, no se cuentan como reejecutados a
 Siguiente bloqueo: unir ese recorrido al Character cargado por la aplicación real;
 login, otros writers/handoff y memoria equivalente siguen pendientes. Continúan
 las20 tareas con sus estados anteriores; el objetivo global no está terminado.
+
+## Incremento81 — combate integrado con Character original aceptado
+
+La aplicación completa ejecuta el recorrido con un Hariharan creado y cargado por
+los métodos originales: entra por TCP, mueve52veces y Stop, el NPC8172 persigue
+sin cruzar el obstáculo configurado, Basic2 original produce HP0, EOF persiste y
+retira al Player, y el mismo NPC retorna a1,976m sin target/aggro/battle. El buff
+original de inmunidad20s se conserva. No hay login, arena fingida ni cambios de
+HP/facción/velocidad para obtener el positivo. Go240 y los controles anteriores
+se reutilizan; el conteo13648 incluye validaciones repetidas de eventos.
+
+Se corrige el handoff preSelect de ObjId0 y la exigencia espuria OriginFaction
+no-null en Target/Basic. El campo es opcional de arena; la facción actual y todas
+las guardas de autoridad/vida/estado/digest siguen validadas. Los tres fallos
+previos se conservan. Un presupuesto separado90s después de ApplicationStarted
+permite terminar el regreso real sin relajar tiempos de juego ni phaseguards.
+
+Root y QA independiente verifican309traslaciones frente a1024AABBs, H4/digests,
+329framesGame, dañoS2C original1242 y SQLHP0/MP300/UTC14:23:34. El host termina
+worker0/capturas1304/1304/owner-leases0/hooksrestaurados/Worldindex[], conservando
+12housing originales. Sin ERROR tras Spawn; las138ERROR de catálogos y627WARN
+quedan clasificados en el dossier. Loot, física/AI global y modo mixto no se
+aceptan por esta prueba. Sigue el objetivo completo: coste funcional de host+Go,
+escala y demás capacidades/20tareas; no hay ahorro de RAM ni migración terminada.

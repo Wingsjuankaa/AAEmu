@@ -47,6 +47,7 @@ static class ApplicationBootstrap
         WorldInstance? mainWorld = null;
         WorldManager? worlds = null;
         Server? game = null, stream = null;
+        HostedWorkerView? workerView = null;
         int? exit = null;
         bool signalSent = false;
         var beforePlayer = WorldIntegration.PreparePlayerBackendSession;
@@ -106,6 +107,12 @@ static class ApplicationBootstrap
             started = lifetime.ApplicationStarted; stopping = lifetime.ApplicationStopping; stopped = lifetime.ApplicationStopped;
             await Wait(() => started.IsCancellationRequested, startup.Token).ConfigureAwait(false);
             check(!main.IsCompleted && !stopping.IsCancellationRequested, "real DI lifetime reached ApplicationStarted with Main still running");
+            // Startup and the live consumer are distinct bounded phases. A full
+            // original data load already consumed116s in the combat run; using
+            // its180s startup token also cut off a progressing original return.
+            // Keep the75s per-phase journey guards and the unchanged host joins.
+            using var consumer = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+            facts["canonical_consumer_timeout_seconds_after_ApplicationStarted"] = 90;
             facts["startup_seconds"] = watch.Elapsed.TotalSeconds;
             Save("ApplicationStarted");
             facts["Client_original_assets"] = new[] {
@@ -115,6 +122,8 @@ static class ApplicationBootstrap
 
             backend = WorldIntegration.PreparePlayerBackendSession?.Target as GoZoneBackendHost;
             check(backend != null && backend.IsStarted && !backend.IsStopped, "the installed Player factory belongs to the real Program-owned backend host");
+            workerView = new HostedWorkerView(output);
+            workerView.AttachReadOnlyRing(backend!.Worker);
             worlds = WorldManager.Instance;
             mainWorld = worlds.MainWorld;
             check(mainWorld is { Id: 0, MutationGate: not null, IsDisposed: false } &&
@@ -162,10 +171,14 @@ static class ApplicationBootstrap
             facts["mobility_accepted_event"] = mobility.Clone();
             facts["mobility_has_separate_ACK_wire"] = false;
             Save("original-host-observed-before-canonical-Character");
-            var canonical = await CanonicalCharacterSession.RunAsync(output, game, backend, mainWorld!, birth, startup.Token, check).ConfigureAwait(false);
-            check(canonical["passed"] is true, "canonical Character entry, orderly leave and actual EOF all completed through the original consumers");
+            var canonical = await CanonicalCharacterSession.RunAsync(output, game, backend, mainWorld!, birth, consumer.Token, check,
+                workerView, "/guard-route.json").ConfigureAwait(false);
+            check(canonical["passed"] is true, "canonical Character entry, configured combat journey and actual EOF completed through the original consumers");
             facts["canonical_character"] = canonical;
             facts["Character_provisioned"] = true;
+            await workerView.StopReadOnlyRingAsync().ConfigureAwait(false);
+            facts["worker_event_observer"] = new { read_only_original_ring = true, events = workerView.Events.Length,
+                no_ring_overrun = true, scope = "bounded observations through canonical combat/return; not raw private TCP or worker EOF" };
             facts["capture_before_stop"] = backend.CaptureSchedule.Summary;
             facts["worker_pid"] = backend.Worker.ProcessId;
             facts["owner_before_stop"] = backend.Owner.Summary;
@@ -181,6 +194,8 @@ static class ApplicationBootstrap
         catch (Exception error) { primary = error; }
         finally
         {
+            if (workerView != null)
+                try { await workerView.StopReadOnlyRingAsync().ConfigureAwait(false); } catch (Exception error) { cleanup.Add(error); }
             if (main != null && !main.IsCompleted)
             {
                 try
@@ -233,6 +248,8 @@ static class ApplicationBootstrap
                 }
             }
             catch (Exception error) { cleanup.Add(error); }
+            if (workerView != null)
+                try { await workerView.DisposeAsync().ConfigureAwait(false); } catch (Exception error) { cleanup.Add(error); }
             Save(primary == null && cleanup.Count == 0 ? "completed" : "failed");
         }
         if (primary != null || cleanup.Count != 0)

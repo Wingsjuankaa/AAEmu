@@ -477,3 +477,21 @@ persistente y last_login actualizado. AccountId0 ya no materializa cuentas al
 cerrar el transporte; la cuenta positiva conserva UpdateLoginTime. No se atribuye
 a este caso autenticación, persecución/ataque nuevos, memoria liberada ni flujo
 S2C completo al EOF. Evidencia y fallos: dossier conectado80.
+
+## Character real, autoridad y recorrido — incremento81
+
+Se acepta el recorrido existente ahora dentro del World.Program/GameService real,
+con Create/Save/LoadAccount/full Character.Load y CS TCP originales. Hariharan109
+es enemigo por datos originales; OriginFaction permanece null fuera de arena.
+Target y ambos gates Basic dejan de exigir ese campo opcional, manteniendo la
+facción actual y todos los filtros de vidas/HP/flags/visibilidad/digests. Handoff
+Native requiere ObjId asignado antes de serializar, sin saltar otros ZoneChange.
+
+La inmunidad LoggedOn20s permanece; SkillAccepted sólo acredita invocación, y
+se exige HP World/H4+S2C/SQL para afirmar daño. EOF une la retirada original;
+la misma vida NPC vuelve≤2m y limpia target/aggro/battle. La observación de la cola
+worker es readonly, acotada y falla ante gaps; su orden no se confunde con TCP
+privado global. Geometría conservadora y309commits están auditados; paridad AI,
+física global, loot, login, otros writers/handoff y memoria funcional permanecen
+fuera de aceptación. Bootstrap180s y consumidor90s son plazos de laboratorio,
+con phaseguards75s/joins originales. Evidencia, advertencias y fallos: dossier81.

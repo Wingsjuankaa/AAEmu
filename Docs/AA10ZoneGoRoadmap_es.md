@@ -80,6 +80,13 @@ identidad por vida, diez segundos de salida, persistencia y shutdown unidos.
 La preautenticación es un fixture explícito, sin login/RSA ni nueva prueba de
 combate/RAM. Sigue unir ese Character al recorrido con obstáculo ya aceptado;
 se conservan los20 estados y el alcance global de migración.
+El81 une el Character original al recorrido con obstáculo dentro del Program
+real: entrada/CS, persecución, Basic original tras protección20s, daño/SQL/EOF y
+regreso del mismo NPC a1,976m, con identidad y autoridad conservadas. Corrige dos
+supuestos de integración (handoff antes de ObjId y OriginFaction opcional de
+arena), sin inventar facciones ni quitar inmunidad. La aceptación es de cohorte;
+continúan el coste funcional equivalente, escala, login, otros writers/handoff
+y capacidades restantes. No hay ahorro de RAM ni migración global aceptados.
 El objetivo global permanece activo.
 
 La elección de Go está tomada. El ahorro todavía es una hipótesis: vendrá de compartir datos, reducir duplicaciones y representar/simular el estado con menos coste. Docker aporta distribución y límites de recursos; no reduce por sí solo la memoria de una simulación.

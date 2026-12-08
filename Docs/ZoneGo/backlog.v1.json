@@ -145,6 +145,38 @@
           "functional_RAM_saving_measured": false,
           "full_goal_complete": false,
           "next_blocker": "Connect canonical actual-application Character to existing obstacle/combat journey; then equivalent functional load measurement; auth/mixed writers/handoff remain open"
+        },
+        "canonical_combat_increment81": {
+          "run": "world-capture-schedule-probe/run-20261208T142010255014Z",
+          "passed": true,
+          "application_checks_including_repeated_event_validations": 13648,
+          "behavior": "Original actual application and full Hariharan Character canonical entry/53CS, real configured obstacle chase/World BasicHP0/EOF SQL/retirement/NPC return and joined host shutdown",
+          "original_Hariharan_faction109_optional_arena_OriginFaction_null": true,
+          "original_loggedOn_immunity_ms": 20000,
+          "Game_frames": {
+            "C2S": 57,
+            "S2C_observed": 272
+          },
+          "H4_canonical_SHA_checked": 1631,
+          "H6_ACKs": 1068,
+          "applied_translations_XY_clear": 309,
+          "static_original_AABBs": 1024,
+          "return_distance_f32_m": 1.9760188235640583,
+          "capture_joined": 1304,
+          "World_disposed_retained_housing_units": 12,
+          "World_index_after_Stop": [],
+          "diagnostics": {
+            "ERROR": 138,
+            "WARN": 627,
+            "FATAL": 0
+          },
+          "Scene79_frontend79_Leave80_Go240_reused_not_reexecuted": true,
+          "auth_login_accepted": false,
+          "raw_private_TCP_or_complete_EOF_capture_claimed": false,
+          "global_AI_physics_mixed_writers_handoff_accepted": false,
+          "functional_RAM_saving_measured": false,
+          "full_goal_complete": false,
+          "next_blocker": "Measure equivalent functional cost of whole host plus Go and proceed toward multi-actor/zone capacity and missing mechanics; retain minimum scene and lifecycle evidence."
         }
       }
     },
@@ -601,7 +633,7 @@
   "updated": "2026-12-08",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 80,
+    "accepted_increment": 81,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -1404,6 +1436,38 @@
       "functional_RAM_saving_measured": false,
       "full_goal_complete": false,
       "next_blocker": "Connect canonical actual-application Character to existing obstacle/combat journey; then equivalent functional load measurement; auth/mixed writers/handoff remain open"
+    },
+    "canonical_combat_increment81": {
+      "run": "world-capture-schedule-probe/run-20261208T142010255014Z",
+      "passed": true,
+      "application_checks_including_repeated_event_validations": 13648,
+      "behavior": "Original actual application and full Hariharan Character canonical entry/53CS, real configured obstacle chase/World BasicHP0/EOF SQL/retirement/NPC return and joined host shutdown",
+      "original_Hariharan_faction109_optional_arena_OriginFaction_null": true,
+      "original_loggedOn_immunity_ms": 20000,
+      "Game_frames": {
+        "C2S": 57,
+        "S2C_observed": 272
+      },
+      "H4_canonical_SHA_checked": 1631,
+      "H6_ACKs": 1068,
+      "applied_translations_XY_clear": 309,
+      "static_original_AABBs": 1024,
+      "return_distance_f32_m": 1.9760188235640583,
+      "capture_joined": 1304,
+      "World_disposed_retained_housing_units": 12,
+      "World_index_after_Stop": [],
+      "diagnostics": {
+        "ERROR": 138,
+        "WARN": 627,
+        "FATAL": 0
+      },
+      "Scene79_frontend79_Leave80_Go240_reused_not_reexecuted": true,
+      "auth_login_accepted": false,
+      "raw_private_TCP_or_complete_EOF_capture_claimed": false,
+      "global_AI_physics_mixed_writers_handoff_accepted": false,
+      "functional_RAM_saving_measured": false,
+      "full_goal_complete": false,
+      "next_blocker": "Measure equivalent functional cost of whole host plus Go and proceed toward multi-actor/zone capacity and missing mechanics; retain minimum scene and lifecycle evidence."
     }
   }
 }

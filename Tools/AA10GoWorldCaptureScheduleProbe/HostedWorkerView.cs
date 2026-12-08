@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using System.Reflection;
 using AAEmu.World.Core.Relay.GoActors;
 
 // Tool-only bounded transcript/wait view. Main0 never starts, controls or stops
@@ -14,6 +15,11 @@ sealed class HostedWorkerView : IAsyncDisposable
     readonly List<JsonElement> events = [];
     readonly List<string> lines = [];
     GoZoneWorkerProcess? hosted;
+    readonly CancellationTokenSource sampleStop = new();
+    Task? sampler;
+    JsonElement? lastSampled;
+    Exception? sampleFailure;
+    bool samplesStopped;
     long bytes;
     internal HostedWorkerView(string output) => directory = output;
     internal HostedWorkerView(string binary, string config, string output, int seconds, int maxEvents = 4096)
@@ -23,6 +29,59 @@ sealed class HostedWorkerView : IAsyncDisposable
         if (ReferenceEquals(hosted, worker)) return;
         if (legacy != null || hosted != null) throw new InvalidOperationException("worker view already attached");
         hosted = worker;
+    }
+    // The real Program constructs its own host. Observe that host's existing
+    // bounded event ring without replacing callbacks, transports or ownership.
+    // JsonElement identity is retained by the original queue; overlap detects
+    // an overrun instead of silently presenting a partial transcript as whole.
+    internal void AttachReadOnlyRing(GoZoneWorkerProcess worker)
+    {
+        Attach(worker);
+        if (sampler != null) throw new InvalidOperationException("worker ring sampler already attached");
+        SampleRecent();
+        sampler = Task.Run(async () => {
+            try
+            {
+                while (!sampleStop.IsCancellationRequested)
+                {
+                    SampleRecent();
+                    await Task.Delay(5, sampleStop.Token).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) when (sampleStop.IsCancellationRequested) { }
+            catch (Exception error) { lock (gate) sampleFailure = error; }
+        });
+    }
+    void SampleRecent()
+    {
+        var worker = hosted ?? throw new InvalidOperationException("worker not attached");
+        var type = typeof(GoZoneWorkerProcess);
+        var workerGate = type.GetField("_gate", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(worker)!;
+        JsonElement[] recent;
+        lock (workerGate)
+        {
+            var ring = (Queue<(JsonElement Value, int Bytes)>)type.GetField("_events", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(worker)!;
+            recent = ring.Select(item => item.Value).ToArray();
+        }
+        var start = 0;
+        if (lastSampled is { } last)
+        {
+            var index = Array.FindIndex(recent, value => value.Equals(last));
+            if (index < 0) throw new IOException("original worker ring overran the read-only Tool observer");
+            start = index + 1;
+        }
+        for (var index = start; index < recent.Length; ++index) Observe(recent[index]);
+        if (recent.Length != 0) lastSampled = recent[^1];
+    }
+    internal async Task StopReadOnlyRingAsync()
+    {
+        if (sampler == null || samplesStopped) return;
+        sampleStop.Cancel();
+        await sampler.ConfigureAwait(false);
+        samplesStopped = true;
+        lock (gate) { if (sampleFailure != null) throw new IOException("worker ring observation failed", sampleFailure); }
+        try { SampleRecent(); }
+        catch (Exception error) { lock (gate) sampleFailure = error; throw; }
     }
     internal void Observe(JsonElement value)
     {
@@ -34,7 +93,9 @@ sealed class HostedWorkerView : IAsyncDisposable
             bytes += length; events.Add(value.Clone()); lines.Add(line);
         }
     }
-    internal JsonElement[] Events { get { if (legacy != null) return legacy.Events; lock (gate) return events.ToArray(); } }
+    internal JsonElement[] Events { get { if (legacy != null) return legacy.Events; lock (gate) {
+        if (sampleFailure != null) throw new IOException("worker ring observation failed", sampleFailure);
+        return events.ToArray(); } } }
     internal bool HasExited => legacy?.HasExited ?? hosted?.HasExited ?? false;
     internal int ExitCode => legacy?.ExitCode ?? hosted?.ExitCode ?? throw new InvalidOperationException("worker has not exited");
     internal Task Control(object command) => legacy?.Control(command) ??
@@ -79,6 +140,7 @@ sealed class HostedWorkerView : IAsyncDisposable
         if (legacy != null) { await legacy.DisposeAsync(); return; }
         try
         {
+            await StopReadOnlyRingAsync();
             if (hosted != null && hosted.Completion.IsCompleted) await hosted.Completion;
         }
         finally

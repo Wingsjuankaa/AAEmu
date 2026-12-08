@@ -1212,3 +1212,108 @@ paridad Native global, handoff ni memoria funcional aceptados. El siguiente paso
 es conectar el personaje canónico al recorrido de combate con obstáculo existente,
 reutilizando los componentes y la geometría aceptados, antes de medir carga
 funcional equivalente. El objetivo global de20 tareas continúa activo.
+
+## Recorrido con Character canónico en la aplicación real — incremento81
+
+`run-20261208T142010255014Z` pasa en una aplicación nueva, con13648 comprobaciones
+que incluyen validaciones repetidas de los eventos inmutables; ese conteo no
+representa13648 mecánicas distintas. El resultado integrado es Create/Save →
+LoadAccount → Select/Character.Load → Spawn/Notify/Completed → persecución alrededor
+del obstáculo → Basic2 original/HP0 → EOF/guardado → mismo NPC de vuelta al origen
+→ SIGTERM/joins. Startup108,8120335s, recorrido69,4495555s, App182,2493682s y Docker
+con restore/build255,5446127s; compilación158WARN/0errores. Se reutilizan Go240/vet/
+ELF y349 inputs; no se reejecutan Scene79, frontend79 ni Leave CharacterSelect80.
+
+El personaje es Hariharan masculino original (Race5, plantilla9/modelo18/facción109,
+mother149), enemigo del guard167/mother148. Nuian101/mother148 de80 es amistoso:
+no se sobrescribe ninguna facción para forzar combate. Create produce kit y
+retornos182/183; se fija sólo su pose previa a Save/Load en179, Goal22 y altura
+original. SQL conserva su redondeo; el estímulo comienza desde la pose real,
+sin recolocación posterior. SusManager y los callbacks Program son los originales;
+no se nulifican relays ni se crea otro World, proceso o CaptureSchedule.
+La cuenta sigue siendo un fixture preautenticado; no se acepta login/RSA.
+
+Dos correcciones de producción fueron necesarias. OnZoneChange intentaba
+serializar un Character persistente aún con ObjId0 al cambiar la pose preworld:
+el bloque de handoff ahora exige identidad asignada y conserva los demás eventos
+base/quest/chat. Además, Targets y los dos puntos de validación de Basic exigían
+OriginFaction no nula. Ese campo sólo guarda la facción anterior temporal de arena;
+Create/Load originales asignan la facción actual y dejan OriginFaction null.
+Se eliminan únicamente esas tres condiciones, manteniendo facciones actuales,
+CanAttack/CanSee, HP/flags, índices, vidas, revisiones y digests. La ejecución
+corrobora faction109/OriginFaction null, ambos factores de aggro100, permiso original
+de ataque/visibilidad y Target/Basic aplicados. No se simula una arena.
+
+El observador existente HostedWorkerView lee la cola limitada del worker real
+bajo su lock, sin reemplazar callbacks ni controlar el proceso. Conserva identidad
+JsonElement/orden FIFO y falla si pierde solapamiento; mantiene los límites
+16384eventos/16MiB, se une antes de SIGTERM y guarda4070 eventos. No es captura
+raw del TCP privado ni prueba de todo el stdout hasta EOF. Los errores primarios
+y de cleanup permanecen separados. El capturador Game observa329 frames completos:
+57C2S (4entrada y52Move+Stop) y272S2C,150651bytes. Cada cuerpo CS de movimiento36B
+pasa por TCP/handler originales; speed/getters y elapsed reales limitan XYZ.
+El ratio máximo observado es0,66007305; la cadencia nominal100ms no acumula crédito
+ni acredita anticheat de producción. Los tails Notify146/Completed152 y sus logs
+ordenados se verifican sin ERROR ni dispatch exception posterior a Spawn.
+
+La protección LoggedOn2423 original conserva20000ms desde Select. Al entrar aún
+restan18491ms y antes de esperar daño12755ms, con inmunidad melee real. EndTime
+aparece MinValue; no se atribuye un deadline a ese campo. Go ya poseía gracia de
+observación2s/reintentos acotados y separación Basic300ms de esta cohorte: no se
+modificó ese algoritmo, el buff ni sus timers para pasar. Hay7BasicApplied/4Rejected;
+la confirmación de daño combina LastSceneSkill139 UseInvoked/Accepted/BodyEntered,
+HP World/H4 y un S2C0xDD original (seq325, Skill2/Tl16, NPC268→Player269,
+daño1242/absorbido79), seguido por SQLHP0/MP300. No hay Immune0x12 S2C observado:
+la rama original de inmunidad usa BroadcastPacket(self=false) y excluye al propio
+jugador; no se inventa esa notificación ni se equipara SkillAccepted con daño.
+
+La auditoría independiente reconstruye1631 H4 (1299NPC/332Player), todos sus SHA152B,
+los baselines de Move y12 pair-digests (Target+11Basic) desde estados confirmados.
+Los1068ACK incluyen TargetApplied1, MoveApplied310/Rejected745, Basic7/4 y Clear1.
+De los310MoveApplied hay309 traslaciones; Root comprueba cada segmento contra580
+registros/1024 AABB originales, expansión RNE32 y límites de celda: todos libres,
+separación mínima0,265625m y cada pose aplicada confirmada en H4 posterior. Esto
+cubre las traslaciones aplicadas de esta ejecución; no pretende capturar todas
+sus propuestas rechazadas ni sustituir física global/contacto con terreno.
+La pose inicial redondeada → point21 también conserva separación conservadora.
+
+Orden local del observador: PlayerH4 cambiado index528/rev105 → MoveACK533/seq106
+→ BasicACK1256/seq139 (NPCrev364/Playerrev329) → RETIRE1274 → returned4059. No hay
+intento Basic en la fase fuente antes del Move fresco. Se comprueban ticket11,
+vida/SHA completos y pareja exacta; no se atribuye un orden TCP global a estos
+índices. EOF sólo después del HP0 une DisconnectCompletion y retiro original,
+leases0/Directory ausente/ambos índices y token Stream eliminados. SQL conserva
+Character1000,14items/7containers y BLOBslots145B; Obj269 pertenece al runtime
+de esta prueba, no es una identidad SQL afirmada. El timestamp pasa
+14:23:11→14:23:34UTC. Sus coordenadas SQL15720,3/15087,1/123,555 no son una promesa
+bitexacta del pose World. La ventana SQL1024filas conserva505DML Query/Execute
+(152INSERT/313REPLACE/13UPDATE/27DELETE), excluyendo118Prepare; no es todo el
+bootstrap, sólo Save ni filas afectadas/commits individuales. Incluye efectos
+originales loyalty+5/divine_clock. Persisten157tablas/180marcadores, no180 migraciones.
+
+El NPC268/token1/epoch68000 regresa a1,9760188236m del origen conservando identidad,
+source sincronizado y target/aggro/battle vacíos. Se observan11 fases hasta
+returned. No hay comandos de movimiento/skill/HP del Tool sobre NPC. Los campos
+constantes de setup en OriginalGuardData.Describe no miden actividad dinámica;
+la actividad se acredita con World/H4/ACK/Skill. App cierra worker0,1304/1304capturas,
+129 coalescidas/0timeouts, owner/leases0 y cuatro hooks restaurados. World queda
+dispuesto/índice[] y retiene12housing originales: no Units0, GC ni ahorro RAM.
+
+El log conserva138ERROR/627WARN/0FATAL. Los errores siguen los catálogos de79;
+Smelting sigue DEPRECADO. A los573WARN de80 se suman53avisos del relay Native
+sin ZoneLoaded durante CS (fence Go impide destino Native y se observa commit
+local) y LootingContainer1 Unsupported LootOwner None:269. No hay ERROR tras
+Spawn, envío WZ paralelo ni UpdateAggro Native observado. La prueba no acepta
+loot, modo mixto ni todos los productores nativos por esta ausencia de logs.
+
+Tres intentos fallidos permanecen:135616 expuso la serialización preSelect Obj0;
+140130 alcanzó entrada pero964TargetRejected, sin CS/Basic, y permitió observar
+la expiración natural de protección;141217 ya hizo53CS/daño/EOF pero el token de
+startup180s compartido cortó un regreso que avanzaba a4,0299m. El pase final
+separa startup180s de un consumidor90s después de ApplicationStarted, manteniendo
+los límites75s por fase y joins originales. No acelera ni teletransporta al NPC.
+La instrumentación temporal de reject_stage se retiró sin ejecutarse. Ningún
+intento fallido se agrega al conteo aceptado. Login, paridad AI/Native global,
+otros writers/handoff, caches/WeakRef y RAM/CPU equivalentes siguen pendientes.
+La escena integrada en aplicación real queda aceptada sólo en esta cohorte;
+el objetivo global de20 tareas continúa activo.

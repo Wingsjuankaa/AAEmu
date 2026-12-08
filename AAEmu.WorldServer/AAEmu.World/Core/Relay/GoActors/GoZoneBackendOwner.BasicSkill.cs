@@ -72,7 +72,7 @@ public sealed partial class GoZoneBackendOwner
         if (template is not { Id: 2, CastingTime: 0, ChannelingTime: 0, Plot: null, PlotOnly: false, UseAnimTime: true } ||
             npc.GameActorLifeUnavailable || player.GameActorLifeUnavailable || npc.Hp <= 0 || player.Hp <= 0 ||
             !ReferenceEquals(npc.CurrentTarget, player) || !ReferenceEquals(npc.CurrentAggroTarget, player) || !npc.IsInBattle ||
-            npc.Faction == null || player.Faction == null || player.OriginFaction == null || !npc.CanAttack(player) || !npc.CanSeeTarget(player) ||
+            npc.Faction == null || player.Faction == null || !npc.CanAttack(player) || !npc.CanSeeTarget(player) ||
             !BasicRangeOnWorld(npc, player, template) || !MathUtil.IsFront(npc, player)) return false;
         return true;
     }
@@ -103,7 +103,7 @@ public sealed partial class GoZoneBackendOwner
         _ = SceneObservation(npc, Ticket.Mapping);
         if (npc.Hp <= 0 || player.Hp <= 0 || !ReferenceEquals(npc.CurrentTarget, player) || !ReferenceEquals(npc.CurrentAggroTarget, player) || !npc.IsInBattle ||
             npc.Template.BaseSkillId != 2 || !ReferenceEquals(SkillManager.Instance.GetSkillTemplate(2), template) ||
-            npc.Faction == null || player.Faction == null || player.OriginFaction == null || !npc.CanAttack(player) || !npc.CanSeeTarget(player) ||
+            npc.Faction == null || player.Faction == null || !npc.CanAttack(player) || !npc.CanSeeTarget(player) ||
             !BasicRangeOnWorld(npc, player, template))
             throw new GoActorProtocolException("Basic application current World pair unsupported");
         // FrontOnly is checked by the lease in exactly the original operand

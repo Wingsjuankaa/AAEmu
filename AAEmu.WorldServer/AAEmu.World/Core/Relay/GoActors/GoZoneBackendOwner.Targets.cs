@@ -74,7 +74,7 @@ public sealed partial class GoZoneBackendOwner
             GoSceneActionProtocolWire.PairBaselineDigest(npcDigest, playerDigest) != request.BaselineDigest) return rejected;
         var blocked = GoActorObservationFlags.Dead | GoActorObservationFlags.NoFight | GoActorObservationFlags.Returning;
         if ((npcValue.Flags & blocked) != 0 || (playerValue.Flags & blocked) != 0 || npc.Hp <= 0 || player.Hp <= 0 ||
-            npc.Faction == null || player.Faction == null || player.OriginFaction == null || !npc.CanAttack(player) || !npc.CanSeeTarget(player)) return rejected;
+            npc.Faction == null || player.Faction == null || !npc.CanAttack(player) || !npc.CanSeeTarget(player)) return rejected;
         var target = SceneLife(playerLife);
         if (birth.SceneTargetActive && birth.SceneTarget == target && npc.IsInBattle && ReferenceEquals(npc.CurrentTarget, player) && ReferenceEquals(npc.CurrentAggroTarget, player) && npc.HasExactGameAggroRelationship(player))
             return ActionAck(request, hash, GoZoneActionStatus.NoChange);

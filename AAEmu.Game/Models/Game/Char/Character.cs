@@ -3685,8 +3685,11 @@ public CharacterBlessUthstin BlessUthstin { get; set; }
         // ZoneAuthority: sim presence follows zone key (WZUnitRemoved old + WZUnitState new).
         // Passengers on a sea hull are handed off with the boat — a separate player handoff here
         // used to ping-pong WZUnitRemoved/State every tick at zone seams.
+        // A persisted Character has no actor before Select assigns its ObjId.
+        // Position initialization still runs the other zone-change callbacks,
+        // but cannot serialize or hand off a unit that has not been assigned.
         var onBoat = Transform.Parent?.GameObject is Slave hull && hull.Template?.IsABoat() == true;
-        if (WorldIntegration.ZoneAuthority && !onBoat &&
+        if (WorldIntegration.ZoneAuthority && ObjId != 0 && !onBoat &&
             lastZoneKey != 0 && newZoneKey != 0 && lastZoneKey != newZoneKey)
         {
             var body = WorldIntegration.BuildWzUnitStateBody(this);
