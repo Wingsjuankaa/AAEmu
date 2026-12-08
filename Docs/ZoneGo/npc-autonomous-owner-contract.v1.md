@@ -628,3 +628,14 @@ Sigue abierta la ventana ACKMove→RETIRE: una propuesta Go nueva puede llegar
 con vida vieja aún visible y causar error de protocolo/cierre de owner. Se
 reproducirá con otro hold en el mismo admitted-retire; no se declara hot-replace
 completo, respawn automático, operación larga ni readiness global.
+
+## Incremento87: propuesta posterior al cierre de admisión
+
+Se cierra la ventana anterior para la Birth exacta en RetireRequested/Retiring:
+rechazo canónico sin World work, con secuencia y replay conservados. Pose cero
+en ese rechazo expresa ausencia de dato, no estado World. Véase el
+[contrato de acciones](go-zone-actions-contract.v1.md#secuencia-retirada-y-efectos-originales)
+para el orden TCP/Session que permite clasificar antes de Forget sin historial
+terminal. El control H5 conserva el otro NPC y une retiro/reuso/Remove; el App
+de dos encuentros pasa. Sigue pendiente retirada con target Scene activo o
+Basic realmente diferido; no se amplía el alcance de simulación aceptado.

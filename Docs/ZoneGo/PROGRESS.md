@@ -3159,3 +3159,44 @@ un ACKMove puede salir antes de RETIRE y una propuesta Go posterior aún de la
 vida vieja puede cerrar el owner. Siguiente: retener ese callback en el mismo
 control existente, reproducir y corregir rechazo/barrera sin afectar al otro NPC.
 El objetivo completo sigue activo y se conservan los20estados del backlog.
+
+## Incremento87: acción en tránsito durante la retirada (2026-12-08)
+
+Se reproduce primero el fallo en `run-20261208T182741493481Z`: Move1 obtiene
+ACK Applied, se retiene el callback World RETIRE y el mismo worker Go emite
+Move2 sobre su vida aún visible. El rechazo de fase provoca cierre de conexión,
+sin ACK2. No es una petición inventada ni una mutación del frame Go.
+
+La corrección reconoce únicamente la Birth actual con Life/assignment exactos
+y retiro solicitado o en curso. Devuelve RejectedBeforeCommit/effects0 sin
+encolar trabajo World ni consultar la Unit; pose/rotación cero significan dato
+ausente, nunca posición actual. Codec, ticket, hash, replay, pending y secuencia
+siguiente se validan antes. Vida desconocida o token/SHA distintos siguen siendo
+errores de protocolo. No se añade historial de vidas ni estado por NPC.
+
+Pasa el control corregido con34comprobaciones, las anteriores positivas y los10
+negativos en `run-20261208T183128688350Z`: Move2 no cambia World, el hermano queda
+intacto, el rechazo se reproduce desde caché y el retiro se une; reuso del ID,
+receipt antiguo y Remove3 mantienen el aislamiento. Los controles de token/SHA
+son negativos de API directa, separados del frame emitido por Go.
+
+Se reutiliza la evidencia IL de NetCoreServer8.0.7 y el transporte ya archivado:
+Go escribe petición y receipt RETIRE por el mismo TCP; los callbacks Session son
+seriales y Frontend admite la petición antes de completar el waiter posterior.
+Una prueba diferida que adelantara el receipt invertiría ese orden real; no se
+añade un registro terminal para admitir ese caso artificial.
+
+El App real `run-20261208T183027982979Z` conserva dos encuentros con Character
+canónico, daño World/Game, retorno y recreación con ABA real268 y nueva vida4.
+Sus605tramos ACK Move aplicados están separados del conjunto estático configurado.
+Capturas1725/1725 unidas, cero timeouts y cierre Main/worker0. Se reutilizan los
+261tests+vet y ELF Go anteriores tras cotejar354entradas contra HEAD publicado;
+no hay cambios Go ni afirmación nueva de ahorro de RAM.
+
+Autor: `artifacts/zonego/world-capture-schedule-probe/validation-main0-hot-retire-admission-author.json`
+(SHA256 `a686eb70ea9c7d9ea1dd224687695de5aa8c6dd7d0d05ef3ec746f9a041de23b`).
+El control de carrera es H5; el App retira después del retorno a idle. Falta
+retirar y recrear durante un target Scene activo, reutilizando este mismo
+recorrido; no se acredita una carrera con Basic diferido, respawn automático,
+Login/RSA, física global, operación larga o escala. El objetivo global y los20
+estados del backlog siguen abiertos; no se operan Zones de jugadores.

@@ -383,3 +383,14 @@ un ACKMove puede salir antes de RETIRE y una propuesta Go posterior aún de la
 vida vieja puede cerrar el owner. Siguiente: retener ese callback en el mismo
 control existente, reproducir y corregir rechazo/barrera sin afectar al otro NPC.
 El objetivo completo sigue activo y se conservan los20estados del backlog.
+
+## Incremento87: rechazo seguro durante retirada (2026-12-08)
+
+Reproducida y corregida la carrera MoveACK→RETIRE: una nueva propuesta de la
+vida exacta en retiro se rechaza sin World write ni cierre del owner/hermano.
+Pasan el control H5 con34comprobaciones y sus regresiones, además del App real
+de dos encuentros/recreación. Se conserva el binario Go ya validado y no se añade
+historial terminal. Evidencia y alcance en [PROGRESS](ZoneGo/PROGRESS.md#incremento87-acción-en-tránsito-durante-la-retirada-2026-12-08)
+y [contrato de acciones](ZoneGo/go-zone-actions-contract.v1.md).
+Siguiente bloqueo: retirada con target Scene activo, en el mismo recorrido.
+La migración completa, operación y ahorro funcional siguen pendientes.

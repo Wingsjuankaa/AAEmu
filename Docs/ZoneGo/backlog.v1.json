@@ -24,7 +24,7 @@
         "run": "world-capture-schedule-probe/run-20261207T221535834018Z",
         "behavior": "Original NPC detect/chase through configured real static source, original World Basic2, observed HP1000 to0, exact Player replica retirement, return within2m and cleanup.",
         "limits": "Configured original static source only; no complete native AI/global physics, production relays, death loot/quest gates or equivalent functional RAM acceptance.",
-        "next_essential_risk": "Canonical Character.Load and CS spawn/notify/completed/leave after actual bootstrap, with full original services and exact lease/life/SQL; preserve explicit no-auth boundary. Retained housing references, unauthenticated TCP account mutation and functional RAM parity remain unaccepted. No new harness or player Zones.",
+        "next_essential_risk": "Extend the existing application lifecycle journey at an active target boundary; assert exact life retirement drains existing work/references, preserves canonical Player, and fresh replacement starts independent state, reusing existing geometry and probes. No new harness or arbitrary delayed skill.",
         "routing_increment70": {
           "run": "world-capture-schedule-probe/run-20261207T230839348756Z",
           "SDK_checks": 404,
@@ -295,6 +295,28 @@
             "current_scope": "No hot-replacement-complete claim; repeat App retires A only after idle/empty/player EOF."
           },
           "full_goal_complete": false
+        },
+        "hot_retire_admission_increment87": {
+          "accepted": true,
+          "author": "artifacts/zonego/world-capture-schedule-probe/validation-main0-hot-retire-admission-author.json",
+          "author_SHA256": "a686eb70ea9c7d9ea1dd224687695de5aa8c6dd7d0d05ef3ec746f9a041de23b",
+          "behavior": "Actual same-worker Move2 crossing held World RETIRE returns canonical RejectedBeforeCommit with no World mutation/owner closure/sibling change; malformed fullLife direct controls remain protocol exceptions, exact rejection replay stable, retirement joins and original IDreuse/oldreceipt isolation/Remove3 pass. Existing actual Main0 application repeats two World-combat/return encounters and cold recreation unchanged.",
+          "red_run": "run-20261208T182741493481Z",
+          "H5_run": "run-20261208T183128688350Z",
+          "hot_retire_checks": 34,
+          "application_run": "run-20261208T183027982979Z",
+          "actual_World_Move_ACK_segments": 605,
+          "reused_Go_tests": 261,
+          "reused_Go_inputs": 354,
+          "terminal_life_ledger_added": false,
+          "functional_RAM_saving_measured": false,
+          "full_goal_complete": false,
+          "next_essential_open_gap": {
+            "status": "open_not_accepted",
+            "step": "Retire and recreate an NPC while its Scene target/combat controller is active in the existing real application",
+            "blocker": "87 deliberately exercises hot Move admission in H5; App repeat retires only after two completed encounters and empty/idle state. No active SceneTarget/delayed Basic race accepted.",
+            "next_action": "Extend the existing application lifecycle journey at an active target boundary; assert exact life retirement drains existing work/references, preserves canonical Player, and fresh replacement starts independent state, reusing existing geometry and probes. No new harness or arbitrary delayed skill."
+          }
         }
       }
     },
@@ -751,7 +773,7 @@
   "updated": "2026-12-08",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 86,
+    "accepted_increment": 87,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -1704,6 +1726,28 @@
         "current_scope": "No hot-replacement-complete claim; repeat App retires A only after idle/empty/player EOF."
       },
       "full_goal_complete": false
+    },
+    "hot_retire_admission_increment87": {
+      "accepted": true,
+      "author": "artifacts/zonego/world-capture-schedule-probe/validation-main0-hot-retire-admission-author.json",
+      "author_SHA256": "a686eb70ea9c7d9ea1dd224687695de5aa8c6dd7d0d05ef3ec746f9a041de23b",
+      "behavior": "Actual same-worker Move2 crossing held World RETIRE returns canonical RejectedBeforeCommit with no World mutation/owner closure/sibling change; malformed fullLife direct controls remain protocol exceptions, exact rejection replay stable, retirement joins and original IDreuse/oldreceipt isolation/Remove3 pass. Existing actual Main0 application repeats two World-combat/return encounters and cold recreation unchanged.",
+      "red_run": "run-20261208T182741493481Z",
+      "H5_run": "run-20261208T183128688350Z",
+      "hot_retire_checks": 34,
+      "application_run": "run-20261208T183027982979Z",
+      "actual_World_Move_ACK_segments": 605,
+      "reused_Go_tests": 261,
+      "reused_Go_inputs": 354,
+      "terminal_life_ledger_added": false,
+      "functional_RAM_saving_measured": false,
+      "full_goal_complete": false,
+      "next_essential_open_gap": {
+        "status": "open_not_accepted",
+        "step": "Retire and recreate an NPC while its Scene target/combat controller is active in the existing real application",
+        "blocker": "87 deliberately exercises hot Move admission in H5; App repeat retires only after two completed encounters and empty/idle state. No active SceneTarget/delayed Basic race accepted.",
+        "next_action": "Extend the existing application lifecycle journey at an active target boundary; assert exact life retirement drains existing work/references, preserves canonical Player, and fresh replacement starts independent state, reusing existing geometry and probes. No new harness or arbitrary delayed skill."
+      }
     }
   }
 }

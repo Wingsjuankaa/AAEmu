@@ -59,9 +59,11 @@ en202; pose WORLD3xf32 en204; rotación raw3xi8 en216; cero byte219 y u32 en220.
 Status: Applied=1, NoChange=2, RejectedBeforeCommit=3. Effects sólo admite
 WorldPoseCommitted=1 para Move Applied y RetireCompleted=2 para Remove Applied;
 resto cero. Los40 bytes de baseline del ACK son eco EXACTO del request en los
-tres estados, incluido ausente/stale; no son una nueva observación. Todos los
-ACK Move contienen pose/rotación actuales capturadas en el
-dispatcher, finitas, también al suprimir idle o rechazar sin mutación. Remove
+tres estados, incluido ausente/stale; no son una nueva observación. Los
+ACK Move ordinarios contienen pose/rotación actuales capturadas en el
+dispatcher, finitas, también al suprimir idle o rechazar sin mutación. La
+excepción de retirada descrita abajo lleva pose/rotación cero como dato ausente,
+sin captura World ni autoridad sobre la posición. Remove
 siempre lleva pose/rotación/baseline cero. No hay promesa de entrega a clientes.
 ACK Remove Applied sólo sale después del receipt H4 RETIRE.
 
@@ -89,6 +91,27 @@ Mismo sequence con otro hash, salto, agotamiento o orden inválido cierra. Ticke
 perfil o Life incorrectos y mensajes estructuralmente inválidos cierran antes de
 mutación. La comparación de ACK usa pending exacto incluso si el NPC ya se retiró
 o su ID se reutilizó: sólo H4 RETIRE purga la vida Go. ACK no revive ni borra otra.
+
+Una propuesta legítima puede cruzarse con una retirada World: el worker aún
+conserva la vida Go cuando recibe el ACK de su acción anterior. Desde el
+incremento87, si la Birth actual coincide en toda la Life y assignment pero ya
+tiene `RetireRequested` o `Retiring`, World responde `RejectedBeforeCommit`,
+effects0 y pose/rotación cero. Aquí cero significa dato ausente, no posición
+actual ni nueva observación H4. No se consulta la Unit ni se reserva trabajo
+World. Se consumen y cachean secuencia/hash/resultado bajo el mismo gate,
+después de validar codec, ticket, replay, pending y secuencia siguiente. No
+reclasifica una acción preadmitida ni su ACK Applied cacheado. Identidad
+desconocida, otro token/SHA o una vida ya olvidada mantienen el fallo de protocolo.
+
+Este alcance aprovecha el orden real del transporte: el bucle Go escribe la
+propuesta y el receipt RETIRE en el mismo TCP; Session procesa sus callbacks de
+recepción en serie y Frontend inicia la admisión de acciones antes de completar
+el waiter RETIRE posterior. Por ello la propuesta en tránsito se clasifica antes
+de `Forget`. No se añade historial terminal ni se autoriza una vida por su ID
+reutilizado. Adelantar el receipt a la propuesta mediante el proxy diferido
+invierte ese orden y no acredita una carrera del productor real. La evidencia
+de transporte ya archivada se conserva en
+`artifacts/zonego/go-private-frontend-transport-evidence/`.
 
 El controlador local nombra referencia Go completa (ID, token y generación
 local), no sólo ID. La API calcula Life/baseline desde el mismo owner. Un segundo

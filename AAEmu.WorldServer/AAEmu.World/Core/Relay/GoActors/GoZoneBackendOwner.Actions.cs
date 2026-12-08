@@ -58,6 +58,17 @@ public sealed partial class GoZoneBackendOwner
             if (_lastActionSequence == GoActorProtocolWire.MaxSequence || request.Sequence != _lastActionSequence + 1)
                 throw new GoActorProtocolException("action sequence must be exact next");
             var birth = ExactBirthLocked(request);
+            if (birth.RetireRequested || birth.Retiring)
+            {
+                // The ordered actor transport admits an in-flight old-life
+                // proposal before its RETIRE receipt can complete Forget.
+                // Consume it without World work or reading an ending Unit.
+                // Zero pose is an explicit absent diagnostic, never current
+                // World state or a movement/observation authority grant.
+                var rejected = ActionAck(request, hash, GoZoneActionStatus.RejectedBeforeCommit);
+                CacheActionLocked(request, hash, rejected);
+                return Task.FromResult(rejected);
+            }
             pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
             // Reserve the FIFO position before publishing admission/retirement
             // intent. Queue rejection leaves neither flag nor pending action.
@@ -103,7 +114,7 @@ public sealed partial class GoZoneBackendOwner
     }
     private Birth ExactBirthLocked(GoZoneActionRequest request)
     {
-        if (!_births.TryGetValue(request.Life.ObjId, out var birth) || !birth.Live || birth.RetireRequested || birth.Retiring || birth.Npc == null ||
+        if (!_births.TryGetValue(request.Life.ObjId, out var birth) || !birth.Live || birth.Npc == null ||
             birth.Life.Token != request.Life.Token || birth.Life.Kind != request.Life.Kind || birth.Life.SnapshotSha256 != request.Life.SnapshotSha256 ||
             birth.Life.Assignment != Ticket.ActorAssignment)
             throw new GoActorProtocolException("action exact life no longer owned");
