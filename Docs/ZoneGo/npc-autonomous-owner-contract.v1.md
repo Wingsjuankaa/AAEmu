@@ -800,3 +800,17 @@ con originales casting0/channel0 y sin grafos de canal. No se amplía el wire
 Basic2 ni se activa AI. Se preserva CanCreateController: el movimiento Leap no
 queda aceptado. El perfil de cancelación de canales requiere otra clausura.
 [Pruebas y alcance](PROGRESS.md#incremento94-familias-de-ejecución-world-y-cierre-original-2026-12-08).
+
+### Frontera de hechos AI, incremento95
+
+Los words de rango sólo se producen desde resultados enteros originales de
+modificadores17/2 calificados por plantilla/arma y vidas. No acreditan geometría,
+raycast ni permiso de ejecución. PeekActivity es una lectura World en UTC, sin
+prune/timers/refresh; conserva el predicado estricto de250ms y requiere exclusión
+de escritores para el par own/tag. No traduce contadores nativos o GCD.
+
+El perfil de listas sólo admite time[0,0], predicado que nunca rechaza elapsed
+uint32; no requiere ni inventa ese reloj. Ventanas adicionales son Unsupported.
+El enlace completo PushGoal→flags del caller y la traducción de atención CryAI
+permanecen sin acreditar: no se fuerza FlagsKnown ni se sustituye el finalizador
+por World.SetTarget. [Pruebas y alcance](PROGRESS.md#incremento95-rangos-nativos-y-consulta-pura-de-cooldowns-2026-12-08).

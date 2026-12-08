@@ -43,7 +43,7 @@ func aiSequenceFactsFixtureLab(t *testing.T, p *AISequencePlanLab) (AISequenceCu
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := AISequenceFactsLab{NPC: n, Target: player, TemplateID: 8172, Qualified: true, ActivePhaseKnown: true, ActivePhaseContext: true, TargetKnown: true, TargetPresent: true, HealthKnown: true, ElapsedKnown: true, HealthPercent: 100, FlagsKnown: true, OtherTargetsKnown: true, DistanceKnown: true, Distance32: 10, Base: AISequenceBaseFactsLab{Known: true, Exists: true, RangeKnown: true, SkillType: 2, Strafe: true, EffectiveRange32: 25}}
+	f := AISequenceFactsLab{NPC: n, Target: player, TemplateID: 8172, Qualified: true, ActivePhaseKnown: true, ActivePhaseContext: true, TargetKnown: true, TargetPresent: true, HealthKnown: true, HealthPercent: 100, FlagsKnown: true, OtherTargetsKnown: true, DistanceKnown: true, Distance32: 10, Base: AISequenceBaseFactsLab{Known: true, Exists: true, RangeKnown: true, SkillType: 2, Strafe: true, EffectiveRange32: 25}}
 	for stage := AISequenceContinueLab; stage <= AISequenceRangeLab; stage++ {
 		for i, l := range p.lists {
 			for k, s := range l.skills {
@@ -125,6 +125,9 @@ func TestAISequenceLabLoaderRejectsChangedSourceOrSemanticExtension(t *testing.T
 		},
 		func(d map[string]any) {
 			d["parameters"].([]any)[0].(map[string]any)["lists"].([]any)[0].(map[string]any)["target"] = []any{128, 0}
+		},
+		func(d map[string]any) {
+			d["parameters"].([]any)[0].(map[string]any)["lists"].([]any)[0].(map[string]any)["timeRange"] = []any{1, 2}
 		},
 		func(d map[string]any) {
 			d["parameters"].([]any)[0].(map[string]any)["lists"].([]any)[0].(map[string]any)["skills"].([]any)[0].(map[string]any)["skill_type"] = 39552
@@ -307,7 +310,7 @@ func TestAISequenceLabUnsupportedIsNotBaseAndRetainsConsumedDraws(t *testing.T) 
 
 func TestAISequenceLabFullRefsAndUnknownContextsBlock(t *testing.T) {
 	p, _ := aiSequencePlanFixtureLab(t)
-	changes := []func(*AISequenceFactsLab){func(f *AISequenceFactsLab) { f.Target.Generation++ }, func(f *AISequenceFactsLab) { f.NPC.WorldToken++ }, func(f *AISequenceFactsLab) { f.Target.LocalSession++ }, func(f *AISequenceFactsLab) { f.Target.Epoch++ }, func(f *AISequenceFactsLab) { f.NPC.InstanceID++ }, func(f *AISequenceFactsLab) { f.Qualified = false }, func(f *AISequenceFactsLab) { f.TargetKnown = false }, func(f *AISequenceFactsLab) { f.HealthKnown = false }, func(f *AISequenceFactsLab) { f.ElapsedKnown = false }, func(f *AISequenceFactsLab) { f.FlagsKnown = false }, func(f *AISequenceFactsLab) { f.ActivePhaseKnown = false }, func(f *AISequenceFactsLab) { f.HealthPercent = math.NaN() }}
+	changes := []func(*AISequenceFactsLab){func(f *AISequenceFactsLab) { f.Target.Generation++ }, func(f *AISequenceFactsLab) { f.NPC.WorldToken++ }, func(f *AISequenceFactsLab) { f.Target.LocalSession++ }, func(f *AISequenceFactsLab) { f.Target.Epoch++ }, func(f *AISequenceFactsLab) { f.NPC.InstanceID++ }, func(f *AISequenceFactsLab) { f.Qualified = false }, func(f *AISequenceFactsLab) { f.TargetKnown = false }, func(f *AISequenceFactsLab) { f.HealthKnown = false }, func(f *AISequenceFactsLab) { f.FlagsKnown = false }, func(f *AISequenceFactsLab) { f.ActivePhaseKnown = false }, func(f *AISequenceFactsLab) { f.HealthPercent = math.NaN() }}
 	for _, change := range changes {
 		c, f := aiSequenceFactsFixtureLab(t, p)
 		f.AllowBase = true

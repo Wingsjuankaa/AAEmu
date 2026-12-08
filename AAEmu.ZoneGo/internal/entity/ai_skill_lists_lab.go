@@ -266,9 +266,8 @@ type AISequenceFactsLab struct {
 	TemplateID                                             uint32
 	Qualified, ActivePhaseKnown, ActivePhaseContext        bool
 	TargetKnown, TargetPresent                             bool
-	HealthKnown, ElapsedKnown                              bool
+	HealthKnown                                            bool
 	HealthPercent                                          float64 // Native f32 result promoted to double, supplied rather than recomputed.
-	ContextElapsedMS                                       uint32
 	DistanceKnown                                          bool
 	Distance32                                             float32
 	FlagsKnown, AllowBase, AllowNearest, AllowOtherTargets bool // Actual caller values are not inferred.
@@ -327,8 +326,12 @@ func PickAISequenceLab(plan *AISequencePlanLab, cursor AISequenceCursorLab, fact
 		out.Decision = AISequenceNoPickLab
 		return out, nil
 	}
-	if !facts.HealthKnown || !facts.ElapsedKnown || math.IsNaN(facts.HealthPercent) || math.IsInf(facts.HealthPercent, 0) || float64(float32(facts.HealthPercent)) != facts.HealthPercent {
-		return fail("native health/context clock unknown")
+	// This plan admits only original default time[0,0]. Native39329950 checks
+	// elapsed<lower or (upper!=0 && upper<elapsed): neither can reject ANY uint32
+	// elapsed at those defaults. Require no fabricated context clock for an
+	// unconsumed input. Non-default time windows remain rejected by the loader.
+	if !facts.HealthKnown || math.IsNaN(facts.HealthPercent) || math.IsInf(facts.HealthPercent, 0) || float64(float32(facts.HealthPercent)) != facts.HealthPercent {
+		return fail("native health unknown")
 	}
 	lookup := func(stage AISequenceCheckStageLab, i, k int) (AISequenceSkillFactsLab, bool) {
 		var v AISequenceSkillFactsLab

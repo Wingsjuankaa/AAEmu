@@ -3624,3 +3624,36 @@ preview, flags/arranque/finalizador nativos, wire e integración del selector y
 movimiento de39552 con autoridad Go y geometría. Esto es una capacidad World
 opt-in; no acredita AI completa, canales, Leap, ZoneLoaded, física global ni
 ahorro funcional equivalente de RAM. Se conservan20 tareas y el objetivo activo.
+
+## Incremento95: rangos nativos y consulta pura de cooldowns (2026-12-08)
+
+Go produce los dos words f32 de rango con el orden y constantes originales de
+39259970. Sus entradas exigen resultados enteros calificados de los modificadores
+originales; no sustituyen la consulta geométrica ni autorizan Use. World añade
+PeekActivity: observa cooldown propio/tag sin purgar entradas, refrescar cargas
+ni armar timers, usando el mismo predicado estricto de250ms. El llamador debe
+excluir escritores. Esta observación no equivale al contador nativo ni al GCD.
+
+Se elimina la exigencia de un reloj que el perfil no consume: el time[0,0]
+original no puede rechazar ningún elapsed uint32. Otras ventanas siguen
+rechazadas. Pasaron287 tests Go+vet/361 inputs,1882 tests en la proyección
+Skills/UnitCooldowns/Worldgate del proyecto existente y todos los casos H5 con
+los bytes actuales. Se conserva el primer fallo de compilación por colisión
+de nombre, corregido antes de la corrida final. No se afirma suite completa.
+Las siete ejecuciones originales y la escena completa de94 se reutilizan como
+evidencia previa; no se presentan como una nueva ejecución de este assembly.
+
+Las consultas de sólo lectura confirmaron validación de source/target, opciones
+0x877, rango, geometría/modelo, altura y raycast. La distancia de geometría no
+queda sustituida por centro menos radios. El caller real usa flags bit0/bit2 y
+param6=1; el Lua phase_base pide7. Falta demostrar el flujo completo PushGoal
+arg3→GoalParams+28 y una leaf del predicado de fase: FlagsKnown sigue bloqueado.
+El finalizador modifica atención CryAI, sin acreditar World.SetTarget/aggro.
+El auxiliar terminó su encargo y quedó inactivo; rige máximo uno puntual.
+
+Autor privado: `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-95/validation-author.v1.json`,
+SHA `1d2c0c9ac1ac88d80a5440e573675e787cb08755b70b42cd61cd4cf9d40fd5e4`. H5: `zone-actions-probe/run-20261208T233504584855Z`.
+No se activa AI ni se acepta Leap o ahorro funcional de RAM. Siguiente: cerrar
+el enlace Lua/caller y los hechos originales de pretest sin invocar Use como
+preview, después conectar el selector y la capacidad World ya aceptados.
+Se mantienen20 tareas y el objetivo global activo.

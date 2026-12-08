@@ -891,7 +891,7 @@
   "updated": "2026-12-08",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 93,
+    "accepted_increment": 95,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -2065,6 +2065,26 @@
       "functional_RAM_saving_measured": false,
       "full_goal_complete": false,
       "next_required_work": "Qualified non-mutating eligibility/range/own-tag facts and original caller flags/phase/target finalizer, wire/owner integration of selected original lists, explicit Go movement authority/geometry for39552 Leap."
+    },
+    "ai_provider_frontier_increment95": {
+      "accepted": "qualified_range_words_and_pure_World_cooldown_observation_only",
+      "author": "artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-95/validation-author.v1.json",
+      "author_SHA256": "1d2c0c9ac1ac88d80a5440e573675e787cb08755b70b42cd61cd4cf9d40fd5e4",
+      "behavior": "Exact native f32 range-word transform from qualified integer results; non-mutating own/tag World cooldown observation using original activity predicate; remove unused default-window clock requirement. No selector activation.",
+      "Go_tests": 287,
+      "Go_inputs": 361,
+      "TUnit_scoped_tests": 1882,
+      "TUnit_full_suite_claim": false,
+      "H5_all": "run-20261208T233504584855Z",
+      "actual_AI_activated": false,
+      "functional_RAM_saving_measured": false,
+      "full_goal_complete": false,
+      "next_required_work": [
+        "Full PushGoal(arg3) -> GoalParams+28 and manager predicate leaf for actual caller flags",
+        "Qualified original range modifier producer, source/unit/skill requirements, global/own-tag counter semantics and current geometry provider",
+        "Native target finalization is CryAI attention, not a World.SetTarget/aggro permission",
+        "Wire/owner integration of qualified selector and explicit Go-authoritative Leap39552 movement"
+      ]
     }
   }
 }

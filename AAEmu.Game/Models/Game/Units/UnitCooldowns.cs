@@ -33,6 +33,9 @@ public class UnitCooldowns
 
     public readonly record struct CooldownSnapshot(uint SkillId, uint Duration, uint Remaining);
 
+    /// <summary>World authority activity only; not a native counter or predicted duration.</summary>
+    public readonly record struct CooldownActivity(bool Own, bool Tagged);
+
     /// <summary>
     /// The slack a running cooldown keeps after it has nominally expired. The client starts its own
     /// countdown when the cast is sent, so the server's clock is always a little ahead of the press.
@@ -128,16 +131,35 @@ public class UnitCooldowns
     public bool CheckCooldown(uint skillId, IReadOnlyList<int> tagIds)
         => CheckCooldown(skillId) || CheckTagCooldown(tagIds);
 
+    /// <summary>
+    /// Read the original activity predicate at one caller-supplied UTC instant,
+    /// without pruning expired entries, refreshing charges or arming timers.
+    /// The World caller must exclude concurrent gameplay writers for a coherent
+    /// own/tag observation. This supplies no AI permission or native time unit.
+    /// </summary>
+    public CooldownActivity PeekActivity(uint skillId, IReadOnlyList<int> tagIds, DateTime nowUtc)
+    {
+        if (nowUtc.Kind != DateTimeKind.Utc)
+            throw new ArgumentException("Cooldown observation requires UTC", nameof(nowUtc));
+        var own = _cooldowns.TryGetValue(skillId, out var state) && HasUnexpiredTime(state.EndTime, nowUtc);
+        if (tagIds != null)
+            for (var index = 0; index < tagIds.Count; index++)
+            {
+                var tagId = tagIds[index];
+                if (tagId > 0 && _tagCooldowns.TryGetValue((uint)tagId, out var tag) && HasUnexpiredTime(tag.EndTime, nowUtc))
+                    return new(own, true);
+            }
+        return new(own, false);
+    }
+
+    private static bool HasUnexpiredTime(DateTime endTime, DateTime nowUtc) => endTime - nowUtc > ExpirySlack;
+
     private static bool IsActive(ConcurrentDictionary<uint, CooldownState> store, uint key)
     {
         if (!store.TryGetValue(key, out var state))
             return false;
 
-        var timeLeft = state.EndTime - DateTime.UtcNow;
-
-        //Logger.Debug($"CheckCooldown: timeLeft={timeLeft}");
-
-        if (timeLeft > ExpirySlack)
+        if (HasUnexpiredTime(state.EndTime, DateTime.UtcNow))
             return true;
 
         store.TryRemove(key, out _);

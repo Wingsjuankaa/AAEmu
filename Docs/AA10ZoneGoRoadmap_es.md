@@ -473,3 +473,12 @@ la regresión completa de persecución, dos impactos, EOF/SQL y retorno.
 El selector Go todavía no llama esta capacidad: faltan hechos de validación
 calificados, caller/target nativos y autoridad Go para el Leap de39552.
 [Evidencia y límites](ZoneGo/PROGRESS.md#incremento94-familias-de-ejecución-world-y-cierre-original-2026-12-08).
+
+## Incremento95: consulta de rango y cooldown sin ejecutar (2026-12-08)
+
+Validados el transformador de rango f32 original y una consulta World de
+cooldown propio/tag sin mutación. El perfil time[0,0] ya no exige un reloj
+inconsumido. Pasaron Go, tests World afectados y H5. El caller y finalizador
+nativos están acotados, con el enlace Lua→GoalParams aún abierto.
+[Evidencia y límites](ZoneGo/PROGRESS.md#incremento95-rangos-nativos-y-consulta-pura-de-cooldowns-2026-12-08).
+No se activa AI ni se acredita el proveedor completo, Leap o ahorro equivalente.
