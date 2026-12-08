@@ -735,3 +735,23 @@ retiene la propiedad y la fence. Las condiciones sin suscriptor no cambian.
 [Recorrido y alcance](PROGRESS.md#incremento91-reposición-automática-tras-retiro-vivo-2026-12-08):
 A viva→fullRetire→alive_retire_release10s→B con nueva vida y mismo Player.
 No se fabrica una muerte/corpse, ni otro request_birth, ni un recibo por ID.
+
+### Continuación de combate, incremento92
+
+La fase `damage_observed` ya no termina un encuentro con un objetivo vivo.
+Conserva un evento por delta aceptado/observado, consume su ACK una sola vez y
+retoma `chasing` con las mismas vidas/ancla. Cada propuesta toma HP/revisión
+actuales. El contador booleano de primer daño no suprime los impactos siguientes.
+Los contadores diagnósticos se saturan sin cerrar encuentros a128/16; pending1,
+frescura, deadline, retiro y Clear/return por muerte/invisibilidad permanecen.
+`NoChange` conserva el backoff y no incrementa usos aceptados ni daños. La espera
+sin descenso HP sigue acotada por2s; no inventa un hit para continuar.
+
+Aceptado sobre Character original nivel55, MaxHP10758 y GodModefalse: dos Basic
+originales con HP positivo, mismo fullLife/TCP, EOF/SQL HP8330 y retorno1,9775m.
+Cada delta queda dentro del siguiente Basic ACKpair; no se usa la lectura conjunta
+de un reporte/HP como prueba de ausencia de una aplicación aún sin Finish.
+274 tests+vet y dos aplicaciones reales, incluida retirada viva→B automática,
+con geometría de311/622 segmentos y Stop exit0. [Continuidad](PROGRESS.md#incremento92-combate-continuo-con-vida-y-sesión-originales-2026-12-08).
+Esta repetición de Basic2 es política World explícita del cohorte, sin paridad del
+selector AI1087 ni sus habilidades Plot/diferidas, Login o coste equivalente.

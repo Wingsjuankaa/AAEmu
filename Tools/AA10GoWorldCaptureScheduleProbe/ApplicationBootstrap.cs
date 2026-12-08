@@ -38,12 +38,15 @@ static class ApplicationBootstrap
     internal static async Task RunAsync(string output, Action<bool, string> check)
     {
         Directory.CreateDirectory(output);
+        var continuousCombat = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_CONTINUOUS_COMBAT") == "1";
         var multiGuard = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_MULTI_GUARD") == "1";
         var repeatGuard = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REPEAT_GUARD") == "1";
         var deathRespawn = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_DEATH_RESPAWN") == "1";
         var corpseStop = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_CORPSE_STOP") == "1";
         var forcedRetireDeath = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_FORCED_RETIRE_DEATH") == "1";
         var liveRetireAuto = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_LIVE_RETIRE_AUTO") == "1";
+        if (continuousCombat && (multiGuard || repeatGuard || deathRespawn || corpseStop || forcedRetireDeath || liveRetireAuto))
+            throw new ArgumentException("Continuous combat requires the normal single canonical profile without lifecycle variants");
         if (liveRetireAuto && (!deathRespawn || corpseStop || forcedRetireDeath)) throw new ArgumentException("Live retirement/automatic birth requires deathRespawn and excludes corpse Stop/forced death controls");
         if (forcedRetireDeath && (!deathRespawn || corpseStop)) throw new ArgumentException("Forced retirement/death requires deathRespawn and excludes the corpse Stop control");
         if (corpseStop && !deathRespawn) throw new ArgumentException("Corpse Stop control requires the explicit GM death/respawn consumer");
@@ -68,6 +71,7 @@ static class ApplicationBootstrap
         var facts = new Dictionary<string, object?> {
             ["scope"] = "actual World.Program -> Game.Program -> GameService, Linux isolated bootstrap",
             ["ApplicationStarted"] = false, ["passed"] = false, ["multi_guard"] = multiGuard, ["repeat_guard"] = repeatGuard, ["npc_death_respawn"] = deathRespawn, ["npc_corpse_stop"] = corpseStop, ["npc_forced_retire_death"] = forcedRetireDeath, ["npc_live_retire_auto"] = liveRetireAuto,
+            ["continuous_combat_enabled"] = continuousCombat,
             ["login_accepted"] = false, ["Character_provisioned"] = false,
             ["global_gameplay_readiness"] = false, ["functional_RAM_saving"] = false };
         Exception? primary = null;
@@ -265,7 +269,7 @@ static class ApplicationBootstrap
                 : multiGuard
                 ? await RunMultiGuardCharactersAsync(output, game, backend, mainWorld!, births.ToArray(), workerView, consumer.Token, check).ConfigureAwait(false)
                 : await CanonicalCharacterSession.RunAsync(output, game, backend, mainWorld!, birth, consumer.Token, check,
-                    workerView, "/guard-route.json").ConfigureAwait(false);
+                    workerView, "/guard-route.json", continuousCombat: continuousCombat).ConfigureAwait(false);
             check(canonical["passed"] is true, "canonical Character entry, configured combat journey and actual EOF completed through the original consumers");
             facts["canonical_character"] = canonical;
             facts["Character_provisioned"] = true;

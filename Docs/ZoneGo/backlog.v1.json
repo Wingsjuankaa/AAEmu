@@ -24,7 +24,7 @@
         "run": "world-capture-schedule-probe/run-20261207T221535834018Z",
         "behavior": "Original NPC detect/chase through configured real static source, original World Basic2, observed HP1000 to0, exact Player replica retirement, return within2m and cleanup.",
         "limits": "Configured original static source only; no complete native AI/global physics, production relays, death loot/quest gates or equivalent functional RAM acceptance.",
-        "next_essential_risk": "runtime_scene.go damage_observed returns without further attacks while live target remains; attempts128 and acceptedSkills16 no-delta are lab lifetime guards, not native combat limits",
+        "next_essential_risk": "StartAiSkillLists PHASE_TYPE_NONE/USE_SEQUENCE selector/tick/failure/CD/fallback not closed; current lease admits Basic2 only, lists contain Plot and delayed skills",
         "routing_increment70": {
           "run": "world-capture-schedule-probe/run-20261207T230839348756Z",
           "SDK_checks": 404,
@@ -890,7 +890,7 @@
   "updated": "2026-12-08",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 91,
+    "accepted_increment": 92,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -1982,6 +1982,46 @@
         "legitimate_fixture_candidate": "CharacterManager.Create(..., level:55) original level byte before getters/equip/Save; Load normalizes exp; no HP/Exp/Stats setters, no added invulnerability. Final HP/survival measured, never infer10246 from source formula alone.",
         "World_cooldown": "Skill.Use/NpcSwingGateRules.GetAttackDelay and actual cooldown/GCD tags/bonuses authoritative; Go300ms only existing lab anti-spam, not universal cadence",
         "new_harness_or_preliminary_phase": false
+      }
+    },
+    "continuous_combat_increment92": {
+      "accepted": true,
+      "author": "artifacts/zonego/world-capture-schedule-probe/validation-main0-continuous-combat-author.json",
+      "author_SHA256": "e94f4b2d9f2033580914c2734accae2bfd04ad84471215dbc7101a595a4bcbbe",
+      "behavior": "Same original level55 Character remains alive and TCP-connected across two original Basic applications/HPdrops, each fenced by next Basic ACKpair; real EOF/SQL HP8330 and same NPC return1.9775m. Default-level1 live retirement/automatic B regression passes.",
+      "continuous_run": "run-20261208T211948102176Z",
+      "regression_run": "run-20261208T211948173045Z",
+      "hits": [
+        {
+          "sequence": 135,
+          "HP_before": 10758,
+          "HP_after": 9544,
+          "HP_delta": 1214,
+          "next_Basic_target_revision_bound": 305
+        },
+        {
+          "sequence": 142,
+          "HP_before": 9546,
+          "HP_after": 8329,
+          "HP_delta": 1217,
+          "next_Basic_target_revision_bound": 334
+        }
+      ],
+      "observed_MaxHp": 10758,
+      "GodMode": false,
+      "Go_tests": 274,
+      "Go_inputs": 356,
+      "World_segments": [
+        311,
+        622
+      ],
+      "functional_RAM_saving_measured": false,
+      "full_goal_complete": false,
+      "next_essential_open_gap": {
+        "step": "Native AI1087 skill-list selection and one actual selected World skill path",
+        "blocker": "StartAiSkillLists PHASE_TYPE_NONE/USE_SEQUENCE selector/tick/failure/CD/fallback not closed; current lease admits Basic2 only, lists contain Plot and delayed skills",
+        "source": "existing almighty_npc.lua/almighty_attack.lua and npc8172-ai-param.v1.json; two lists [20276,39547,39549] and [39552,39547,39549]",
+        "next_action": "Locate exact existing native binding/consumer for StartAiSkillLists; close only minimal selection/execution contract, then original World application/delay/lifecycle. Do not invent list priority/dice semantics or change only skill ID."
       }
     }
   }

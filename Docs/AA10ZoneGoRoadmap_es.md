@@ -436,3 +436,15 @@ Siguiente frontera funcional: quitar la dependencia del EOF controlado tras el
 primer daño y validar combate Basic continuo con dos daños reales mientras el
 mismo Player permanece vivo, con cálculos/cooldown World originales. La selección
 de listas AI nativas, resto de mecánicas y coste equivalente siguen abiertos.
+
+## Incremento92: combate continuo sobre la misma vida (2026-12-08)
+
+El NPC continúa tras un daño no letal mientras el objetivo siga vivo y admitido.
+World/Game conserva la aplicación y los tiempos reales; las respuestas por
+cooldown no cuentan como daño. El Character creado por el flujo original a
+nivel55 recibió dos impactos, permaneció vivo en el mismo TCP y guardó al salir;
+el NPC regresó con target/aggro vacíos. Pasó también la regresión de retiro vivo
+y reposición automática con el mismo jugador. [Pruebas y alcance](ZoneGo/PROGRESS.md#incremento92-combate-continuo-con-vida-y-sesión-originales-2026-12-08).
+La siguiente brecha es el selector original de listas AI1087 y una ejecución
+World seleccionada por él: repetir Basic2 no acredita esas listas ni los efectos
+diferidos/Plot que contienen. La migración y el coste equivalente siguen abiertos.

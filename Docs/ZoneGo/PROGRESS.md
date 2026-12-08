@@ -3422,3 +3422,71 @@ restaurados. Los tres App usan Game/World/Tool byte idénticos. Autor:
 `artifacts/zonego/world-capture-schedule-probe/validation-main0-live-retire-auto-author.json`
 (SHA256 `f7b25e97bcc0d5fbbd45ded1971d8c43b83ad7ca4591623cba795d350d96f44d`). Los fallos de observer/ready conservan el cierre del
 FIFO por fuente revisada; este pase positivo no simula un callback averiado.
+
+## Incremento92: combate continuo con vida y sesión originales (2026-12-08)
+
+La FSM Go pausaba en `damage_observed` aunque el mismo objetivo siguiera vivo.
+Un test nuevo compilado contra91 reprodujo ese fallo de conducta; no fue un
+error de compilación ni un control rojo de la aplicación. La corrección conserva
+el evento de cada impacto y continúa con una nueva observación/baseline del
+mismo objetivo. Elimina los cierres arbitrarios por128 propuestas o16 usos sin
+daño. Los contadores se saturan; el estado sigue acotado, con una acción pendiente,
+el deadline original y espera de observación limitada. `NoChange` no concede
+un uso y retrasa el siguiente reintento. Los300ms son un throttle del laboratorio;
+Skill.Use, swing, GCD, bonos y cooldown World siguen decidiendo la aceptación.
+
+El mismo consumidor existente usa `CharacterManager.Create(..., level:55)` antes
+de los getters, equipo y Save originales; Load conserva el nivel por su flujo
+normal. No añade setters de HP/estadísticas/experiencia ni buffs/invulnerabilidad.
+Observado: MaxHP10758, GodMode=false. Dos aplicaciones originales, `BodyEntered`
+y dos descensos H4 distintos sobre el mismo Player vivo y TCP:
+
+- Secuencia135: HP10758→9544, daño1214.
+- Secuencia142: HP9546→8329, daño1217. La diferencia intermedia es regeneración
+  original; no se atribuye el descenso global al segundo golpe.
+
+Cada delta requiere el par de baselines/digest exacto, reporte por secuencia y
+H4 de la misma vida posterior, delimitado por el baseline del siguiente Basic
+ACK. Ese sucesor puede ser un rechazo o NoChange, sin contar como daño. Se retiró
+el fallback basado sólo en leer LastSceneSkill+HP juntos: su reporte se publica
+fuera del gate World. Sin sucesor no se acepta el último impacto.
+
+La revisión independiente reconstruyó ambos digests AA10ZAB1/AA10ZSB1 y comprobó
+fullRefs, once campos del ticket, secuencias, reportes, fences y H4. El Player
+mantiene sus2 Ping/Pong originales; EOF reúne retirada exacta y guardado SQL
+HP8330/MP7180, con regeneración original posterior. El mismo NPC vuelve a
+1,9775m del home, sin target, aggro ni battle; source sincronizado. Stop cierra
+owner y leases, captura958/958 sin timeout, worker exit0 y cinco hooks restaurados.
+World queda disposed/sin índices de world; conserva12 referencias de housing
+previas. No se afirma que todas las Units de World hayan desaparecido.
+
+Pruebas congeladas en Docker Linux:
+
+- Go:274 tests, vet y formato;356 inputs; ELF
+  `aa3dd0ba17567647be526fa4b6d10a503282d1aa25ca6dc43a38cc93e92ef95d`.
+- Aplicación continua: `run-20261208T211948102176Z`, exit0,282,76s.
+- Regresión de retiro vivo/reposición automática: `run-20261208T211948173045Z`,
+  exit0,333,99s; perfil anterior nivel1, mismo Player para A→B y combate/EOF/retorno.
+- Geometría:311 segmentos reales en continuo y622 en la regresión, separados
+  contra el conjunto estático configurado. Consulta original22 forward/reverse;
+  no se sustituye el recorrido por una recta ni se acredita física global.
+
+Game y World mantienen exactamente los binarios de91; sólo cambian2Go,3Tool y
+el runner. No se repiten las variantes de muerte/corpse Stop/H5 ya aceptadas
+como si fueran evidencia nueva; sus componentes C# no cambiaron. Las dos nuevas
+aplicaciones tienen cobertura de métricas requerida, fuentes estables y cierre
+real de sus procesos. Sin nuevas copias completas ni operación de Zones de jugadores.
+
+Autor privado: `artifacts/zonego/world-capture-schedule-probe/validation-main0-continuous-combat-author.json`,
+SHA256 `e94f4b2d9f2033580914c2734accae2bfd04ad84471215dbc7101a595a4bcbbe`.
+Fuentes, comandos y rojo/verde en `artifacts/zonego/npc-minimal-integrated-scene/continuous-combat-92`.
+No acredita Login/RSA, captura EOF completa, AI nativa, colisión global ni ahorro
+funcional equivalente de RAM. Se conservan20 tareas y el objetivo completo activo.
+
+Siguiente bloqueo: `StartAiSkillLists` para PHASE_TYPE_NONE/USE_SEQUENCE decide
+entre las listas AI1087 `[20276,39547,39549]` y `[39552,39547,39549]`. Datos y
+entrada/salida Lua están cerrados; falta el consumidor de selección, avance,
+fallo/cooldown/fallback. Localizar ese binding/consumer existente y cerrar la
+ruta mínima antes de ejecutar una habilidad seleccionada original en World.
+Las listas contienen Plot y efectos diferidos que la lease Basic2 aún no admite;
+no basta cambiar IDs, elegir la primera lista o interpretar dice100 como prioridad.

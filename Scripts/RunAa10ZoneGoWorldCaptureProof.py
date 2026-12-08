@@ -518,6 +518,7 @@ def main():
     parser.add_argument('--npc-corpse-stop', action='store_true')
     parser.add_argument('--npc-forced-retire-death', action='store_true')
     parser.add_argument('--npc-live-retire-auto', action='store_true')
+    parser.add_argument('--continuous-combat', action='store_true')
     parser.add_argument('--second-route-witness', type=Path)
     parser.add_argument('--second-route-sha256')
     parser.add_argument('--second-nav-root', type=Path)
@@ -531,6 +532,7 @@ def main():
     args = parser.parse_args()
     assert not args.application_bootstrap or args.mode == 'guard-main-world'
     assert not (args.multi_guard and args.repeat_guard)
+    assert not args.continuous_combat or (args.application_bootstrap_only and args.application_bootstrap and args.mode == 'guard-main-world' and not args.multi_guard and not args.repeat_guard and not args.npc_death_respawn)
     assert not args.npc_live_retire_auto or (args.npc_death_respawn and not args.npc_forced_retire_death and not args.npc_corpse_stop)
     assert not args.npc_forced_retire_death or (args.npc_death_respawn and not args.npc_corpse_stop)
     assert not args.npc_corpse_stop or args.npc_death_respawn
@@ -1038,6 +1040,7 @@ def main():
         manifest['npc_corpse_stop'] = args.npc_corpse_stop
         manifest['npc_forced_retire_death'] = args.npc_forced_retire_death
         manifest['npc_live_retire_auto'] = args.npc_live_retire_auto
+        manifest['continuous_combat'] = args.continuous_combat
         manifest['explicit_fixture_GM_access'] = 50 if args.npc_death_respawn else 0
         manifest['World_mutation_exclusion'] = 'Actual cold factory MainWorld0 shared by CS Decode, original region tick and Go dispatch; one real World/owner, no new crossWorld claim.'
         manifest['actual_factory_Main0_scene'] = True
@@ -1102,6 +1105,9 @@ mkdir -p /out/application-bootstrap
 AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 dotnet /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll /zoneworker /out/application-bootstrap guard-main-world /guard-content /guard-assets /guard-route.json > /out/application-bootstrap/run.log 2>&1
 cat /out/application-bootstrap/run.log
 '''
+        if args.continuous_combat:
+            bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 dotnet',
+                'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_CONTINUOUS_COMBAT=1 dotnet')
         if args.repeat_guard:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 dotnet',
                 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_REPEAT_GUARD=1 dotnet')
@@ -1374,6 +1380,12 @@ cat /out/application-bootstrap/run.log
                 proof['routing_scope'] = 'One actual MainWorld0 and existing owner179 using the installed original Program relay callbacks and existing configured static source; no mixed Native/Go routing or global physics acceptance.'
                 canonical_path = run / 'application-bootstrap/canonical-character-session.json'
                 canonical = (app.get('canonical_character') if app else None) or (read(canonical_path) if canonical_path.is_file() else {})
+                if args.continuous_combat:
+                    control = canonical.get('continuous_combat') or {}
+                    proof['continuous_combat_control'] = control
+                    proof['continuous_combat_accepted'] = bool(canonical.get('continuous_combat_enabled') is True and control.get('passed') and len(control.get('hits') or []) >= 2 and control.get('Player_alive_before_EOF') is True and control.get('TCP_same_live_connection') is True)
+                    proof['passed'] = proof['passed'] and proof['continuous_combat_accepted']
+                    proof['scope'] = 'Actual application, original CharacterManager.Create level55 candidate and same full-life canonical Player/TCP, at least two original World Basic applications and distinct observed HP decreases while alive; original EOF/SQL and NPC return. Repeated Basic2 is explicit World-authoritative cohort policy, not full native AI skill-list parity or a universal cooldown. No HP/stat/buff override, Login/global physics/RAM acceptance.'
                 if args.multi_guard:
                     proof['scope'] = 'Actual application, one Main0/owner179, two distinct original guard8172 slots and two canonical preauthenticated Characters; per-life chase/Basic/damage, independent EOF/return and shared navigation resources. No login/global physics/scale or memory saving claim.'
                 if args.repeat_guard:

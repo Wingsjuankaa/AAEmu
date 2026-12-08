@@ -25,7 +25,7 @@ static partial class Probe
         GoZoneBackendHost backend, WorldInstance world, GoZoneBackendHostBirth birth, Character player,
         GoWorldDirectLifeHandle playerLife, HostedWorkerView view, string routePath,
         Func<ushort, PacketStream, Task<long>> send, Func<Task> closeAndJoinEOF, CancellationToken ct,
-        Action<bool, string> check, CanonicalCharacterSession.Cohort? cohort = null)
+        Action<bool, string> check, CanonicalCharacterSession.Cohort? cohort = null, bool continuousCombat = false)
     {
         var witness = cohort is { PlayerInput: false } ? ReadBoundCombatWitness(routePath, cohort, check) : ReadPlayerInputWitness(routePath);
         var routeSha = cohort?.RouteSha256 ?? PlayerInputRouteSha;
@@ -37,13 +37,21 @@ static partial class Probe
         var didActiveHandoff = false; Dictionary<string, object?>? activeHandoff = null;
         var samples = new List<object>(); var inputs = new List<object>(); var phases = new HashSet<string>();
         var loggedOnBuff = new List<object>();
+        var continuousReports = new Dictionary<ulong, GoZoneSceneSkillReport>();
+        var reportValues = new List<object>(); var continuousHits = new List<object>();
+        ulong lastHitSequence = 0, lastDamageRevision = 0;
+        var exactConnection = player.Connection; var exactSession = exactConnection.BackendSession;
+        var exactDisconnect = exactConnection.DisconnectCompletion;
+        var continuous = new Dictionary<string, object?> { ["passed"] = false, ["hits"] = continuousHits,
+            ["reports_by_sequence"] = reportValues, ["report_limit"] = 128,
+            ["same_Player_life"] = playerLife, ["Player_alive_before_EOF"] = false, ["TCP_same_live_connection"] = false };
         var owner = backend.Owner; var ticket = owner.Ticket; var clock = Stopwatch.StartNew();
         Dictionary<string, object?> result = new() { ["passed"] = false, ["NPC_life"] = birth.Life,
             ["Player_life"] = playerLife, ["starting_NPC"] = startingBirth,
             ["event_start"] = eventStart, ["expected_encounter"] = cohort?.ExpectedEncounter,
             ["World_samples"] = samples, ["Player_CS_input"] = inputs, ["active_target_handoff"] = activeHandoff,
             ["LoggedOn_buff_observations"] = loggedOnBuff, ["static_source_sha256"] = staticSha,
-            ["route_witness_sha256"] = routeSha };
+            ["route_witness_sha256"] = routeSha, ["continuous_combat_enabled"] = continuousCombat, ["continuous_combat"] = continuous };
         T Read<T>(Func<T> action)
         {
             T value = default!; WorldMutationGate.Run(world, () => value = action()); return value;
@@ -211,8 +219,12 @@ static partial class Probe
         {
         CaptureLoggedOn("journey-entry");
         Read(() => { ExactPair(); owner.TryGetNpc(birth.ObjId, out var npc, out _);
-            check(npc.Hp > 0 && player.Hp > 0 && npc.CanAttack(player) && npc.CanSeeTarget(player),
+            check((!continuousCombat || player.Level == 55 && !AAEmu.Game.Models.AppConfiguration.Instance.World.GodMode) &&
+                npc.Hp > 0 && player.Hp > 0 && npc.CanAttack(player) && npc.CanSeeTarget(player),
                 "original current CanAttack/CanSee and both positive HP permit the canonical cohort");
+            if (continuousCombat) continuous["original_player_setup"] = new { player.Level, player.MaxHp, player.Hp,
+                GodMode = AAEmu.Game.Models.AppConfiguration.Instance.World.GodMode, playerLife,
+                original_Create_Load_equipment_buffs_and_loggedOn = true, Tool_HP_stats_buffs_exp_setters = false };
             check(Vector2.Distance(new(player.Transform.World.Position.X, player.Transform.World.Position.Y), witness.OriginalGoal) <= .1f,
                 "persisted SQL-rounded Character starts within0.1m of the original route goal");
             return true; });
@@ -380,14 +392,86 @@ static partial class Probe
             "source-emitted scene attempts prove no Basic request-phase precedes the first fresh Move ACK");
         }
         CaptureLoggedOn("before-original-damage-wait");
-        await Wait(() => Read(() => player.Hp <= 0), "original-Basic-lethal-HP").ConfigureAwait(false);
+        if (continuousCombat)
+        {
+            await Wait(() => {
+                // Report, HP, state and the canonical session are sampled together
+                // under the productive World gate. No Game/Go writer is replaced.
+                var observed = Read(() => {
+                    ExactPair();
+                    check(player.Hp > 0 && ReferenceEquals(player.Connection, exactConnection) &&
+                        ReferenceEquals(exactConnection.BackendSession, exactSession) && exactSession != null &&
+                        !exactConnection.IsClosing && !exactDisconnect.IsCompleted && backend.Registry.PlayerSessionCount == 1,
+                        "continuous combat preserves the same positive-HP full Player life and live TCP/backend session");
+                    return (Report: owner.LastSceneSkill, Hp: player.Hp, State: PlayerState(player),
+                        Utc: DateTime.UtcNow, Ticks: Stopwatch.GetTimestamp());
+                });
+                if (observed.Report.Available && observed.Report.Caster == npcWire && observed.Report.Target == playerWire &&
+                    !continuousReports.ContainsKey(observed.Report.Sequence))
+                {
+                    check(continuousReports.Count < 128, "continuous original Basic report budget");
+                    continuousReports.Add(observed.Report.Sequence, observed.Report);
+                    reportValues.Add(new { report = observed.Report, observed.Hp, observed.State, observed.Utc, observed.Ticks,
+                        same_World_gate_report_HP_and_full_life_snapshot = true });
+                }
+                var observations = Observations();
+                var basics = Acks().Where(a => a.Ack.GetProperty("Kind").GetUInt16() == 5).ToArray();
+                (CanonicalCombatObservation Npc, CanonicalCombatObservation Player) Pair(JsonElement ack, int order)
+                {
+                    var npc = observations.FirstOrDefault(o => o.Life == npcWire && o.Revision == ack.GetProperty("BaselineRevision").GetUInt64());
+                    if (npc.Revision == 0) return default;
+                    var digest = GoSceneActionProtocolWire.ActorBaselineDigest(ticket.ActorAssignment.Epoch, ticket.ActorAssignment.Endpoint,
+                        npcWire, npc.Revision, npc.State);
+                    var target = observations.FirstOrDefault(o => o.Life == playerWire && o.Order < order &&
+                        o.Revision >= changed.Revision && CombatJsonDigest(ack.GetProperty("BaselineDigest")) ==
+                        GoSceneActionProtocolWire.PairBaselineDigest(digest, GoSceneActionProtocolWire.ActorBaselineDigest(
+                            ticket.ActorAssignment.Epoch, ticket.ActorAssignment.Endpoint, playerWire, o.Revision, o.State)));
+                    return (npc, target);
+                }
+                foreach (var applied in basics.Where(a => a.Ack.GetProperty("Status").GetUInt16() == 1 && a.Ack.GetProperty("Effects").GetUInt16() == 16))
+                {
+                    var sequence = applied.Ack.GetProperty("Sequence").GetUInt64();
+                    if (sequence <= lastHitSequence || !continuousReports.TryGetValue(sequence, out var report) ||
+                        !report.Outcome.UseAccepted || !report.Outcome.BodyEntered || report.Outcome.Cancelled || report.Outcome.Error.Length != 0) continue;
+                    var pair = Pair(applied.Ack, applied.Order);
+                    if (pair.Player.Revision == 0 || pair.Player.Revision < lastDamageRevision) continue;
+                    var following = basics.FirstOrDefault(a => a.Ack.GetProperty("Sequence").GetUInt64() > sequence);
+                    var upper = following.Event.ValueKind == JsonValueKind.Object ? Pair(following.Ack, following.Order).Player.Revision : 0;
+                    // A later Basic ACK (including NoChange) must publish the
+                    // next target baseline. LastSceneSkill publication alone
+                    // cannot exclude a subsequent body whose Finish is pending.
+                    if (following.Event.ValueKind != JsonValueKind.Object || upper == 0) continue;
+                    var after = observations.FirstOrDefault(o => o.Life == playerWire && o.Revision > pair.Player.Revision &&
+                        o.Revision > lastDamageRevision && o.State.Hp > 0 && o.State.Hp < pair.Player.State.Hp &&
+                        o.Revision <= upper);
+                    if (after.Revision == 0) continue;
+                    continuousHits.Add(new { sequence, report, ACK = applied.Event, NPC_H4 = pair.Npc.Event,
+                        target_H4_before = pair.Player.Event, target_H4_after = after.Event,
+                        HP_before = pair.Player.State.Hp, HP_after = after.State.Hp,
+                        HP_delta = pair.Player.State.Hp - after.State.Hp, next_Basic_target_revision_bound = upper,
+                        next_Basic_ACK_pair_bounds_HP_decrease = true,
+                        same_Player_life = playerLife, sampled_live_state = observed.State,
+                        attribution = "exact pair baseline plus original BodyEntered value and distinct positive-HP H4 decrease, not ACK order alone" });
+                    lastHitSequence = sequence; lastDamageRevision = after.Revision;
+                    if (continuousHits.Count >= 2) break;
+                }
+                return continuousHits.Count >= 2;
+            }, "two-original-Basic-bodies-with-two-positive-HP-H4-deltas").ConfigureAwait(false);
+            Read(() => { ExactPair(); check(player.Hp > 0 && !exactConnection.IsClosing && !exactDisconnect.IsCompleted &&
+                    ReferenceEquals(exactConnection.BackendSession, exactSession), "same canonical Player remains alive and TCP-continuous after both original Basic impacts");
+                continuous["Player_alive_before_EOF"] = true; continuous["TCP_same_live_connection"] = true;
+                continuous["Player_after_two_impacts"] = PlayerState(player); continuous["observed_level"] = player.Level;
+                continuous["observed_MaxHp"] = player.MaxHp; continuous["GodMode"] = AAEmu.Game.Models.AppConfiguration.Instance.World.GodMode;
+                continuous["passed"] = true; return true; });
+        }
+        else await Wait(() => Read(() => player.Hp <= 0), "original-Basic-lethal-HP").ConfigureAwait(false);
         await Wait(() => Phase("damage_observed").ValueKind == JsonValueKind.Object, "damage_observed").ConfigureAwait(false);
-        var diagnosticSkill = Read(() => owner.LastSceneSkill);
+        var diagnosticSkill = continuousCombat ? continuousReports[lastHitSequence] : Read(() => owner.LastSceneSkill);
         if (cohort == null || didActiveHandoff)
             Read(() => { ExactPair(); check(diagnosticSkill.Available && diagnosticSkill.Caster == npcWire && diagnosticSkill.Target == playerWire &&
                 diagnosticSkill.Outcome.UseAccepted && diagnosticSkill.Outcome.BodyEntered && diagnosticSkill.Outcome.Error.Length == 0 &&
-                (!didActiveHandoff || !diagnosticSkill.Outcome.Cancelled) && player.Hp <= 0,
-                "LastSceneSkill records the exact original accepted/application-entered Basic and actual lethal World HP"); return true; });
+                (!didActiveHandoff || !diagnosticSkill.Outcome.Cancelled) && (continuousCombat ? player.Hp > 0 : player.Hp <= 0),
+                continuousCombat ? "copied exact original Basic report correlates with live World HP after two impacts" : "LastSceneSkill records the exact original accepted/application-entered Basic and actual lethal World HP"); return true; });
         var skillAck = Acks().First(a => a.Ack.GetProperty("Kind").GetUInt16() == 5 && a.Ack.GetProperty("Status").GetUInt16() == 1 &&
             (cohort != null && !didActiveHandoff || a.Ack.GetProperty("Sequence").GetUInt64() == diagnosticSkill.Sequence));
         check(skillAck.Ack.GetProperty("Effects").GetUInt16() == 16, "the exact caster's accepted Basic ACK carries SkillAccepted, independently of the owner's last-skill diagnostic");
@@ -432,7 +516,7 @@ static partial class Probe
             ["last_scene_skill"] = cohort == null || didActiveHandoff ? (object)diagnosticSkill : null, ["owner_last_scene_skill_diagnostic_only"] = diagnosticSkill,
             ["Player_input_stimulus"] = cohort?.PlayerInput ?? true, ["Basic_ACK"] = skillAck.Event,
             ["Basic_NPC_H4"] = npcBaseline.Event, ["Basic_target_H4"] = targetBaseline.Event,
-            ["LoggedOn_buff_observations"] = loggedOnBuff,
+            ["LoggedOn_buff_observations"] = loggedOnBuff, ["continuous_combat_enabled"] = continuousCombat, ["continuous_combat"] = continuous,
             ["Player_RETIRE_ACK"] = retired, ["returned"] = returned, ["phases"] = phases.ToArray(),
             ["active_target_handoff"] = activeHandoff, ["starting_NPC"] = startingBirth, ["final_NPC"] = birth,
             ["starting_NPC_A"] = didActiveHandoff ? (object)startingBirth : null, ["final_NPC_B"] = didActiveHandoff ? (object)birth : null,

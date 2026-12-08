@@ -50,18 +50,21 @@ static class CanonicalCharacterSession
 
     internal static async Task<Dictionary<string, object?>> RunAsync(string output, Server server, GoZoneBackendHost backend,
         WorldInstance world, GoZoneBackendHostBirth birth, CancellationToken ct, Action<bool, string> check,
-        HostedWorkerView? view = null, string? routePath = null, Cohort? cohort = null)
+        HostedWorkerView? view = null, string? routePath = null, Cohort? cohort = null, bool continuousCombat = false)
     {
         Directory.CreateDirectory(output);
         var accountId = cohort?.AccountId ?? AccountId;
         var characterName = cohort?.CharacterName ?? "Probehero";
         var expectedAccess = cohort?.ExpectedAccessLevel ?? 0;
+        var requestedLevel = (byte)(continuousCombat ? 55 : 1);
+        if (continuousCombat && (cohort != null || view == null)) throw new ArgumentException("Continuous combat requires the single normal hosted journey", nameof(continuousCombat));
         if (expectedAccess is not (0 or 50)) throw new ArgumentException("Canonical fixture access must be explicit ordinary0 or GM50", nameof(cohort));
         if (cohort != null && (view == null || cohort.Slot is < 0 or > 1 || cohort.EntryOrder is < 0 or > 1 || accountId == 0))
             throw new ArgumentException("Explicit two-guard canonical cohort requires its hosted view, slot and positive account", nameof(cohort));
         var facts = new Dictionary<string, object?> {
             ["passed"] = false, ["scope"] = "actual application canonical Character entry/CharacterSelect leave; provisioned preauthenticated TCP account, no login/RSA",
-            ["account_id"] = accountId, ["login_accepted"] = false,
+            ["account_id"] = accountId, ["login_accepted"] = false, ["continuous_combat_enabled"] = continuousCombat,
+            ["original_Character_Create_requested_level"] = requestedLevel,
             ["expected_access_level"] = expectedAccess, ["explicit_GM_fixture"] = expectedAccess == 50,
             ["forced_retire_then_original_chat_body_Decode"] = cohort?.ForcedRetireDeath ?? false,
             ["live_NPC_retirement_and_automatic_birth"] = cohort?.LiveRetireAutomatic ?? false,
@@ -213,7 +216,7 @@ static class CanonicalCharacterSession
             return found!;
         }
         object Snapshot(Character character) => new { character.Id, character.ObjId, character.AccountId, character.AccessLevel,
-            character.Hp, character.Mp, character.IsOnline, character.IsVisible, character.IsInBattle, character.WorldEntryCompleted,
+            character.Level, character.MaxHp, character.Hp, character.Mp, GodMode = AppConfiguration.Instance.World.GodMode, character.IsOnline, character.IsVisible, character.IsInBattle, character.WorldEntryCompleted,
             character.Transform.InstanceId, character.Transform.ZoneId,
             xyz = new[] { character.Transform.World.Position.X, character.Transform.World.Position.Y, character.Transform.World.Position.Z },
             World_index_exact = ReferenceEquals(world.GetUnit(character.ObjId), character),
@@ -238,7 +241,7 @@ static class CanonicalCharacterSession
             actualConnection.AccountId = accountId; actualConnection.State = GameState.Lobby;
             StreamManager.Instance.AddToken(accountId, actualConnection.Id);
             AccountManager.Instance.Add(actualConnection);
-            if (cohort != null) keepAlive = RunKeepAlive();
+            if (cohort != null || continuousCombat) keepAlive = RunKeepAlive();
             var account = AccountManager.Instance.GetAccountDetails(accountId);
             facts["preauthentication"] = new { AccountId = accountId, actual_SessionId = actualSession!.SessionId, encryption_active = actualConnection.EncryptionActive,
                 original_AccountManager_Add = true, original_GetAccountDetails = true, account.AccessLevel, original_Stream_AddToken = true, login_or_RSA = false };
@@ -246,10 +249,10 @@ static class CanonicalCharacterSession
             check(actualConnection.Characters.Count == 0 && CharacterManager.Instance.IsCreatable(race, Gender.Male),
                 "actual full character templates admit the chosen original race/male fixture account");
             CharacterManager.Instance.Create(actualConnection, characterName, race, Gender.Male, new uint[7], new UnitCustomModelParams(),
-                AbilityType.Fight, AbilityType.None, AbilityType.None, 1);
+                AbilityType.Fight, AbilityType.None, AbilityType.None, requestedLevel);
             check(actualConnection.Characters.Count == 1, "original CharacterManager.Create saved and published exactly one lobby Character");
             var seed = actualConnection.Characters.Values.Single();
-            check(seed.AccessLevel == expectedAccess && seed.ObjId == 0 && WorldManager.Instance.GetCharacterById(seed.Id) == null,
+            check(seed.Level == requestedLevel && seed.AccessLevel == expectedAccess && seed.ObjId == 0 && WorldManager.Instance.GetCharacterById(seed.Id) == null,
                 "original seed has its declared config-derived access and remains unindexed with no Tool ObjectId assignment");
             var acquisition = ReadAcquisition(backend, birth, world, check);
             WorldMutationGate.Run(world, () => {
@@ -287,7 +290,7 @@ static class CanonicalCharacterSession
             await Wait(() => ReferenceEquals(actualConnection.ActiveChar, selected) && actualConnection.State == GameState.World).ConfigureAwait(false);
             WorldMutationGate.Run(world, () => {
                 check(selected!.ObjId != 0 && selected.Transform.InstanceId == 0 && selected.Transform.ZoneId == 179 && ReferenceEquals(selected.ParentWorld, world) &&
-                    selected.AccessLevel == expectedAccess && selected.Slots.Length == Character.MaxActionSlots && ReferenceEquals(WorldManager.Instance.GetCharacterByObjId(selected.ObjId), selected),
+                    selected.Level == requestedLevel && selected.AccessLevel == expectedAccess && selected.Slots.Length == Character.MaxActionSlots && ReferenceEquals(WorldManager.Instance.GetCharacterByObjId(selected.ObjId), selected),
                     "original 4C assigns and globally indexes the exact full-loaded Main0 Character");
                 check(actualConnection.BackendSession == null && backend.Registry.PlayerSessionCount == (cohort?.EntryOrder ?? 0) && !backend.Directory.TryGetLive(backend.Owner.Ticket.ActorAssignment.Endpoint, selected.ObjId, out _),
                     "before actual Notify there is no prepared backend actualSession, lease or Player BEGIN");
@@ -347,7 +350,7 @@ static class CanonicalCharacterSession
                     await Wait(() => { lock (frameGate) return keepAliveEvidence.Count > 0; }).ConfigureAwait(false);
                 }
                 await StopKeepAlive().ConfigureAwait(false);
-                check(cohort == null || keepAliveEvidence.Count > 0,
+                check(cohort == null && !continuousCombat || keepAliveEvidence.Count > 0,
                     "each configured canonical connection has an observed original Ping/Pong before its intentional EOF");
                 loginBeforeEOF = ReadAccountLoginUtc(accountId); eofUtc = DateTime.UtcNow;
                 intentionalEOF = true; client.Close();
@@ -361,10 +364,11 @@ static class CanonicalCharacterSession
                     ? "actual canonical entry, original GM death/ReplicaRETIRE and EOF Stop control; no B combat/return, no login/RSA"
                     : "actual application canonical Character entry and original CS/obstacle/Basic combat/EOF/return; provisioned preauthenticated TCP, no login/RSA";
                 var combat = await Probe.RunCanonicalCombatJourneyAsync(output, backend, world, birth, selected, playerLife,
-                    view, routePath!, Send, CloseAndJoinEOF, ct, check, cohort).ConfigureAwait(false);
+                    view, routePath!, Send, CloseAndJoinEOF, ct, check, cohort, continuousCombat).ConfigureAwait(false);
                 check(combat.TryGetValue("passed", out var combatPassed) && combatPassed is true && eofJoined,
                     "configured canonical journey or explicit control joins real EOF before common SQL/session lifecycle checks");
                 facts["combat_journey"] = combat;
+                if (continuousCombat) facts["continuous_combat"] = combat["continuous_combat"];
             }
             else
             {
@@ -435,7 +439,7 @@ static class CanonicalCharacterSession
             facts["passed"] = primary == null && cleanup.Count == 0 && facts["passed"] is true;
             facts["primary_error"] = primary?.ToString(); facts["cleanup_errors"] = cleanup.Select(x => x.ToString()).ToArray();
             facts["capture_limits"] = new { MaxFrames, MaxBytes, capturedBytes };
-            facts["original_keepalive"] = new { requested = cohort != null, interval_seconds = 10,
+            facts["original_keepalive"] = new { requested = cohort != null || continuousCombat, interval_seconds = 10,
                 joined_before_transport_close = keepAlive == null || keepAlive.IsCompleted,
                 actual_Ping_Pong = keepAliveEvidence.ToArray(), failure = keepAliveFailure?.ToString(),
                 direct_LastPing_or_watchdog_mutation = false };

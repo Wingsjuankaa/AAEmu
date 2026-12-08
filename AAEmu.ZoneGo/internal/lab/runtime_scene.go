@@ -106,6 +106,7 @@ type RuntimeSceneEvent struct {
 	NPCRevision              uint64 `json:"npc_revision"`
 	SkillAttempts            int    `json:"skill_attempts"`
 	DamageObserved           bool   `json:"damage_observed"`
+	DamageObservations       int    `json:"damage_observations"`
 	ConfiguredStaticSegments int    `json:"configured_static_segments"`
 	// This is not global collision, native flag/AI/clock or gameplay readiness.
 }
@@ -127,7 +128,7 @@ type runtimeSceneRun struct {
 	lastSkillAttempt                      time.Duration
 	skillReceiptAt                        time.Duration
 	attempts, segments                    int
-	acceptedSkills                        int
+	acceptedSkills, damageObservations    int
 	damage, skillAck                      bool
 	encounter, completedEncounters        uint64 // Local correlation, not a native AI state ID.
 	clearConfirmed                        bool
@@ -141,12 +142,38 @@ func sceneDistance(a, b [3]float32) float64 {
 	x, y, z := float64(a[0]-b[0]), float64(a[1]-b[1]), float64(a[2]-b[2])
 	return math.Sqrt(x*x + y*y + z*z)
 }
+
+// Diagnostic counters saturate; a long encounter must not overflow or acquire
+// an arbitrary lifetime budget. They never authorize a World application.
+func incrementSceneCount(value int) int {
+	const limit = 1<<31 - 1
+	if value >= limit {
+		return limit
+	}
+	return value + 1
+}
+
+// This is a lab proposal throttle only. Actual swing speed, bonuses, GCD and
+// cooldown remain Skill.Use's World decision; NoChange is not a failed owner.
+func (s *runtimeSceneRun) basicProposalReady(now time.Duration) bool {
+	return now >= 0 && (s.attempts == 0 || now >= s.lastSkillAttempt && now-s.lastSkillAttempt >= 300*time.Millisecond)
+}
+
+func (s *runtimeSceneRun) recordBasicProposal(target entity.GoActorObservationView, now time.Duration) {
+	// Capture the current confirmed target for THIS proposal, never an ACK pose
+	// or a prior hit's HP. The caller has already checked life/range/pending.
+	s.beforeHP, s.skillTargetRevision = target.State.HP, target.WorldStateRevision
+	s.skillAck = false
+	s.attempts = incrementSceneCount(s.attempts)
+	s.lastSkillAttempt = now
+}
+
 func (s *runtimeSceneRun) event(revision uint64) *RuntimeSceneEvent {
 	if s == nil || s.phase == s.lastEmitted {
 		return nil
 	}
 	s.lastEmitted = s.phase
-	return &RuntimeSceneEvent{Phase: s.phase, Encounter: s.encounter, CompletedEncounters: s.completedEncounters, NPC: s.npc, Target: s.target, NPCRevision: revision, SkillAttempts: s.attempts, DamageObserved: s.damage, ConfiguredStaticSegments: s.segments}
+	return &RuntimeSceneEvent{Phase: s.phase, Encounter: s.encounter, CompletedEncounters: s.completedEncounters, NPC: s.npc, Target: s.target, NPCRevision: revision, SkillAttempts: s.attempts, DamageObserved: s.damage, DamageObservations: s.damageObservations, ConfiguredStaticSegments: s.segments}
 }
 func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 	if s == nil {
@@ -173,10 +200,16 @@ func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 	case wire.SceneActionUseBasicSkill:
 		if a.Status == wire.ZoneActionApplied && a.Effects == wire.SceneActionSkillAccepted {
 			s.skillAck = true
-			s.acceptedSkills++
+			s.acceptedSkills = incrementSceneCount(s.acceptedSkills)
 			s.skillReceiptAt = now
 			s.phase = "waiting_damage"
 		} else {
+			s.skillAck = false
+			if a.Status == wire.ZoneActionNoChange {
+				// Back off from the actual cooldown reply as well as the send.
+				// This creates no permission when the next interval elapses.
+				s.lastSkillAttempt = max(s.lastSkillAttempt, now)
+			}
 			s.phase = "chasing"
 		}
 	case wire.ZoneActionMove:
@@ -205,6 +238,7 @@ func (s *runtimeSceneRun) resetEncounter() {
 	s.target, s.route, s.routeScale, s.next = entity.GoActorRef{}, nil, 0, 0
 	s.skillTargetRevision, s.beforeHP, s.skillReceiptAt = 0, 0, 0
 	s.attempts, s.acceptedSkills, s.segments = 0, 0, 0
+	s.damageObservations = 0
 	s.damage, s.skillAck, s.clearConfirmed = false, false, false
 	s.clearFactsFloor, s.stopObservationFloor = 0, 0
 	s.phase = "idle"
@@ -215,20 +249,31 @@ func (s *runtimeSceneRun) resetEncounter() {
 // Keep the request-time HP baseline through a bounded observation grace period.
 // This timeout is lab policy, not a native skill duration or simulated damage.
 func (s *runtimeSceneRun) observeSkillDamage(target entity.GoActorObservationView, now time.Duration) error {
+	if s.phase == "damage_observed" {
+		// Preserve one observable damage event, then continue against the same
+		// living target. Fatal/invalid targets still follow exact Clear/return.
+		if sceneAliveVisible(target.State) {
+			s.phase = "chasing"
+		}
+		return nil
+	}
 	if s.phase != "waiting_damage" || !s.skillAck {
 		return nil
 	}
 	if target.WorldStateRevision > s.skillTargetRevision && target.State.HP < s.beforeHP {
 		s.damage = true
+		s.damageObservations = incrementSceneCount(s.damageObservations)
+		s.skillAck = false // This accepted attempt can observe at most one delta.
 		s.phase = "damage_observed"
 		return nil
 	}
 	if now-s.skillReceiptAt < 2*time.Second {
 		return nil
 	}
-	if s.acceptedSkills >= 16 {
-		return fmt.Errorf("original skill produced no observed damage within accepted-use budget")
-	}
+	// Immunity, absorption or a missed observation is not a lifetime limit on
+	// combat. Retry through fresh pair validation and the authoritative World
+	// cooldown; retain neither a predicted hit nor an unbounded impact wait.
+	s.skillAck = false
 	s.phase = "chasing"
 	return nil
 }
@@ -351,11 +396,11 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 		// A fatal original hit is still observed damage. Record the confirmed
 		// HP delta before the alive/visibility condition requests exact cleanup.
 		if current == s.target && live {
-			wasDamage := s.damage
+			wasWaiting := s.phase == "waiting_damage"
 			if e := s.observeSkillDamage(target, now); e != nil {
 				return wire.Frame{}, false, event, e
 			}
-			if !wasDamage && s.damage {
+			if wasWaiting && s.phase == "damage_observed" {
 				return wire.Frame{}, false, s.event(obs.WorldStateRevision), nil
 			}
 		}
@@ -370,9 +415,6 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 		if s.phase == "waiting_damage" {
 			return wire.Frame{}, false, event, nil
 		}
-		if s.phase == "damage_observed" {
-			return wire.Frame{}, false, event, nil
-		} // Tool retires counterpart as the controlled return stimulus.
 		if s.phase == "acquiring" || s.phase == "clearing" {
 			return wire.Frame{}, false, event, nil
 		}
@@ -380,12 +422,7 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 		goal := target.State.WorldPosition
 		clear := s.env.scene.SeparateSegment(s.env.scene.Identity(), geometry.Vec2{X: p[0], Y: p[1]}, geometry.Vec2{X: goal[0], Y: goal[1]}, 0) == geometry.StaticEnclosuresSeparatedLab
 		if sceneDistance(p, goal) <= float64(s.env.config.BasicMaxRange)-.01 && clear {
-			if s.attempts >= 128 {
-				return wire.Frame{}, false, event, fmt.Errorf("scene skill request budget exhausted")
-			}
-			// Source Basic2 cooldown is300ms in this explicit cohort. World
-			// remains authoritative; no elapsed delay creates extra casts.
-			if s.attempts > 0 && now-s.lastSkillAttempt < 300*time.Millisecond {
+			if !s.basicProposalReady(now) {
 				return wire.Frame{}, false, event, nil
 			}
 			angle := math.Atan2(float64(goal[1]-p[1]), float64(goal[0]-p[0])) - math.Pi/2 - float64(obs.State.WorldRotationRadians[2])
@@ -398,11 +435,7 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 				f, ok, e := s.stop(o, t, obs, m, rotation, now)
 				return f, ok, event, e
 			}
-			s.beforeHP = target.State.HP
-			s.skillTargetRevision = target.WorldStateRevision
-			s.skillAck = false
-			s.attempts++
-			s.lastSkillAttempt = now
+			s.recordBasicProposal(target, now)
 			f, e := o.RequestSceneBasicSkill(t, s.npc, current, s.env.config.BasicSkillID, now)
 			return issue(f, e, "attacking")
 		}
@@ -484,7 +517,7 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 	f, e := o.RequestMove(t, s.npc, wire.UnitMove{ID: s.npc.ID, Time: nativeMoveTime(), Flags: flags, ActorFlags: 4, Stance: m.Stance, Alertness: m.Alertness, X: q[0], Y: q[1], Z: q[2], Rotation: rotation, Velocity: velocity, Delta: [3]int8{0, 127, 0}}, now)
 	if e == nil {
 		s.issuedRevision = obs.WorldStateRevision
-		s.segments++
+		s.segments = incrementSceneCount(s.segments)
 	}
 	return f, e == nil, event, e
 }
