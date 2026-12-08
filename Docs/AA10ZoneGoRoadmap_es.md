@@ -403,3 +403,14 @@ productivo. Véanse [evidencia y límites](ZoneGo/PROGRESS.md#incremento88-retir
 Siguiente: cerrar el consumer nativo de muerte/cadáver/reposición y conectarlo al
 Owner y scheduler existentes. La migración completa y su puerta de coste siguen
 abiertas; no se extrapola esta escena al mundo abierto completo.
+
+
+## Incremento89: muerte y reposición con cadáver independiente (2026-12-08)
+
+El recorrido real acepta muerte original GM por GameTCP, reposición Go a10s
+con nueva vida mientras el cadáver reserva su ID, continuidad del jugador y
+combate/EOF/retorno de B, y expiración original de A una vez. Se mantiene el
+recorrido anterior sin muerte automática. Véanse [evidencia y límites](ZoneGo/PROGRESS.md#incremento89-muerte-real-y-reposición-independiente-del-cadáver-2026-12-08).
+No acredita skill letal ordinaria, extensión de loot300s, AI/física completa ni
+ahorro funcional. Siguiente riesgo: retirada explícita concurrente con muerte;
+la migración global permanece activa, sin otra fase previa ni nuevo harness.

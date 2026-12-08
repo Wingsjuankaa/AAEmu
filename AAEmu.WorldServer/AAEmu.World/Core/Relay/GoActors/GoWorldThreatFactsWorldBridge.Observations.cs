@@ -71,6 +71,7 @@ public sealed partial class GoWorldThreatFactsWorldBridge
                 var binding = selected[i];
                 if (MembershipInterrupted(membership)) break;
                 Validate(binding, binding.ObjId);
+                BeforeWorldObservationCapture?.Invoke(binding.Unit, binding.Life);
                 var sample = GameActorObservationLab.Capture(binding.Unit,
                     new(_scope.ParentWorldId, _scope.TransformInstanceId, checked((uint)_scope.ZoneId)));
                 var kind = sample.Kind switch

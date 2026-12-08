@@ -11,6 +11,13 @@ namespace AAEmu.Game;
 
 public static partial class WorldIntegration
 {
+    // Exact optional World backend ownership, called on the admitted World
+    // thread after Game's own death/loot deadline calculation. A true claim
+    // excludes only legacy corpse scheduling; it never replaces Game death.
+    // The third argument distinguishes completed DoDie from a loot deadline
+    // update (which may itself occur before the outer DoDie tail completes).
+    public static Func<Npc, DateTime, bool, bool>? TryHandleGoZoneNpcCorpse { get; set; }
+
     [ThreadStatic] private static GoZoneCreationScope? _goZoneCreation;
 
     // Spawn buffs can be announced before AddObject indexes the NPC. Only the

@@ -19,8 +19,8 @@ static partial class Probe
 
     // Same application, host, Character and productive capture pump. The default
     // journey sends Player input and reads evidence. Its explicit active-handoff
-    // callback uses existing Owner/Host lifecycle APIs outside the World gate;
-    // neither path assigns NPC movement, targets, skills or HP manually.
+    // callback uses Owner/Host lifecycle APIs or original permission-checked GM
+    // Game TCP input. No Tool assignment of NPC movement, targets, skills or HP.
     internal static async Task<Dictionary<string, object?>> RunCanonicalCombatJourneyAsync(string output,
         GoZoneBackendHost backend, WorldInstance world, GoZoneBackendHostBirth birth, Character player,
         GoWorldDirectLifeHandle playerLife, HostedWorkerView view, string routePath,
@@ -216,7 +216,7 @@ static partial class Probe
             check(Vector2.Distance(new(player.Transform.World.Position.X, player.Transform.World.Position.Y), witness.OriginalGoal) <= .1f,
                 "persisted SQL-rounded Character starts within0.1m of the original route goal");
             return true; });
-        if (cohort?.AfterActiveTarget is { } activeTargetHook)
+        if (cohort != null && (cohort.AfterActiveTarget != null || cohort.AfterActiveTargetWithInput != null || cohort.ActiveTargetControlWithInput != null))
         {
             await Wait(() => Acks().Any(a => a.Ack.GetProperty("Kind").GetUInt16() == 3 &&
                 a.Ack.GetProperty("Status").GetUInt16() == 1 && a.Ack.GetProperty("Effects").GetUInt16() == 4) &&
@@ -238,19 +238,34 @@ static partial class Probe
                 check(NoBasic() && player.Hp > 0 && Vector3.Distance(npc.Transform.World.Position, player.Transform.World.Position) > 4,
                     "active retirement boundary precedes Basic and uses the actual live World range, without retaining a delayed skill body"); return true; });
             Capture("A-active-target-before-retirement"); CaptureLoggedOn("A-active-retirement-entry");
+            if (cohort.ActiveTargetControlWithInput is { } control)
+            {
+                var controlled = await control(player, playerLife, send, closeAndJoinEOF).ConfigureAwait(false);
+                check(controlled.TryGetValue("passed", out var passed) && passed is true,
+                    "explicit corpse Stop control reaches real EOF without claiming replacement combat/return");
+                result["passed"] = true; result["explicit_Stop_control"] = controlled;
+                result["completed_B_combat_or_return"] = false;
+                result["SetTarget_A_ACK"] = targetAck.Event;
+                result["NPC_A_pair_baseline"] = npcTargetBaseline.Event;
+                result["Player_pair_baseline"] = playerTargetBaseline.Event;
+                return result;
+            }
             var previous = birth; var previousEncounter = cohort.ExpectedEncounter;
             var replacementStart = Events().Length;
-            var next = await activeTargetHook(player, playerLife).ConfigureAwait(false);
+            var next = cohort.AfterActiveTargetWithInput is { } inputHook
+                ? await inputHook(player, playerLife, send).ConfigureAwait(false)
+                : await cohort.AfterActiveTarget!(player, playerLife).ConfigureAwait(false);
             check(next.Life != previous.Life && next.Life.Assignment == playerLife.Assignment,
                 "active-target handoff preserves the Player assignment and produces a distinct NPC full life");
             activeHandoff = new() { ["NPC_A"] = previous, ["encounter_A"] = previousEncounter, ["SetTarget_A_ACK"] = targetAck.Event,
                 ["NPC_A_pair_baseline"] = npcTargetBaseline.Event, ["Player_pair_baseline"] = playerTargetBaseline.Event,
                 ["NPC_B"] = next, ["same_Player_life"] = playerLife, ["replacement_event_start"] = replacementStart,
-                ["no_manual_NPC_target_HP_pose_or_delayed_Basic"] = true };
+                ["no_manual_NPC_target_HP_pose_or_delayed_Basic"] = true,
+                ["explicit_GM_Game_TCP_death_and_automatic_birth"] = cohort.AfterActiveTargetWithInput != null };
             result["active_target_handoff"] = activeHandoff;
             birth = next; npcWire = InputWireLife(next.Life); eventStart = replacementStart;
             result["NPC_life"] = next.Life; result["final_NPC"] = next;
-            cohort = cohort with { EventStart = replacementStart, ExpectedEncounter = 1, AfterActiveTarget = null };
+            cohort = cohort with { EventStart = replacementStart, ExpectedEncounter = 1, AfterActiveTarget = null, AfterActiveTargetWithInput = null };
             didActiveHandoff = true;
             await Wait(() => Observations().Any(o => o.Life == npcWire), "fresh-B-H4-after-active-recreation").ConfigureAwait(false);
             await Wait(() => Acks().Any(a => a.Ack.GetProperty("Kind").GetUInt16() == 3 &&

@@ -39,7 +39,9 @@ public sealed class GoZoneBackendRegistry : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(dispatchWorld); options ??= new();
         if (key.OwnerZoneId != mapping.OwnerZoneId || key.JoinInstanceId != mapping.JoinInstanceId ||
             options.Capacity is < 1 or > 10000 || options.QueueCapacity is < 1 or > 16 ||
-            options.OutboxCapacity is < 1 or > 128 || options.MaxRows is < 1 or > 128)
+            options.OutboxCapacity is < 1 or > 128 || options.MaxRows is < 1 or > 128 ||
+            options.CorpseCapacity < 0 || options.CorpseCapacity > 65536 ||
+            (options.CorpseCapacity != 0 && options.CorpseCapacity < options.Capacity))
             throw new ArgumentOutOfRangeException(nameof(mapping));
         VerifyMapping(exactWorld, mapping);
         // Never appropriate an existing native population or allocator state.

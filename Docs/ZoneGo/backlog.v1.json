@@ -24,7 +24,7 @@
         "run": "world-capture-schedule-probe/run-20261207T221535834018Z",
         "behavior": "Original NPC detect/chase through configured real static source, original World Basic2, observed HP1000 to0, exact Player replica retirement, return within2m and cleanup.",
         "limits": "Configured original static source only; no complete native AI/global physics, production relays, death loot/quest gates or equivalent functional RAM acceptance.",
-        "next_essential_risk": "Close and connect actual Game NPC death/corpse/population release to the existing exact-life Owner and native-qualified respawn scheduler for the same8172/9075. Resolve original delay origin/corpse ownership from indexed consumers before implementation; no CSharp default15s or invented +10afterRETIRE.",
+        "next_essential_risk": "RetireRequested/Retiring currently makes the completed death tail queue an owner-revoking failure",
         "routing_increment70": {
           "run": "world-capture-schedule-probe/run-20261207T230839348756Z",
           "SDK_checks": 404,
@@ -343,6 +343,36 @@
             "acceptance": "Legitimate original Game death drives exactlife cleanup and subsequent native-qualified scheduled birth; no premature/repeatedbirth, fullLife ABA andcanonicalPlayer/SQL intact; evidence mustmatch actualcorpse/deadline scope"
           },
           "next_action": "Close and connect actual Game NPC death/corpse/population release to the existing exact-life Owner and native-qualified respawn scheduler for the same8172/9075. Resolve original delay origin/corpse ownership from indexed consumers before implementation; no CSharp default15s or invented +10afterRETIRE."
+        },
+        "death_respawn_increment89": {
+          "accepted": true,
+          "author": "artifacts/zonego/world-capture-schedule-probe/validation-main0-npc-death-respawn-author.json",
+          "author_SHA256": "ab092eae3b63fb3984c4695039a12fe988135575fa3a14b3ba6dac4fa325886b",
+          "behavior": "Original GM GameTCP death -> exact completed Game corpse -> deadH4/ReplicaRETIRE -> existing Go population death+10 -> fresh B with A corpse retained -> SAME canonical Player World Basic/EOF/return -> natural A expiry once; separate Stop before original corpse deadline joins pending automatic observer and removes A before World disposal",
+          "application_death_run": "run-20261208T195134387734Z",
+          "baseline_GM0_run": "run-20261208T195504115367Z",
+          "Stop_green_run": "run-20261208T201020044572Z",
+          "Stop_red_run": "run-20261208T200536015328Z",
+          "Go_tests": 268,
+          "Go_inputs": 356,
+          "actual_World_Move_segments_by_life": [
+            311,
+            309
+          ],
+          "respawn_delay_observed_ms": 10028,
+          "natural_corpse_policy_seconds": 20,
+          "loot300_extension_exercised": false,
+          "Stop_corpse_expired_counter_unchanged": true,
+          "World_live_during_Stop_cleanup_check": true,
+          "functional_RAM_saving_measured": false,
+          "full_goal_complete": false,
+          "next_essential_open_gap": {
+            "status": "open_not_accepted",
+            "step": "Forced exact World retirement racing completed Game NPC death",
+            "blocker": "RetireRequested/Retiring currently makes the completed death tail queue an owner-revoking failure",
+            "missing_evidence": "Deterministic pre-Worldgate hold for exact retirement while original GM GameTCP DoDie wins; inspect owner after Drain, not just retire Task",
+            "acceptance": "Preserve forced FULL World removal, finalDeadH4 ACK before RETIRE, one population release, no queued corpse owner leak, same Player/sibling healthy; use existing components, no timer race/new harness"
+          }
         }
       }
     },
@@ -799,7 +829,7 @@
   "updated": "2026-12-08",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 88,
+    "accepted_increment": 89,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -1117,7 +1147,7 @@
     "native_birth_instruction_count_verified": 2511,
     "native_birth_instruction_bytes_verified": 10370,
     "native_birth_two_exports_identical": true,
-    "timed_activation_or_respawn_implemented": false,
+    "timed_activation_or_respawn_implemented": true,
     "spawner_time_predicates_profile": "spawner-time-predicates.v1.md",
     "offline_source_spawner_time_rows_verified": 22982,
     "offline_spawner_time_activation_shapes": 73,
@@ -1800,6 +1830,37 @@
         "acceptance": "Legitimate original Game death drives exactlife cleanup and subsequent native-qualified scheduled birth; no premature/repeatedbirth, fullLife ABA andcanonicalPlayer/SQL intact; evidence mustmatch actualcorpse/deadline scope"
       },
       "next_action": "Close and connect actual Game NPC death/corpse/population release to the existing exact-life Owner and native-qualified respawn scheduler for the same8172/9075. Resolve original delay origin/corpse ownership from indexed consumers before implementation; no CSharp default15s or invented +10afterRETIRE."
-    }
+    },
+    "death_respawn_increment89": {
+      "accepted": true,
+      "author": "artifacts/zonego/world-capture-schedule-probe/validation-main0-npc-death-respawn-author.json",
+      "author_SHA256": "ab092eae3b63fb3984c4695039a12fe988135575fa3a14b3ba6dac4fa325886b",
+      "behavior": "Original GM GameTCP death -> exact completed Game corpse -> deadH4/ReplicaRETIRE -> existing Go population death+10 -> fresh B with A corpse retained -> SAME canonical Player World Basic/EOF/return -> natural A expiry once; separate Stop before original corpse deadline joins pending automatic observer and removes A before World disposal",
+      "application_death_run": "run-20261208T195134387734Z",
+      "baseline_GM0_run": "run-20261208T195504115367Z",
+      "Stop_green_run": "run-20261208T201020044572Z",
+      "Stop_red_run": "run-20261208T200536015328Z",
+      "Go_tests": 268,
+      "Go_inputs": 356,
+      "actual_World_Move_segments_by_life": [
+        311,
+        309
+      ],
+      "respawn_delay_observed_ms": 10028,
+      "natural_corpse_policy_seconds": 20,
+      "loot300_extension_exercised": false,
+      "Stop_corpse_expired_counter_unchanged": true,
+      "World_live_during_Stop_cleanup_check": true,
+      "functional_RAM_saving_measured": false,
+      "full_goal_complete": false,
+      "next_essential_open_gap": {
+        "status": "open_not_accepted",
+        "step": "Forced exact World retirement racing completed Game NPC death",
+        "blocker": "RetireRequested/Retiring currently makes the completed death tail queue an owner-revoking failure",
+        "missing_evidence": "Deterministic pre-Worldgate hold for exact retirement while original GM GameTCP DoDie wins; inspect owner after Drain, not just retire Task",
+        "acceptance": "Preserve forced FULL World removal, finalDeadH4 ACK before RETIRE, one population release, no queued corpse owner leak, same Player/sibling healthy; use existing components, no timer race/new harness"
+      }
+    },
+    "timed_respawn_scope": "Opt-in Scene8172/solo9075 fixed10/10/all-day, first committed deadH4; no general timed activation/spawner or World-date integration acceptance"
   }
 }

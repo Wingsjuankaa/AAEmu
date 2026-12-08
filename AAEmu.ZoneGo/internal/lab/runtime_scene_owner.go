@@ -17,6 +17,7 @@ type runtimeSceneOwner struct {
 	spawns      []entity.Spawn
 	slots       []entity.GoActorRef
 	states      map[entity.GoActorRef]*runtimeSceneRun
+	population  *runtimeScenePopulation
 }
 
 func newRuntimeSceneOwner(env *runtimeSceneEnvironment, z RuntimeAssignment) (*runtimeSceneOwner, error) {
@@ -30,9 +31,16 @@ func newRuntimeSceneOwner(env *runtimeSceneEnvironment, z RuntimeAssignment) (*r
 	if err != nil {
 		return nil, err
 	}
-	return &runtimeSceneOwner{environment: env, planner: planner,
+	s := &runtimeSceneOwner{environment: env, planner: planner,
 		spawns: append([]entity.Spawn(nil), z.Spawns...), slots: make([]entity.GoActorRef, len(z.Spawns)),
-		states: make(map[entity.GoActorRef]*runtimeSceneRun, len(z.Spawns))}, nil
+		states: make(map[entity.GoActorRef]*runtimeSceneRun, len(z.Spawns))}
+	if env.populationRules != nil {
+		s.population, err = newRuntimeScenePopulation(*env.populationRules, len(z.Spawns))
+		if err != nil {
+			return nil, err
+		}
+	}
+	return s, nil
 }
 
 func (s *runtimeSceneOwner) close() {
@@ -40,6 +48,7 @@ func (s *runtimeSceneOwner) close() {
 		clear(s.states)
 		clear(s.slots)
 		s.environment, s.planner, s.spawns = nil, nil, nil
+		s.population = nil
 	}
 }
 

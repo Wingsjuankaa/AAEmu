@@ -366,7 +366,8 @@ public class LootingContainer(IBaseUnit owner)
                             minimumDespawnTime = DateTime.UtcNow.AddSeconds(PostLootMinimumDespawnTime);
                         npc.Despawn = minimumDespawnTime;
                         // Zone mirrors have no Spawner.DoDespawn registration — ensure the tick list has them.
-                        if (npc.Spawner == null && npc.IsZoneMirror)
+                        if (npc.Spawner == null && npc.IsZoneMirror &&
+                            WorldIntegration.TryHandleGoZoneNpcCorpse?.Invoke(npc, npc.Despawn, false) != true)
                             npc.ParentWorld?.SpawnManager?.AddDespawn(npc);
                     }
                     break;

@@ -9,6 +9,7 @@ import (
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/geometry"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/runtimeowner"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/spawn"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 )
 
@@ -25,6 +26,7 @@ type RuntimeSceneConfig struct {
 	BasicSkillID     uint32                      `json:"basic_skill_id"`
 	BasicMaxRange    float32                     `json:"basic_max_range"`
 	MaxRouteDistance float64                     `json:"max_route_distance"`
+	DeathRespawn     bool                        `json:"death_respawn,omitempty"`
 }
 
 // A projection refines one exact archived physical part of the configured
@@ -35,8 +37,9 @@ type RuntimeSceneProjectionLab struct {
 	Spec   geometry.StaticMeshProjectionSpecLab `json:"spec"`
 }
 type runtimeSceneEnvironment struct {
-	config *RuntimeSceneConfig
-	scene  *geometry.CompiledStaticSceneLab
+	config          *RuntimeSceneConfig
+	scene           *geometry.CompiledStaticSceneLab
+	populationRules *spawn.Rules // Immutable qualified source value, shared by owners.
 }
 
 func prepareRuntimeScene(c *RuntimeConfig, content *entity.Content) error {
@@ -87,7 +90,11 @@ func prepareRuntimeScene(c *RuntimeConfig, content *entity.Content) error {
 	if err != nil {
 		return err
 	}
-	c.sceneEnvironment = &runtimeSceneEnvironment{s, static}
+	populationRules, err := prepareScenePopulationRules(c, content)
+	if err != nil {
+		return err
+	}
+	c.sceneEnvironment = &runtimeSceneEnvironment{config: s, scene: static, populationRules: populationRules}
 	return nil
 }
 

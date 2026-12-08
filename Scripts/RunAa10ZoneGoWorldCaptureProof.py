@@ -436,6 +436,13 @@ def summarize_runtime_metrics(run, rows, summary, app):
         result_groups.append(group)
     required_phases = ('before-World.Program.Main', 'metrics-idle-before-Character',
         'metrics-Character-start', 'metrics-idle-after-return')
+    if app.get('npc_corpse_stop'):
+        # This separate lifecycle control stops the host before corpse expiry.
+        # It has no post-return worker phase; retain startup/active sampling and
+        # all collector/identity/error checks without claiming that idle coverage.
+        required_phases = required_phases[:-1]
+        summary['measurement_scope'] = 'startup and active canonical control only; no post-return idle worker coverage'
+
     missing = []
     for role in ('application', 'go_worker', 'mysql'):
         for phase in required_phases:
@@ -507,6 +514,8 @@ def main():
     parser.add_argument('--route-witness', type=Path)
     parser.add_argument('--multi-guard', action='store_true')
     parser.add_argument('--repeat-guard', action='store_true')
+    parser.add_argument('--npc-death-respawn', action='store_true')
+    parser.add_argument('--npc-corpse-stop', action='store_true')
     parser.add_argument('--second-route-witness', type=Path)
     parser.add_argument('--second-route-sha256')
     parser.add_argument('--second-nav-root', type=Path)
@@ -520,6 +529,8 @@ def main():
     args = parser.parse_args()
     assert not args.application_bootstrap or args.mode == 'guard-main-world'
     assert not (args.multi_guard and args.repeat_guard)
+    assert not args.npc_corpse_stop or args.npc_death_respawn
+    assert not args.npc_death_respawn or args.repeat_guard
     assert not args.repeat_guard or (args.application_bootstrap_only and args.application_bootstrap and args.mode == 'guard-main-world')
     assert not args.multi_guard or (args.application_bootstrap_only and args.application_bootstrap and args.mode == 'guard-main-world')
     assert not args.go_current_frozen_source or (args.application_bootstrap_only and args.application_bootstrap and args.mode == 'guard-main-world')
@@ -831,6 +842,8 @@ def main():
                 spec=dict(SceneSHA256=runtime['scene']['static_source']['sha256'], CGFSHA256=second_cgf_sha,
                     BlobSHA256='d6bdf9c857078488b3cef2376df4b33cc490eedcd7b096bbdfdcfe8821c3f5f8',
                     FrameSourceSHA256=second_frame_sha, Binding=[197, 33, 35, 34, 0], Vertices=967, Triangles=1724))]
+        if args.npc_death_respawn:
+            runtime['scene']['death_respawn'] = True
         boot_inputs = run / 'application-inputs'
         boot_inputs.mkdir()
         save(boot_inputs / 'runtime.json', runtime)
@@ -845,7 +858,8 @@ def main():
                 StartupTimeoutMilliseconds=15000, StopTimeoutMilliseconds=20000,
                 CapturePeriodMilliseconds=50, MaxActorsPerPump=(4 if args.multi_guard else 2), CaptureTimeoutMilliseconds=5000))
         game_config = dict(Id=1, SecretKey='zonego-isolated-bootstrap-no-auth', DiscordToken='',
-            Account=dict(AccessLevelDefault=0, AccessLevelFirstAccount=0, AccessLevelFirstCharacter=0),
+            Account=dict(AccessLevelDefault=(50 if args.npc_death_respawn else 0),
+                AccessLevelFirstAccount=(50 if args.npc_death_respawn else 0), AccessLevelFirstCharacter=(50 if args.npc_death_respawn else 0)),
             Network=dict(Host='127.0.0.1', Port=38419, NumConnections=8),
             StreamNetwork=dict(Host='127.0.0.1', Port=38420),
             WebApiNetwork=dict(Host='127.0.0.1', Port=38421),
@@ -1016,6 +1030,9 @@ def main():
         manifest['Go_frozen_proof_own_overlays'] = worker['own_overlays'] if args.go_current_frozen_source else None
         manifest['multi_guard'] = args.multi_guard
         manifest['repeat_guard'] = args.repeat_guard
+        manifest['npc_death_respawn'] = args.npc_death_respawn
+        manifest['npc_corpse_stop'] = args.npc_corpse_stop
+        manifest['explicit_fixture_GM_access'] = 50 if args.npc_death_respawn else 0
         manifest['World_mutation_exclusion'] = 'Actual cold factory MainWorld0 shared by CS Decode, original region tick and Go dispatch; one real World/owner, no new crossWorld claim.'
         manifest['actual_factory_Main0_scene'] = True
         manifest['planned_World_count'] = 1
@@ -1082,6 +1099,12 @@ cat /out/application-bootstrap/run.log
         if args.repeat_guard:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 dotnet',
                 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_REPEAT_GUARD=1 dotnet')
+        if args.npc_death_respawn:
+            bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_REPEAT_GUARD=1 dotnet',
+                'AAEMU_ZONEGO_REPEAT_GUARD=1 AAEMU_ZONEGO_NPC_DEATH_RESPAWN=1 dotnet')
+        if args.npc_corpse_stop:
+            bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_NPC_DEATH_RESPAWN=1 dotnet',
+                'AAEMU_ZONEGO_NPC_DEATH_RESPAWN=1 AAEMU_ZONEGO_NPC_CORPSE_STOP=1 dotnet')
         if args.multi_guard:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 dotnet',
                 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_MULTI_GUARD=1 '
@@ -1170,7 +1193,7 @@ cat /out/application-bootstrap/run.log
             metrics = OwnedRuntimeMetrics(run, sdk_name, db_name)
             metrics.start()
         with (run / 'run.log').open('wb') as log:
-            result = subprocess.run(command, input=context, stdout=log, stderr=subprocess.STDOUT, timeout=540 if args.application_bootstrap else 360)
+            result = subprocess.run(command, input=context, stdout=log, stderr=subprocess.STDOUT, timeout=(900 if args.npc_death_respawn else 540) if args.application_bootstrap else 360)
     except BaseException as error:
         if factory_mysql is not None:
             factory_mysql['setup_or_execution_error'] = repr(error)
@@ -1345,10 +1368,20 @@ cat /out/application-bootstrap/run.log
                     proof['scope'] = 'Actual application, one Main0/owner, two sequential canonical preauthenticated Characters: first NPC A encounter completes; second Character remains alive/admitted across active-target retirement A and recreation B, then B reacquires the same Player and completes original World Basic/damage/EOF/return. Same-ID ABA only if observed from the original allocator. No deferred Basic, login/global physics/scale/RAM claim.'
                     proof['same_object_id_ABA_exercised'] = canonical.get('same_object_id_ABA_exercised')
                     proof['recreated_NPC_H4_ACK'] = canonical.get('NPC_B_H4_ACK')
-                    active_retirement = canonical.get('active_NPC_retirement') or ((app or {}).get('repeated_guard_lifecycle_progress') or {}).get('active_NPC_retirement') or {}
+                    active_retirement = canonical.get('active_NPC_retirement') or canonical.get('corpse_stop_control') or ((app or {}).get('repeated_guard_lifecycle_progress') or {}).get('active_NPC_retirement') or {}
                     proof['active_NPC_retirement'] = active_retirement
                     proof['active_scene_retirement_accepted'] = bool(active_retirement.get('passed'))
                     proof['passed'] = proof['passed'] and proof['active_scene_retirement_accepted']
+                    if args.npc_corpse_stop:
+                        control = canonical.get('corpse_stop_control') or active_retirement
+                        proof['scope'] = 'Original GM GameTCP death, exact completed corpse/H4/ReplicaRETIRE, real canonical EOF and common SQL/session checks, then Host Stop before original corpse deadline while World remains live; original application SIGTERM joins afterward. No B combat/return or natural-expiry acceptance in this control.'
+                        proof['npc_corpse_stop_control'] = control
+                        proof['npc_corpse_stop_accepted'] = bool(canonical.get('npc_corpse_stop') is True and control.get('passed') and control.get('GM_Game_TCP_stimulus') and control.get('corpse_stop_EOF_ready') and control.get('after_Stop_before_SIGTERM', {}).get('passed'))
+                        proof['passed'] = proof['passed'] and proof['npc_corpse_stop_accepted']
+                    elif args.npc_death_respawn:
+                        proof['scope'] = 'Actual application with explicit GM50 fixture and original GameTCP054/098 kill command/ReduceCurrentHp/DoDie; native-qualified Go death+10s automatic population, separate original World corpse/loot deadline, same canonical Player and B combat/EOF/return, then natural corpse expiry. Not ordinary learned-player skill, native corpse AI or memory acceptance.'
+                        proof['npc_death_respawn_accepted'] = bool(canonical.get('npc_death_respawn') is True and active_retirement.get('passed') and active_retirement.get('GM_Game_TCP_stimulus') and active_retirement.get('corpse_A_and_live_B_coexistence', {}).get('passed') and active_retirement.get('natural_corpse_expiry', {}).get('passed'))
+                        proof['passed'] = proof['passed'] and proof['npc_death_respawn_accepted']
                 proof['canonical_combat_journey'] = canonical.get('combat_journey')
                 proof['canonical_combat_journey_executed'] = bool(canonical.get('combat_journey'))
                 proof['canonical_CharacterSelect_leave80_reexecuted'] = False

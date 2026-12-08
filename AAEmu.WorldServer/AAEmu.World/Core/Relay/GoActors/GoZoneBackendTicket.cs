@@ -33,7 +33,7 @@ public readonly record struct GoZoneBackendActivation(
 }
 
 public sealed record GoZoneBackendOptions(int Capacity = 128, int QueueCapacity = 16,
-    int OutboxCapacity = 16, int MaxRows = 128);
+    int OutboxCapacity = 16, int MaxRows = 128, int CorpseCapacity = 0);
 public readonly record struct GoZoneBackendSummary(int Births, int Live, int Pending,
     bool Revoking, bool Closed, string Error);
 

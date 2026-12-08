@@ -1,5 +1,6 @@
 #nullable enable
 using AAEmu.Game.Models.Game.Units;
+using AAEmu.Game.Models.Game.NPChar;
 
 namespace AAEmu.World.Core.Relay.GoActors;
 
@@ -10,6 +11,7 @@ public readonly record struct GoActorBridgeLifecycleSummary(bool Retiring, int Q
 
 public sealed partial class GoWorldThreatFactsWorldBridge
 {
+    internal Action<Unit, GoWorldDirectLifeHandle>? BeforeWorldObservationCapture { get; set; }
     public GoActorBridgeLifecycleSummary LifecycleSummary
     {
         get { lock (_gate) return new(_retirement != null, _actors.Values.Count(actor => actor.Quarantined)); }
@@ -104,6 +106,8 @@ public sealed partial class GoWorldThreatFactsWorldBridge
 
             lock (_gate)
             {
+                if (mode == GoActorBridgeRetireMode.ReplicaOnly && ownedSource != null)
+                    _hasTransferredSources = true; // A caller-owned World corpse lease keeps the authority.
                 UnlinkRetiredBindingLocked(binding);
             }
             // Do not pass binding, exactUnit, ownedSource or cohort into this
@@ -230,6 +234,104 @@ public sealed partial class GoWorldThreatFactsWorldBridge
                 else binding.Quarantined = true;
             }
         }
+    }
+
+    // Capture one final dead observation on World, before retiring the replica.
+    // The asynchronous half retains values only; it does not own a Unit graph.
+    internal Task<GoActorObservationAck> ObserveFinalNpcDeathAsync(Npc exactNpc, GoWorldDirectLifeHandle life)
+    {
+        ActorBinding binding;
+        ulong membership;
+        lock (_gate)
+        {
+            if (_closed || _pump != null || _retirement != null || !_actors.TryGetValue(exactNpc, out binding!) ||
+                binding.Life != life || binding.Retiring || life.Kind != GoActorKind.Npc)
+                throw new GoActorProtocolException("Final death observation requires an idle exact NPC binding");
+            membership = _membershipSerial;
+        }
+        Validate(binding, exactNpc.ObjId);
+        BeforeWorldObservationCapture?.Invoke(exactNpc, life);
+        var value = ObservationValue(GameActorObservationLab.Capture(exactNpc,
+            new(_scope.ParentWorldId, _scope.TransformInstanceId, checked((uint)_scope.ZoneId))));
+        if (value.Hp > 0 || (value.Flags & GoActorObservationFlags.Dead) == 0 || exactNpc.GameActorLifeUnavailable)
+            throw new GoActorProtocolException("Final NPC observation requires actual Game death before World life end");
+        TaskCompletionSource<bool> pump; ulong revision;
+        lock (_gate)
+        {
+            if (_closed || _pump != null || _retirement != null || _membershipSerial != membership ||
+                !_actors.TryGetValue(exactNpc, out var current) || !ReferenceEquals(current, binding) ||
+                binding.ObservationRevision >= long.MaxValue)
+                throw new GoActorProtocolException("Final NPC observation membership changed");
+            revision = ++binding.ObservationRevision;
+            _pump = pump = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+        return ConfirmFinalNpcDeathAsync(life, revision, value, membership, pump);
+    }
+    private async Task<GoActorObservationAck> ConfirmFinalNpcDeathAsync(GoWorldDirectLifeHandle life, ulong revision,
+        GoActorObservationValue value, ulong membership, TaskCompletionSource<bool> pump)
+    {
+        try
+        {
+            var ack = await _directory.ApplyActorObservationAsync(life, revision, value).ConfigureAwait(false);
+            if (MembershipInterrupted(membership) || ack.Epoch != _assignment.Epoch || ack.Endpoint != _assignment.Endpoint ||
+                ack.Life != new GoWorldThreatLife(life.Token, life.ObjId, life.Kind, life.SnapshotSha256) ||
+                ack.WorldStateRevision != revision || ack.RuntimeWorldId != value.RuntimeWorldId || ack.CoordinateFrame != value.CoordinateFrame ||
+                !_directory.TryGetActorObservationSync(life, out var sync) || sync.State != GoWorldThreatSyncState.Confirmed ||
+                sync.WorldStateRevision != revision || sync.Sequence != ack.Sequence || sync.ObservationSha256 != ack.ObservationSha256)
+                throw new GoActorProtocolException("Final dead NPC H4 acknowledgement changed");
+            return ack;
+        }
+        catch (Exception error) { Close("Final NPC death observation failed: " + error.GetType().Name); throw; }
+        finally
+        {
+            lock (_gate)
+            {
+                if (ReferenceEquals(_pump, pump)) _pump = null;
+                pump.TrySetResult(true);
+            }
+        }
+    }
+
+    // No second RETIRE: ReplicaOnly already removed the transport binding.
+    // The caller's bounded corpse lease is the exact local authority owner.
+    internal void FinalizeRetiredCorpseWorldLife(Npc exactNpc, GameAggroFactsSource exactSource,
+        GoWorldDirectLifeHandle life, ulong stream, bool replicaRetired, bool peerLost)
+    {
+        bool bound;
+        lock (_gate)
+        {
+            bound = _actors.TryGetValue(exactNpc, out var binding);
+            if (bound && binding!.Life != life) throw new GoActorProtocolException("Corpse binding life changed");
+        }
+        if (bound)
+        {
+            if (!peerLost) throw new GoActorProtocolException("Operational corpse retirement is not complete");
+            DeprovisionWorldLifeAfterPeerLoss(exactNpc, life);
+            return;
+        }
+        SourceBinding[] cohort;
+        lock (_gate)
+        {
+            if ((!peerLost && (_closed || !replicaRetired || _pump != null || _retirement != null)) ||
+                (peerLost && (!_closed || !_closeFinished)) || _sources.ContainsKey(exactNpc))
+                throw new GoActorProtocolException("Corpse finalization requires transferred drained ownership");
+            cohort = _sources.Values.ToArray();
+        }
+        if (life.Assignment != _assignment || life.Kind != GoActorKind.Npc || exactNpc.ObjId != life.ObjId || Scope(exactNpc) != _scope ||
+            !ReferenceEquals(exactNpc.ParentWorld?.GetBaseUnit(life.ObjId), exactNpc) ||
+            !ReferenceEquals(exactNpc.GameAggroFacts, exactSource) || !exactSource.Summary.OwnerDead ||
+            exactSource.Summary.StreamId != stream || !exactSource.Summary.AuthorityAttached ||
+            !exactSource.IsQuiescentForLifecycle(stream) || exactNpc.Hp > 0 ||
+            (!peerLost && _directory.TryGetLive(_assignment.Endpoint, life.ObjId, out _)))
+            throw new GoActorProtocolException("Corpse finalization exact Unit/source/life changed");
+        if (peerLost && _directory.TryGetReady(_assignment.Endpoint, out var ready) && ready == _assignment)
+            throw new GoActorProtocolException("Peer-loss corpse cleanup requires the old assignment withdrawn");
+        foreach (var owner in cohort)
+            if (!owner.Source.IsQuiescentForLifecycle(owner.RegisteredStream))
+                throw new GoActorProtocolException("Corpse finalization requires quiescent surviving source leases");
+        if (!exactNpc.GameActorLifeUnavailable && !exactNpc.TryBeginGameActorLifeEnd(stream))
+            throw new GoActorProtocolException("Corpse cannot enter exact World ending state");
+        if (!exactNpc.GameActorLifeEnded) CleanupWorldLife(exactNpc, stream, cohort);
     }
 
     private void UnlinkRetiredBindingLocked(ActorBinding binding)

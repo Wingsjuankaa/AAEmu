@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using AAEmu.Game;
 using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.Game.Models.Game.Units;
+using AAEmu.Game.Models.Game.World;
 using AAEmu.World.Core.Network;
 using AAEmu.World.Core.Packets.Wz;
 
@@ -26,6 +27,7 @@ public sealed partial class GoZoneBackendOwner
         internal GoWorldThreatLife SceneTarget;
         internal bool SceneTargetActive;
         internal GoSceneBasicSkillLease? SceneSkill;
+        internal CorpseWorldLease? Corpse;
     }
     private sealed record Work(Func<Task> Body, TaskCompletionSource<bool> Completion, bool Cleanup);
     private readonly object _gate = new();
@@ -41,7 +43,7 @@ public sealed partial class GoZoneBackendOwner
     private readonly TaskCompletionSource<bool> _revocationReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private IDisposable? _subscription;
     private TaskCompletionSource<bool> _drained = Completed();
-    private bool _processing, _revoking, _closed;
+    private bool _processing, _consumerRunning, _revoking, _closed;
     private int _reservedBirths;
     private Exception? _cleanupError;
     private string _error = "";
@@ -55,6 +57,7 @@ public sealed partial class GoZoneBackendOwner
         _bridge = new(directory, assignment, new(reservation.Mapping.RuntimeWorldId,
             reservation.Mapping.TransformInstanceId, checked((int)reservation.Mapping.SpatialZoneId)),
             reservation.Options.Capacity, reservation.Options.Capacity);
+        if (assignment.Profile == GoActorProfile.SceneV6) _bridge.BeforeWorldObservationCapture = ValidateDeathClaimOnWorld;
     }
     private static TaskCompletionSource<bool> Completed()
     { var value = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously); value.SetResult(true); return value; }
@@ -84,15 +87,27 @@ public sealed partial class GoZoneBackendOwner
     }
     // Admission and its FIFO position share this lock. This method never runs
     // the delegate; its caller starts the consumer only after releasing _gate.
-    private Task QueueWorkLocked(Func<Task> action, bool cleanup, out bool start)
+    private Task QueueWorkLocked(Func<Task> action, bool cleanup, out bool start, bool deferStart = false)
     {
         if ((!cleanup && (_revoking || _closed)) || (!cleanup && _queue.Count >= _reservation.Options.QueueCapacity))
             throw new InvalidOperationException("Backend owner closed or bounded queue full");
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _queue.Enqueue(new(action, completion, cleanup));
-        start = !_processing;
-        if (start) { _processing = true; _drained = new(TaskCreationOptions.RunContinuationsAsynchronously); }
+        if (!_processing) { _processing = true; _drained = new(TaskCreationOptions.RunContinuationsAsynchronously); }
+        start = !_consumerRunning && !deferStart && !WorldMutationGate.IsAnyEnteredByCurrentThread;
+        if (start) _consumerRunning = true;
         return completion.Task;
+    }
+    private void KickDeferredQueue()
+    {
+        if (WorldMutationGate.IsAnyEnteredByCurrentThread) return;
+        bool start;
+        lock (_gate)
+        {
+            start = _processing && !_consumerRunning && _queue.Count != 0;
+            if (start) _consumerRunning = true;
+        }
+        if (start) _ = RunQueueAsync();
     }
     private async Task RunQueueAsync()
     {
@@ -103,7 +118,7 @@ public sealed partial class GoZoneBackendOwner
             {
                 if (_queue.Count == 0)
                 {
-                    _processing = false;
+                    _processing = false; _consumerRunning = false;
                     if (_cleanupError != null) _drained.TrySetException(_cleanupError);
                     else _drained.TrySetResult(true);
                     return;
@@ -125,6 +140,7 @@ public sealed partial class GoZoneBackendOwner
     }
     public Task DrainAsync()
     {
+        KickDeferredQueue();
         lock (_gate)
             return Ticket.ActorAssignment.Profile == GoActorProfile.SceneV6 && _actionCompletion is { } action
                 ? DrainSceneOwnerAsync(this, _drained.Task, action.Task) : _drained.Task;
@@ -308,6 +324,7 @@ public sealed partial class GoZoneBackendOwner
         await observations!.ConfigureAwait(false);
         RequireCurrent(); // Revocation while awaiting ACK must not publish a healthy pump.
         if (_bridge.Summary.Closed) throw new InvalidOperationException("Backend World bridge failed");
+        await ExpireCorpsesAsync(maxActors).ConfigureAwait(false);
     }
     private void DeleteAndRelease(Birth birth)
     {
@@ -330,7 +347,7 @@ public sealed partial class GoZoneBackendOwner
             if (_births.Remove(birth.Id)) --_reservedBirths;
             if (birth.PendingDescriptor) _descriptors.Remove(birth.Descriptor);
         }
-        birth.Npc = null; birth.Source = null;
+        birth.Npc = null; birth.Source = null; birth.Corpse = null;
     }
     public void Revoke(string reason)
     {
@@ -345,14 +362,11 @@ public sealed partial class GoZoneBackendOwner
             // never observe the previous completed drain while cleanup has not
             // yet been enqueued. The reserved cleanup item is outside admission
             // capacity and waits for all close attempts without holding a gate.
-            var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _queue.Enqueue(new(async () =>
+            _ = QueueWorkLocked(async () =>
             {
                 await _revocationReady.Task.ConfigureAwait(false);
                 await CleanupAsync().ConfigureAwait(false);
-            }, completion, true));
-            start = !_processing;
-            if (start) { _processing = true; _drained = new(TaskCreationOptions.RunContinuationsAsynchronously); }
+            }, true, out start);
         }
         if (start) _ = RunQueueAsync();
         void Attempt(Action close)
@@ -410,6 +424,7 @@ public sealed partial class GoZoneBackendOwner
         {
             foreach (var birth in births)
             {
+                if (birth.Corpse != null) continue; // The corpse lease is the sole local cleanup owner.
                 try
                 {
                     if (birth.Npc is { } npc && !npc.GameActorLifeEnded)
@@ -431,8 +446,10 @@ public sealed partial class GoZoneBackendOwner
                 catch (Exception e) { failures.Add(e); } // Keep bounded failed birth/source for explicit repair.
             }
         }).ConfigureAwait(false);
+        await CleanupCorpsesAsync(failures).ConfigureAwait(false);
         if (failures.Count != 0) throw new AggregateException("Backend World cleanup quarantined", failures);
         await _bridge.DisposeAsync().ConfigureAwait(false);
+        _bridge.BeforeWorldObservationCapture = null;
         lock (_gate) { _closed = true; _descriptors.Clear(); _reservedBirths = 0; }
         _registry.Closed(_reservation);
     }

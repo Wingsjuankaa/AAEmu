@@ -35,6 +35,7 @@ type RuntimeEvent struct {
 	GameplayReady    bool                             `json:"gameplay_ready"`
 	Scene            *RuntimeSceneEvent               `json:"scene,omitempty"`
 	Birth            *runtimeowner.BirthCommitReceipt `json:"birth,omitempty"`
+	Population       *RuntimeScenePopulationEvent     `json:"population,omitempty"`
 }
 
 // Observers run synchronously and must return promptly, as in actorpeer.Run.
@@ -410,6 +411,12 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 		}
 		return observeRuntime(observe, RuntimeEvent{Profile: c.Profile, Kind: "scene", ZoneID: z.ZoneID, NormalInstanceID: z.NormalInstanceID, ActorInstanceID: z.ActorInstanceID, ActorEpoch: epoch, Ticket: &ticket, Scene: detail})
 	}
+	emitPopulation := func(detail *RuntimeScenePopulationEvent) error {
+		if detail == nil || observe == nil {
+			return nil
+		}
+		return observeRuntime(observe, RuntimeEvent{Profile: c.Profile, Kind: "population", ZoneID: z.ZoneID, NormalInstanceID: z.NormalInstanceID, ActorInstanceID: z.ActorInstanceID, ActorEpoch: epoch, Ticket: &ticket, Population: detail})
+	}
 	started = time.Now()
 	heartbeat := time.NewTicker(time.Second)
 	defer heartbeat.Stop()
@@ -430,6 +437,18 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 	defer expiry.Stop()
 	for {
 		if sceneRun != nil {
+			birthFrame, birthOut, population, e := sceneRun.nextPopulationBirth(owner, ticket.ownerTicket(), time.Since(started))
+			if e != nil {
+				return e
+			}
+			if birthOut {
+				if e = write(normal, birthFrame); e != nil {
+					return e
+				}
+			}
+			if e = emitPopulation(population); e != nil {
+				return e
+			}
 			frame, out, detail, e := sceneRun.step(owner, ticket.ownerTicket(), time.Since(started))
 			if e != nil {
 				return e
@@ -455,10 +474,11 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 				continue
 			}
 			var frame wire.Frame
+			var population *RuntimeScenePopulationEvent
 			destination, kind := normal, "birth_requested"
 			switch command.Command {
 			case "request_birth":
-				frame, err = owner.RequestBirth(ticket.ownerTicket(), *command.Slot, time.Since(started))
+				frame, population, err = sceneRun.requestBirth(owner, ticket.ownerTicket(), *command.Slot, time.Since(started))
 			case "request_move":
 				var move wire.UnitMove
 				move, err = command.unitMove()
@@ -487,11 +507,21 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			if err = emit(kind, nil, nil, nil, nil, nil); err != nil {
 				return err
 			}
+			if err = emitPopulation(population); err != nil {
+				return err
+			}
 		case next := <-input:
 			if next.err != nil {
 				return fmt.Errorf("Zone runtime side %d read: %w", next.side, next.err)
 			}
-			step, err := owner.Handle(ticket.ownerTicket(), next.side, next.frame, time.Since(started))
+			handledAt := time.Since(started)
+			step, err := owner.Handle(ticket.ownerTicket(), next.side, next.frame, handledAt)
+			if err != nil {
+				return err
+			}
+			// Consume the exact committed H4 before any ACK write or later
+			// RETIRE can remove this life. No diagnostics/observer dependency.
+			population, err := sceneRun.populationStep(owner, step, handledAt)
 			if err != nil {
 				return err
 			}
@@ -537,6 +567,9 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 				return err
 			}
 			if err = emitScene(sceneDetail); err != nil {
+				return err
+			}
+			if err = emitPopulation(population); err != nil {
 				return err
 			}
 

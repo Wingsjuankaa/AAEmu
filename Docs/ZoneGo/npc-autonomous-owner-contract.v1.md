@@ -650,3 +650,39 @@ H4 de B; no reasigna pose, HP ni target del NPC. Los ACK antiguos siguen ligados
 a su request congelado y no reviven la FSM de A. A y B se auditan por separado.
 La retirada explícita de una vida activa no acredita muerte, cadáver, loot ni
 respawn automático; ese enlace con el scheduler permanece como siguiente trabajo.
+
+
+## Incremento89: población operativa y cuerpo World
+
+Para el cohorte explícito8172/9075, `scene.death_respawn` habilita una unidad de
+población por placement, con reglas originales min0/max1/delay10/10 y ventana
+todo el día. La primera vida se solicita explícitamente. La primera observación
+H4 muerta confirmada libera población y encola10s; un RETIRE posterior sólo
+libera la réplica. Un nacimiento pendiente o ACK de acción bloquea otra emisión.
+Duplicados y refs viejas no modifican el nuevo ciclo. La recuperación de un
+rechazo World usando el delay fuente es política del adaptador Go; no prueba
+el retry nativo de esa respuesta.
+
+World conserva por vida una lease de cadáver separada del pool Go, con presupuesto
+`CorpseCapacity`. El tail original de DoDie certifica la muerte; el hook de loot
+interno no puede adelantarla. FinalDeadH4+ACK precede a ReplicaOnly RETIRE y
+liberación del slot operativo. Se conservan Unit, fuente/autoridad, cuerpo normal
+y ObjectId hasta `Npc.Despawn` original, incluidas actualizaciones de loot.
+La expiración limpia World y libera el ID por el guard Released de la Birth,
+sin segundo RETIRE ni segunda liberación de población. Stop conserva la misma
+propiedad y limpieza o cuarentena ante fallo; no presenta Stop como expiración.
+No se aceptan por esta escena todos los órdenes de fallo o concurrencia.
+
+Host observa la reposición sin enviar request_birth: correlación de ticket11,
+slot, descriptor14, SHA78 y predecessor; publicación sólo después de comprobar
+World/Directory/life y raw78 exactos. El TCS por request automático es transitorio,
+no almacena un segundo actor tras publicar. Automáticos no toman el semáforo de
+controles manuales ni esperan recibos viejos en el ring acotado. Stop cierra
+admisión, cancela y une los límites Finished/Completion antes de desmontar hooks.
+
+El original nativo ancla población en393452D0→39345220→39344AA0→393438D0.
+El anclaje Go observable es su primer H4 muerto; no se atribuye igualdad de
+latencia ni de reloj con el proceso nativo. El corpse20s+300si loot es política
+World conservada; sólo20s sin loot fue probado. La carrera forced-retire/DoDie
+sigue failclosed y requiere el siguiente control de retirada World completa.
+Véanse [recorrido y límites](PROGRESS.md#incremento89-muerte-real-y-reposición-independiente-del-cadáver-2026-12-08).

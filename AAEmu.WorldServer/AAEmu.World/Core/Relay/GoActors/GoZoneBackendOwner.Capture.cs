@@ -19,16 +19,23 @@ public sealed partial class GoZoneBackendOwner
         if (maxActors is < 1 or > 10000) throw new ArgumentOutOfRangeException(nameof(maxActors));
         RequireCurrent();
         TaskCompletionSource<bool> completion;
+        bool existing;
         lock (_gate)
         {
             if (_revoking || _closed) throw new InvalidOperationException("Backend owner revoked");
             if (_captureSchedule is { } schedule && maxActors > schedule.MaxActorsPerPump)
                 throw new InvalidOperationException("Pump exceeds this capture registration's batch ceiling");
-            if (_worldPump is { } active) return active.Task;
-            completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-            _worldPump = completion;
-            _worldPumpBudget = maxActors;
+            existing = _worldPump != null;
+            if (_worldPump is { } active) completion = active;
+            else
+            {
+                completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                _worldPump = completion;
+                _worldPumpBudget = maxActors;
+            }
         }
+        KickDeferredQueue(); // Validated admission, and never under a World/owner gate.
+        if (existing) return completion.Task;
         try
         {
             _ = Enqueue(async () =>

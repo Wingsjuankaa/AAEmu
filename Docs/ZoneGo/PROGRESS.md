@@ -3239,3 +3239,78 @@ y scheduler existentes. El dato10s del9075 no cierra por sí solo el origen del
 deadline: se confirmará el consumer nativo antes de usarlo, sin copiar el default
 C#15s ni asumir10s tras RETIRE. No se abre otro harness. El objetivo global,
 sus20tareas, operación, mecánicas completas y coste funcional siguen pendientes.
+
+
+## Incremento89: muerte real y reposición independiente del cadáver (2026-12-08)
+
+El App `run-20261208T195134387734Z` ejecuta A1 completo y, en la segunda
+sesión canónica, selecciona A por Game054 y envía `/kill` por Game098. Son
+cuentas GM50 declaradas mediante la configuración original; CommandManager,
+ReduceCurrentHp y DoDie reales recorren muerte, crédito y loot. No se asigna HP,
+pose o target del NPC desde el Tool, ni se acredita una skill letal aprendida.
+
+El consumer AA10 r575 de muerte393452D0 llama39345220→39344AA0→QueueSpawn:
+el9075 solo libera población al morir y encola su delay original10s. Su posterior
+retirada no vuelve a liberarla. Contrato y límites en
+`artifacts/zonego/npc-population-death-frontier/contract.v1.json`
+(SHA256 `c6c2720181b6fcf3b8c07cd53cb1c15c1621c4d7ebfe618b391216d994f3d625`).
+El plazo del cadáver nativo no está cerrado; se conserva la política original
+World/Game, sin convertir timeouts Lua2/10 en una duración de corpse.
+
+El Owner certifica el tail completo de DoDie. Una actualización de loot interna
+anterior al tail reclama el scope pero no fabrica una muerte completada. Se
+confirma H4 muerto y RETIRE de réplica, liberando el slot operativo Go mientras
+una lease World acotada conserva cuerpo, fuente, autoridad y ObjectId. El
+scheduler usa el Controller/Queue existentes y el primer H4 muerto como anclaje
+observado: en este pase due=71655ms, solicitud=71683ms, diferencia10028ms desde
+la muerte observada. RETIRE no reinicia ese reloj ni libera dos veces población.
+No hay timer por NPC ni otro registro de actores.
+
+A conserva ID268; B nace con ID271/token4/generación4 y convive con A a los
+10,102s del tail de Game. El mismo Player270/token3 permanece admitido y B
+completa Basic World, EOF y retorno. A expira una sola vez por su deadline
+original20s, sin borrar ni sustituir B. Este pase no generó loot: la extensión
+300s permanece sin aceptación funcional. El transcript del Tool termina tras
+B/EOF/retorno; la expiración se acredita por World/Owner, sin prometer cobertura
+wire posterior. Los620tramos ACK World se auditan desde el primer H4 de cada
+vida (311A+309B) contra el conjunto estático real configurado.
+
+Pasan Go268+vet, H5 completo (positivo,10negativos y control34 de retiro en
+tránsito), y el App sin muerte automática `run-20261208T195504115367Z` con GM0.
+La observación automática Host se registra antes del recibo, usa TCS transitorio
+y conserva ticket/descriptor/raw78/fullLife exactos; no depende del ring256 ni
+de serializar la espera de otros slots. Stop une Finished y Completion.
+El control de Stop con cadáver pendiente se valida por separado en el mismo
+App y no se confunde con la expiración natural anterior.
+
+Sigue no aceptada la carrera de retirada explícita ya solicitada frente a
+DoDie: hoy falla cerrando el owner. El siguiente control retendrá la retirada
+antes de entrar al Worldgate, dejando que el GM TCP real complete DoDie, y
+exigirá H4 muerto antes de retirada completa y una liberación de población.
+La migración global, mecánicas restantes, operación y ahorro funcional siguen
+abiertos; se conservan los20estados del backlog y las Zones de jugadores.
+
+
+El control `run-20261208T201020044572Z` completa EOF/Ping/Pong/SQL y detiene Host
+con A todavía a12,39s de su deadline. Se comprueban World vivo, cuerpo normal
+e índice A ausentes, vida Game terminada, Owner/Corpse vacíos y Expired0 intacto;
+worker0, captura1028/1028 sin timeouts y segundo Stop idempotente. Después se
+restauran exactamente también el hook de cadáver y se une SIGTERM/Main0.
+No existe un contador público del allocator: la liberación única se apoya en el
+guard Released de la Birth y la idempotencia observada, sin fabricar ese contador.
+
+El primer control corto encontró la exigencia correcta de Ping/Pong antes de
+EOF; se espera ahora el primer Pong periódico original, sin acortar10s ni el
+corpse20s. El segundo control reprodujo una carrera real: cancelar el observador
+automático revocaba su conexión antes del SIGTERM y el worker salía1. Se corrigió
+sólo la clasificación de cancelación/cierre tipados esperados durante Stop, sin
+workerFailure; los errores de protocolo/identidad/IO siguen fatales y se conservan
+el fallo original y todos los joins. El mismo control pasa después del cambio.
+Game permanece byte idéntico; World cambia sólo por ese catch Host. Los positivos
+GM/GM0 y H5 conservan sus fuentes y binarios previos: no se declaran reruns del
+binario final ni se repiten pruebas mecánicas cuyos consumidores no cambiaron.
+La métrica del control Stop cubre arranque/actividad; no tiene fase idle posterior
+al retorno. No sustituye la puerta de coste funcional equivalente.
+
+Autor: `artifacts/zonego/world-capture-schedule-probe/validation-main0-npc-death-respawn-author.json`
+(SHA256 `ab092eae3b63fb3984c4695039a12fe988135575fa3a14b3ba6dac4fa325886b`).

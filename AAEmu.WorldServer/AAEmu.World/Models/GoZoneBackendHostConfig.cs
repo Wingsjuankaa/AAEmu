@@ -23,6 +23,10 @@ public sealed class GoZoneBackendHostConfig
     public int CapturePeriodMilliseconds { get; set; } = 50;
     public int MaxActorsPerPump { get; set; } = 2;
     public int CaptureTimeoutMilliseconds { get; set; } = 5000;
+    // World bodies outlive their operational Go actors after death. This is a
+    // separate resource budget, not a native population or lifetime rule.
+    public int CorpseCapacity { get; set; } = 128;
+    public int AutomaticBirthTimeoutMilliseconds { get; set; } = 60000;
 
     public GoZoneBackendHostPlan ReadPlan()
     {
@@ -31,7 +35,8 @@ public sealed class GoZoneBackendHostConfig
         if (NormalListenPort is < 1024 or > 65535 || ActorListenPort is < 1024 or > 65535 || NormalListenPort == ActorListenPort ||
             ActorEpoch is 0 or > long.MaxValue || StartupTimeoutMilliseconds is < 100 or > 60000 ||
             StopTimeoutMilliseconds is < 100 or > 60000 || CapturePeriodMilliseconds is < 50 or > 60000 ||
-            MaxActorsPerPump is < 1 or > 128 || CaptureTimeoutMilliseconds is < 1 or > 3600000)
+            MaxActorsPerPump is < 1 or > 128 || CaptureTimeoutMilliseconds is < 1 or > 3600000 ||
+            CorpseCapacity is < 1 or > 65536 || AutomaticBirthTimeoutMilliseconds is < 100 or > 3600000)
             throw new InvalidOperationException("Invalid Go host limits or listener endpoints");
         RequireFile(WorkerExecutable, WorkerSha256, 32 * 1024 * 1024);
         var data = RequireFile(RuntimeConfigPath, RuntimeConfigSha256, 128 * 1024);
@@ -60,12 +65,15 @@ public sealed class GoZoneBackendHostConfig
         var capacity = zone.GetProperty("capacity").GetInt32();
         var spawns = zone.GetProperty("expected_npc_spawns");
         if (owner is 0 or > int.MaxValue || spatial != owner || join != 0 || actorInstance != 0 || runtime != 0 ||
-            transform != 0 || spawnRoute != 0 || capacity is < 1 or > 128 || MaxActorsPerPump > capacity ||
+            transform != 0 || spawnRoute != 0 || capacity is < 1 or > 128 || MaxActorsPerPump > capacity || CorpseCapacity < capacity ||
             spawns.ValueKind != JsonValueKind.Array || spawns.GetArrayLength() < 1 || spawns.GetArrayLength() > capacity)
             throw new InvalidOperationException("Go host requires coherent explicit Main0 mapping and bounded initial NPC slots");
         var descriptors = spawns.EnumerateArray().Select(GoZoneBackendHostSpawn.Read).ToArray();
+        var deathRespawn = root.TryGetProperty("scene", out var scene) &&
+            scene.TryGetProperty("death_respawn", out var deathOption) && deathOption.GetBoolean();
         return new(new(owner, join), new(owner, join, runtime, transform, spatial, spawnRoute), capacity,
-            descriptors.Length, normal, actor) { InitialNpcSpawns = Array.AsReadOnly(descriptors) };
+            descriptors.Length, normal, actor) { InitialNpcSpawns = Array.AsReadOnly(descriptors), CorpseCapacity = CorpseCapacity,
+                DeathRespawn = deathRespawn };
     }
 
     private static byte[] RequireFile(string path, string expected, int maxBytes)
@@ -95,6 +103,8 @@ public sealed record GoZoneBackendHostPlan(GoZoneBackendKey Key, GoZoneBackendMa
 {
     // Immutable provisioning values, not another NPC/actor registry.
     public IReadOnlyList<GoZoneBackendHostSpawn> InitialNpcSpawns { get; init; } = Array.Empty<GoZoneBackendHostSpawn>();
+    public int CorpseCapacity { get; init; }
+    public bool DeathRespawn { get; init; }
 }
 
 public readonly record struct GoZoneBackendHostSpawn(uint SpawnerId, uint SpawnerType, byte Member,

@@ -83,6 +83,12 @@ type Step struct {
 	RetiredRef                   entity.GoActorRef
 	HasRetiredRef                bool
 	ActionActorRef               entity.GoActorRef
+	// Value-only lifecycle metadata is emitted even with Diagnostics disabled.
+	// Scheduling must not depend on an optional observer or rescan a later tick.
+	ObservedRef, BirthRef entity.GoActorRef
+	HasObservation        bool
+	RejectedBirthSlot     int
+	HasRejectedBirth      bool
 }
 
 // BirthCommitReceipt binds local control metadata to the exact matched request.
@@ -308,6 +314,7 @@ func (o *Owner) Handle(t Ticket, side Side, frame wire.Frame, now time.Duration)
 				return step, ErrOwner
 			}
 			o.release(found)
+			step.RejectedBirthSlot, step.HasRejectedBirth = found, true
 			step.Kind = "birth_rejected"
 			return step, nil
 		case 0x19:
@@ -393,6 +400,17 @@ func (o *Owner) Handle(t Ticket, side Side, frame wire.Frame, now time.Duration)
 		return step, nil
 	}
 	step.Actor, err = o.engine.Apply(frame, o.diagnostics)
+	if err == nil && frame.Opcode == wire.ActorObservationOpcode {
+		observation, decodeErr := wire.DecodeActorObservation(frame.Body)
+		if decodeErr != nil {
+			return step, decodeErr
+		}
+		current, present := o.engine.Lookup(observation.Actor.ID)
+		if !present {
+			return step, ErrOwner
+		}
+		step.ObservedRef, step.HasObservation = current.Ref, true
+	}
 	if err == nil && frame.Opcode == 7 {
 		delete(o.contexts, step.Actor.ReplyID())
 	}
@@ -470,6 +488,11 @@ func (o *Owner) snapshot(frame wire.Frame, normal bool) (step Step, err error) {
 		return step, ErrOwner
 	}
 	step.Birth = BirthCommitReceipt{Slot: index, Descriptor: descriptor, RequestSHA256: b.echo}
+	current, present := o.engine.Lookup(n.ID)
+	if !present {
+		return step, ErrOwner
+	}
+	step.BirthRef = current.Ref
 	step.HasBirth = true
 	o.release(index)
 	step.Kind = "birth_committed"

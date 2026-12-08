@@ -1275,7 +1275,8 @@ public partial class Npc : Unit
             if (LootingContainer != null && LootingContainer.Items.Count > 0)
                 delay += TimeSpan.FromSeconds(LootingContainer.LootDespawnExtensionTime);
             Despawn = DateTime.UtcNow.Add(delay);
-            ParentWorld.SpawnManager.AddDespawn(this);
+            if (WorldIntegration.TryHandleGoZoneNpcCorpse?.Invoke(this, Despawn, true) != true)
+                ParentWorld.SpawnManager.AddDespawn(this);
         }
     }
 
