@@ -482,3 +482,11 @@ inconsumido. Pasaron Go, tests World afectados y H5. El caller y finalizador
 nativos están acotados, con el enlace Lua→GoalParams aún abierto.
 [Evidencia y límites](ZoneGo/PROGRESS.md#incremento95-rangos-nativos-y-consulta-pura-de-cooldowns-2026-12-08).
 No se activa AI ni se acredita el proveedor completo, Leap o ahorro equivalente.
+
+## Incremento96: perfil original del caller (2026-12-08)
+
+La unión Lua→GoalParams→constructor del caller ya está demostrada y compilada
+en el catálogo compartido. El perfil aporta flags, conservando los guards de
+fase/target/pretest. [Evidencia y límites](ZoneGo/PROGRESS.md#incremento96-flags-del-caller-desde-el-lua-original-2026-12-08).
+Siguiente: hechos calificados de fase y pretest para conectar el selector;
+la IA, Leap y el coste funcional equivalente siguen pendientes.

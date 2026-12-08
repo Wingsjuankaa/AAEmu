@@ -3657,3 +3657,27 @@ No se activa AI ni se acepta Leap o ahorro funcional de RAM. Siguiente: cerrar
 el enlace Lua/caller y los hechos originales de pretest sin invocar Use como
 preview, después conectar el selector y la capacidad World ya aceptados.
 Se mantienen20 tareas y el objetivo global activo.
+
+## Incremento96: flags del caller desde el Lua original (2026-12-08)
+
+Cerrado PushGoal arg3→GoalParams+28→COPUseSkill. El primer fragmento de95
+no contenía la rama useskill; los tres fragmentos originales son contiguos.
+El lookup real resuelve useskill a36 y llega al constructor con los flags
+numéricos del Lua phase_base:1+2+4=7. Los bits0/2 y el argumento6 constante1
+producen las tres opciones del selector. La verificación cubre instrucciones
+y datos PE; no ejecuta DLL/Lua ni afirma RTTI ausente en CryAI.
+
+El catálogo compartido pasa a schema2 y conserva pipe/operación/blocking/flags
+y hashes Lua/CryAction/CryAI. Sólo Load con esa procedencia ofrece el perfil;
+un plan de definiciones no lo obtiene. El test confirma que esos flags no
+suministran una fase activa ni permiten ejecutar una habilidad. Otros perfiles,
+flags, fuentes o campos ausentes/null quedan rechazados. Pasaron8 tests Python,
+dos compilaciones idénticas del original y288 tests Go+vet/361 inputs.
+Se reutilizan H5 de95 y World de94, sin afirmar nuevas ejecuciones de éstos.
+
+Autor privado: `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-96/validation-author.v1.json`,
+SHA `a1e02baf75135c37f2e2293c57d0c096468ece095e36b8d962b42d157fcc2e17`. El predicado311588e4 consulta virtual38 del objeto unit+d78,
+luego phase.virtual8 y list.virtual8; corregida la descripción estructural
+anterior, sin atribuir semántica a esa última leaf. Siguen abiertos fase viva,
+pretest/geometry/cooldowns, atención del target, wire e integración y Leap.
+AI sigue desactivada; no se acredita ahorro funcional ni se completa el objetivo.

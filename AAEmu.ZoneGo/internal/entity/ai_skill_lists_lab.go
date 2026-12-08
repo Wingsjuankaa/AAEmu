@@ -51,9 +51,27 @@ type aiSequenceListLab struct {
 // All definition storage is private and copied once at compilation. Share this
 // pointer between lives; a cursor contains no slices, plan, provider or actor.
 type AISequencePlanLab struct {
-	lists      []aiSequenceListLab
-	templateID uint32
-	valid      bool
+	lists          []aiSequenceListLab
+	templateID     uint32
+	valid          bool
+	phaseBaseKnown bool
+	phaseBaseFlags uint32
+}
+
+type AISequenceCallerFlagsLab struct {
+	AllowBase, AllowNearest, AllowOtherTargets bool
+}
+
+// PhaseBaseCallerFlagsLab describes only the source-qualified phase_base pipe.
+// A definitions-only Compile plan has no caller provenance. The consumer must
+// still qualify live pipe/phase activation; this supplies no target, pretest,
+// active-phase result or authorization to execute a skill.
+func (p *AISequencePlanLab) PhaseBaseCallerFlagsLab() (AISequenceCallerFlagsLab, bool) {
+	if p == nil || !p.valid || !p.phaseBaseKnown {
+		return AISequenceCallerFlagsLab{}, false
+	}
+	// COPUseSkill bit0/bit2 feed Pick arguments4/5; argument6 is constant1.
+	return AISequenceCallerFlagsLab{p.phaseBaseFlags&1 != 0, p.phaseBaseFlags&4 != 0, true}, true
 }
 
 func CompileAISequencePlanLab(phase uint8, defs []AISequenceListDefinitionLab) (*AISequencePlanLab, error) {
@@ -95,7 +113,16 @@ func LoadAISequencePlanLab(data []byte) (*AISequencePlanLab, error) {
 		SchemaVersion int             `json:"schema_version"`
 		Scope         string          `json:"scope"`
 		Provenance    json.RawMessage `json:"provenance"`
-		Templates     []struct {
+		CallerProfile *struct {
+			Pipe         string  `json:"pipe"`
+			Operation    string  `json:"operation"`
+			Blocking     *bool   `json:"blocking"`
+			Flags        *uint32 `json:"flags"`
+			Lua          string  `json:"lua_sha256"`
+			ActionModule string  `json:"action_module_sha256"`
+			AIModule     string  `json:"ai_module_sha256"`
+		} `json:"caller_profile"`
+		Templates []struct {
 			TemplateID      uint32 `json:"template_id"`
 			AIFileID        uint32 `json:"ai_file_id"`
 			AIParamID       uint32 `json:"ai_param_id"`
@@ -118,8 +145,12 @@ func LoadAISequencePlanLab(data []byte) (*AISequencePlanLab, error) {
 	if err := dec.Decode(new(any)); err != io.EOF {
 		return nil, fmt.Errorf("AI catalog trailing data")
 	}
-	if d.SchemaVersion != 1 || len(d.Templates) != 1 || len(d.Parameters) != 1 {
+	if d.SchemaVersion != 2 || len(d.Templates) != 1 || len(d.Parameters) != 1 {
 		return nil, fmt.Errorf("AI catalog schema/cohort")
+	}
+	caller := d.CallerProfile
+	if caller == nil || caller.Pipe != "phase_base" || caller.Operation != "useskill" || caller.Blocking == nil || !*caller.Blocking || caller.Flags == nil || *caller.Flags != 7 || caller.Lua != "b589c94281edcdce77dbd6057f7d5f7d019878ed40e50c79c9cdcd65b6be908f" || caller.ActionModule != "a676fb8c6355f8225cde0590501ad169fc275c62170b15e29b0dffce2b27c05b" || caller.AIModule != "a740d58c6a3c851d84967e9513125c48b9326cbb70462ad1f57e6e60aadfe921" {
+		return nil, fmt.Errorf("AI phase_base caller provenance/profile")
 	}
 	t, p := d.Templates[0], d.Parameters[0]
 	if t.TemplateID != 8172 || t.AIFileID != 27 || t.AIParamID != 1087 || p.ID != 1087 || p.RawSHA256 != AISequenceRaw1087SHA256Lab || p.Phase == nil || p.PhaseOrigin != "original ai_file27 Lua default PHASE_TYPE_NONE" {
@@ -189,6 +220,8 @@ func LoadAISequencePlanLab(data []byte) (*AISequencePlanLab, error) {
 	plan, err := CompileAISequencePlanLab(*p.Phase, p.Lists)
 	if err == nil {
 		plan.templateID = 8172
+		plan.phaseBaseKnown = true
+		plan.phaseBaseFlags = *caller.Flags
 	}
 	return plan, err
 }

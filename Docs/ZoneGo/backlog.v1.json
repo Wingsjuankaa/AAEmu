@@ -891,7 +891,7 @@
   "updated": "2026-12-08",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 95,
+    "accepted_increment": 96,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -2084,6 +2084,25 @@
         "Qualified original range modifier producer, source/unit/skill requirements, global/own-tag counter semantics and current geometry provider",
         "Native target finalization is CryAI attention, not a World.SetTarget/aggro permission",
         "Wire/owner integration of qualified selector and explicit Go-authoritative Leap39552 movement"
+      ]
+    },
+    "ai_caller_profile_increment96": {
+      "accepted": "qualified_phase_base_caller_profile_only",
+      "author": "artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-96/validation-author.v1.json",
+      "author_SHA256": "a1e02baf75135c37f2e2293c57d0c096468ece095e36b8d962b42d157fcc2e17",
+      "behavior": "Original phase_base useskill flags7 through actual PushGoal -> GoalParams+28 -> COPUseSkill; shared catalog schema2 supplies caller profile only, live phase/target/pretest remain required.",
+      "Go_tests": 288,
+      "Go_inputs": 361,
+      "Python_tests": 8,
+      "definition_SHA256": "c04060143c2f80f316a0afc1034190efc3d84d08fd79c82bd168dc2a96c187f6",
+      "actual_AI_activated": false,
+      "full_goal_complete": false,
+      "functional_RAM_saving_measured": false,
+      "next_required_work": [
+        "Live AI-list phase/pipe activation and phase/list emptiness leaf",
+        "Qualified pure World pretest/own-tag/GCD and range modifier/geometry facts",
+        "CryAI attention/final target adapter and selected-skill wire/owner integration",
+        "Go-authoritative Leap39552 movement with geometry"
       ]
     }
   }

@@ -33,6 +33,10 @@ MAX_DEPTH = 8
 MAX_LISTS = 16
 MAX_SKILLS = 64
 MAX_OUTPUT_BYTES = 256 * 1024
+# Original phase_base useskill argument3, through verified PushGoal/GoalParams
+# and COPUseSkill constructor. This identifies a pipe profile, not its live
+# activation, phase predicate, target attention or Skill.Use permission.
+GOAL_PIPE_LUA_SHA256 = "b589c94281edcdce77dbd6057f7d5f7d019878ed40e50c79c9cdcd65b6be908f"
 NPC_QUERY = ("SELECT n.id,n.ai_file_id,n.npc_ai_param_id,a.name AS ai_file_name "
              "FROM npcs n LEFT JOIN ai_files a ON a.id=n.ai_file_id WHERE n.id=?")
 PARAM_QUERY = "SELECT id,ai_param FROM npc_ai_params WHERE id=?"
@@ -255,7 +259,11 @@ def _document(npcs: list[dict], parameters: list[dict]) -> dict:
     raw_sha = hashlib.sha256(raw.encode("utf-8")).hexdigest() if isinstance(raw, str) else None
     if raw_sha != RAW_SHA256:
         raise ValueError("Parameter1087 differs from the source-confirmed raw Lua definition")
-    return {"schema_version": 1, "scope": "qualified almighty_npc27/param1087 literal definitions; no AI execution",
+    return {"schema_version": 2, "scope": "qualified almighty_npc27/param1087 literal definitions and phase_base caller; no AI execution",
+            "caller_profile": {"pipe": "phase_base", "operation": "useskill", "blocking": True,
+                               "flags": 7, "lua_sha256": GOAL_PIPE_LUA_SHA256,
+                               "action_module_sha256": CONSTANTS_MODULE_SHA256,
+                               "ai_module_sha256": "a740d58c6a3c851d84967e9513125c48b9326cbb70462ad1f57e6e60aadfe921"},
             "provenance": {"source_role": "authoritative_full_r575", "source_sqlite_sha256": SOURCE_SHA256,
                            "source_sqlite_bytes": SOURCE_BYTES, "decoder_sha256": _sha(Path(__file__)),
                            "npc_query": NPC_QUERY, "npc_query_parameters": [8172],

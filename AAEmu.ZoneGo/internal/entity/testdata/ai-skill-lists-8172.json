@@ -1,4 +1,13 @@
 {
+  "caller_profile": {
+    "action_module_sha256": "a676fb8c6355f8225cde0590501ad169fc275c62170b15e29b0dffce2b27c05b",
+    "ai_module_sha256": "a740d58c6a3c851d84967e9513125c48b9326cbb70462ad1f57e6e60aadfe921",
+    "blocking": true,
+    "flags": 7,
+    "lua_sha256": "b589c94281edcdce77dbd6057f7d5f7d019878ed40e50c79c9cdcd65b6be908f",
+    "operation": "useskill",
+    "pipe": "phase_base"
+  },
   "parameters": [
     {
       "id": 1087,
@@ -104,7 +113,7 @@
   ],
   "provenance": {
     "constants_module_sha256": "a676fb8c6355f8225cde0590501ad169fc275c62170b15e29b0dffce2b27c05b",
-    "decoder_sha256": "43aed9ea3a29bcfd3f272f31df431274d4791d68ad509ff93908d9c38b75a0a9",
+    "decoder_sha256": "96721ab975eb02ddfd8a72aa5be4509c38b48d1d83baa3b56034a8432dd522e4",
     "lua_default_path": "game/scripts/ai/characters/x2/almighty_npc.lua",
     "lua_default_sha256": "0112202ae5b27b50b96382eadc057d830973a16738b62df8f83bd2dccf3105ab",
     "native_architecture": "x86-64",
@@ -127,8 +136,8 @@
     "source_sqlite_bytes": 552178688,
     "source_sqlite_sha256": "87531f4bf066904b4b82d0324c6a9c741de38df4fbf9fc95d0ba211287e3702f"
   },
-  "schema_version": 1,
-  "scope": "qualified almighty_npc27/param1087 literal definitions; no AI execution",
+  "schema_version": 2,
+  "scope": "qualified almighty_npc27/param1087 literal definitions and phase_base caller; no AI execution",
   "templates": [
     {
       "ai_file_id": 27,

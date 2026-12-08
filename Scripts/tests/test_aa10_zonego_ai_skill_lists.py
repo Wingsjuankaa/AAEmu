@@ -115,6 +115,12 @@ class AiSkillListsTests(unittest.TestCase):
         self.assertEqual(first["templates"][0]["ai_param_id"], first["parameters"][0]["id"])
         self.assertEqual(first["parameters"][0]["phase_change_type"], 0)
         self.assertEqual(first["provenance"]["lua_default_sha256"], compiler.DEFAULT_LUA_SHA256)
+        self.assertEqual(first["schema_version"], 2)
+        self.assertEqual(first["caller_profile"], {
+            "pipe": "phase_base", "operation": "useskill", "blocking": True, "flags": 7,
+            "lua_sha256": "b589c94281edcdce77dbd6057f7d5f7d019878ed40e50c79c9cdcd65b6be908f",
+            "action_module_sha256": compiler.CONSTANTS_MODULE_SHA256,
+            "ai_module_sha256": "a740d58c6a3c851d84967e9513125c48b9326cbb70462ad1f57e6e60aadfe921"})
         for npc, parameter in [({**NPC, "ai_file_id": 28}, param), ({**NPC, "id": 8173}, param),
                                (NPC, {**param, "ai_param": MINIMAL}), (NPC, {**param, "id": 1088})]:
             with self.subTest(npc=npc, parameter_id=parameter["id"]):

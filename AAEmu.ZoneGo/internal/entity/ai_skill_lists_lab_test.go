@@ -21,7 +21,7 @@ func aiSequencePlanFixtureLab(t *testing.T) (*AISequencePlanLab, []byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprintf("%x", sha256.Sum256(b)); got != "adaa710a8833d51d4dec0bf96018c0d25d30a6d769d9e675c6bd9a72541a279a" {
+	if got := fmt.Sprintf("%x", sha256.Sum256(b)); got != "c04060143c2f80f316a0afc1034190efc3d84d08fd79c82bd168dc2a96c187f6" {
 		t.Fatal("source fixture hash", got)
 	}
 	p, err := LoadAISequencePlanLab(b)
@@ -109,10 +109,44 @@ func TestAISequenceLabOriginalDTOAndSharedImmutablePlan(t *testing.T) {
 	}
 }
 
+func TestAISequenceLabCallerProfileDoesNotQualifyLivePhaseOrDefinitionsOnlyPlan(t *testing.T) {
+	p, _ := aiSequencePlanFixtureLab(t)
+	flags, known := p.PhaseBaseCallerFlagsLab()
+	if !known || flags != (AISequenceCallerFlagsLab{true, true, true}) {
+		t.Fatal("original phase_base caller", flags, known)
+	}
+	var missing *AISequencePlanLab
+	for _, absent := range []*AISequencePlanLab{missing, {}, {valid: true}} {
+		if got, ok := absent.PhaseBaseCallerFlagsLab(); ok || got != (AISequenceCallerFlagsLab{}) {
+			t.Fatal("caller provenance manufactured", got, ok)
+		}
+	}
+	c, facts := aiSequenceFactsFixtureLab(t, p)
+	facts.AllowBase, facts.AllowNearest, facts.AllowOtherTargets = flags.AllowBase, flags.AllowNearest, flags.AllowOtherTargets
+	facts.ActivePhaseKnown = false
+	got, err := PickAISequenceLab(p, c, facts, nil)
+	if !errors.Is(err, ErrAISequenceUnsupportedLab) || got.Cursor != c || got.SkillType != 0 || got.DrawsUsed != 0 {
+		t.Fatal("caller metadata supplied a live phase or use permission", got, err)
+	}
+}
+
 func TestAISequenceLabLoaderRejectsChangedSourceOrSemanticExtension(t *testing.T) {
 	_, b := aiSequencePlanFixtureLab(t)
 	for _, mutate := range []func(map[string]any){
-		func(d map[string]any) { d["schema_version"] = 2 },
+		func(d map[string]any) { d["schema_version"] = 1 },
+		func(d map[string]any) { delete(d, "caller_profile") },
+		func(d map[string]any) { d["caller_profile"] = nil },
+		func(d map[string]any) { d["caller_profile"].(map[string]any)["flags"] = 0 },
+		func(d map[string]any) { d["caller_profile"].(map[string]any)["flags"] = nil },
+		func(d map[string]any) { delete(d["caller_profile"].(map[string]any), "flags") },
+		func(d map[string]any) { d["caller_profile"].(map[string]any)["blocking"] = false },
+		func(d map[string]any) { d["caller_profile"].(map[string]any)["blocking"] = nil },
+		func(d map[string]any) { delete(d["caller_profile"].(map[string]any), "blocking") },
+		func(d map[string]any) { d["caller_profile"].(map[string]any)["pipe"] = "arbitrary" },
+		func(d map[string]any) { d["caller_profile"].(map[string]any)["operation"] = "flyuseskill" },
+		func(d map[string]any) { d["caller_profile"].(map[string]any)["lua_sha256"] = "wrong" },
+		func(d map[string]any) { d["caller_profile"].(map[string]any)["action_module_sha256"] = "wrong" },
+		func(d map[string]any) { d["caller_profile"].(map[string]any)["ai_module_sha256"] = "wrong" },
 		func(d map[string]any) { d["parameters"].([]any)[0].(map[string]any)["raw_sha256"] = "wrong" },
 		func(d map[string]any) { d["parameters"].([]any)[0].(map[string]any)["phase_change_type"] = 1 },
 		func(d map[string]any) { delete(d["parameters"].([]any)[0].(map[string]any), "phase_change_type") },
