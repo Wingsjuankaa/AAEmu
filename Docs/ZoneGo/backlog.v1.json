@@ -455,11 +455,12 @@
     "deployment": "Workers y pruebas en contenedores Linux. Laboratorio aislado y capacidades por perfil antes de canary; no exponer prototipos incompletos a jugadores.",
     "parallel_execution": {
       "authorized_at": "2026-12-06",
+      "decided_at": "2026-12-08",
       "coordinator": 1,
-      "maximum_auxiliary_agents": 3,
+      "maximum_auxiliary_agents": 1,
       "coordination_ref": "parallel-execution.v1.md",
-      "review": "Informe único tras una hora; medir resultados y no asumir una aceleración porcentual.",
-      "priority": "Aumentar puntos terminados, integrados y validados por hora; contar entregas aceptadas con alcance comparable, no tareas abiertas ni velocidad de una operación aislada."
+      "rule": "Principal continuo y auxiliar puntual sólo ante bloqueo concreto e independiente con aceleración clara. Reducir créditos: cerrar encargos actuales y dejar inactivos, sin encadenar tareas ni ocupar agentes. Conservar alcance, prioridad funcional y verificaciones esenciales; sin nueva fase/harness ni cambios de modelo/esfuerzo/cuota.",
+      "priority": "Aumentar puntos terminados, integrados y validados por unidad de tiempo, reutilizando evidencia vigente y evitando paralelismo permanente."
     },
     "threat_authority": {
       "decision_ref": "world-threat-authority.v1.md",
@@ -2050,6 +2051,20 @@
         ],
         "acceptance": "Preserve original Skill.Use/effects/chance/timers, separate use/application receipt from whole-family Drain, register descendants/Plot before scheduling, join cancel/retire with full-life fences and detach late task shells. Then close qualified eligibility/range/own-tag facts and actual caller flags, wire existing owner/loop, and demonstrate original selected lists in the same scene without excluding Plot/children/Leap."
       }
+    },
+    "world_skill_families_increment94": {
+      "accepted": "qualified_inprocess_World_capability_only",
+      "author": "artifacts/zonego/npc-minimal-integrated-scene/world-skill-families-94/validation-author.v1.json",
+      "author_SHA256": "7c83a0901750f0be88d7f3853af363d7e6ac35a2e288a098ec67fd963e717c58",
+      "behavior": "Four original roots20276/39547/39549/39552 with original child Uses/Plot, separate receipts and complete-family drain. Seven original canonical Characters on same NPC preserve percent damage/death. Actual pending Apply/Plot cancellation and EOF pending child pass; complete Basic scene regression passes.",
+      "TUnit_scoped_Skills_tests": 1851,
+      "TUnit_full_suite_claim": false,
+      "H5_current_product_all_cases": true,
+      "actual_AI_activated": false,
+      "Leap_movement_accepted": false,
+      "functional_RAM_saving_measured": false,
+      "full_goal_complete": false,
+      "next_required_work": "Qualified non-mutating eligibility/range/own-tag facts and original caller flags/phase/target finalizer, wire/owner integration of selected original lists, explicit Go movement authority/geometry for39552 Leap."
     }
   }
 }

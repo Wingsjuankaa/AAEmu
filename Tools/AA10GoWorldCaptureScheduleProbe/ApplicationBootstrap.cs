@@ -39,12 +39,15 @@ static class ApplicationBootstrap
     {
         Directory.CreateDirectory(output);
         var continuousCombat = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_CONTINUOUS_COMBAT") == "1";
+        var skillFamilies = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_SKILL_FAMILIES") == "1";
         var multiGuard = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_MULTI_GUARD") == "1";
         var repeatGuard = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REPEAT_GUARD") == "1";
         var deathRespawn = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_DEATH_RESPAWN") == "1";
         var corpseStop = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_CORPSE_STOP") == "1";
         var forcedRetireDeath = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_FORCED_RETIRE_DEATH") == "1";
         var liveRetireAuto = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_LIVE_RETIRE_AUTO") == "1";
+        if (skillFamilies && (continuousCombat || multiGuard || repeatGuard || deathRespawn || corpseStop || forcedRetireDeath || liveRetireAuto))
+            throw new ArgumentException("Skill-family controls require the existing single original canonical session");
         if (continuousCombat && (multiGuard || repeatGuard || deathRespawn || corpseStop || forcedRetireDeath || liveRetireAuto))
             throw new ArgumentException("Continuous combat requires the normal single canonical profile without lifecycle variants");
         if (liveRetireAuto && (!deathRespawn || corpseStop || forcedRetireDeath)) throw new ArgumentException("Live retirement/automatic birth requires deathRespawn and excludes corpse Stop/forced death controls");
@@ -72,6 +75,7 @@ static class ApplicationBootstrap
             ["scope"] = "actual World.Program -> Game.Program -> GameService, Linux isolated bootstrap",
             ["ApplicationStarted"] = false, ["passed"] = false, ["multi_guard"] = multiGuard, ["repeat_guard"] = repeatGuard, ["npc_death_respawn"] = deathRespawn, ["npc_corpse_stop"] = corpseStop, ["npc_forced_retire_death"] = forcedRetireDeath, ["npc_live_retire_auto"] = liveRetireAuto,
             ["continuous_combat_enabled"] = continuousCombat,
+            ["skill_families_control_enabled"] = skillFamilies,
             ["login_accepted"] = false, ["Character_provisioned"] = false,
             ["global_gameplay_readiness"] = false, ["functional_RAM_saving"] = false };
         Exception? primary = null;
@@ -154,7 +158,7 @@ static class ApplicationBootstrap
             // original data load already consumed116s in the combat run; using
             // its180s startup token also cut off a progressing original return.
             // Keep the75s per-phase journey guards and the unchanged host joins.
-            var consumerSeconds = deathRespawn ? 600 : repeatGuard ? 180 : 90;
+            var consumerSeconds = deathRespawn ? 600 : skillFamilies ? 300 : repeatGuard ? 180 : 90;
             using var consumer = new CancellationTokenSource(TimeSpan.FromSeconds(consumerSeconds));
             facts["canonical_consumer_timeout_seconds_after_ApplicationStarted"] = consumerSeconds;
             facts["startup_seconds"] = watch.Elapsed.TotalSeconds;
@@ -256,6 +260,14 @@ static class ApplicationBootstrap
             }
             facts["mobility_accepted_event"] = mobility.Clone();
             facts["mobility_has_separate_ACK_wire"] = false;
+            if (skillFamilies)
+            {
+                // These controls use real per-session H4 events and World
+                // receipts, not the Scene FSM transcript. Keep the observer's
+                // original bound; do not retain seven idle sessions of history.
+                await workerView.StopReadOnlyRingAsync().ConfigureAwait(false);
+                facts["skill_family_worker_observer_scope"] = "startup H4/mobility only; each canonical session separately stores its real Player H4 event; no full gameplay transcript";
+            }
             Save("original-host-observed-before-canonical-Character");
             facts["metrics_idle_window_seconds"] = 5;
             // Observe five idle seconds before Create/4C, consuming no LoggedOn immunity.
@@ -264,7 +276,9 @@ static class ApplicationBootstrap
             Save("metrics-Character-start");
             var repeatProgress = new Dictionary<string, object?> { ["passed"] = false, ["completed_sessions"] = 0 };
             if (repeatGuard) facts["repeated_guard_lifecycle_progress"] = repeatProgress;
-            var canonical = repeatGuard
+            var canonical = skillFamilies
+                ? await RunSkillFamilyCharactersAsync(output, game, backend, mainWorld!, birth, workerView, consumer.Token, check).ConfigureAwait(false)
+                : repeatGuard
                 ? await RunRepeatedGuardCharactersAsync(output, game, backend, mainWorld!, birth, workerView, consumer.Token, check, repeatProgress, deathRespawn, corpseStop, forcedRetireDeath, liveRetireAuto).ConfigureAwait(false)
                 : multiGuard
                 ? await RunMultiGuardCharactersAsync(output, game, backend, mainWorld!, births.ToArray(), workerView, consumer.Token, check).ConfigureAwait(false)
@@ -283,7 +297,8 @@ static class ApplicationBootstrap
             else Save("corpse-Stop-control-joined-with-World-still-live-before-SIGTERM");
             await workerView.StopReadOnlyRingAsync().ConfigureAwait(false);
             facts["worker_event_observer"] = new { read_only_original_ring = true, events = workerView.Events.Length,
-                no_ring_overrun = true, scope = corpseStop ? "through exact corpse claim/ReplicaRETIRE and canonical EOF, not B combat/return" : "bounded observations through canonical combat/return; not raw private TCP or worker EOF" };
+                no_ring_overrun = true, scope = skillFamilies ? "startup H4/mobility only; per-session canonical H4 events and World family receipts are separate evidence"
+                    : corpseStop ? "through exact corpse claim/ReplicaRETIRE and canonical EOF, not B combat/return" : "bounded observations through canonical combat/return; not raw private TCP or worker EOF" };
             facts["resource_snapshot_timing"] = corpseStop ? "after explicit Host Stop, before application SIGTERM" : "before application SIGTERM/Host Stop";
             facts["capture_before_stop"] = backend.CaptureSchedule.Summary;
             facts["worker_pid"] = backend.Worker.ProcessId;
@@ -362,6 +377,38 @@ static class ApplicationBootstrap
         }
         if (primary != null || cleanup.Count != 0)
             throw new AggregateException("Actual application bootstrap/cleanup failed", (primary == null ? cleanup : cleanup.Prepend(primary)));
+    }
+
+    // Original percent damage in these skills can kill even a fully loaded
+    // level55 Character. Fresh canonical sessions preserve the original damage
+    // and death rules while qualifying every root, rather than rewriting HP.
+    static async Task<Dictionary<string, object?>> RunSkillFamilyCharactersAsync(string output, Server game,
+        GoZoneBackendHost backend, WorldInstance world, GoZoneBackendHostBirth birth, HostedWorkerView view,
+        CancellationToken ct, Action<bool, string> check)
+    {
+        var sessions = new List<Dictionary<string, object?>>();
+        var cases = new[] { "20276", "39547", "39549", "39552", "cancel-apply", "cancel-plot", "EOF-child" };
+        for (var index = 0; index < cases.Length; index++)
+        {
+            Vector2 goal = default;
+            WorldMutationGate.Run(world, () => {
+                check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life,
+                    "all skill controls reuse one original NPC life");
+                goal = new(npc.Transform.World.Position.X + (cases[index] is "20276" or "cancel-plot" ? 14f : 2f),
+                    npc.Transform.World.Position.Y);
+            });
+            var spec = new CanonicalCharacterSession.Cohort(0, 0, 0x7f000001u + (uint)index, "Skillhero" + (char)('a' + index), goal,
+                "e82f208668867db2dd5f491943f8d003b93c3c8501c884bd687848923a9c1bca",
+                "ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b", false,
+                (_, _) => Task.CompletedTask, () => Task.CompletedTask, () => Task.CompletedTask, 0)
+                { SkillFamilyCase = cases[index] };
+            sessions.Add(await CanonicalCharacterSession.RunAsync(Path.Combine(output, "skill-" + cases[index]), game,
+                backend, world, birth, ct, check, view, "/guard-route.json", spec).ConfigureAwait(false));
+        }
+        return new() { ["passed"] = true, ["character_sessions"] = sessions,
+            ["skill_families_control"] = new { passed = true, all_four_original_templates = true,
+                real_EOF_joined = true, cases, independent_original_Characters = sessions.Count,
+                original_percent_damage_and_death_preserved = true, AI_selection_activated = false, Leap_movement_accepted = false } };
     }
 
     // A encounter1 completes, then canonical session2 retires active A and

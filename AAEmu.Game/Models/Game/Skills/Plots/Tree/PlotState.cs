@@ -33,8 +33,33 @@ public class PlotState(
     SkillCastTarget targetCaster,
     SkillObject skillObject,
     Skill skill,
-    ushort castTlId = 0)
+    ushort castTlId = 0,
+    IGameSkillPlotExecutionLease executionLease = null)
 {
+    internal IGameSkillPlotExecutionLease ExecutionLease { get; private set; } = executionLease;
+    private readonly bool _leasedExecution = executionLease != null;
+    private int _leasedEndStarted;
+    private int _leasedTimelineCompleted;
+
+    internal Task RunWorldAsync(Action action, bool cleanup = false)
+    {
+        if (ExecutionLease != null)
+            return ExecutionLease.RunWorldAsync(action, cleanup);
+        action();
+        return Task.CompletedTask;
+    }
+
+    internal bool PlotEndStarted => Volatile.Read(ref _leasedEndStarted) != 0;
+    internal bool TryBeginPlotEnd() => !_leasedExecution || Interlocked.CompareExchange(ref _leasedEndStarted, 1, 0) == 0;
+
+    internal void CompletePlotTimelineBranch()
+    {
+        if (!_leasedExecution || Interlocked.CompareExchange(ref _leasedTimelineCompleted, 1, 0) == 0)
+            ActiveSkill?.CompleteTimelineBranch(plot: true);
+    }
+
+    internal void DetachExecutionLease() => ExecutionLease = null;
+
     internal MechanicsSandboxExecution.Stamp SandboxExecutionStamp { get; } =
         skill?.SandboxExecutionStamp ?? MechanicsSandboxExecution.Capture(caster);
     private bool _cancellationRequest = false;
@@ -141,7 +166,7 @@ public class PlotState(
 
     public bool WasSelectedFromMoveOrigin(uint objId) => _selectedFromMoveOrigin.Contains(objId);
 
-    public bool CancellationRequested() => _cancellationRequest;
+    public bool CancellationRequested() => Volatile.Read(ref _cancellationRequest) || ExecutionLease?.IsCancellationRequested == true;
 
     public void MarkFired() => HasFired = true;
 
@@ -172,7 +197,11 @@ public class PlotState(
             ? PlotConditionRules.CastProgressPercent(CastWindowStartUtc, CastWindowMs, nowUtc)
             : null;
 
-    public bool RequestCancellation() => _cancellationRequest = true;
+    public bool RequestCancellation()
+    {
+        Volatile.Write(ref _cancellationRequest, true);
+        return true;
+    }
     public bool ChannelingFinishRequested() => _finishChanneling;
     public bool FinishChanneling() => _finishChanneling = true;
     public bool PermitChanneling() => _finishChanneling = false;

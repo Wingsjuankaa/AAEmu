@@ -48,6 +48,8 @@ public class PlotNode
 
     public void Execute(PlotState state, PlotTargetInfo targetInfo, CompressedGamePackets packets = null)
     {
+        if (state.ExecutionLease != null && state.CancellationRequested())
+            return; // Closing may run end cleanup, never another graph node.
         using var sandboxExecution = MechanicsSandboxExecution.EnterScheduled(state.Caster, state.SandboxExecutionStamp);
         if (!sandboxExecution.Allowed)
         {
@@ -72,6 +74,12 @@ public class PlotNode
             }
             catch (Exception e)
             {
+                if (state.ExecutionLease != null)
+                {
+                    if (e is not OperationCanceledException || !state.ExecutionLease.IsCancellationRequested)
+                        state.ExecutionLease.ReportFailure(e);
+                    throw;
+                }
                 state?.Caster?.SendPacket(new SCChatMessagePacket(Chat.ChatType.Notice, "Plot Effects Error - Check Logs"));
                 Logger.Error("[Plot Effects Error]: {0}\n{1}", e.Message, e.StackTrace);
             }
@@ -195,6 +203,12 @@ public class PlotNode
             }
             catch (Exception e)
             {
+                if (state.ExecutionLease != null)
+                {
+                    if (e is not OperationCanceledException || !state.ExecutionLease.IsCancellationRequested)
+                        state.ExecutionLease.ReportFailure(e);
+                    throw;
+                }
                 state?.Caster?.SendPacket(new SCChatMessagePacket(
                     Chat.ChatType.Notice,
                     "Post-plot action error - check logs"));

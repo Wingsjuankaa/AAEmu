@@ -20,40 +20,107 @@ public class Plot
     public PlotTree Tree { get; set; }
 
     public async Task RunAsync(BaseUnit caster, SkillCaster casterCaster, BaseUnit target, SkillCastTarget targetCaster,
-        SkillObject skillObject, Skill skill, ushort castTlId = 0)
+        SkillObject skillObject, Skill skill, ushort castTlId = 0, IGameSkillPlotExecutionLease executionLease = null)
     {
-        if (caster is not Unit casterUnit)
-            return;
-
-        PlotState state;
-        using (var sandboxExecution = MechanicsSandboxExecution.EnterScheduled(caster, skill.SandboxExecutionStamp))
+        PlotState state = null;
+        Exception failure = null;
+        try
         {
-            if (!sandboxExecution.Allowed)
-                return;
-            state = BindState(casterUnit, casterCaster, target, targetCaster, skillObject, skill, castTlId);
-        }
-        if (skill.Cancelled)
-            state.RequestCancellation();
-        if (PlotEndRules.ShouldEndWithoutTree(Tree))
-        {
-            if (PlotEndRules.OwnsSkillEnd(skill.Template?.PlotOnly ?? false, skill.ForcePlotGraphOnly, skill.PlayerAuthoredPlotCast))
-                PlotTree.EndPlotWithoutTree(state);
+            void Setup()
+            {
+                if (caster is not Unit casterUnit)
+                {
+                    if (executionLease != null)
+                        throw new InvalidOperationException("Leased plot requires its exact Unit caster");
+                    return;
+                }
+                using var sandboxExecution = MechanicsSandboxExecution.EnterScheduled(caster, skill.SandboxExecutionStamp);
+                if (!sandboxExecution.Allowed)
+                {
+                    if (executionLease != null)
+                        throw new InvalidOperationException("Leased plot lost its original sandbox admission");
+                    return;
+                }
+                state = BindState(casterUnit, casterCaster, target, targetCaster, skillObject, skill, castTlId, executionLease);
+            }
+            if (executionLease != null)
+                await executionLease.RunWorldAsync(Setup).ConfigureAwait(false);
             else
-                PlotTree.DropPlotState(state);
-        }
-        else
-            await Tree.ExecuteAsync(state);
+                Setup();
+            if (state == null)
+                return;
+            var runTree = false;
+            await state.RunWorldAsync(() =>
+            {
+                if (skill.Cancelled)
+                    state.RequestCancellation();
+                if (PlotEndRules.ShouldEndWithoutTree(Tree))
+                {
+                    if (PlotEndRules.OwnsSkillEnd(skill.Template?.PlotOnly ?? false, skill.ForcePlotGraphOnly, skill.PlayerAuthoredPlotCast))
+                        PlotTree.EndPlotWithoutTree(state);
+                    else
+                        PlotTree.DropPlotState(state);
+                }
+                else
+                    runTree = true;
+            }, cleanup: state.CancellationRequested()).ConfigureAwait(false);
+            if (runTree)
+                await Tree.ExecuteAsync(state).ConfigureAwait(false);
 
-        if (casterCaster is SkillItem skillItem && caster is Character player && skillItem.SkillSourceItem != null)
+            await state.RunWorldAsync(() =>
+            {
+                if (casterCaster is SkillItem skillItem && caster is Character player && skillItem.SkillSourceItem != null)
+                {
+                    if (!state.CancellationRequested())
+                        player.ItemUse(skillItem.SkillSourceItem);
+                    player.SendPacket(new SCItemTaskSuccessPacket(ItemTaskType.ItemUnlock, [], []));
+                }
+            }, cleanup: state.CancellationRequested()).ConfigureAwait(false);
+        }
+        catch (Exception error)
         {
-            if (!state.CancellationRequested())
-                player.ItemUse(skillItem.SkillSourceItem);
-            player.SendPacket(new SCItemTaskSuccessPacket(ItemTaskType.ItemUnlock, [], []));
+            if (executionLease == null)
+                throw;
+            failure = error;
+        }
+        finally
+        {
+            if (executionLease != null && state != null)
+                try
+                {
+                    await executionLease.RunWorldAsync(() =>
+                    {
+                        // Closing may win before the first graph/no-tree decision.
+                        // Preserve that original end owner rather than inventing
+                        // a graph-owned end for a cast-owned empty plot.
+                        if (!state.PlotEndStarted && PlotEndRules.ShouldEndWithoutTree(Tree))
+                        {
+                            if (PlotEndRules.OwnsSkillEnd(skill.Template?.PlotOnly ?? false, skill.ForcePlotGraphOnly, skill.PlayerAuthoredPlotCast))
+                                PlotTree.EndPlotWithoutTree(state);
+                            else
+                                PlotTree.DropPlotState(state);
+                        }
+                        PlotTree.FinishLeasedState(state);
+                        state.DetachExecutionLease();
+                    }, cleanup: true).ConfigureAwait(false);
+                }
+                catch (Exception cleanupFailure)
+                {
+                    failure = failure == null ? cleanupFailure :
+                        new AggregateException("Plot job and final cleanup failed", failure, cleanupFailure);
+                }
+        }
+        if (failure != null)
+        {
+            if (failure is not OperationCanceledException || !executionLease.IsCancellationRequested)
+                executionLease.ReportFailure(failure);
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
         }
     }
 
     internal static PlotState BindState(Unit casterUnit, SkillCaster casterCaster, BaseUnit target,
-        SkillCastTarget targetCaster, SkillObject skillObject, Skill skill, ushort castTlId = 0)
+        SkillCastTarget targetCaster, SkillObject skillObject, Skill skill, ushort castTlId = 0,
+        IGameSkillPlotExecutionLease executionLease = null)
     {
         // New cast-time or channel plot while the previous one is still on the bar: cancel so
         // anims / projectiles do not stack. Sport-fish holds replace each other immediately but
@@ -92,7 +159,7 @@ public class Plot
                 prev.RequestCancellation();
         }
 
-        var state = new PlotState(casterUnit, casterCaster, target, targetCaster, skillObject, skill, castTlId);
+        var state = new PlotState(casterUnit, casterCaster, target, targetCaster, skillObject, skill, castTlId, executionLease);
         if (!skill.IsBackgroundProc)
             casterUnit.ActivePlotState = state;
         skill.ActivePlotState = state;

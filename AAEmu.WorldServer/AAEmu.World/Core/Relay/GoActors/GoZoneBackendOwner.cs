@@ -27,6 +27,7 @@ public sealed partial class GoZoneBackendOwner
         internal GoWorldThreatLife SceneTarget;
         internal bool SceneTargetActive;
         internal GoSceneBasicSkillLease? SceneSkill;
+        internal readonly Dictionary<GoWorldSkillExecutionFamily, GoWorldThreatLife> SkillFamilies = [];
         internal CorpseWorldLease? Corpse;
         internal bool ForcedFullRetirement;
         internal Task? FullWorldRetirementTask;
@@ -153,16 +154,19 @@ public sealed partial class GoZoneBackendOwner
     {
         KickDeferredQueue();
         lock (_gate)
-            return Ticket.ActorAssignment.Profile == GoActorProfile.SceneV6 && _actionCompletion is { } action
-                ? DrainSceneOwnerAsync(this, _drained.Task, action.Task) : _drained.Task;
+            return Ticket.ActorAssignment.Profile == GoActorProfile.SceneV6
+                ? DrainSceneOwnerAsync(this, _drained.Task, _actionCompletion?.Task) : _drained.Task;
     }
-    private static async Task DrainSceneOwnerAsync(GoZoneBackendOwner? owner, Task queue, Task action)
+    private static async Task DrainSceneOwnerAsync(GoZoneBackendOwner? owner, Task queue, Task? action)
     {
         try
         {
             Exception? cleanup = null, actionError = null;
             try { await queue.ConfigureAwait(false); } catch (Exception e) { cleanup = e; }
-            try { await action.ConfigureAwait(false); } catch (Exception e) { actionError = e; }
+            if (action != null)
+                try { await action.ConfigureAwait(false); } catch (Exception e) { actionError = e; }
+            try { await owner!.DrainOriginalSkillFamiliesAsync().ConfigureAwait(false); }
+            catch (Exception e) { cleanup ??= e; }
             // Failure reserves revocation cleanup BEFORE publishing the action
             // terminal. Join that current queue too: the earlier queue may have
             // been empty while the original application was still pending.

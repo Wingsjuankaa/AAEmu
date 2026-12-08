@@ -10,12 +10,22 @@ Cada asignación debe identificar el paso que desbloquea, el bloqueo exacto y su
 
 ## Política de ejecución y antecedentes
 
-Autorización del usuario: 2026-12-06, durante la ejecución activa. Se conserva
+**Pauta vigente del usuario, 2026-12-08:** un agente principal continuo y, como
+máximo, un auxiliar puntual cuando un bloqueo concreto e independiente permita
+una aceleración clara. Reducir el consumo de créditos; no mantener tres
+auxiliares permanentes ni asignar trabajo para ocuparlos. Terminar y entregar
+las subtareas ya iniciadas sin perder cambios ni repetir investigación; después
+dejarlas inactivas, sin encadenar encargos automáticamente. No cambiar modelos,
+esfuerzo de razonamiento ni cuotas. Esta pauta conserva el objetivo completo,
+la prioridad funcional y las comprobaciones esenciales; no añade una fase,
+harness ni infraestructura.
+
+Antecedente de autorización del usuario: 2026-12-06. Se conserva
 íntegro el objetivo de reconstruir y validar las Zones en Go para Linux/Docker,
 con todas las fases, compatibilidad, mecánicas, arreglos propios, mediciones y
 criterios del roadmap y backlog. El paralelismo amplía la forma de trabajar.
 
-Un coordinador integra el resultado de hasta tres agentes auxiliares. Separar
+El coordinador integra el resultado del auxiliar puntual. Separar
 las tareas de investigación del binario, inventario de datos y pruebas, asignando
 archivos concretos a cada participante. El dueño de una herramienta con estado
 coordina su uso; no abrir escritores concurrentes sobre los índices Ghidra.
@@ -24,8 +34,9 @@ de su importación inicial. No ejecutar DLL retail ni copiar clientes/runtimes.
 
 Los agentes no hacen commits, pushes ni despliegues por separado. El coordinador
 revisa los cambios y evidencia, resuelve dependencias, valida el conjunto y
-publica sólo los archivos propios. Se preservan los 58 archivos ajenos y el
-CI remoto permanece deshabilitado conforme a la preferencia del usuario.
+publica sólo los archivos propios. Se preservan los 59 archivos ajenos y los
+workflows de CI disparados por `rama_10` permanecen deshabilitados conforme a la
+preferencia del usuario.
 
 Cada trabajo usa contenedores Linux acotados. Ajustar concurrencia si las tareas
 presionan CPU, RAM o discos; compartir datos de sólo lectura y evitar copias

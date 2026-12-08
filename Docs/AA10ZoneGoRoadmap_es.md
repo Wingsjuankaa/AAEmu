@@ -456,7 +456,20 @@ pesos, avance/espera/reset, nearest y fallback condicionado por el caller.
 Implementado en Go sobre definiciones privadas compartidas y un cursor de valor
 por vida; el compilador literal obtiene ambas listas de la SQLite original sin
 ejecutar Lua. [Evidencia y límites](ZoneGo/PROGRESS.md#incremento93-núcleo-de-selección-ai-y-datos-originales-compartidos-2026-12-08).
-La IA de listas **no está activada**. El recorrido integrado vigente sigue siendo92.
-Antes de conectarla se cerrarán los hechos de validación World y la ejecución
-original con hijos/Plot/controladores, conservando sus tiempos y el cierre por vida;
-no se seleccionará una habilidad más fácil para omitir esas dependencias.
+La IA de listas **no está activada**. El recorrido integrado vigente en93 sigue
+siendo92. Antes de conectarla se cerrarán los hechos de validación World y la
+ejecución original con hijos/Plot/controladores, conservando sus tiempos y el
+cierre por vida; no se seleccionará una habilidad más fácil para omitirlos.
+
+## Incremento94: ejecución World de habilidades hijas y Plot (2026-12-08)
+
+Las cuatro habilidades originales de1087 ya tienen una capacidad opt-in de
+ejecución World con sus hijos, Plot y tiempos originales. Se separan aceptación
+de Use, aplicación y finalización de toda la familia. Pasaron siete sesiones
+canónicas con muerte porcentual real y cancelación de aplicación, Plot e hijo
+pendientes; el cierre une las tareas antes de retirar las vidas. También pasó
+la regresión completa de persecución, dos impactos, EOF/SQL y retorno.
+
+El selector Go todavía no llama esta capacidad: faltan hechos de validación
+calificados, caller/target nativos y autoridad Go para el Leap de39552.
+[Evidencia y límites](ZoneGo/PROGRESS.md#incremento94-familias-de-ejecución-world-y-cierre-original-2026-12-08).

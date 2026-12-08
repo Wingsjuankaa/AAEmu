@@ -33,7 +33,7 @@ public sealed partial class GoZoneBackendOwner
                 lock (_gate) ValidateAdmittedActionBirthLocked(birth, request);
                 var npc = birth.Npc!; ValidateActionUnit(birth, npc);
                 if (!TryPrepareBasicPair(birth, npc, request, out var player, out var playerLife, out var template)) return;
-                lock (_gate) if (birth.SceneSkill != null) return;
+                lock (_gate) if (birth.SceneSkill != null || birth.SkillFamilies.Keys.Any(f => !f.ApplicationReceipt.IsCompleted)) return;
                 target = SceneLife(playerLife);
                 var created = new GoSceneBasicSkillLease(npc, player, _reservation.DispatchWorld,
                     () => ValidateBasicPairOnWorld(birth, npc, player, playerLife, template), _stop.Token);
@@ -151,6 +151,9 @@ public sealed partial class GoZoneBackendOwner
     }
     private async Task CancelSceneSkillAsync(Birth birth)
     {
+        // Families include delayed child Uses and companion Plot tasks. Join
+        // them even when this birth has no legacy Basic application in flight.
+        await CancelOriginalSkillFamiliesAsync(birth).ConfigureAwait(false);
         GoSceneBasicSkillLease? lease; lock (_gate) lease = birth.SceneSkill;
         if (lease == null) return;
         var outcome = await lease.CancelAndDrainAsync().ConfigureAwait(false);
@@ -159,13 +162,21 @@ public sealed partial class GoZoneBackendOwner
     }
     private async Task CancelSceneSkillsForTargetAsync(GoWorldThreatLife target)
     {
-        Birth[] affected; lock (_gate) affected = _births.Values.Where(b => b.SceneTarget == target && b.SceneSkill != null).ToArray();
-        try { foreach (var birth in affected) await CancelSceneSkillAsync(birth).ConfigureAwait(false); }
+        Birth[] affected; lock (_gate) affected = _births.Values.Where(b =>
+            b.SceneTarget == target && b.SceneSkill != null || b.SkillFamilies.Values.Contains(target)).ToArray();
+        try
+        {
+            foreach (var birth in affected)
+            {
+                await CancelOriginalSkillFamiliesAsync(birth, target).ConfigureAwait(false);
+                if (birth.SceneTarget == target) await CancelSceneSkillAsync(birth).ConfigureAwait(false);
+            }
+        }
         finally { Array.Clear(affected); }
     }
     private async Task CancelAllSceneSkillsAsync()
     {
-        Birth[] births; lock (_gate) births = _births.Values.Where(b => b.SceneSkill != null).ToArray();
+        Birth[] births; lock (_gate) births = _births.Values.Where(b => b.SceneSkill != null || b.SkillFamilies.Count != 0).ToArray();
         var errors = new List<Exception>();
         foreach (var birth in births)
             try { await CancelSceneSkillAsync(birth).ConfigureAwait(false); }

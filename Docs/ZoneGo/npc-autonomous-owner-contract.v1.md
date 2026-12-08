@@ -778,3 +778,25 @@ nativo con remaining>0 sin cerrar su contrato. El controlador de39552 sigue
 fuera de la aceptación: World lo omite en ZoneMirror y Go aún no acredita ese
 movimiento. Se conservan efectos, chance y temporizadores originales, sin optar
 por una skill más sencilla para eludir hijos, Plot o Leap.
+
+### Familias de ejecución World, incremento94
+
+`IGameSkillExecutionLease` reserva un nodo por Skill antes del Schedule original
+de sus hijos. El grupo reserva y une también el Task real de cada Plot; sus
+tramos síncronos usan el mismo World y sus esperas quedan fuera del gate. Use y
+aplicación tienen receipts propios; Drain incluye todos los descendientes y
+los cierres de scheduling. El owner los une al retirar NPC, Player o conexión.
+No se espera ese Drain para decidir el avance del cursor AI.
+
+Una tarea hija liberada conserva su marca opt-in y queda inerte ante callbacks
+tardíos. El Plot completa su rama de timeline tras unir su Task, incluso si la
+cancelación impidió crear PlotState; completar antes reciclaría un ID todavía
+usado y omitirlo retendría al actor. La limpieza comprueba referencias y vidas
+en los bindings locales conservados: perder readiness de transporte no impide
+cerrar antes del unlink. Un fallo propaga el cierre y no certifica éxito.
+
+Aceptado para20276/Plot687,39547→39548,39549→39550→39551 y aplicación39552,
+con originales casting0/channel0 y sin grafos de canal. No se amplía el wire
+Basic2 ni se activa AI. Se preserva CanCreateController: el movimiento Leap no
+queda aceptado. El perfil de cancelación de canales requiere otra clausura.
+[Pruebas y alcance](PROGRESS.md#incremento94-familias-de-ejecución-world-y-cierre-original-2026-12-08).

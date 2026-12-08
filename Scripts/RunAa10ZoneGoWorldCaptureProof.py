@@ -519,6 +519,7 @@ def main():
     parser.add_argument('--npc-forced-retire-death', action='store_true')
     parser.add_argument('--npc-live-retire-auto', action='store_true')
     parser.add_argument('--continuous-combat', action='store_true')
+    parser.add_argument('--skill-families', action='store_true')
     parser.add_argument('--second-route-witness', type=Path)
     parser.add_argument('--second-route-sha256')
     parser.add_argument('--second-nav-root', type=Path)
@@ -532,6 +533,7 @@ def main():
     args = parser.parse_args()
     assert not args.application_bootstrap or args.mode == 'guard-main-world'
     assert not (args.multi_guard and args.repeat_guard)
+    assert not args.skill_families or (args.application_bootstrap_only and args.application_bootstrap and args.mode == 'guard-main-world' and not any((args.continuous_combat, args.multi_guard, args.repeat_guard, args.npc_death_respawn)))
     assert not args.continuous_combat or (args.application_bootstrap_only and args.application_bootstrap and args.mode == 'guard-main-world' and not args.multi_guard and not args.repeat_guard and not args.npc_death_respawn)
     assert not args.npc_live_retire_auto or (args.npc_death_respawn and not args.npc_forced_retire_death and not args.npc_corpse_stop)
     assert not args.npc_forced_retire_death or (args.npc_death_respawn and not args.npc_corpse_stop)
@@ -830,6 +832,11 @@ def main():
         runtime = read(runtime_source)
         runtime['normal_endpoint'] = '127.0.0.1:38410'
         runtime['actor_endpoint'] = '127.0.0.1:38412'
+        if args.skill_families:
+            # The existing optional Scene configuration is absent for this
+            # execution/lifecycle control. H4, original World and Game TCP stay
+            # live; no autonomous Basic/AI journey is claimed for this run.
+            runtime.pop('scene')
         if args.multi_guard:
             assert len(runtime['zones']) == 1 and runtime['zones'][0]['capacity'] == 2
             runtime['zones'][0]['capacity'] = 4
@@ -1108,6 +1115,9 @@ cat /out/application-bootstrap/run.log
         if args.continuous_combat:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 dotnet',
                 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_CONTINUOUS_COMBAT=1 dotnet')
+        if args.skill_families:
+            bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 dotnet',
+                'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_SKILL_FAMILIES=1 dotnet')
         if args.repeat_guard:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 dotnet',
                 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_REPEAT_GUARD=1 dotnet')
@@ -1380,6 +1390,12 @@ cat /out/application-bootstrap/run.log
                 proof['routing_scope'] = 'One actual MainWorld0 and existing owner179 using the installed original Program relay callbacks and existing configured static source; no mixed Native/Go routing or global physics acceptance.'
                 canonical_path = run / 'application-bootstrap/canonical-character-session.json'
                 canonical = (app.get('canonical_character') if app else None) or (read(canonical_path) if canonical_path.is_file() else {})
+                if args.skill_families:
+                    control = canonical.get('skill_families_control') or {}
+                    proof['skill_families_control'] = control
+                    proof['skill_families_accepted'] = bool(control.get('passed') and control.get('all_four_original_templates') and control.get('real_EOF_joined'))
+                    proof['passed'] = proof['passed'] and proof['skill_families_accepted']
+                    proof['scope'] = 'Actual Program/GameService/Main0, original canonical Character level55/TCP, four original World skill families, original child/Plot schedulers and cancellation/EOF joins. Existing optional Scene omitted; explicit typed SetTarget control, no autonomous AI/chase/return, Leap movement or functional RAM acceptance. Existing92 integrated journey remains separate evidence.'
                 if args.continuous_combat:
                     control = canonical.get('continuous_combat') or {}
                     proof['continuous_combat_control'] = control
@@ -1419,11 +1435,11 @@ cat /out/application-bootstrap/run.log
                 proof['canonical_CharacterSelect_leave80_reexecuted'] = False
                 log_path = run / 'application-bootstrap/run.log'
                 log = log_path.read_text(encoding='utf-8', errors='replace') if log_path.is_file() else ''
-                canonical_sessions = canonical.get('character_sessions', []) if args.multi_guard or args.repeat_guard else [canonical]
+                canonical_sessions = canonical.get('character_sessions', []) if args.multi_guard or args.repeat_guard or args.skill_families else [canonical]
                 # A failed application can stop before publishing the aggregate.
                 # Preserve that terminal/primary and missing evidence in proof,
                 # rather than raising an unrelated post-run count assertion.
-                canonical_session_count_valid = len(canonical_sessions) == (2 if args.multi_guard or args.repeat_guard else 1)
+                canonical_session_count_valid = len(canonical_sessions) == (7 if args.skill_families else 2 if args.multi_guard or args.repeat_guard else 1)
                 proof['canonical_session_count_valid'] = canonical_session_count_valid
                 proof['canonical_application_primary_error'] = app.get('primary_error') if app else None
                 tail_logs = []
@@ -1451,12 +1467,12 @@ cat /out/application-bootstrap/run.log
                     tail_log['passed'] = (tail_log['ordered'] and not dispatch_errors and not entry_errors and
                         bool(tail_log['Notify_tail_sequence']) and bool(tail_log['Completed_CraftOrder_tail_sequence']))
                     tail_logs.append(tail_log)
-                proof['canonical_handler_tail_log_validation'] = tail_logs if args.multi_guard or args.repeat_guard else tail_logs[0]
+                proof['canonical_handler_tail_log_validation'] = tail_logs if args.multi_guard or args.repeat_guard or args.skill_families else tail_logs[0]
                 proof['multi_guard'] = args.multi_guard
                 proof['repeat_guard'] = args.repeat_guard
-                proof['canonical_character_sessions'] = canonical_sessions if args.multi_guard or args.repeat_guard else None
+                proof['canonical_character_sessions'] = canonical_sessions if args.multi_guard or args.repeat_guard or args.skill_families else None
                 proof['passed'] = (proof['passed'] and bool(canonical.get('passed')) and canonical_session_count_valid and bool(tail_logs) and
-                    all(t['passed'] for t in tail_logs) and all(bool(s.get('passed')) and bool(s.get('combat_journey', {}).get('passed')) for s in canonical_sessions))
+                    all(t['passed'] for t in tail_logs) and all(bool(s.get('passed')) and bool(s.get('skill_families_control' if args.skill_families else 'combat_journey', {}).get('passed')) for s in canonical_sessions))
     save(run / 'proof.json', proof)
     if proof['passed']:
         save(OUT / ((args.mode + '-proof-latest.json') if args.mode else ('supplement-proof-latest.json' if args.supplement else 'proof-latest.json')), proof)

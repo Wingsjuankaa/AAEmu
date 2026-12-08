@@ -3571,3 +3571,56 @@ Corrección de inventario histórico: np_skills19916→40917 usa condición1=in_
 según enum original, no InCombat; es otra ruta y no parte de las listas1087.
 No afecta los impactos de92 ni habilita una skill adicional en este incremento.
 Se conservan20 tareas y el objetivo global activo.
+
+## Incremento94: familias de ejecución World y cierre original (2026-12-08)
+
+Las cuatro habilidades originales de1087 se ejecutaron sobre el NPC8172 del
+Main0 real y Characters creados/cargados mediante el flujo canónico Game TCP.
+20276 ejecutó su Plot687;39547 ejecutó39548;39549 ejecutó39550 y39551;
+39552 ejecutó su aplicación original. Las reservas preceden al Schedule/Task.Run
+originales, los efectos y RNG conservan su camino, y las secciones síncronas
+entran por World. Use, aplicación y Drain de toda la familia son fronteras
+distintas. El cierre espera scheduling, callbacks y Tasks reales fuera de gates.
+
+Los datos11271–11276 declaran daño porcentual, incluyendo hijos de100%.
+Se usaron siete Characters originales independientes sobre una misma vida NPC,
+con HP, muertes, chance y cooldowns originales. No se elevó HP ni se alteraron
+buffs, RNG, delays, TriggerTime o ZoneMirror. Los controles cancelaron una
+aplicación39547 aún pendiente y un Plot20276 pendiente; EOF se unió mientras
+39549 ya había aplicado y mantenía un hijo registrado. En todos quedaron cero
+nodos/Plots/callbacks/schedules, sin errores. Las tareas liberadas no vuelven al
+camino legacy; el timeline del Plot se completa tras unir el Task, aun sin
+PlotState. Dos tests cubren esa liberación y los callbacks tardíos del hijo.
+
+El mismo probe existente inicia World.Program/GameService, Main0/owner179 y
+el host Go. Para estos controles omite la opción Scene ya existente y usa un
+SetTarget tipado explícito: no acredita selección AI ni persecución. Guarda los
+H4 reales por sesión y sólo observa el transcript de arranque, con50 eventos;
+retener siete sesiones excedió el límite anterior del observador. El cierre
+positivo termina por SIGTERM: worker exit0, capture2318/2318 sin timeouts,
+owner/leases vacíos, cinco hooks restaurados e índice World vacío. Persisten los
+12 objetos housing conocidos al disponer World: no se afirma cero objetos.
+
+La regresión independiente volvió a demostrar la escena completa: mismo Player
+vivo/TCP, HP10758→9551 y9553→8334 en dos Basic originales, EOF/SQL y retorno
+del NPC. Los12 inputs de producción coinciden con el control final; después
+sólo cambió el branch opt-in del observador del Tool. Se reutilizan geometría
+calificada y Go286+vet/359 inputs idénticos de93, sin reconstruir el ELF ni
+presentarlos como ejecución del selector. Pasaron1851 tests de habilidades en
+el proyecto TUnit existente y todos los casos H5 del producto final. La
+compilación de toda la suite agotó3GiB: se conserva ese fallo y se acota la
+proyección de tests; no se afirma ejecución de la suite completa.
+
+Autor privado: `artifacts/zonego/npc-minimal-integrated-scene/world-skill-families-94/validation-author.v1.json`,
+SHA `7c83a0901750f0be88d7f3853af363d7e6ac35a2e288a098ec67fd963e717c58`.
+Controles: `world-capture-schedule-probe/run-20261208T230721845490Z`;
+regresión: `run-20261208T230039806710Z`; H5: `zone-actions-probe/run-20261208T230511235588Z`.
+Se preservan59 archivos ajenos y los workflows disparados por rama_10 siguen
+deshabilitados. Rige principal continuo y máximo un auxiliar puntual; los tres
+encargos anteriores finalizaron y quedaron inactivos.
+
+**Frontera abierta:** proveedor de validación/rango/own-tag sin usar Use como
+preview, flags/arranque/finalizador nativos, wire e integración del selector y
+movimiento de39552 con autoridad Go y geometría. Esto es una capacidad World
+opt-in; no acredita AI completa, canales, Leap, ZoneLoaded, física global ni
+ahorro funcional equivalente de RAM. Se conservan20 tareas y el objetivo activo.

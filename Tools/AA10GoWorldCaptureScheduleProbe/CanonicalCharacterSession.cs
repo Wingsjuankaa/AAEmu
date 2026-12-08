@@ -45,6 +45,7 @@ static class CanonicalCharacterSession
         internal int ExpectedAccessLevel { get; init; }
         internal bool ForcedRetireDeath { get; init; }
         internal bool LiveRetireAutomatic { get; init; }
+        internal string? SkillFamilyCase { get; init; }
         internal Func<Character, GoWorldDirectLifeHandle, Func<ushort, PacketStream, Task<long>>, Func<Task>, Task<Dictionary<string, object?>>>? ActiveTargetControlWithInput { get; init; }
     }
 
@@ -56,7 +57,8 @@ static class CanonicalCharacterSession
         var accountId = cohort?.AccountId ?? AccountId;
         var characterName = cohort?.CharacterName ?? "Probehero";
         var expectedAccess = cohort?.ExpectedAccessLevel ?? 0;
-        var requestedLevel = (byte)(continuousCombat ? 55 : 1);
+        var skillFamilies = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_SKILL_FAMILIES") == "1";
+        var requestedLevel = (byte)(continuousCombat || skillFamilies ? 55 : 1);
         if (continuousCombat && (cohort != null || view == null)) throw new ArgumentException("Continuous combat requires the single normal hosted journey", nameof(continuousCombat));
         if (expectedAccess is not (0 or 50)) throw new ArgumentException("Canonical fixture access must be explicit ordinary0 or GM50", nameof(cohort));
         if (cohort != null && (view == null || cohort.Slot is < 0 or > 1 || cohort.EntryOrder is < 0 or > 1 || accountId == 0))
@@ -241,7 +243,7 @@ static class CanonicalCharacterSession
             actualConnection.AccountId = accountId; actualConnection.State = GameState.Lobby;
             StreamManager.Instance.AddToken(accountId, actualConnection.Id);
             AccountManager.Instance.Add(actualConnection);
-            if (cohort != null || continuousCombat) keepAlive = RunKeepAlive();
+            if (cohort != null || continuousCombat || skillFamilies) keepAlive = RunKeepAlive();
             var account = AccountManager.Instance.GetAccountDetails(accountId);
             facts["preauthentication"] = new { AccountId = accountId, actual_SessionId = actualSession!.SessionId, encryption_active = actualConnection.EncryptionActive,
                 original_AccountManager_Add = true, original_GetAccountDetails = true, account.AccessLevel, original_Stream_AddToken = true, login_or_RSA = false };
@@ -256,8 +258,8 @@ static class CanonicalCharacterSession
                 "original seed has its declared config-derived access and remains unindexed with no Tool ObjectId assignment");
             var acquisition = ReadAcquisition(backend, birth, world, check);
             WorldMutationGate.Run(world, () => {
-                var x = cohort?.Goal.X ?? (view == null ? acquisition.Home.X + 64f : 15723.26171875f);
-                var y = cohort?.Goal.Y ?? (view == null ? acquisition.Home.Y : 15086.3916015625f);
+                var x = cohort?.Goal.X ?? (skillFamilies ? acquisition.Home.X + 14f : view == null ? acquisition.Home.X + 64f : 15723.26171875f);
+                var y = cohort?.Goal.Y ?? (skillFamilies || view == null ? acquisition.Home.Y : 15086.3916015625f);
                 var z = world.Template.GetHeight(x, y);
                 check(float.IsFinite(z) && z != 0 && WorldManager.Instance.GetZoneId(world.Template, x, y) == 179,
                     "canonical seed uses finite original World height and actual zone179 at the declared test offset");
@@ -265,7 +267,7 @@ static class CanonicalCharacterSession
                 if (view == null)
                     check(squared > MathF.Max(acquisition.Base * acquisition.Base, acquisition.Effective * acquisition.Effective),
                         "canonical seed is outside both original and fresh effective NPC acquisition ranges");
-                else
+                else if (!skillFamilies)
                     check(squared <= MathF.Min(acquisition.Base * acquisition.Base, acquisition.Effective * acquisition.Effective),
                         "canonical combat seed uses the admitted Goal inside the actual original NPC acquisition ranges");
                 seed.Transform.ApplyWorldSpawnPosition(new WorldSpawnPosition { WorldId = 0, ZoneId = 179, X = x, Y = y, Z = z, Yaw = 0 });
@@ -350,7 +352,7 @@ static class CanonicalCharacterSession
                     await Wait(() => { lock (frameGate) return keepAliveEvidence.Count > 0; }).ConfigureAwait(false);
                 }
                 await StopKeepAlive().ConfigureAwait(false);
-                check(cohort == null && !continuousCombat || keepAliveEvidence.Count > 0,
+                check(cohort == null && !continuousCombat && !skillFamilies || keepAliveEvidence.Count > 0,
                     "each configured canonical connection has an observed original Ping/Pong before its intentional EOF");
                 loginBeforeEOF = ReadAccountLoginUtc(accountId); eofUtc = DateTime.UtcNow;
                 intentionalEOF = true; client.Close();
@@ -360,6 +362,16 @@ static class CanonicalCharacterSession
             }
             if (view != null)
             {
+                if (skillFamilies)
+                {
+                    facts["scope"] = "actual canonical Game TCP and original World skill families; Scene FSM omitted by existing optional config, explicit typed target stimulus, no AI/chase/return or Leap movement acceptance";
+                    facts["skill_families_control"] = await Probe.RunCanonicalSkillFamiliesAsync(output, backend, world,
+                        birth, selected, playerLife, cohort?.SkillFamilyCase ?? throw new InvalidOperationException("Skill-family case missing"),
+                        CloseAndJoinEOF, ct, check).ConfigureAwait(false);
+                    check(eofJoined, "skill-family control joins actual canonical EOF before common persistence checks");
+                }
+                else
+                {
                 facts["scope"] = cohort?.ActiveTargetControlWithInput != null
                     ? "actual canonical entry, original GM death/ReplicaRETIRE and EOF Stop control; no B combat/return, no login/RSA"
                     : "actual application canonical Character entry and original CS/obstacle/Basic combat/EOF/return; provisioned preauthenticated TCP, no login/RSA";
@@ -369,6 +381,7 @@ static class CanonicalCharacterSession
                     "configured canonical journey or explicit control joins real EOF before common SQL/session lifecycle checks");
                 facts["combat_journey"] = combat;
                 if (continuousCombat) facts["continuous_combat"] = combat["continuous_combat"];
+                }
             }
             else
             {

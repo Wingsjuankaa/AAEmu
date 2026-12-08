@@ -53,9 +53,23 @@ public class Skill
     public IGameSkillApplicationLease GameApplicationLease { get; init; }
     private int _gameApplicationUseClaimed;
 
-    private bool IsGameApplicationProfile() => Template is
-        { Id: 2, CastingTime: 0, ChannelingTime: 0, Plot: null, PlotOnly: false, UseAnimTime: true } &&
-        Id == 2 && !ForcePlotGraphOnly && !PlayerAuthoredPlotCast;
+    private bool IsGameApplicationProfile() => GameApplicationLease is IGameSkillExecutionLease execution
+        ? execution.AcceptsOriginalSkill(this)
+        : Template is
+            { Id: 2, CastingTime: 0, ChannelingTime: 0, Plot: null, PlotOnly: false, UseAnimTime: true } &&
+          Id == 2 && !ForcePlotGraphOnly && !PlayerAuthoredPlotCast;
+
+    private void ScheduleOriginalPlot(BaseUnit caster, SkillCaster casterCaster, BaseUnit target,
+        SkillCastTarget targetCaster, SkillObject skillObject, ushort castTlId = 0)
+    {
+        if (GameApplicationLease is IGameSkillExecutionLease execution)
+            execution.SchedulePlot(plotExecution => Template.Plot.RunAsync(
+                caster, casterCaster, target, targetCaster, skillObject, this, castTlId, plotExecution),
+                () => CompleteTimelineBranch(plot: true));
+        else
+            _ = Task.Run(() => Template.Plot.RunAsync(
+                caster, casterCaster, target, targetCaster, skillObject, this, castTlId));
+    }
 
     private PlotState _activePlotState;
 
@@ -834,7 +848,7 @@ public class Skill
                 // family) already drive the cast bar from SCPlotEvent. SkillStarted with a
                 // 1 s RealCastTime locks the whole hotbar, and plot-only never EndSkill's, so
                 // hold-to-repeat dies on the first press.
-                Task.Run(() => Template.Plot.RunAsync(caster, casterCaster, target, targetCaster, skillObject, this, plotTlId));
+                ScheduleOriginalPlot(caster, casterCaster, target, targetCaster, skillObject, plotTlId);
                 return SkillResult.Success;
             }
 
@@ -894,7 +908,7 @@ public class Skill
         {
             BeginPlotLifetime(hasNormalExecution: true);
             RelayZoneSkillStartedIfNeeded(casterCaster, targetCaster, skillObject);
-            Task.Run(() => Template.Plot.RunAsync(caster, casterCaster, target, targetCaster, skillObject, this));
+            ScheduleOriginalPlot(caster, casterCaster, target, targetCaster, skillObject);
         }
 
         // Calculate casting time if needed
@@ -1683,7 +1697,7 @@ public class Skill
         if (caster is not Unit unit) { return; }
         if (GameApplicationLease != null &&
             (!IsGameApplicationProfile() || Volatile.Read(ref _gameApplicationUseClaimed) != 1))
-            throw new InvalidOperationException("Game application lease requires one original Basic2 Use attempt");
+            throw new InvalidOperationException("Game application lease requires its one original qualified Use attempt");
         if (Cancelled)
         {
             if (TlId != 0)

@@ -20,140 +20,225 @@ public class PlotTree(uint plotId)
 
     public async Task ExecuteAsync(PlotState state)
     {
-        var treeWatch = new Stopwatch();
-        treeWatch.Start();
+        var treeWatch = Stopwatch.StartNew();
         Logger.Trace($"Executing plot tree with ID {PlotId}");
+        var schedule = new PlotSchedule<(PlotNode node, PlotTargetInfo targetInfo)>();
+        var executeQueue = new Queue<(PlotNode node, PlotTargetInfo targetInfo)>();
+        byte lastEvent = 1;
+        var endedInPass = false;
+        Exception failure = null;
         try
         {
-            var stopWatch = new Stopwatch();
-            stopWatch.Start();
-
-            var schedule = new PlotSchedule<(PlotNode node, PlotTargetInfo targetInfo)>();
-            var executeQueue = new Queue<(PlotNode node, PlotTargetInfo targetInfo)>();
-
-            schedule.Enqueue((RootNode, new PlotTargetInfo(state)), DateTime.UtcNow);
-            byte lastEvent = 1;
-            while (schedule.Count > 0)
+            try
             {
-                // Bite and cancel are polled once per pass rather than once per due node: the wait for a
-                // channel edge is minutes long, and both the rod's bite and CSStopCasting have to land
-                // inside it. Everything below only runs when the earliest node is actually due.
-                if (state.IsChanneling && state.ChannelingFinishRequested())
+                await state.RunWorldAsync(() =>
+                    schedule.Enqueue((RootNode, new PlotTargetInfo(state)), DateTime.UtcNow),
+                    cleanup: state.CancellationRequested()).ConfigureAwait(false);
+                while (true)
                 {
-                    ResumeChannelEnd(state, schedule);
-                    lastEvent = 0;
-                    continue;
-                }
-                if (state.CancellationRequested())
-                {
-                    var stoppedChannel = ResumeChannelEnd(state, schedule);
-                    if (state.IsCasting || stoppedChannel)
+                    var wait = 0;
+                    await state.RunWorldAsync(() =>
+                        wait = ExecutePass(state, schedule, executeQueue, ref lastEvent),
+                        cleanup: state.CancellationRequested()).ConfigureAwait(false);
+                    if (wait < 0)
                     {
-                        if (state.IsCasting)
-                        {
-                            state.Caster.BroadcastPacket(
-                                new SCPlotCastingStoppedPacket(state.CastTlId, 0, lastEvent),
-                                true
-                            );
-                        }
-
-                        state.Caster.BroadcastPacket(
-                            new SCPlotChannelingStoppedPacket(state.CastTlId, 0, 1),
-                            true
-                        );
+                        endedInPass = wait == -2;
+                        break;
                     }
-
-                    DoPlotEnd(state);
-                    return;
-                }
-
-                if (!schedule.TryDequeueDue(DateTime.UtcNow, out var item))
-                {
-                    var wait = PlotSchedule<(PlotNode, PlotTargetInfo)>.WaitSliceMs(
-                        schedule.NextDueUtc, DateTime.UtcNow);
+                    // The original due-time/15ms slice is outside every World admission.
                     if (wait > 0)
                         await Task.Delay(wait).ConfigureAwait(false);
-                    continue;
                 }
-
-                var nodeWatch = new Stopwatch();
-                nodeWatch.Start();
-                var now = DateTime.UtcNow;
-                var node = item.node;
-                if (node?.ParentNextEvent?.Channeling == true)
-                    state.WaitingOnChannel = false;
-
-                var selfLoop = node.Children.Exists(c => c.Event.Id == node.Event.Id);
-                if (PlotTicketGate.IsExhausted(
-                        item.targetInfo.Visit(node.Event.Id), node.Event.Tickets, selfLoop))
-                {
-                    continue;
-                }
-
-                item.targetInfo.UpdateTargetInfo(node.Event, state);
-
-                if (item.targetInfo.Target == null)
-                    continue;
-
-                    // enum_plot_variable_kinds id 12 ("targets") is engine-provided: the hit count of
-                    // THIS event's target update. Conditions run BEFORE Execute, so the count has to be
-                    // published here as well — PlotNode.Execute recomputes the identical value, but by
-                    // then the gate below has already branched on a stale number.
-                    state.LastEffectedTargetCount = item.targetInfo.EffectedTargets.Count(
-                        t => t != null && t.ObjId != 0 && t.ObjId != uint.MaxValue);
-
-                    var condition = node.CheckConditions(state, item.targetInfo);
-
-                    if (condition)
-                    {
-                        executeQueue.Enqueue((node, item.targetInfo));
-                    }
-
-                    // Apply this node's effects before child condition gates. Plot 5796/5604 do
-                    // Area → SetVariable op 12 (hit count) → child Variable==0 ("no target").
-                    // Deferred Execute left Variables[] at 0 for the whole zero-delay chain, so
-                    // every gun-path cast took the no-target fail branch even with hostiles in range.
-                    FlushExecutionQueue(executeQueue, state);
-
-                    foreach (var child in PlotBranchRules.SelectChildren(node.Children, condition, Random.Shared.Next))
-                    {
-                        if (child.ParentNextEvent?.Channeling == true)
-                            state.WaitingOnChannel = true;
-
-                        if (child.ParentNextEvent?.PerTarget ?? false)
-                        {
-                            foreach (var target in item.targetInfo.EffectedTargets)
-                            {
-                                var targetInfo = item.targetInfo.Fork(item.targetInfo.Source, target);
-                                schedule.Enqueue(
-                                    (child, targetInfo),
-                                    now.AddMilliseconds(child.ComputeDelayMs(state, targetInfo))
-                                );
-                            }
-                        }
-                        else
-                        {
-                            var targetInfo = item.targetInfo.Fork(item.targetInfo.Source, item.targetInfo.Target);
-                            schedule.Enqueue(
-                                (child, targetInfo),
-                                now.AddMilliseconds(child.ComputeDelayMs(state, targetInfo))
-                            );
-                        }
-                    }
-
-                if (nodeWatch.ElapsedMilliseconds > 100)
-                    Logger.Trace($"Event:{node.Event.Id} Took {nodeWatch.ElapsedMilliseconds} to finish.");
             }
-
-            FlushExecutionQueue(executeQueue, state);
+            catch (Exception e)
+            {
+                if (state.ExecutionLease == null || e is not OperationCanceledException || !state.ExecutionLease.IsCancellationRequested)
+                    Logger.Error($"Main Loop Error: {e.Message}\n {e.StackTrace}");
+                if (state.ExecutionLease != null)
+                    failure = e;
+            }
+            if (!endedInPass && failure == null)
+            {
+                await state.RunWorldAsync(() => DoPlotEnd(state), cleanup: true).ConfigureAwait(false);
+                Logger.Trace($"Tree with ID {PlotId} has finished executing took {treeWatch.ElapsedMilliseconds}ms");
+            }
         }
         catch (Exception e)
         {
-            Logger.Error($"Main Loop Error: {e.Message}\n {e.StackTrace}");
+            if (state.ExecutionLease == null)
+                throw;
+            failure = e;
+        }
+        finally
+        {
+            if (state.ExecutionLease != null)
+            {
+                try
+                {
+                    await state.RunWorldAsync(() =>
+                    {
+                        schedule.DrainAll(); executeQueue.Clear();
+                        FinishLeasedState(state, lastEvent);
+                    }, cleanup: true).ConfigureAwait(false);
+                }
+                catch (Exception cleanupFailure)
+                {
+                    failure = failure == null ? cleanupFailure :
+                        new AggregateException("Plot execution and cleanup failed", failure, cleanupFailure);
+                }
+            }
+        }
+        if (failure != null)
+        {
+            if (failure is not OperationCanceledException || !state.ExecutionLease.IsCancellationRequested)
+                state.ExecutionLease.ReportFailure(failure);
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+    }
+
+    // One synchronous pass for both engines. Negative results end the loop;
+    // positive results are the unchanged original wait, never an awaited gate.
+    private int ExecutePass(PlotState state,
+        PlotSchedule<(PlotNode node, PlotTargetInfo targetInfo)> schedule,
+        Queue<(PlotNode node, PlotTargetInfo targetInfo)> executeQueue, ref byte lastEvent)
+    {
+        if (schedule.Count == 0)
+        {
+            FlushExecutionQueue(executeQueue, state);
+            return -1;
+        }
+        // Bite and cancel are polled once per pass rather than once per due node: the wait for a
+        // channel edge is minutes long, and both the rod's bite and CSStopCasting have to land
+        // inside it. Everything below only runs when the earliest node is actually due.
+        if (state.ExecutionLease != null && !state.CancellationRequested() &&
+            (state.IsChanneling || state.WaitingOnChannel))
+            throw new InvalidOperationException("Leased plot channel graphs require separate admission");
+        if (state.IsChanneling && state.ChannelingFinishRequested() && state.ExecutionLease == null)
+        {
+            ResumeChannelEnd(state, schedule);
+            lastEvent = 0;
+            return 0;
+        }
+        if (state.CancellationRequested())
+        {
+            // Legacy channel cancellation keeps its original graph cleanup.
+            // The opt-in non-channel profile never admits more nodes on close.
+            var stoppedChannel = state.ExecutionLease == null
+                ? ResumeChannelEnd(state, schedule)
+                : state.IsChanneling;
+            BroadcastCancellation(state, stoppedChannel, lastEvent);
+
+            DoPlotEnd(state);
+            return -2;
         }
 
-        DoPlotEnd(state);
-        Logger.Trace($"Tree with ID {PlotId} has finished executing took {treeWatch.ElapsedMilliseconds}ms");
+        if (!schedule.TryDequeueDue(DateTime.UtcNow, out var item))
+        {
+            return PlotSchedule<(PlotNode, PlotTargetInfo)>.WaitSliceMs(
+                schedule.NextDueUtc, DateTime.UtcNow);
+        }
+
+        var nodeWatch = new Stopwatch();
+        nodeWatch.Start();
+        var now = DateTime.UtcNow;
+        var node = item.node;
+        if (node?.ParentNextEvent?.Channeling == true)
+            state.WaitingOnChannel = false;
+
+        var selfLoop = node.Children.Exists(c => c.Event.Id == node.Event.Id);
+        if (PlotTicketGate.IsExhausted(
+                item.targetInfo.Visit(node.Event.Id), node.Event.Tickets, selfLoop))
+        {
+            return 0;
+        }
+
+        item.targetInfo.UpdateTargetInfo(node.Event, state);
+
+        if (item.targetInfo.Target == null)
+            return 0;
+
+            // enum_plot_variable_kinds id 12 ("targets") is engine-provided: the hit count of
+            // THIS event's target update. Conditions run BEFORE Execute, so the count has to be
+            // published here as well — PlotNode.Execute recomputes the identical value, but by
+            // then the gate below has already branched on a stale number.
+            state.LastEffectedTargetCount = item.targetInfo.EffectedTargets.Count(
+                t => t != null && t.ObjId != 0 && t.ObjId != uint.MaxValue);
+
+            var condition = node.CheckConditions(state, item.targetInfo);
+
+            if (condition)
+            {
+                executeQueue.Enqueue((node, item.targetInfo));
+            }
+
+            // Apply this node's effects before child condition gates. Plot 5796/5604 do
+            // Area → SetVariable op 12 (hit count) → child Variable==0 ("no target").
+            // Deferred Execute left Variables[] at 0 for the whole zero-delay chain, so
+            // every gun-path cast took the no-target fail branch even with hostiles in range.
+            FlushExecutionQueue(executeQueue, state);
+
+            foreach (var child in PlotBranchRules.SelectChildren(node.Children, condition, Random.Shared.Next))
+            {
+                if (child.ParentNextEvent?.Channeling == true)
+                    state.WaitingOnChannel = true;
+
+                if (child.ParentNextEvent?.PerTarget ?? false)
+                {
+                    foreach (var target in item.targetInfo.EffectedTargets)
+                    {
+                        var targetInfo = item.targetInfo.Fork(item.targetInfo.Source, target);
+                        schedule.Enqueue(
+                            (child, targetInfo),
+                            now.AddMilliseconds(child.ComputeDelayMs(state, targetInfo))
+                        );
+                    }
+                }
+                else
+                {
+                    var targetInfo = item.targetInfo.Fork(item.targetInfo.Source, item.targetInfo.Target);
+                    schedule.Enqueue(
+                        (child, targetInfo),
+                        now.AddMilliseconds(child.ComputeDelayMs(state, targetInfo))
+                    );
+                }
+            }
+
+        if (nodeWatch.ElapsedMilliseconds > 100)
+            Logger.Trace($"Event:{node.Event.Id} Took {nodeWatch.ElapsedMilliseconds} to finish.");
+        return 0;
+    }
+
+    private static void BroadcastCancellation(PlotState state, bool stoppedChannel, byte lastEvent)
+    {
+        if (state.IsCasting || stoppedChannel)
+        {
+            if (state.IsCasting)
+                state.Caster.BroadcastPacket(new SCPlotCastingStoppedPacket(state.CastTlId, 0, lastEvent), true);
+            state.Caster.BroadcastPacket(new SCPlotChannelingStoppedPacket(state.CastTlId, 0, 1), true);
+        }
+    }
+
+    // Caller must use RunWorldAsync(cleanup:true). This closes ownership/slots
+    // even if a node or an original end callback failed; it never runs graph nodes.
+    internal static void FinishLeasedState(PlotState state, byte lastEvent = 1)
+    {
+        if (state?.ExecutionLease == null)
+            return;
+        try
+        {
+            if (!state.PlotEndStarted)
+            {
+                state.RequestCancellation();
+                BroadcastCancellation(state, state.IsChanneling, lastEvent);
+                DoPlotEnd(state);
+            }
+        }
+        finally
+        {
+            state.CompletePlotTimelineBranch();
+            state.Caster?.ReleaseActivePlotState(state);
+            state.ActiveSkill?.ReleaseActivePlotState(state);
+        }
     }
 
     /// <summary>
@@ -278,7 +363,7 @@ public class PlotTree(uint plotId)
     /// </remarks>
     public static void EndPlotWithoutTree(PlotState state)
     {
-        if (state == null)
+        if (state == null || state.PlotEndStarted)
             return;
 
         state.MarkFired();
@@ -294,15 +379,31 @@ public class PlotTree(uint plotId)
     /// </summary>
     public static void DropPlotState(PlotState state)
     {
-        if (state == null)
+        if (state == null || !state.TryBeginPlotEnd())
             return;
 
-        state.ActiveSkill?.CompleteTimelineBranch(plot: true);
+        state.CompletePlotTimelineBranch();
         state.Caster?.ReleaseActivePlotState(state);
         state.ActiveSkill?.ReleaseActivePlotState(state);
     }
 
     private static void DoPlotEnd(PlotState state)
+    {
+        if (!state.TryBeginPlotEnd())
+            return;
+        try { DoPlotEndCore(state); }
+        finally
+        {
+            if (state.ExecutionLease != null)
+            {
+                state.CompletePlotTimelineBranch();
+                state.Caster?.ReleaseActivePlotState(state);
+                state.ActiveSkill?.ReleaseActivePlotState(state);
+            }
+        }
+    }
+
+    private static void DoPlotEndCore(PlotState state)
     {
         state.Caster?.BroadcastPacket(new SCPlotEndedPacket(state.CastTlId), true);
         // A graph-owned interaction only relays a timeline it actually sent to Zone.
@@ -351,7 +452,7 @@ public class PlotTree(uint plotId)
             state.Caster?.OnSkillEnd(state.ActiveSkill);
             state.ActiveSkill.Callback?.Invoke();
         }
-        state.ActiveSkill.CompleteTimelineBranch(plot: true);
+        state.CompletePlotTimelineBranch();
         state.Caster?.ReleaseActivePlotState(state);
         state.ActiveSkill?.ReleaseActivePlotState(state);
     }
