@@ -378,3 +378,22 @@ por EOF: el evento registra I/O timeout al final del plazo acotado.
 obstáculo de datos originales. Persistencia vacía, física estática configurada y
 CS Decode directo delimitan su alcance. Program/Game socket/login, handoff,
 cobertura global de writers, población persistente y RAM funcional siguen abiertos.
+
+## Incremento76: consumidor estático y parser Game originales
+
+La selección `World:SerializeMainWorldMutations` es de construcción, false por
+defecto. CreateStaticInstances consume su valor capturado antes de publicar
+Main0; un World existente con otra selección se rechaza antes de SpawnAll/Notify.
+El recorrido ejecuta ese consumidor y observa Main0/gate en el callback ready.
+
+Los53 inputs de movimiento entran por OnReceive(ISession), conexión exacta en
+GameConnectionTable y framing original level1:44B, cuerpo36B, fragmentos3+41B.
+El primer fragmento sólo queda en el búfer; el segundo llega a Decode y al gate.
+La prueba verifica pose/actividad y el recorrido completo hasta daño, retirada,
+retorno y cierre, sin depender sólo del retorno del parser que captura errores.
+
+El ISession y el Character son provisionados en el laboratorio; no hay socket
+Game, autenticación, logout ni ejecución de Program aceptados. La tabla temporal
+se retira fuera del gate, sin fingir OnDisconnect. El plazo del worker termina
+con store vacío y sin error reportado en76; no acredita EOF ni otra política de
+cierre. Se conservan todos los límites de geometría, persistencia y memoria.

@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using AAEmu.Commons.Network;
+using AAEmu.Commons.Network.Core;
 using AAEmu.Game;
 using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Managers.World;
@@ -143,8 +144,12 @@ static partial class Probe
         }
         public void Dispose() { Release(); inspect.Dispose(); release.Dispose(); capture = null; }
     }
+    // LeftBytes is a compatibility field for the drained protocol buffer, not
+    // the private body reader owned by GameProtocolHandler.
     readonly record struct CsDecodeReport(int ThreadId, int LeftBytes, bool OutsideGateBeforeDecode,
-        bool OutsideGateAfterDecode);
+        bool OutsideGateAfterDecode, bool ProtocolBufferDrained, int FirstFragmentBytes,
+        int FullFrameBytes, string FullFrameHex, bool FirstFragmentStateUnchanged,
+        long ActivityBeforeTicks, long ActivityAfterTicks, string IngressScope);
     sealed class DedicatedCsInput : IDisposable
     {
         GameConnection? connection;
@@ -162,16 +167,75 @@ static partial class Probe
         {
             CsDecodeReport report = default; Exception? failure = null;
             var outsideBefore = !WorldMutationGate.IsAnyEnteredByCurrentThread;
-            Started.Set();
+            var exact = connection!;
+            var table = GameConnectionTable.Instance;
+            var registered = false;
+            var fullFrameHex = "";
             try
             {
+                var session = (ISession)typeof(GameConnection).GetField("_session", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .GetValue(exact)!;
+                var character = exact.ActiveChar ?? throw new InvalidOperationException("CS ingress requires the canonical fixture Character");
+                var world = character.ParentWorld;
+                Check(ReferenceEquals(character.Connection, exact) && session.SessionId == exact.Id && exact.LastPacket == null,
+                    "CS parser ingress uses the actual session/connection with an empty protocol buffer");
                 var input = new PacketStream(body!) { StrictReads = true };
-                new CSMoveUnitPacket { Connection = connection! }.Decode(input);
-                report = new(Environment.CurrentManagedThreadId, input.LeftBytes, outsideBefore,
-                    !WorldMutationGate.IsAnyEnteredByCurrentThread);
+                var id = input.ReadBc();
+                var move = MoveType.GetType((MoveTypeEnum)input.ReadByte());
+                input.Read(move);
+                Check(body!.Length == 36 && input.LeftBytes == 0 && id == character.ObjId && move is UnitMoveType,
+                    "CS parser ingress retains the complete original self UnitMove body");
+                var expected = new Vector3(move.X, move.Y, move.Z);
+                var packet = new PacketStream().Write((byte)0xdd).Write((byte)1)
+                    .Write((byte)0).Write((byte)0).Write((ushort)CSOffsets.CSMoveUnitPacket).Write(body!, false);
+                var frame = new PacketStream().Write(packet).GetBytes();
+                fullFrameHex = Convert.ToHexString(frame);
+                var handler = new GameProtocolHandler();
+                handler.RegisterPacket(CSOffsets.CSMoveUnitPacket, 1, typeof(CSMoveUnitPacket));
+                Check(table.GetConnection(exact.Id) == null, "temporary CS ingress table key must be absent before registration");
+                table.AddConnection(exact);
+                registered = ReferenceEquals(table.GetConnection(exact.Id), exact);
+                Check(registered, "original connection table admitted the exact CS ingress connection");
+
+                // Do not enter the World gate for this framing probe: the real
+                // Go closure can already hold it while the incomplete frame arrives.
+                var before = character.Transform.World.Position;
+                var hp = character.Hp;
+                var activityBefore = character.LastPacketActivityTime.Ticks;
+                const int firstBytes = 3;
+                handler.OnReceive(session, frame, 0, firstBytes);
+                var incompleteUnchanged = exact.LastPacket?.Count == firstBytes &&
+                    character.Transform.World.Position == before && character.Hp == hp &&
+                    character.LastPacketActivityTime.Ticks == activityBefore &&
+                    !WorldMutationGate.IsAnyEnteredByCurrentThread;
+                Check(incompleteUnchanged, "incomplete original CS frame buffers without Decode or World mutation");
+                Started.Set();
+                handler.OnReceive(session, frame, firstBytes, frame.Length - firstBytes);
+                var drained = exact.LastPacket == null || exact.LastPacket.Count == 0;
+                var activityAfter = character.LastPacketActivityTime.Ticks;
+                Check(drained && ReferenceEquals(exact.ActiveChar, character) && ReferenceEquals(character.ParentWorld, world) &&
+                    character.Transform.World.Position == expected && activityAfter > activityBefore,
+                    "original parser drained the frame and Move Execute refreshed activity at the exact expected World pose");
+                report = new(Environment.CurrentManagedThreadId, 0, outsideBefore,
+                    !WorldMutationGate.IsAnyEnteredByCurrentThread, drained, firstBytes, frame.Length, fullFrameHex,
+                    incompleteUnchanged, activityBefore, activityAfter,
+                    "original GameProtocolHandler.OnReceive(ISession); fixture provisioned Character; plaintext level1; no socket/authentication/logout claim");
             }
-            catch (Exception error) { failure = error; }
-            finally { connection = null; body = null; }
+            catch (Exception error) { failure = new InvalidOperationException("CS parser ingress failed; full_frame_hex=" + fullFrameHex, error); }
+            finally
+            {
+                try
+                {
+                    Check(!WorldMutationGate.IsAnyEnteredByCurrentThread, "temporary CS ingress registration cleanup runs outside the World gate");
+                    if (registered)
+                    {
+                        Check(ReferenceEquals(table.GetConnection(exact.Id), exact), "CS ingress table identity must remain exact before cleanup");
+                        Check(ReferenceEquals(table.RemoveConnection(exact.Id), exact), "CS ingress removes only its temporary connection");
+                    }
+                }
+                catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException(failure, cleanup); }
+                Started.Set(); connection = null; body = null;
+            }
             if (failure == null) Completion.TrySetResult(report); else Completion.TrySetException(failure);
         }
         public void Dispose()
@@ -415,6 +479,7 @@ static partial class Probe
         public bool Completed { get; set; }
         public string? Failure { get; set; }
         public int[]? WorldAfter { get; set; }
+        public object? Ingress { get; set; }
     }
     static PlayerInputWitness ReadPlayerInputWitness(string path)
     {
@@ -643,6 +708,7 @@ static partial class Probe
             try
             {
                 var decoded = await DecodeConcurrentCs(s, player, birth, prepared.raw, index);
+                attempt!.Ingress = decoded;
                 await s.World.Dispatch(() => {
                     Check(decoded.LeftBytes == 0 && player.Transform.World.Position == prepared.expected,
                         "productive-gated CS Decode commits the exact original quantized Player pose");
@@ -663,7 +729,7 @@ static partial class Probe
         await s.World.Dispatch(() => {
             Check(stopped.LeftBytes == 0 && player.Transform.World.Position == prior && player.Hp > 0, "dedicated CS Stop preserves final live Player pose before Basic");
             steps.Add(new PlayerCsInputAttempt(Convert.ToHexString(stopRaw), new { stopping = true, dedicated_thread = stopped.ThreadId }) {
-                Completed = true, WorldAfter = Bits(prior) });
+                Completed = true, WorldAfter = Bits(prior), Ingress = stopped });
         });
         return prior;
     }

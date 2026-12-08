@@ -24,7 +24,7 @@
         "run": "world-capture-schedule-probe/run-20261207T221535834018Z",
         "behavior": "Original NPC detect/chase through configured real static source, original World Basic2, observed HP1000 to0, exact Player replica retirement, return within2m and cleanup.",
         "limits": "Configured original static source only; no complete native AI/global physics, production relays, death loot/quest gates or equivalent functional RAM acceptance.",
-        "next_essential_risk": "Connect the accepted actual factory Main0/owner179 composition to real startup and Game ingress, preserving cold selection, exact membership and one World authority; no player deployment before profile acceptance.",
+        "next_essential_risk": "Actual opt-in Program/listener/owner bootstrap and Game connection admission/logout lifecycle; preserve authority/life and essential affected writer, persistence and memory checks. No new preparatory phase or harness.",
         "routing_increment70": {
           "run": "world-capture-schedule-probe/run-20261207T230839348756Z",
           "SDK_checks": 404,
@@ -61,6 +61,14 @@
           "Go_tests_freshly_executed": 237,
           "behavior": "One actual factory MainWorld0/owner179, exact instance0 ticket, original CS/tick/Go exclusion, updated pursuit, original World damage1070to0, exact ReplicaOnly retirement and return near1.98m, empty closed Go and disposed empty World with tasks drained.",
           "scope": "Static configured source; no fakeWorld8, no routing/crossWorld rerun, no Game socket/Program/login/handoff/general writers/RAM acceptance. Actual Go terminal contains I/O timeout; no cleanEOF claim."
+        },
+        "static_startup_and_Game_parser_increment76": {
+          "factory_run": "world-capture-schedule-probe/run-20261208T014001389463Z",
+          "scene_run": "world-capture-schedule-probe/run-20261208T014001391581Z",
+          "factory_checks": 56,
+          "scene_checks": 1270,
+          "behavior": "Real CreateStaticInstances consumes default-false/explicit gate selection before Main0 publication; mismatch cannot hot-change gate. Original GameProtocolHandler.OnReceive(ISession), exact temporary table lookup and fragmented level1 frames feed canonical Player, updated pursuit, World Basic1070to0, ReplicaOnly retire, return1.9763m and joined empty closure.",
+          "scope": "Fixture-provisioned ISession/Character; no Game socket/authentication/logout/Program/listener-order/fullwriters/handoff/persistence-population/functional RAM acceptance. Reuse published Go237 and existing runner, all349 inputs exact."
         }
       }
     },
@@ -517,7 +525,7 @@
   "updated": "2026-12-07",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 72,
+    "accepted_increment": 76,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -1180,8 +1188,8 @@
       "contract": "npc-autonomous-owner-contract.v1.md",
       "World_probe": "world-capture-schedule-probe-lab.v1.md",
       "SDK_passed": true,
-      "Go_tests": 235,
-      "SDK_checks": 392,
+      "Go_tests": 237,
+      "SDK_checks": 1270,
       "manual_per_step_actions": false,
       "functional_RAM_saving_measured": false,
       "full_goal_complete": false,
@@ -1216,6 +1224,19 @@
         "owners": 1,
         "Main0_actual_original_factory": true,
         "instance_ids_explicit_zero": true,
+        "functional_RAM_saving_measured": false,
+        "full_goal_complete": false
+      },
+      "static_startup_and_Game_parser": {
+        "increment": 76,
+        "factory_checks": 56,
+        "scene_checks": 1270,
+        "Go237_reused": true,
+        "Go_inputs_exact": 349,
+        "actual_CreateStaticInstances": true,
+        "GameProtocolHandler_ISession_executed": true,
+        "Game_socket_executed": false,
+        "authentication_or_logout_accepted": false,
         "functional_RAM_saving_measured": false,
         "full_goal_complete": false
       }

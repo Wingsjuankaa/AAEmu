@@ -135,8 +135,6 @@ def main():
     assert worker['succeeded'] and worker['exit_code'] == 0
     if args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory'):
         assert args.go_published_snapshot, 'scene routing/input reuse requires BASE blobs and all current accepted Go inputs'
-    if args.mode == 'guard-main-world':
-        assert not args.go_published_snapshot, 'Main0 config correction requires a fresh exact-current Go build from this BASE'
     if not args.go_published_snapshot:
         assert worker['source_base_commit'] == BASE
     assert Path(worker['run_relative']).name == worker['run_relative']
@@ -334,7 +332,8 @@ def main():
         manifest['movement_catalog_consumed_by_setup'] = False
         manifest['scene_transcript_budgets'] = None
     if args.mode == 'guard-main-world':
-        manifest['Go_source_authority'] = 'fresh_exact_current_Go_inputs_from_same_BASE'
+        if not args.go_published_snapshot:
+            manifest['Go_source_authority'] = 'fresh_exact_current_Go_inputs_from_same_BASE'
         manifest['World_mutation_exclusion'] = 'Actual cold factory MainWorld0 shared by CS Decode, original region tick and Go dispatch; one real World/owner, no new crossWorld claim.'
         manifest['actual_factory_Main0_scene'] = True
         manifest['actual_World_count'] = 1
@@ -525,7 +524,7 @@ done
         Go_source_authority=manifest['Go_source_authority'], Go_current_working_tree_asserted_equal=(not args.go_published_snapshot or args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world')),
         Go_current_differing_inputs_before=go_current_differences_before, Go_current_differing_inputs_after=go_current_differences_after, selected_mode=args.mode, private_input_sha256=private_inputs, private_inputs_before_after_equal=private_stable, Go_rebuilt=False,
         test_environment={'AAEMU_ZONE_OBJID_HOLD_MS': '0'}, default_object_id_hold_60000ms_acceptance=False,
-        player_input_scope=('Original CSMoveUnitPacket.Decode, Player XY movement, H4 and autonomous NPC replan. Dispatcher/gate and concurrent-writer acceptance is mode-specific; no socket/login/velocity/fullLife guard acceptance.' if args.mode in ('guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world') else None),
+        player_input_scope=('Original GameProtocolHandler.OnReceive(ISession), original plaintext level1 framing/fragmentation and temporary exact GameConnectionTable lookup, then original CSMoveUnitPacket.Decode. Fixture-provisioned Character; no Game socket/authentication/logout acceptance.' if args.mode == 'guard-main-world' else ('Original CSMoveUnitPacket.Decode, Player XY movement, H4 and autonomous NPC replan. Dispatcher/gate and concurrent-writer acceptance is mode-specific; no socket/login/velocity/fullLife guard acceptance.' if args.mode in ('guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory') else None)),
         World_mutation_exclusion=manifest['World_mutation_exclusion'],
         lifecycle_control_cases=manifest['lifecycle_control_cases'],
         lifecycle_scope=('Controlled revoke/dispose and one pre-cleanup dispatch failure with real Repair API; reused positive72 scene; no new general writer/handoff/startup/RAM acceptance.' if args.mode == 'guard-world-teardown' else None),

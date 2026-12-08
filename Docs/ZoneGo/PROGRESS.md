@@ -2786,6 +2786,42 @@ El siguiente bloqueo es conectar esta composición al arranque y al ingreso real
 sin perder la selección fría ni la autoridad única. La migración, sus20 tareas
 y la comparación funcional de RAM siguen abiertas; no se habilitan Zones de jugadores.
 
+## Incremento76: selección en el arranque estático e ingreso por el parser Game
+
+`World:SerializeMainWorldMutations`, false por defecto, se consume una sola vez
+en CreateStaticInstances. El método real selecciona el gate antes de publicar
+Main0 y antes de SpawnAll/NotifyMainWorldReady. Una selección incompatible sobre
+un World existente se rechaza; no hay activación ni retirada en caliente.
+Los controles gated/legacy pasan28+28 en `run-20261208T014001389463Z`.
+
+El recorrido Main0 llama ahora ese método de arranque, observa el World protegido
+en su callback ready y conserva los managers originales con persistencia vacía.
+El movimiento pasa por GameProtocolHandler.OnReceive(ISession), lookup de la
+conexión exacta y framing level1 original, antes de Decode. Cada frame de44B
+conserva su cuerpo36B; los fragmentos de3+41B prueban buffering sin mutación,
+contención en el gate y ejecución posterior. Se verifican pose y actividad,
+porque un retorno del handler por sí solo no acredita éxito.
+
+`run-20261208T014001391581Z` pasa1270 comprobaciones, con53 inputs CS que mueven
+al jugador3,152m. Su observación aceptada precede al nuevo Move y al Basic real;
+HP1070→0, retiro ReplicaOnly y retorno a1,9763m con target/aggro vacíos.
+La auditoría reconstruye587 pares H4 y456 H6 con ticket/vida/digests exactos,
+451 propuestas contrastadas con1024 partes estáticas y309 Move Applied con
+pose posterior H4 y límites de velocidad. Se reúnen owner/productores; quedan
+World0 vacío y dispuesto, tareas0 y store Go cerrado/vacío. El índice World[0]
+permanece. Esta vez Go cierra sin error reportado; no se afirma EOF limpio.
+
+Se reutiliza el Go237 publicado tras comprobar sus349 inputs contra GitBASE y
+el working tree; no se reconstruye ni repite su campaña. Ambos SDK compilan con
+cero errores y154 warnings previos. Los errores de datos acotados del laboratorio
+siguen delimitados en el [dossier](world-capture-schedule-probe-lab.v1.md).
+
+El ISession y el Character se provisionan en la prueba. No se ejecutan socket
+Game, login/logout ni Program: el listener Zone sigue abriendo antes de Game.Main.
+El siguiente bloqueo es integrar esa composición con el ciclo de arranque y
+sesión real, conservando el cierre y la autoridad. No hay ahorro funcional de RAM
+aceptado ni despliegue de Zones de jugadores. El objetivo global sigue activo.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

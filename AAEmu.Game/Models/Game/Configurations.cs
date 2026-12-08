@@ -34,6 +34,13 @@ public enum HeavyTaxMode
 public class WorldConfig
 {
     /// <summary>
+    /// Select the MainWorld mutation gate at construction during static-world
+    /// startup. This does not select a Zone backend or enable gameplay readiness.
+    /// Changing configuration cannot attach a gate to an existing World.
+    /// </summary>
+    public bool SerializeMainWorldMutations { get; set; }
+
+    /// <summary>
     /// Message of the Day that gets displayed in player's chat upon login
     /// </summary>
     public string MOTD { get; set; } = "";

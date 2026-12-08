@@ -233,6 +233,19 @@ static class OriginalGuardData
                 "legacy overload reuses the existing World preserving its gate selection");
             check(ReferenceEquals(worlds.CreateWorldInstance(template, 0, true, 0, notificationWitness, gated), world),
                 "explicit matching reuse returns the same original instance");
+            configuration.Dungeons = new AAEmu.Game.Models.Game.DungeonsConfig();
+            configuration.World.SerializeMainWorldMutations = gated;
+            worlds.CreateStaticInstances();
+            check(ReferenceEquals(worlds.MainWorld, world) && ReferenceEquals(world.MutationGate, gate),
+                "real static-world startup consumes the selected configuration and preserves the exact Main0 gate");
+            configuration.World.SerializeMainWorldMutations = !gated;
+            var startupMismatchRejected = false;
+            try { worlds.CreateStaticInstances(); }
+            catch (InvalidOperationException ex) when (ex.Message == "An existing World cannot change its construction-time mutation selection")
+            { startupMismatchRejected = true; }
+            finally { configuration.World.SerializeMainWorldMutations = gated; }
+            check(startupMismatchRejected && ReferenceEquals(worlds.MainWorld, world) && ReferenceEquals(world.MutationGate, gate),
+                "changed startup configuration cannot hot-change the existing Main0 selection");
             RejectMismatch();
             // Real concurrent calls after cold initialization: no duplicated
             // population initialization, no readiness claim during publication.
@@ -246,6 +259,7 @@ static class OriginalGuardData
                 SqlTrace().Length == traceCold.Length,
                 "all reuse/mismatch calls leave gate, index, ID counters, notification and housing loads unchanged");
             reused = new { concurrent_matching_and_mismatch = true, gate_identity_preserved = true,
+                actual_CreateStaticInstances_executed = true, configured_serialization = gated, startupMismatchRejected,
                 world_free_ids = Free(worldIds), unit_free_ids = Free(objects), packets = packets.Packets.Count,
                 sql_trace = SqlTrace() };
             void RejectMismatch()
@@ -393,7 +407,32 @@ static class OriginalGuardData
                 worlds.Load();
                 worldTemplate = worlds.GetWorldTemplateByName("main_world")
                     ?? throw new InvalidOperationException("original main_world template absent after Load");
-                first = worlds.CreateWorldInstance(worldTemplate, 0, true, 0, null!, true);
+                if (config.World.SerializeMainWorldMutations)
+                    throw new InvalidOperationException("MainWorld serialization must default to false before explicit startup selection");
+                config.World.SerializeMainWorldMutations = true;
+                config.Dungeons = new AAEmu.Game.Models.Game.DungeonsConfig();
+                var previousAuthority = WorldIntegration.ZoneAuthority;
+                var previousReady = WorldIntegration.OnMainWorldReady;
+                var readyCalls = 0; var readySawExactGatedMain0 = false;
+                try
+                {
+                    WorldIntegration.ZoneAuthority = true;
+                    WorldIntegration.OnMainWorldReady = () => {
+                        readyCalls++;
+                        var actual = worlds.MainWorld;
+                        readySawExactGatedMain0 = actual?.Id == 0 && actual.MutationGate != null &&
+                            ReferenceEquals(worlds.GetWorld(0), actual) && worlds.GetWorlds().Length == 1;
+                    };
+                    worlds.CreateStaticInstances();
+                }
+                finally
+                {
+                    WorldIntegration.OnMainWorldReady = previousReady;
+                    WorldIntegration.ZoneAuthority = previousAuthority;
+                }
+                if (readyCalls != 1 || !readySawExactGatedMain0)
+                    throw new InvalidOperationException("original static startup must publish the gated Main0 before its ready callback");
+                first = worlds.MainWorld;
                 if (first.Id != 0 || first.MutationGate == null || !ReferenceEquals(worlds.GetWorld(0), first) ||
                     worlds.GetWorlds().Length != 1 || first.Regions.GetLength(0) != 560 || first.Regions.GetLength(1) != 608)
                     throw new InvalidOperationException("actual Main0 factory instance and population initialization required");
@@ -440,7 +479,7 @@ static class OriginalGuardData
                 .GetField("_worlds", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(worlds)!;
             if (!copies.TryAdd(7, first) || !copies.TryAdd(8, second)) throw new InvalidOperationException("duplicate fixture World instances");
         }
-        worlds.MainWorld = first;
+        if (!mainWorldFactory) worlds.MainWorld = first;
         if (worldTemplate.Id != 0 || worldTemplate.Name != "main_world" || worldTemplate.CellX != 35 || worldTemplate.CellY != 38 ||
             !worldTemplate.XmlWorldZones.TryGetValue(ZoneId, out var actualZone) || actualZone.OriginX != 14 || actualZone.OriginY != 13)
             throw new InvalidOperationException("original XML179 mapping mismatch");
@@ -462,7 +501,10 @@ static class OriginalGuardData
                 merchant_purchase_runtime_cache_loaded = false, persistent_user_inventory_cache_loaded = false,
                 original_subzone_manager_constructed = true, housing_subzone_catalog_loaded = false,
                 productive_scheduler = false, serialize_mutations_at_construction = serializeMutations, geometry_clearance_accepted = false,
-                actual_Main0_factory = mainWorldFactory, Context_Second_is_null_legacy_adapter = mainWorldFactory,
+                actual_Main0_factory = mainWorldFactory, actual_CreateStaticInstances_executed = mainWorldFactory,
+                startup_config_key = mainWorldFactory ? "World:SerializeMainWorldMutations" : null,
+                original_ready_callback_saw_gated_Main0 = mainWorldFactory,
+                Context_Second_is_null_legacy_adapter = mainWorldFactory,
                 actual_world_ids = mainWorldFactory ? new uint[] { 0 } : new uint[] { 7, 8 } });
     }
 

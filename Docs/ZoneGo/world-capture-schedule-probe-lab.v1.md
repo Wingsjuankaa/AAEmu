@@ -792,3 +792,85 @@ DoodadManager DI ausente. No se acepta población global de spawns/spheres/gimmi
 loot/quests/recompensas, Main/Program/GameServices, handoff, paridad de altura,
 flags/timing/AI/física nativa, cobertura global de writers, readiness ni ahorro
 RAM. El objetivo completo y la prioridad de la escena integrada siguen activos.
+
+
+## Configuración de startup e ingreso por parser original, base 75
+
+La unidad76 conserva dos ejecuciones separadas: `guard-world-factory` en
+`run-20261208T014001389463Z`,28+28 checks/86,427s, y `guard-main-world` en
+`run-20261208T014001391581Z`,1270 checks/175,626s. Ambas salen0 y cada build tiene
+0 errores/154 warnings. No se suman a checks anteriores ni a los237 tests Go:
+el ELF237 ya publicado se reutiliza sin recompilar ni ejecutar de nuevo la suite,
+verificando sus349 inputs contra GitBASE75 y el working tree exacto. El proof
+conserva la base74 de aquella compilación Go; no la reetiqueta como build76.
+
+La configuración productiva `World:SerializeMainWorldMutations` empieza false.
+CreateStaticInstances captura esa selección y usa la fábrica pública explícita,
+no un attach posterior. Los dos coldcases API conservan Main0 real,340.480
+regiones,2 tareas, notificación16B y SQL housing exacto0→2→4; además ejecutan
+CreateStaticInstances como reentry compatible, con configtrue para gated y
+false para legacy, y rechazan su opuesto sin cambiar índice, gate, IDs,
+notificación o SQL. Esto no se presenta como otro cold startupfalse por sí solo.
+En la escena, en cambio, la creación cold sí pasa por CreateStaticInstances
+original con configtrue: el observador de NotifyMainWorldReady ve el Main0
+exacto ya gated/indexado. Esa llamada ocurre antes de construir Scene/Directory/
+Registry y enlazar el owner, según el orden fuente ejecutado; no se instala una
+lambda de Program ni se ejecuta Main/GameServices/login.
+
+El nuevo input conserva Character/World179/Main0 originales, pero cruza
+GameProtocolHandler.OnReceive(ISession) real. El handler se provisiona sólo con
+el registro original CSMoveUnitPacket; su GameConnection exacta se incorpora
+transitoriamente a la tabla original y se verifica su retirada exacta al terminar
+cada input. Los53 ingress contienen44B: header8B `2A00DD010000C800` más el body36B
+registrado. Llegan en fragmentos3B/41B; el primero queda bufferizado sin cambiar
+pose/HP/actividad, el segundo drena el buffer y actualiza actividad con la pose
+canónica esperada. Se decodificaron independientemente los11B de posición de
+cada body: coinciden con los53 WorldAfter,52Move y un Stop sin vel/delta. La ruta
+Player mide≈3,152m y el máximo desplazamiento3D/(speed fresco×elapsed real)
+fue≈0,6464. No se inyecta el body directamente a Decode como sustituto del parser.
+Es ISession fixture provisionado, plaintext level1, sin GameTCP/socket real,
+auth, cifrado/login/logout, registro completo de paquetes ni admisión productiva
+de velocidad/otros UnitMove.
+
+El primer ingreso se bloquea junto al tick original1s bajo el gate de la acción
+Go completa: holder9, CS14, tick15, WaitingWriters2 y WaitSleepJoin, sin mutar
+Transforms/HP hasta liberar; no hay fixture queue/thread que sustituya al gate,
+ni hook tras leer el digest. Regen real lleva1000/500→1070/578. El PlayerH4rev102
+con ACKglobal741 precede Move103/global746 y Basic121/global886, cuyo pairdigest
+usa Playerrev123. Basic2 original aplicado entra en su body y lleva HP1070→0;
+ReplicaOnly conserva el Character canónico y la autoridad NPC hasta su cleanup.
+El NPC vuelve a≈1,98m del home: CurrentTarget/CurrentAggroTarget nulos,
+!IsInBattle, aggro canónico y relaciones facts vacíos, con owner/source aún vivos
+hasta cleanup. La inferencia de replanteo sigue siendo flujo source, sin evento
+replan ni dirección contrafactual instrumentada. No hay controles Tool del NPC.
+
+Se conservan192 muestras World,2667 frames (2567actor/100normal),1539 eventos Go,
+587 pares H4/ACK con state48 exacto en Go y456 pares H6 con SHA/ticket/life/
+baselines reconstruidos. Move452=309Applied+143RejectedBeforeCommit; Target/Clear
+un Applied cada uno y Basic2 un Applied/un RejectedBeforeCommit. Los309 MoveApplied
+posebits se observan en H4 posterior. Root corroboró451 propuestas traslacionales
+contra las1024 AABB originales y celda, y309 commits con mobility fresca2,34/7,02
+y cap50ms; camino NPC≈34,187m. Propuestas, commits y metros no se presentan como
+paridad de física/flags/feet/timing nativos. El único owner179 usa normal/runtime/
+transform/route0, NPC256/token1 y Player1698/token2; no hay World8 ni owner ficticio.
+
+El scheduler original arranca para la escena con las2 tareas housing/slave reales
+sobre tablas vacías, sin caché housing falso ni conteo inventado de tax executions.
+Drains exitosos y Closed permiten World.Dispose; después TaskStop deja0 tareas,
+Worldunits0 y un owner cerrado con Births/Live/Pending0. El índiceWorldManager[0]
+permanece, sin afirmar RemoveWorld ni Join del respawner. La rama nueva que
+retiene World por drain fallido/falta Closed sigue sólo source-reviewed: no se
+ejecuta aquí su fallo;73 conserva únicamente el antecedente ownerquarantine/drain.
+Ambos sidecars/SDK propios se eliminaron, cleanup_errors vacío. El Go termina0
+al límite propio90s: hay un runtime_closed con ActorsClosed/Pending/Players/NPC0,
+sin campo error en eventos y stderr vacío. No se afirma EOF explícito ni timeout
+emitido; el timeout registrado en75 sigue siendo sólo su evidencia histórica.
+
+Factory conserva4ERROR/12WARN y escena6ERROR/35WARN, separados de compilación.
+Persisten world_spawns/spheres/entities ausentes; en escena además Temper/Lunagem/
+unit_reqs incompletos,33 ItemSets ajenos al equipo, LootOwner no soportado y
+death-drop atrapado por DoodadManager DI ausente. No se acepta carga global de
+spawns/spheres/gimmicks, loot/quests/recompensas, Program/Main/GameServices,
+ingreso autenticado, handoff, otros writers o paquetes, cadencia productiva,
+paridad nativa, readiness global ni ahorro RAM. CrossWorld8/routing y la
+cuarentena73 conservan sus pruebas anteriores, sin atribuir nuevas ejecuciones.

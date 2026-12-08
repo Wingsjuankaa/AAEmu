@@ -523,7 +523,9 @@ public class WorldManager(
         var createInstanceStartTime = DateTime.UtcNow;
         Logger.Debug($"Creating static instances...");
         // Erenor (main_world)
-        MainWorld = CreateWorldInstance(GetWorldTemplateByName("main_world"), 0, true, 0); // fixedInstanceId = 0
+        var serializeMainWorldMutations = AppConfiguration.Instance.World.SerializeMainWorldMutations;
+        MainWorld = CreateWorldInstance(GetWorldTemplateByName("main_world"), 0, true, 0, null,
+            serializeMainWorldMutations); // fixedInstanceId = 0, construction-time selection
 
         // Then spawn the rest
         MainWorld.SpawnManager.SpawnAll();

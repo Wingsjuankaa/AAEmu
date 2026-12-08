@@ -40,7 +40,14 @@ regiones/managers originales y persistencia vacía aislada. No habilita el arran
 Go. El75 conecta ese Main0 al único owner179 y a los transportes reales del
 recorrido: CS/tick/Go con exclusión, persecución, daño original, retiro y regreso.
 Corrige la prohibición contradictoria de runtime0 en la configuración Go.
-Siguen pendientes el arranque/ingreso productivos, otros productores y handoff.
+El76 conecta `World:SerializeMainWorldMutations` (false por defecto) al método
+real CreateStaticInstances y comprueba su selección y rechazo de cambios en
+caliente. El recorrido Main0 recibe sus53 movimientos por el parser Game
+original, con frames fragmentados y conexión canónica registrada, conservando
+persecución, daño y regreso. Reutiliza Go237 y el mismo laboratorio.
+Siguen pendientes Program/orden de listeners, socket Game con autenticación y
+logout, otros productores y handoff. El parser usa un jugador provisionado en
+la prueba; no acredita un login ni el arranque productivo completo.
 El objetivo global permanece activo.
 
 La elección de Go está tomada. El ahorro todavía es una hipótesis: vendrá de compartir datos, reducir duplicaciones y representar/simular el estado con menos coste. Docker aporta distribución y límites de recursos; no reduce por sí solo la memoria de una simulación.
