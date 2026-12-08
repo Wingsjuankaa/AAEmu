@@ -3,9 +3,11 @@ package entity
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"math"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -228,4 +230,73 @@ func TestWorldFlightUpdateRejectsGroundStepWithoutMutation(t *testing.T) {
 	if a.x != x || a.y != y || a.z != z || r.Summary() != state {
 		t.Fatal("partial movement on unsupported locomotion")
 	}
+}
+
+func TestAdditionalNavigationBlocksRejectInvalidBindingsSourcesAndBounds(t *testing.T) {
+	for name, change := range map[string]func(*NavigationConfig){
+		"duplicate block":   func(n *NavigationConfig) { n.AdditionalBlocks[0].Block = n.Block },
+		"other cell":        func(n *NavigationConfig) { n.AdditionalBlocks[0].Block = [2]int{4, 0} },
+		"negative block":    func(n *NavigationConfig) { n.AdditionalBlocks[0].Block = [2]int{-1, 0} },
+		"unknown spawner":   func(n *NavigationConfig) { n.AdditionalBlocks[0].SpawnerIDs = []uint32{999} },
+		"duplicate binding": func(n *NavigationConfig) { n.AdditionalBlocks[0].SpawnerIDs = []uint32{100201, 100201} },
+		"empty bindings":    func(n *NavigationConfig) { n.AdditionalBlocks[0].SpawnerIDs = nil },
+		"missing source":    func(n *NavigationConfig) { n.AdditionalBlocks[0].Vertices.Path = "" },
+		"wrong SHA":         func(n *NavigationConfig) { n.AdditionalBlocks[0].NetMission.SHA256 = string(make([]byte, 64)) },
+		"too many blocks":   func(n *NavigationConfig) { n.AdditionalBlocks = make([]NavigationBlock, 16) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, m := navigationRegistry(t, 2)
+			n := m.Navigation
+			prior := n.environment
+			n.AdditionalBlocks = []NavigationBlock{{NetMission: fixtureAsset(t, "nav-net.bai"), Vertices: fixtureAsset(t, "nav-vertices.bai"), Block: [2]int{1, 0}, SpawnerIDs: []uint32{100201}}}
+			change(n)
+			if err := m.PrepareNavigation(r.content); err == nil {
+				t.Fatal("invalid additional block accepted")
+			}
+			if n.environment != prior {
+				t.Fatal("failed preparation partially published replacement")
+			}
+		})
+	}
+}
+
+// translateNavigationFixture shifts every source X coordinate, retaining the
+// actual record topology. This tests raw coordinates outside a nominal block,
+// not admission of a real archive or cross-block traversal.
+func translateNavigationFixture(t *testing.T, name string, dx float32) NavigationAsset {
+	t.Helper()
+	raw, err := os.ReadFile(fixtureAsset(t, name).Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shift := func(offset int) {
+		value := math.Float32frombits(binary.LittleEndian.Uint32(raw[offset:]))
+		binary.LittleEndian.PutUint32(raw[offset:], math.Float32bits(value+dx))
+	}
+	if name == "nav-net.bai" {
+		shift(4)
+		shift(16)
+		count := int(binary.LittleEndian.Uint32(raw[28:]))
+		for i := 0; i < count; i++ {
+			shift(32 + i*60 + 28)
+		}
+		end := 32 + count*60
+		links := int(binary.LittleEndian.Uint32(raw[end:]))
+		for i := 0; i < links; i++ {
+			shift(end + 4 + i*44 + 8)
+		}
+	} else if name == "nav-vertices.bai" {
+		count := int(binary.LittleEndian.Uint32(raw[4:]))
+		for i := 0; i < count; i++ {
+			shift(8 + i*32)
+		}
+	} else {
+		t.Fatal("unsupported test record layout")
+	}
+	path := filepath.Join(t.TempDir(), name)
+	if err = os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256(raw)
+	return NavigationAsset{Path: path, SHA256: hex.EncodeToString(digest[:])}
 }

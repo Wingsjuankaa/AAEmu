@@ -15,6 +15,13 @@ func (o *Owner) OnlyObservedScenePlayerLab() (entity.GoActorRef, entity.GoActorO
 	return o.engine.OnlyObservedScenePlayerLab()
 }
 
+func (o *Owner) NearestObservedScenePlayerLab(position [3]float32, parameters entity.ScenePerceptionParametersLab) (entity.GoActorRef, entity.GoActorObservationView, bool, error) {
+	if o == nil || o.closed || len(o.sceneSlots) == 0 {
+		return entity.GoActorRef{}, entity.GoActorObservationView{}, false, nil
+	}
+	return o.engine.NearestObservedScenePlayerLab(position, parameters)
+}
+
 func (o *Owner) SceneObservation(ref entity.GoActorRef) (entity.GoActorObservationView, bool) {
 	if o == nil || o.closed {
 		return entity.GoActorObservationView{}, false

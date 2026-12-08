@@ -77,7 +77,7 @@ sha256sum /out/zoneworker
 """
     geometry_scene_tests = "AAEmu.ZoneGo/internal/geometry/static_scene_lab.go" in manifest["source_sha256"]
     if geometry_scene_tests:
-        shell = shell.replace("go vet ./...", "go test ./internal/geometry -run '^TestCompiledStaticScene' -count=1 -v\ngo vet ./...")
+        shell = shell.replace("go vet ./...", "go test ./internal/geometry -run '^Test(CompiledStaticScene|SharedQuery|QueryReuses|IndexedQueue|WorkspaceAllocation|IndependentQueries|StaticMeshProjection)' -count=1 -v\ngo vet ./...")
     (run / "run.sh").write_text(shell, encoding="utf-8", newline="\n")
     command = ["docker", "run", "--rm", "-i", "--pull", "never", "--network", "none", "--read-only",
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--cpus", "2", "--memory", "1g", "--pids-limit", "128",

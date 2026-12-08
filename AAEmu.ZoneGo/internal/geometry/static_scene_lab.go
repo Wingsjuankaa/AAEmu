@@ -27,9 +27,10 @@ const (
 )
 
 type staticPartLab struct {
-	min, max Vec2
-	row      uint32
-	physical uint32
+	min, max         Vec2
+	row              uint32
+	physical         uint32
+	node, mesh, slot uint32
 }
 
 // CompiledStaticSceneLab retains compact enclosures only, shared across actors.
@@ -40,6 +41,7 @@ type CompiledStaticSceneLab struct {
 	min, max       Vec2
 	radius, margin float64
 	parts          []staticPartLab
+	projection     *StaticMeshProjectionLab
 }
 
 type staticSceneDocumentLab struct {
@@ -73,6 +75,17 @@ func sceneFinite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 // Runtime does not load PE/CGF, keep a second NPC registry or trust an admission
 // boolean from the certificate; it checks the actual enclosures on every query.
 func LoadCompiledStaticSceneLab(path string, spec StaticSceneSpecLab) (*CompiledStaticSceneLab, error) {
+	return LoadCompiledStaticSceneWithProjectionsLab(path, spec, nil)
+}
+
+// LoadCompiledStaticSceneWithProjectionsLab attaches at most one explicitly
+// verified ROW197 projection before publication. The original source identity,
+// complete part coverage and all other AABB tests remain mandatory. It does not
+// mutate an already shared scene or replace a part based on row/physical alone.
+func LoadCompiledStaticSceneWithProjectionsLab(path string, spec StaticSceneSpecLab, projections []*StaticMeshProjectionLab) (*CompiledStaticSceneLab, error) {
+	if len(projections) > 1 {
+		return nil, fmt.Errorf("static projection count budget")
+	}
 	if spec.Records < 1 || spec.Records > 4096 || spec.Parts < 1 || spec.Parts > 16384 ||
 		!sceneFinite(float64(spec.WorldMin.X)) || !sceneFinite(float64(spec.WorldMin.Y)) ||
 		!sceneFinite(float64(spec.WorldMax.X)) || !sceneFinite(float64(spec.WorldMax.Y)) ||
@@ -137,11 +150,32 @@ func LoadCompiledStaticSceneLab(path string, spec StaticSceneSpecLab) (*Compiled
 					return nil, fmt.Errorf("static enclosure bits/value disagreement")
 				}
 			}
-			scene.parts = append(scene.parts, staticPartLab{Vec2{lo[0], lo[1]}, Vec2{hi[0], hi[1]}, row.Row, part.Physical})
+			scene.parts = append(scene.parts, staticPartLab{Vec2{lo[0], lo[1]}, Vec2{hi[0], hi[1]}, row.Row, part.Physical, part.Node, part.Mesh, part.Slot})
 		}
 	}
 	if len(scene.parts) != spec.Parts {
 		return nil, fmt.Errorf("static physical binding count mismatch")
+	}
+	if len(projections) == 1 {
+		p := projections[0]
+		if p == nil || p.scene != scene.identity || p.binding != [5]uint32{197, 33, 35, 34, 0} {
+			return nil, fmt.Errorf("static projection source mismatch")
+		}
+		found := false
+		for _, part := range scene.parts {
+			if [5]uint32{part.row, part.physical, part.node, part.mesh, part.slot} == p.binding {
+				// The original coarse cull must contain every vertex from every frame.
+				if float64(p.min.x)/1024 < float64(part.min.X) || float64(p.min.y)/1024 < float64(part.min.Y) || float64(p.max.x)/1024 > float64(part.max.X) || float64(p.max.y)/1024 > float64(part.max.Y) {
+					return nil, fmt.Errorf("static projection outside source enclosure")
+				}
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("static projection binding absent")
+		}
+		scene.projection = p
 	}
 	return scene, nil
 }
@@ -175,6 +209,13 @@ func (s *CompiledStaticSceneLab) SeparateSegment(identity [32]byte, from, to Vec
 	for _, part := range s.parts {
 		if hiX < float64(part.min.X) || loX > float64(part.max.X) || hiY < float64(part.min.Y) || loY > float64(part.max.Y) {
 			continue
+		}
+		if p := s.projection; p != nil && p.binding == [5]uint32{part.row, part.physical, part.node, part.mesh, part.slot} {
+			result := p.separateSegment(from, to, inflation)
+			if result == StaticEnclosuresSeparatedLab {
+				continue
+			}
+			return result
 		}
 		return StaticEnclosureOverlapLab
 	}

@@ -131,3 +131,87 @@ func TestIndependentQueriesShareMeshAndRejectConcurrentWorkspaceUse(t *testing.T
 		}
 	}
 }
+
+func TestSharedQueryAlternatesGraphSizesWithoutStampsHeapOrOutputAliases(t *testing.T) {
+	b, v := squareBytes()
+	small := fixtureMesh(t, b, v)
+	b, v = meshBytes([]Vec2{{0, 0}, {10, 0}, {20, 0}, {0, 10}, {10, 10}, {20, 10}}, [][3]int32{{0, 1, 4}, {0, 4, 3}, {1, 2, 5}, {1, 5, 4}})
+	large := fixtureMesh(t, b, v)
+	q, err := NewSharedRouteQuery(small, large)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := q.Route(Vec2{8, 2}, Vec2{2, 8}, RoutePolicy{.5, 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSmall, err := small.Route(Vec2{8, 2}, Vec2{2, 8}, RoutePolicy{.5, 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantLarge, err := large.Route(Vec2{2, 8}, Vec2{18, 2}, RoutePolicy{.5, 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 20; i++ {
+		if _, err = q.RouteOnMesh(large, Vec2{2, 8}, Vec2{18, 2}, RoutePolicy{.5, 1}); err != ErrSearchLimit {
+			t.Fatal("large failure budget", err)
+		}
+		got, err := q.RouteOnMesh(small, Vec2{8, 2}, Vec2{2, 8}, RoutePolicy{.5, 2})
+		if err != nil || !reflect.DeepEqual(got, wantSmall) {
+			t.Fatal("stale large graph scratch", err)
+		}
+		got.Points[0].X = 999
+		got.NodeIDs[0] = 999
+		got.LinkRows[0] = 999
+		got, err = q.RouteOnMesh(large, Vec2{2, 8}, Vec2{18, 2}, RoutePolicy{.5, 4})
+		if err != nil || !reflect.DeepEqual(got, wantLarge) || !reflect.DeepEqual(first, wantSmall) {
+			t.Fatal("cross-graph/output alias", err)
+		}
+	}
+	if q.ScratchBytes() != 4*24 || len(q.cost) != 4 || cap(q.queue) != 4 || q.mesh != small {
+		t.Fatal("workspace duplicated or default mesh changed")
+	}
+	q.generation = math.MaxUint32
+	for i := range q.stamp {
+		q.stamp[i] = 1
+		q.position[i] = queryClosed
+		q.cost[i] = -999
+	}
+	got, err := q.RouteOnMesh(small, Vec2{8, 2}, Vec2{2, 8}, RoutePolicy{.5, 2})
+	if err != nil || q.generation != 1 || !reflect.DeepEqual(got, wantSmall) {
+		t.Fatal("cross-graph generation wrap", err)
+	}
+}
+
+func TestSharedQueryRegistrationBoundsAndBusyAreFailClosed(t *testing.T) {
+	b, v := squareBytes()
+	mesh := fixtureMesh(t, b, v)
+	for _, meshes := range [][]*NavMesh{nil, {nil}, {mesh, mesh}, {&NavMesh{}}} {
+		if _, err := NewSharedRouteQuery(meshes...); err != ErrGeometry {
+			t.Fatal("invalid registrations", err)
+		}
+	}
+	meshes := make([]*NavMesh, 17)
+	for i := range meshes {
+		meshes[i] = fixtureMesh(t, b, v)
+	}
+	if _, err := NewSharedRouteQuery(meshes...); err != ErrGeometry {
+		t.Fatal("unbounded registration", err)
+	}
+	q, err := NewSharedRouteQuery(meshes[:16]...)
+	if err != nil || q.ScratchBytes() != 2*24 {
+		t.Fatal("bounded maximum registration", err)
+	}
+	if _, err = q.RouteOnMesh(mesh, Vec2{8, 2}, Vec2{2, 8}, RoutePolicy{.5, 2}); err != ErrGeometry {
+		t.Fatal("unregistered mesh", err)
+	}
+	q.busy.Store(true)
+	if _, err = q.RouteOnMesh(meshes[1], Vec2{8, 2}, Vec2{2, 8}, RoutePolicy{.5, 2}); err != ErrQueryBusy || !q.busy.Load() {
+		t.Fatal("entered/released another caller workspace", err)
+	}
+	q.busy.Store(false)
+	if _, err = q.Route(Vec2{8, 2}, Vec2{2, 8}, RoutePolicy{.5, 2}); err != nil {
+		t.Fatal("default Route contract", err)
+	}
+}

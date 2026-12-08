@@ -8,6 +8,8 @@ import (
 
 var ErrQueryBusy = errors.New("route query workspace already in use")
 
+const MaxSharedRouteMeshes = 16
+
 const notQueued = uint32(math.MaxUint32)
 const queryClosed = notQueued - 1
 
@@ -16,6 +18,8 @@ const queryClosed = notQueued - 1
 // data. Returned Route2D slices belong to the caller and never alias this scratch.
 type RouteQuery struct {
 	mesh                        *NavMesh
+	registered                  [MaxSharedRouteMeshes]*NavMesh
+	meshCount                   int
 	busy                        atomic.Bool
 	generation                  uint32
 	cost                        []float64
@@ -29,7 +33,36 @@ func (m *NavMesh) NewQuery() *RouteQuery {
 	if m == nil || m.graph == nil {
 		return q
 	}
-	n := m.graph.NodeCount()
+	q.registered[0], q.meshCount = m, 1
+	q.allocate(m.graph.NodeCount())
+	return q
+}
+
+// NewSharedRouteQuery registers immutable meshes while allocating one workspace
+// sized for the largest graph. Callers serialize all searches, never per actor.
+func NewSharedRouteQuery(meshes ...*NavMesh) (*RouteQuery, error) {
+	if len(meshes) < 1 || len(meshes) > MaxSharedRouteMeshes {
+		return nil, ErrGeometry
+	}
+	q := &RouteQuery{mesh: meshes[0], meshCount: len(meshes)}
+	n := 0
+	for i, m := range meshes {
+		if m == nil || m.graph == nil || m.graph.NodeCount() < 1 {
+			return nil, ErrGeometry
+		}
+		for j := 0; j < i; j++ {
+			if meshes[j] == m {
+				return nil, ErrGeometry
+			}
+		}
+		q.registered[i] = m
+		n = max(n, m.graph.NodeCount())
+	}
+	q.allocate(n)
+	return q, nil
+}
+
+func (q *RouteQuery) allocate(n int) {
 	q.cost = make([]float64, n)
 	q.storage = make([]uint32, 4*n)
 	q.via = q.storage[:n:n]
@@ -37,7 +70,6 @@ func (m *NavMesh) NewQuery() *RouteQuery {
 	q.position = q.storage[2*n : 3*n : 3*n]
 	q.queue = q.storage[3*n : 3*n : 4*n]
 	q.bytes = n * 24
-	return q
 }
 
 // ScratchBytes reports the two backing arrays' logical size, excluding Go object
@@ -50,14 +82,30 @@ func (q *RouteQuery) ScratchBytes() int {
 	return q.bytes
 }
 func (q *RouteQuery) Route(start, end Vec2, policy RoutePolicy) (Route2D, error) {
-	if q == nil || q.mesh == nil || q.mesh.graph == nil || len(q.cost) != q.mesh.graph.NodeCount() {
+	if q == nil {
+		return Route2D{}, ErrGeometry
+	}
+	return q.RouteOnMesh(q.mesh, start, end, policy)
+}
+
+// RouteOnMesh reuses this workspace only for a registered immutable mesh.
+// Generations isolate row labels and stale heap entries across different graphs.
+func (q *RouteQuery) RouteOnMesh(mesh *NavMesh, start, end Vec2, policy RoutePolicy) (Route2D, error) {
+	if q == nil || mesh == nil || mesh.graph == nil || len(q.cost) < mesh.graph.NodeCount() {
+		return Route2D{}, ErrGeometry
+	}
+	registered := false
+	for i := 0; i < q.meshCount; i++ {
+		registered = registered || q.registered[i] == mesh
+	}
+	if !registered {
 		return Route2D{}, ErrGeometry
 	}
 	if !q.busy.CompareAndSwap(false, true) {
 		return Route2D{}, ErrQueryBusy
 	}
 	defer q.busy.Store(false)
-	return q.mesh.route(start, end, policy, q)
+	return mesh.route(start, end, policy, q)
 }
 func (q *RouteQuery) reset() {
 	q.generation++

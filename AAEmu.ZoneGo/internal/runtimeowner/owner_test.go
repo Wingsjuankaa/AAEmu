@@ -137,6 +137,11 @@ func TestRuntimeOwnerBirthInterleavingAndSingleStore(t *testing.T) {
 			if e != nil || !st.Actor.HasReply || !st.HasOutbound || st.Outbound.Side != SideActor || st.Kind != "birth_committed" {
 				t.Fatal(st, e)
 			}
+			descriptor := opts(c, 1).Spawns[0]
+			request, err := descriptor.AmbientFrame()
+			if err != nil || !st.HasBirth || st.Birth.Slot != 0 || st.Birth.Descriptor != descriptor || st.Birth.RequestSHA256 != sha256.Sum256(request.Body) {
+				t.Fatal("birth receipt lost exact slot/descriptor/request binding", st.Birth, err)
+			}
 			a, ok := o.Lookup(ctx.ID)
 			if !ok || a.Ref.WorldToken != 1 || a.Context.SnapshotSHA256 != sha256.Sum256(body) || o.Summary().Actors.NPCs != 1 || o.Summary().HeldBytes != 0 || o.Summary().PendingBirths != 0 {
 				t.Fatal(a, o.Summary())
@@ -186,7 +191,7 @@ func TestRuntimeOwnerRetireReadmitAndStaleTicket(t *testing.T) {
 		ctx.Operation = wire.GoActorRetire
 		ctx.Stats = wire.GoActorStatContext{}
 		ctx.Revision = 2
-		if st, e := o.Handle(o.ticket, SideActor, context(t, ctx), time.Duration(i*10+1)); e != nil || !st.Actor.HasReply {
+		if st, e := o.Handle(o.ticket, SideActor, context(t, ctx), time.Duration(i*10+1)); e != nil || !st.Actor.HasReply || !st.HasRetiredRef || st.RetiredRef != a.Ref {
 			t.Fatal(st, e)
 		}
 		if o.Summary().Actors.NPCs != 0 {
@@ -356,6 +361,14 @@ func TestRuntimeOwnerTwoSlotsCapacityAndUnrequestedBEGIN(t *testing.T) {
 			step, e := o.Handle(o.ticket, v.s, v.f, time.Duration(i))
 			if e != nil {
 				t.Fatal(step, e)
+			}
+			if step.Kind == "birth_committed" {
+				request, err := op.Spawns[i].AmbientFrame()
+				if err != nil || !step.HasBirth || step.Birth.Slot != i || step.Birth.Descriptor != op.Spawns[i] || step.Birth.RequestSHA256 != sha256.Sum256(request.Body) {
+					t.Fatal("second slot reused another committed birth receipt", step.Birth, err)
+				}
+			} else if step.HasBirth {
+				t.Fatal("uncommitted traffic published a birth receipt")
 			}
 		}
 	}

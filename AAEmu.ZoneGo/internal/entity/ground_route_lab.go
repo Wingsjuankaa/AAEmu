@@ -37,7 +37,15 @@ func (n *NavigationConfig) NewGroundRoutePlannerLab() (*GroundRoutePlannerLab, e
 		n.environment.surface == nil || n.environment.models == nil {
 		return nil, fmt.Errorf("navigation not prepared")
 	}
-	return &GroundRoutePlannerLab{n.environment, n.environment.mesh.NewQuery()}, nil
+	meshes := make([]*geometry.NavMesh, len(n.environment.blocks))
+	for i, block := range n.environment.blocks {
+		meshes[i] = block.mesh
+	}
+	query, err := geometry.NewSharedRouteQuery(meshes...)
+	if err != nil {
+		return nil, fmt.Errorf("navigation workspace: %w", err)
+	}
+	return &GroundRoutePlannerLab{n.environment, query}, nil
 }
 
 func (p *GroundRoutePlannerLab) Plan(request GroundRouteRequestLab) (*GroundRouteCandidateLab, error) {
@@ -62,13 +70,20 @@ func (p *GroundRoutePlannerLab) Plan(request GroundRouteRequestLab) (*GroundRout
 	if request.ModelID != props.ModelID {
 		return nil, fmt.Errorf("World model differs from source closure")
 	}
+	index, bound := env.blockBySpawner[request.SpawnerID]
+	if !bound || index < 0 || index >= len(env.blocks) {
+		return nil, fmt.Errorf("spawner has no registered navigation block")
+	}
+	block := &env.blocks[index]
 	start := geometry.Vec2{X: request.WorldStart[0], Y: request.WorldStart[1]}
 	goal := request.WorldGoal
-	route, err := p.query.Route(geometry.Vec2{X: start.X - env.block.X, Y: start.Y - env.block.Y},
-		geometry.Vec2{X: goal.X - env.block.X, Y: goal.Y - env.block.Y},
-		geometry.RoutePolicy{Radius: props.Radius, MaxVisited: env.coverage.TriangleNodes})
+	// Source vertices may extend outside a nominal block. Only this explicitly
+	// bound mesh admits both endpoints; never bridge or guess another mesh.
+	route, err := p.query.RouteOnMesh(block.mesh, geometry.Vec2{X: start.X - block.origin.X, Y: start.Y - block.origin.Y},
+		geometry.Vec2{X: goal.X - block.origin.X, Y: goal.Y - block.origin.Y},
+		geometry.RoutePolicy{Radius: props.Radius, MaxVisited: block.coverage.TriangleNodes})
 	if err != nil {
-		return nil, fmt.Errorf("spawner %d: %w", request.SpawnerID, err)
+		return nil, fmt.Errorf("spawner %d: same registered navigation mesh required: %w", request.SpawnerID, err)
 	}
 	if len(route.Points) < 2 {
 		return nil, fmt.Errorf("ground route has no segment")
@@ -76,8 +91,8 @@ func (p *GroundRoutePlannerLab) Plan(request GroundRouteRequestLab) (*GroundRout
 	// The request is already WORLD-on-wire. Restore the block origin exactly
 	// once and preserve the original float32 World-distance calculation.
 	for i := range route.Points {
-		route.Points[i].X += env.block.X
-		route.Points[i].Y += env.block.Y
+		route.Points[i].X += block.origin.X
+		route.Points[i].Y += block.origin.Y
 	}
 	cumulative := make([]float64, len(route.Points))
 	for i := 1; i < len(route.Points); i++ {
@@ -99,8 +114,9 @@ func (p *GroundRoutePlannerLab) Plan(request GroundRouteRequestLab) (*GroundRout
 	if !finiteNumber(offset) || math.Abs(float64(offset)) > 2 {
 		return nil, fmt.Errorf("World/source terrain offset exceeds lab bound")
 	}
-	path := &actorPath{evidence: PathEvidence{request.UnitID, request.SpawnerID, props, env.coverage,
-		route, offset, goalGround + offset}, cumulative: cumulative}
+	path := &actorPath{evidence: PathEvidence{UnitID: request.UnitID, SpawnerID: request.SpawnerID, Agent: props, Coverage: block.coverage,
+		Route: route, GroundOffset: offset, GoalZ: goalGround + offset, PathBlock: block.evidence.PathBlock,
+		NetCanonicalSHA256: block.evidence.NetCanonicalSHA256, VertexCanonicalSHA256: block.evidence.VertexCanonicalSHA256}, cumulative: cumulative}
 	return &GroundRouteCandidateLab{env, path}, nil
 }
 

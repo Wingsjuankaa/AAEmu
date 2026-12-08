@@ -31,14 +31,23 @@ static class CanonicalCharacterSession
     const uint AccountId = 0x7f000001;
     const int MaxFrames = 16384, MaxBytes = 16 * 1024 * 1024;
     sealed record Frame(long Sequence, string Direction, byte Level, ushort Opcode, string Hex);
+    internal sealed record Cohort(int Slot, int EntryOrder, uint AccountId, string CharacterName, Vector2 Goal,
+        string RouteSha256, string StaticSha256, bool PlayerInput,
+        Func<Character, GoWorldDirectLifeHandle, Task> AfterEntry, Func<Task> BeforeEOF,
+        Func<Task> AfterReturn, int ExpectedRemainingSessionLeases);
 
     internal static async Task<Dictionary<string, object?>> RunAsync(string output, Server server, GoZoneBackendHost backend,
         WorldInstance world, GoZoneBackendHostBirth birth, CancellationToken ct, Action<bool, string> check,
-        HostedWorkerView? view = null, string? routePath = null)
+        HostedWorkerView? view = null, string? routePath = null, Cohort? cohort = null)
     {
+        Directory.CreateDirectory(output);
+        var accountId = cohort?.AccountId ?? AccountId;
+        var characterName = cohort?.CharacterName ?? "Probehero";
+        if (cohort != null && (view == null || cohort.Slot is < 0 or > 1 || cohort.EntryOrder is < 0 or > 1 || accountId == 0))
+            throw new ArgumentException("Explicit two-guard canonical cohort requires its hosted view, slot and positive account", nameof(cohort));
         var facts = new Dictionary<string, object?> {
             ["passed"] = false, ["scope"] = "actual application canonical Character entry/CharacterSelect leave; provisioned preauthenticated TCP account, no login/RSA",
-            ["account_id"] = AccountId, ["login_accepted"] = false,
+            ["account_id"] = accountId, ["login_accepted"] = false,
             ["manual_ObjId_World_Add_Spawn_Show_Prepare_Notify"] = false };
         if (view != null && string.IsNullOrEmpty(routePath)) throw new ArgumentException("Canonical combat requires its admitted route witness", nameof(routePath));
         facts["combat_journey_requested"] = view != null;
@@ -50,6 +59,10 @@ static class CanonicalCharacterSession
         Task? disconnect = null, reader = null;
         using var client = new TcpClient(AddressFamily.InterNetwork);
         using var readStop = new CancellationTokenSource();
+        using var keepAliveStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var sendGate = new SemaphoreSlim(1, 1);
+        Task? keepAlive = null; Exception? keepAliveFailure = null;
+        var keepAliveEvidence = new List<object>();
         var intentionalEOF = false;
 
         long Record(string direction, byte[] raw)
@@ -100,18 +113,81 @@ static class CanonicalCharacterSession
             while (!condition())
             {
                 if (readerFailure != null) throw new IOException("Canonical Game reader failed", readerFailure);
+                if (keepAliveFailure != null) throw new IOException("Canonical original ping/pong failed", keepAliveFailure);
                 if (backend.Worker.HasExited) throw new InvalidOperationException("Application backend exited during canonical Character entry");
                 await Task.Delay(10, ct).ConfigureAwait(false);
             }
         }
-        async Task<long> Send(ushort opcode, PacketStream body)
+        async Task<long> SendFrame(byte level, ushort opcode, PacketStream body, CancellationToken token)
         {
-            var packet = new PacketStream().Write((byte)0xdd).Write((byte)1).Write((byte)0).Write((byte)0)
-                .Write(opcode).Write(body, false);
-            var raw = new PacketStream().Write(packet).GetBytes();
-            var sent = Record("C2S", raw);
-            await client.GetStream().WriteAsync(raw, ct).ConfigureAwait(false);
-            return sent;
+            // Ping and Player input share exactly one real TCP byte stream.
+            // Serialize the entire frame write, never only its construction.
+            await sendGate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                var packet = new PacketStream().Write((byte)0xdd).Write(level);
+                if (level == 1) packet.Write((byte)0).Write((byte)0);
+                packet.Write(opcode).Write(body, false);
+                var raw = new PacketStream().Write(packet).GetBytes();
+                if (level == 2) check(opcode == PPOffsets.PingPacket && body.Count == 20 && raw.Length == 26 &&
+                    BinaryPrimitives.ReadUInt16LittleEndian(raw) == 24,
+                    "original proxy Ping has body20/header4 and total26 with payload-length24, without CRC/counter");
+                var sent = Record("C2S", raw);
+                await client.GetStream().WriteAsync(raw, token).ConfigureAwait(false);
+                return sent;
+            }
+            finally { sendGate.Release(); }
+        }
+        Task<long> Send(ushort opcode, PacketStream body) => SendFrame(1, opcode, body, ct);
+        async Task RunKeepAlive()
+        {
+            try
+            {
+                var pingConnection = connection ?? throw new InvalidOperationException("Canonical ping requires its original connection");
+                // This is the original proxy Ping consumer. Its production Read
+                // intentionally does not anchor the physics clock: it updates
+                // LastPing/LastPacketActivity only. No clock/property mutation or
+                // watchdog bypass substitutes for its actual Pong.
+                for (uint index = 1; ; index++)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(10), keepAliveStop.Token).ConfigureAwait(false);
+                    if (index > 24) throw new InvalidOperationException("Canonical ping observation budget exceeded");
+                    var tm = Environment.TickCount64; var when = Stopwatch.GetTimestamp(); var local = index;
+                    var utc = DateTime.UtcNow; var before = pingConnection.LastPing;
+                    var sent = await SendFrame(2, PPOffsets.PingPacket, new PacketStream().Write(tm).Write(when).Write(local), keepAliveStop.Token).ConfigureAwait(false);
+                    Frame? pong = null;
+                    while (pong == null)
+                    {
+                        keepAliveStop.Token.ThrowIfCancellationRequested();
+                        if (readerFailure != null) throw new IOException("Canonical Game reader failed during ping", readerFailure);
+                        lock (frameGate)
+                            pong = frames.FirstOrDefault(f => f.Direction == "S2C" && f.Level == 2 &&
+                                f.Opcode == PPOffsets.PongPacket && f.Sequence > sent);
+                        if (pong == null) await Task.Delay(10, keepAliveStop.Token).ConfigureAwait(false);
+                    }
+                    var reply = Convert.FromHexString(pong.Hex);
+                    check(reply.Length == 46 && BinaryPrimitives.ReadUInt16LittleEndian(reply) == 44 &&
+                        BinaryPrimitives.ReadInt64LittleEndian(reply.AsSpan(6)) == tm &&
+                        BinaryPrimitives.ReadInt64LittleEndian(reply.AsSpan(14)) == when &&
+                        BinaryPrimitives.ReadUInt32LittleEndian(reply.AsSpan(38)) == local,
+                        "the first actual Pong after this Ping has body40/prefix44 and echoes its exact tm/when/local");
+                    var remote = BinaryPrimitives.ReadInt64LittleEndian(reply.AsSpan(30));
+                    var worldClock = BinaryPrimitives.ReadUInt32LittleEndian(reply.AsSpan(42));
+                    check(BinaryPrimitives.ReadInt64LittleEndian(reply.AsSpan(22)) == 0 && remote == (long)worldClock * 1000 &&
+                        pingConnection.LastPing >= before && pingConnection.LastPing >= utc.AddSeconds(-1),
+                        "original level2 Ping/Pong echoes all three input scalars and refreshes LastPing without a Tool setter");
+                    keepAliveEvidence.Add(new { index, sent, pong_sequence = pong.Sequence, tm, when, local, utc,
+                        last_ping_before = before, last_ping_after = pingConnection.LastPing, elapsed = 0, remote, worldClock,
+                        original_watchdog_seconds = 30, original_proxy_handler = true });
+                }
+            }
+            catch (OperationCanceledException) when (keepAliveStop.IsCancellationRequested) { }
+            catch (Exception error) { keepAliveFailure = error; throw; }
+        }
+        async Task StopKeepAlive()
+        {
+            keepAliveStop.Cancel();
+            if (keepAlive != null) await keepAlive.ConfigureAwait(false);
         }
         async Task<Frame> Packet(ushort opcode, long after, byte level = 1)
         {
@@ -142,16 +218,17 @@ static class CanonicalCharacterSession
             check(!disconnect.IsCompleted, "canonical actual disconnect receipt remains pending while Game TCP is live");
             reader = ReadFrames();
             // Explicit test provisioning only; no LoginNetwork, RSA handshake or fabricated account cache.
-            actualConnection.AccountId = AccountId; actualConnection.State = GameState.Lobby;
-            StreamManager.Instance.AddToken(AccountId, actualConnection.Id);
+            actualConnection.AccountId = accountId; actualConnection.State = GameState.Lobby;
+            StreamManager.Instance.AddToken(accountId, actualConnection.Id);
             AccountManager.Instance.Add(actualConnection);
-            var account = AccountManager.Instance.GetAccountDetails(AccountId);
-            facts["preauthentication"] = new { AccountId, actual_SessionId = actualSession!.SessionId, encryption_active = actualConnection.EncryptionActive,
+            if (cohort != null) keepAlive = RunKeepAlive();
+            var account = AccountManager.Instance.GetAccountDetails(accountId);
+            facts["preauthentication"] = new { AccountId = accountId, actual_SessionId = actualSession!.SessionId, encryption_active = actualConnection.EncryptionActive,
                 original_AccountManager_Add = true, original_GetAccountDetails = true, account.AccessLevel, original_Stream_AddToken = true, login_or_RSA = false };
             var race = view == null ? Race.Nuian : Race.Hariharan;
             check(actualConnection.Characters.Count == 0 && CharacterManager.Instance.IsCreatable(race, Gender.Male),
                 "actual full character templates admit the chosen original race/male fixture account");
-            CharacterManager.Instance.Create(actualConnection, "Probehero", race, Gender.Male, new uint[7], new UnitCustomModelParams(),
+            CharacterManager.Instance.Create(actualConnection, characterName, race, Gender.Male, new uint[7], new UnitCustomModelParams(),
                 AbilityType.Fight, AbilityType.None, AbilityType.None, 1);
             check(actualConnection.Characters.Count == 1, "original CharacterManager.Create saved and published exactly one lobby Character");
             var seed = actualConnection.Characters.Values.Single();
@@ -159,8 +236,8 @@ static class CanonicalCharacterSession
                 "original seed remains non-GM and unindexed with no Tool ObjectId assignment");
             var acquisition = ReadAcquisition(backend, birth, world, check);
             WorldMutationGate.Run(world, () => {
-                var x = view == null ? acquisition.Home.X + 64f : 15723.26171875f;
-                var y = view == null ? acquisition.Home.Y : 15086.3916015625f;
+                var x = cohort?.Goal.X ?? (view == null ? acquisition.Home.X + 64f : 15723.26171875f);
+                var y = cohort?.Goal.Y ?? (view == null ? acquisition.Home.Y : 15086.3916015625f);
                 var z = world.Template.GetHeight(x, y);
                 check(float.IsFinite(z) && z != 0 && WorldManager.Instance.GetZoneId(world.Template, x, y) == 179,
                     "canonical seed uses finite original World height and actual zone179 at the declared test offset");
@@ -195,7 +272,7 @@ static class CanonicalCharacterSession
                 check(selected!.ObjId != 0 && selected.Transform.InstanceId == 0 && selected.Transform.ZoneId == 179 && ReferenceEquals(selected.ParentWorld, world) &&
                     selected.AccessLevel == 0 && selected.Slots.Length == Character.MaxActionSlots && ReferenceEquals(WorldManager.Instance.GetCharacterByObjId(selected.ObjId), selected),
                     "original 4C assigns and globally indexes the exact full-loaded Main0 Character");
-                check(actualConnection.BackendSession == null && backend.Registry.PlayerSessionCount == 0 && !backend.Directory.TryGetLive(backend.Owner.Ticket.ActorAssignment.Endpoint, selected.ObjId, out _),
+                check(actualConnection.BackendSession == null && backend.Registry.PlayerSessionCount == (cohort?.EntryOrder ?? 0) && !backend.Directory.TryGetLive(backend.Owner.Ticket.ActorAssignment.Endpoint, selected.ObjId, out _),
                     "before actual Notify there is no prepared backend actualSession, lease or Player BEGIN");
                 facts["after_Select_and_SpawnPacket_before_Notify"] = Snapshot(selected);
             });
@@ -207,7 +284,7 @@ static class CanonicalCharacterSession
             check(backend.Directory.TryGetLive(backend.Owner.Ticket.ActorAssignment.Endpoint, selected!.ObjId, out var live),
                 "actual Notify/Spawn hooks admit the exact Player in the existing production owner");
             var playerLife = GoWorldDirectLifeHandle.From(live);
-            check(playerLife.Kind == GoActorKind.Player && playerLife.Assignment == birth.Life.Assignment && backend.Registry.PlayerSessionCount == 1,
+            check(playerLife.Kind == GoActorKind.Player && playerLife.Assignment == birth.Life.Assignment && backend.Registry.PlayerSessionCount == (cohort?.EntryOrder ?? 0) + 1,
                 "canonical Player and NPC share one assignment with one exact actualSession lease");
             var completed = await Send(CSOffsets.CSNotifyInGameCompletedPacket, new PacketStream()).ConfigureAwait(false);
             var completedTail = await Packet(SCOffsets.SCLoadCraftOrderEntryPacket, completed).ConfigureAwait(false);
@@ -231,13 +308,19 @@ static class CanonicalCharacterSession
                     ack.GetProperty("WorldStateRevision").GetUInt64() > 0 && MatchesLife(ack.GetProperty("Actor"), playerLife);
             }).ConfigureAwait(false);
             facts["Player_H4_ACK_event"] = observation.Clone();
+            facts["cohort_slot"] = cohort?.Slot;
+            facts["character_name"] = characterName;
+            if (cohort != null) await cohort.AfterEntry(selected, playerLife).ConfigureAwait(false);
             DateTime loginBeforeEOF = default, eofUtc = default;
             var eofJoined = false;
             async Task CloseAndJoinEOF()
             {
                 check(!WorldMutationGate.IsAnyEnteredByCurrentThread, "actual canonical EOF and joins run outside every World gate");
                 if (eofJoined) return;
-                loginBeforeEOF = ReadAccountLoginUtc(); eofUtc = DateTime.UtcNow;
+                await StopKeepAlive().ConfigureAwait(false);
+                check(cohort == null || keepAliveEvidence.Count > 0,
+                    "each multi-guard canonical connection has an observed original Ping/Pong before its intentional EOF");
+                loginBeforeEOF = ReadAccountLoginUtc(accountId); eofUtc = DateTime.UtcNow;
                 intentionalEOF = true; client.Close();
                 await disconnect!.WaitAsync(ct).ConfigureAwait(false);
                 await reader!.ConfigureAwait(false);
@@ -247,7 +330,7 @@ static class CanonicalCharacterSession
             {
                 facts["scope"] = "actual application canonical Character entry and original CS/obstacle/Basic combat/EOF/return; provisioned preauthenticated TCP, no login/RSA";
                 var combat = await Probe.RunCanonicalCombatJourneyAsync(output, backend, world, birth, selected, playerLife,
-                    view, routePath!, Send, CloseAndJoinEOF, ct, check).ConfigureAwait(false);
+                    view, routePath!, Send, CloseAndJoinEOF, ct, check, cohort).ConfigureAwait(false);
                 check(combat.TryGetValue("passed", out var combatPassed) && combatPassed is true && eofJoined,
                     "integrated canonical combat completes its real EOF and return before common lifecycle checks");
                 facts["combat_journey"] = combat;
@@ -293,16 +376,16 @@ static class CanonicalCharacterSession
                 facts["canonical_leave"] = new { playerLife, elapsed_seconds = leaveWatch.Elapsed.TotalSeconds, advertised_delay_ms = 10000,
                     Player_RETIRE_event = retired.Clone(), session_leases = backend.Registry.PlayerSessionCount, Lobby = actualConnection.State.ToString(), ActiveChar_null = actualConnection.ActiveChar == null,
                     exact_indices_and_Directory_absent = true, TCP_still_open = true, Stream_token_still_present = true, actual_backend_LeaveTask_joined = actualLeaveTask.IsCompletedSuccessfully, initial_timer_Task_not_assumed_join = true };
-                facts["SQL_after_orderly_leave_before_EOF"] = ReadSaved(characterId);
+                facts["SQL_after_orderly_leave_before_EOF"] = ReadSaved(characterId, accountId);
                 await CloseAndJoinEOF().ConfigureAwait(false);
             }
             check(disconnect.IsCompletedSuccessfully && GameConnectionTable.Instance.GetConnection(actualConnection.Id) == null && !HasStreamToken(actualConnection.Id),
                 "canonical TCP EOF joins actual disconnect completion and removes the exact original table entry");
-            var loginAfterEOF = ReadAccountLoginUtc();
+            var loginAfterEOF = ReadAccountLoginUtc(accountId);
             check(loginAfterEOF > loginBeforeEOF && loginAfterEOF >= eofUtc.AddSeconds(-1) && loginAfterEOF <= DateTime.UtcNow.AddSeconds(1),
                 "original positive-account EOF updates its real UTC last_login after the canonical lifecycle");
-            facts["SQL_after_EOF"] = ReadSaved(characterId);
-            facts["canonical_EOF"] = new { loginBeforeEOF, loginAfterEOF, eofUtc, disconnect_completion_joined = true, table_absent = true, Stream_token_absent = true, account_positive = AccountId,
+            facts["SQL_after_EOF"] = ReadSaved(characterId, accountId);
+            facts["canonical_EOF"] = new { loginBeforeEOF, loginAfterEOF, eofUtc, disconnect_completion_joined = true, table_absent = true, Stream_token_absent = true, account_positive = accountId,
                 no_Guest_account_zero = CountGuestAccounts() == 0, no_login_authentication_claimed = true };
             check(CountGuestAccounts() == 0, "canonical positive-account EOF still never creates account zero");
             facts["passed"] = true;
@@ -310,7 +393,9 @@ static class CanonicalCharacterSession
         catch (Exception error) { primary = error; }
         finally
         {
-            intentionalEOF = true; client.Close();
+            intentionalEOF = true;
+            try { await StopKeepAlive().ConfigureAwait(false); } catch (Exception error) { cleanup.Add(error); }
+            client.Close();
             if (disconnect != null)
                 try { await disconnect.ConfigureAwait(false); } catch (Exception error) { cleanup.Add(error); }
             if (reader != null)
@@ -319,6 +404,10 @@ static class CanonicalCharacterSession
             facts["passed"] = primary == null && cleanup.Count == 0 && facts["passed"] is true;
             facts["primary_error"] = primary?.ToString(); facts["cleanup_errors"] = cleanup.Select(x => x.ToString()).ToArray();
             facts["capture_limits"] = new { MaxFrames, MaxBytes, capturedBytes };
+            facts["original_keepalive"] = new { requested = cohort != null, interval_seconds = 10,
+                joined_before_transport_close = keepAlive == null || keepAlive.IsCompleted,
+                actual_Ping_Pong = keepAliveEvidence.ToArray(), failure = keepAliveFailure?.ToString(),
+                direct_LastPing_or_watchdog_mutation = false };
             lock (frameGate) facts["Game_frames"] = frames.ToArray();
             File.WriteAllText(Path.Combine(output, "canonical-character-session.json"), JsonSerializer.Serialize(facts, new JsonSerializerOptions { WriteIndented = true }));
         }
@@ -381,25 +470,25 @@ static class CanonicalCharacterSession
         return (home, baseRange, effective, raw, source);
     }
 
-    static object ReadSaved(uint characterId)
+    static object ReadSaved(uint characterId, uint accountId = AccountId)
     {
         using var connection = AAEmu.Commons.Utils.DB.MySQL.CreateConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT DATABASE()";
         if (Convert.ToString(command.ExecuteScalar()) != "zonego_full") throw new InvalidOperationException("Canonical SQL diagnostics require isolated zonego_full");
         command.CommandText = "SELECT c.id,c.account_id,c.hp,c.mp,c.zone_id,c.x,c.y,c.z,OCTET_LENGTH(c.slots) AS slots_bytes,a.last_login FROM characters c JOIN accounts a ON a.account_id=c.account_id WHERE c.id=@id AND c.account_id=@account";
-        command.Parameters.AddWithValue("@id", characterId); command.Parameters.AddWithValue("@account", AccountId);
+        command.Parameters.AddWithValue("@id", characterId); command.Parameters.AddWithValue("@account", accountId);
         using var reader = command.ExecuteReader();
         if (!reader.Read()) throw new InvalidOperationException("Original canonical Character Save row is missing");
-        return new { characterId, AccountId, hp = reader.GetInt32("hp"), mp = reader.GetInt32("mp"), zone = reader.GetUInt32("zone_id"),
+        return new { characterId, AccountId = accountId, hp = reader.GetInt32("hp"), mp = reader.GetInt32("mp"), zone = reader.GetUInt32("zone_id"),
             x = reader.GetFloat("x"), y = reader.GetFloat("y"), z = reader.GetFloat("z"), slots_bytes = reader.GetInt32("slots_bytes"), last_login = reader.GetDateTime("last_login"),
             original_Save_after_Delete = true, raw_World_pose_bit_equality_claimed = false };
     }
-    static DateTime ReadAccountLoginUtc()
+    static DateTime ReadAccountLoginUtc(uint accountId = AccountId)
     {
         using var connection = AAEmu.Commons.Utils.DB.MySQL.CreateConnection(); using var command = connection.CreateCommand();
         command.CommandText = "SELECT last_login FROM accounts WHERE account_id=@account";
-        command.Parameters.AddWithValue("@account", AccountId);
+        command.Parameters.AddWithValue("@account", accountId);
         using var reader = command.ExecuteReader();
         if (!reader.Read() || reader.IsDBNull(reader.GetOrdinal("last_login")))
             throw new InvalidOperationException("Original positive account timestamp is missing");

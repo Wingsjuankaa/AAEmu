@@ -15,6 +15,7 @@ type pendingAction struct {
 	request   wire.ZoneActionRequest
 	digest    [32]byte
 	targetRef entity.GoActorRef
+	actorRef  entity.GoActorRef
 }
 
 func (t Ticket) actionTicket() wire.ZoneActionTicket {
@@ -76,6 +77,10 @@ func (o *Owner) requestAction(t Ticket, ref entity.GoActorRef, kind wire.ZoneAct
 }
 
 func (o *Owner) freezeAction(req wire.ZoneActionRequest, targetRef entity.GoActorRef, now time.Duration) (wire.Frame, error) {
+	actor, present := o.engine.Lookup(req.Life.ID)
+	if !present || actorWireLife(actor) != req.Life {
+		return wire.Frame{}, fmt.Errorf("%w: frozen action life changed", ErrOwner)
+	}
 	encode, decode := wire.EncodeZoneActionRequest, wire.DecodeZoneActionRequest
 	if len(o.sceneSlots) != 0 {
 		encode, decode = wire.EncodeSceneActionRequest, wire.DecodeSceneActionRequest
@@ -90,7 +95,7 @@ func (o *Owner) freezeAction(req wire.ZoneActionRequest, targetRef entity.GoActo
 		return wire.Frame{}, err
 	}
 	o.actionSequence = req.Sequence
-	o.actionPending = pendingAction{active: true, deadline: now + o.actionTimeout, request: req, digest: sha256.Sum256(encoded[:]), targetRef: targetRef}
+	o.actionPending = pendingAction{active: true, deadline: now + o.actionTimeout, request: req, digest: sha256.Sum256(encoded[:]), targetRef: targetRef, actorRef: actor.Ref}
 	return wire.Frame{Opcode: wire.ZoneActionRequestOpcode, Body: encoded[:]}, nil
 }
 
@@ -143,7 +148,7 @@ func (o *Owner) actionAck(frame wire.Frame) (Step, error) {
 	o.actionPending = pendingAction{}
 	o.actionLast = ack
 	o.actionLastValid = true
-	return Step{Kind: "action_ack", ActionAck: ack, HasActionAck: true}, nil
+	return Step{Kind: "action_ack", ActionAck: ack, HasActionAck: true, ActionActorRef: p.actorRef}, nil
 }
 
 // ActionDeadline is the existing monotonic pending deadline, not another timer.

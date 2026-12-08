@@ -11,7 +11,7 @@ import (
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 )
 
-// This opt-in cohort is one real guard8172 and one observed Character. World
+// This opt-in cohort uses explicitly provisioned guard8172 lives and observed Characters. World
 // guards are explicitly lab integration policy, not native raw flag parity.
 // The AI adapter's live mapping remains open: the source server range is an
 // explicit World61 proxy here, never presented as a captured native AI getter.
@@ -20,9 +20,18 @@ type RuntimeSceneConfig struct {
 	Navigation       *entity.NavigationConfig    `json:"navigation"`
 	StaticSource     entity.NavigationAsset      `json:"static_source"`
 	StaticSpec       geometry.StaticSceneSpecLab `json:"static_spec"`
+	MeshProjections  []RuntimeSceneProjectionLab `json:"static_mesh_projections,omitempty"`
 	BasicSkillID     uint32                      `json:"basic_skill_id"`
 	BasicMaxRange    float32                     `json:"basic_max_range"`
 	MaxRouteDistance float64                     `json:"max_route_distance"`
+}
+
+// A projection refines one exact archived physical part of the configured
+// static set. It is loaded once and shared; it grants no dynamic/ground authority.
+type RuntimeSceneProjectionLab struct {
+	CGF    entity.NavigationAsset               `json:"cgf"`
+	Frames entity.NavigationAsset               `json:"frames"`
+	Spec   geometry.StaticMeshProjectionSpecLab `json:"spec"`
 }
 type runtimeSceneEnvironment struct {
 	config *RuntimeSceneConfig
@@ -39,15 +48,41 @@ func prepareRuntimeScene(c *RuntimeConfig, content *entity.Content) error {
 		return fmt.Errorf("explicit guard8172 scene cohort required")
 	}
 	for _, z := range c.Zones {
-		if z.Capacity != 2 || len(z.Spawns) != 1 || z.Spawns[0].TemplateID != 8172 {
-			return fmt.Errorf("scene requires one guard slot and one Player capacity")
+		if len(z.Spawns) < 1 || len(z.Spawns) >= z.Capacity || z.Capacity > 128 {
+			return fmt.Errorf("scene requires bounded guard slots and Player capacity")
+		}
+		seen := make(map[uint32]bool, len(z.Spawns))
+		for _, spawn := range z.Spawns {
+			if spawn.TemplateID != 8172 || seen[spawn.SpawnerID] {
+				return fmt.Errorf("scene requires distinct original guard8172 spawn descriptors")
+			}
+			seen[spawn.SpawnerID] = true
 		}
 	}
 	m := entity.LabMotion{Navigation: s.Navigation}
 	if err := m.PrepareNavigation(content); err != nil {
 		return err
 	}
-	static, err := geometry.LoadCompiledStaticSceneLab(s.StaticSource.Path, s.StaticSpec)
+	for _, z := range c.Zones {
+		if err := s.Navigation.ValidateSpawns(z.Spawns); err != nil {
+			return err
+		}
+	}
+	if len(s.MeshProjections) > 1 {
+		return fmt.Errorf("only the explicit second-guard static binding is admitted")
+	}
+	projections := make([]*geometry.StaticMeshProjectionLab, 0, len(s.MeshProjections))
+	for _, input := range s.MeshProjections {
+		if input.CGF.SHA256 != input.Spec.CGFSHA256 || input.Frames.SHA256 != input.Spec.FrameSourceSHA256 || input.Spec.SceneSHA256 != s.StaticSpec.SHA256 {
+			return fmt.Errorf("scene projection source identity disagreement")
+		}
+		projection, err := geometry.LoadStaticMeshProjectionLab(input.CGF.Path, input.Frames.Path, input.Spec)
+		if err != nil {
+			return err
+		}
+		projections = append(projections, projection)
+	}
+	static, err := geometry.LoadCompiledStaticSceneWithProjectionsLab(s.StaticSource.Path, s.StaticSpec, projections)
 	if err != nil {
 		return err
 	}
@@ -69,6 +104,8 @@ type runtimeSceneRun struct {
 	env                                 *runtimeSceneEnvironment
 	planner                             *entity.GroundRoutePlannerLab
 	spawn                               entity.Spawn
+	slot                                int
+	snapshotSHA                         [32]byte
 	npc, target                         entity.GoActorRef
 	home, homeRotation                  [3]float32 // Immutable observed spawn anchor, never predicted pose.
 	route                               *entity.GroundRouteCandidateLab
@@ -84,16 +121,6 @@ type runtimeSceneRun struct {
 	damage, skillAck                    bool
 }
 
-func newRuntimeSceneRun(env *runtimeSceneEnvironment, z RuntimeAssignment) (*runtimeSceneRun, error) {
-	if env == nil {
-		return nil, nil
-	}
-	p, err := env.config.Navigation.NewGroundRoutePlannerLab()
-	if err != nil {
-		return nil, err
-	}
-	return &runtimeSceneRun{env: env, planner: p, spawn: z.Spawns[0], phase: "idle"}, nil
-}
 func sceneAliveVisible(s wire.ActorObservationState) bool {
 	return s.HP > 0 && s.Flags&wire.ActorObservationVisible != 0 && s.Flags&(wire.ActorObservationDead|wire.ActorObservationStealth|wire.ActorObservationNoFight) == 0
 }
@@ -219,39 +246,11 @@ func (s *runtimeSceneRun) stop(o *runtimeowner.Owner, t runtimeowner.Ticket, obs
 
 // step runs ONLY in the existing Handle/Expire loop. No secondary simulation,
 // timer, Registry or NPC position/HP prediction is created.
-func (s *runtimeSceneRun) step(o *runtimeowner.Owner, t runtimeowner.Ticket, now time.Duration) (wire.Frame, bool, *RuntimeSceneEvent, error) {
-	if s == nil {
+func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.Ticket, v runtimeowner.NPCObservation, now time.Duration) (wire.Frame, bool, *RuntimeSceneEvent, error) {
+	if s == nil || v.Ref != s.npc || !v.HasObservation {
 		return wire.Frame{}, false, nil, nil
 	}
-	var scratch [1]runtimeowner.NPCObservation
-	_, count, err := o.ScanNPCObservations(t, now, 1, scratch[:])
-	if err != nil {
-		return wire.Frame{}, false, nil, err
-	}
-	if count == 0 || !scratch[0].HasObservation {
-		return wire.Frame{}, false, nil, nil
-	}
-	v := scratch[0]
 	obs := v.Observation
-	if s.npc != v.Ref {
-		s.npc = v.Ref
-		s.target = entity.GoActorRef{}
-		s.home = obs.State.WorldPosition
-		s.homeRotation = obs.State.WorldRotationRadians
-		s.route = nil
-		s.phase = "idle"
-		s.lastEmitted = ""
-		s.issuedRevision = 0
-		s.damage = false
-		s.attempts = 0
-		s.acceptedSkills = 0
-		s.segments = 0
-		s.skillAck = false
-		s.skillReceiptAt = 0
-		s.skillTargetRevision = 0
-		s.beforeHP = 0
-		s.lastSkillAttempt = 0
-	}
 	event := s.event(obs.WorldStateRevision)
 	if _, pending := o.ActionDeadline(); pending || obs.WorldStateRevision <= s.issuedRevision || s.phase == "returned" {
 		return wire.Frame{}, false, event, nil
@@ -273,19 +272,15 @@ func (s *runtimeSceneRun) step(o *runtimeowner.Owner, t runtimeowner.Ticket, now
 		return f, true, s.event(obs.WorldStateRevision), nil
 	}
 	if s.phase == "idle" {
-		ref, target, found := o.OnlyObservedScenePlayerLab()
-		if !found || !sceneAliveVisible(target.State) {
-			return wire.Frame{}, false, event, nil
-		}
 		params, e := s.planner.ScenePerceptionLab(a.NPC.TemplateID, m.ModelID, m.AggroRangeGetterInt)
 		if e != nil {
 			return wire.Frame{}, false, event, e
 		}
-		metrics, e := entity.SceneNearAcquisitionLab(obs.State.WorldPosition, target.State.WorldPosition, params, params.AttackStartRange)
+		ref, target, found, e := o.NearestObservedScenePlayerLab(obs.State.WorldPosition, params)
 		if e != nil {
 			return wire.Frame{}, false, event, e
 		}
-		if !metrics.NearBranchConditions {
+		if !found {
 			return wire.Frame{}, false, event, nil
 		}
 		if e = s.plan(a, obs, m, target.State.WorldPosition); e != nil {

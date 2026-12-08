@@ -11,6 +11,7 @@ import json
 import re
 from pathlib import Path
 import subprocess
+import struct
 import sys
 import tarfile
 import time
@@ -495,6 +496,7 @@ def main():
     parser.add_argument('--additional-csharp-freeze', type=Path, action='append', default=[])
     parser.add_argument('--base-commit', default=DEFAULT_BASE)
     parser.add_argument('--go-published-snapshot', action='store_true')
+    parser.add_argument('--go-current-frozen-source', action='store_true')
     parser.add_argument('--supplement', action='store_true')
     parser.add_argument('--mode', choices=('eligibility', 'stop-drain', 'player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world'))
     parser.add_argument('--eligibility-slice', type=Path)
@@ -503,6 +505,10 @@ def main():
     parser.add_argument('--guard-catalog', type=Path)
     parser.add_argument('--movement-catalog', type=Path)
     parser.add_argument('--route-witness', type=Path)
+    parser.add_argument('--multi-guard', action='store_true')
+    parser.add_argument('--second-route-witness', type=Path)
+    parser.add_argument('--second-route-sha256')
+    parser.add_argument('--second-nav-root', type=Path)
     parser.add_argument('--combat-sync', type=Path)
     parser.add_argument('--scene-static', type=Path)
     parser.add_argument('--application-bootstrap', action='store_true')
@@ -512,6 +518,11 @@ def main():
     parser.add_argument('--application-bootstrap-only', action='store_true')
     args = parser.parse_args()
     assert not args.application_bootstrap or args.mode == 'guard-main-world'
+    assert not args.multi_guard or (args.application_bootstrap_only and args.application_bootstrap and args.mode == 'guard-main-world')
+    assert not args.go_current_frozen_source or (args.application_bootstrap_only and args.application_bootstrap and args.mode == 'guard-main-world')
+    assert not (args.go_current_frozen_source and args.go_published_snapshot)
+    assert not args.multi_guard or (args.second_route_witness and args.second_route_sha256 and len(args.second_route_sha256) == 64)
+    assert args.multi_guard or not (args.second_route_witness or args.second_route_sha256 or args.second_nav_root)
     assert not args.reuse_application_bootstrap_proof or args.application_bootstrap
     assert not args.application_bootstrap_only or (args.application_bootstrap and not args.reuse_application_bootstrap_proof)
     BASE = args.base_commit
@@ -569,6 +580,37 @@ def main():
             '--mount', f'type=bind,source={args.route_witness.resolve()},target=/guard-route.json,readonly',
             '--mount', f'type=bind,source={args.movement_catalog.resolve()},target=/movement.zgpack,readonly',
         ]
+    if args.multi_guard:
+        second_root = (args.second_nav_root or ROOT / 'artifacts/zonego/npc-minimal-integrated-scene/second-guard-100203-geometry').resolve()
+        assert second_root.is_relative_to(ROOT / 'artifacts/zonego') and second_root.is_dir()
+        second_net_sha = '185ea6b9526d27c83a8fdfe6be68c62a8313659413e8fc2b85b86bb5bffe296f'
+        second_verts_sha = '986642f09249a0b3315d012e9e411fe351863e432f855b473d1df4d4898af1de'
+        second_cgf_sha = '359c957cfe8c4c5d99bca34b7d8e39b0d5664efc7ef9e5247bc12101d63067f8'
+        second_frame_sha = 'c3192db750fd0f96ab20f62597fffb83220385ec40d3150b130b1949e999ecff'
+        second_files = {
+            second_root / 'extracted/game/worlds/main_world/paths/061_059/netmission0.bai': (second_net_sha, '/guard-net-061-059.bai'),
+            second_root / 'extracted/game/worlds/main_world/paths/061_059/vertsmission0.bai': (second_verts_sha, '/guard-vertices-061-059.bai'),
+            second_root / 'row197/cliff_rock_a_big.cgf': (second_cgf_sha, '/guard-cliff-rock-a-big.cgf'),
+            second_root / 'row197/projected-home-disc-witness.json': (second_frame_sha, '/guard-static-mesh-frames.json'),
+        }
+        # Bind the second mesh directly at separate RO paths: do not create
+        # mount targets beneath the existing RO World asset directory, and do
+        # not duplicate its shared terrain/model catalog.
+        for path, (digest, target) in second_files.items():
+            assert path.is_file() and path.stat().st_size <= 8 * 1024 * 1024 and H(path.read_bytes()) == digest, str(path)
+            private_inputs[str(path)] = digest
+            guard_mounts += ['--mount', f'type=bind,source={path},target={target},readonly']
+        assert args.second_route_sha256 == '77a4eed4841aa74a8a2d55e24a735bce69b0381c320867fd06cfbaa127174f59'
+        second_route = args.second_route_witness.resolve()
+        assert second_route.is_relative_to(ROOT / 'artifacts/zonego') and second_route.is_file()
+        assert second_route.stat().st_size <= 1024 * 1024 and H(second_route.read_bytes()) == args.second_route_sha256
+        second_query = read(second_route)
+        assert second_query['ConfiguredStaticSetSeparated'] and second_query['Input']['StaticSceneSHA'] == 'ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b'
+        second_goal = second_query['Evidence']['Route']['Points'][-1]
+        f32 = lambda x: struct.unpack('<f', struct.pack('<f', x))[0]
+        assert f32(second_goal['X']) == 15637.5673828125 and f32(second_goal['Y']) == 15181.36328125
+        private_inputs[str(second_route)] = H(second_route.read_bytes())
+        guard_mounts += ['--mount', f'type=bind,source={second_route},target=/guard-route-second.json,readonly']
     if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world'):
         guard_mounts += ['--mount', f'type=bind,source={args.scene_static.resolve()},target=/guard-static.json,readonly']
     go_proof = args.go_proof.resolve()
@@ -586,6 +628,28 @@ def main():
     assert binary.resolve().is_relative_to(ROOT / 'artifacts/zonego')
     assert H(binary.read_bytes()) == worker['CLI_ELF_SHA256']
     go_sources = worker['source_sha256']
+    assert all(p.startswith('AAEmu.ZoneGo/') and '..' not in Path(p).parts for p in go_sources)
+    if args.go_current_frozen_source:
+        assert worker['source_base_commit'] == BASE
+        go_overlays = worker['own_overlays']
+        assert isinstance(go_overlays, dict) and go_overlays
+        assert all(p in go_sources and go_sources[p] == h for p, h in go_overlays.items())
+        # Current source is authoritative only when every difference from the
+        # published BASE (including new files) was an explicit compiler overlay.
+        raw = subprocess.check_output(['git', 'cat-file', '--batch'], cwd=REPO,
+            input=''.join(BASE + ':' + p + '\n' for p in go_sources).encode())
+        cursor = 0
+        for path, expected in go_sources.items():
+            end = raw.index(b'\n', cursor); header = raw[cursor:end].split(); cursor = end + 1
+            if len(header) == 2 and header[1] == b'missing':
+                assert go_overlays.get(path) == expected, path
+            else:
+                assert len(header) == 3 and header[1] == b'blob', path
+                size = int(header[2]); compiled_base = raw[cursor:cursor + size]; cursor += size
+                assert raw[cursor:cursor + 1] == b'\n'; cursor += 1
+                if H(compiled_base) != expected:
+                    assert go_overlays.get(path) == expected, path
+        assert cursor == len(raw)
     def verify_go_snapshot():
         if not args.go_published_snapshot:
             return all(H(repo_path(p).read_bytes()) == s for p, s in go_sources.items())
@@ -746,6 +810,24 @@ def main():
         runtime = read(runtime_source)
         runtime['normal_endpoint'] = '127.0.0.1:38410'
         runtime['actor_endpoint'] = '127.0.0.1:38412'
+        if args.multi_guard:
+            assert len(runtime['zones']) == 1 and runtime['zones'][0]['capacity'] == 2
+            runtime['zones'][0]['capacity'] = 4
+            second_spawn = dict(runtime['zones'][0]['expected_npc_spawns'][0])
+            second_spawn.update(spawner_id=100203, spawner_type=9075, template_id=8172, scale=1.05,
+                x=1294.48, y=1872.8, z=120.696, heading=0.645773)
+            runtime['zones'][0]['expected_npc_spawns'].append(second_spawn)
+            runtime['scene']['navigation']['goals'].append(dict(spawner_id=100203, X=second_goal['X'], Y=second_goal['Y']))
+            runtime['scene']['navigation']['additional_blocks'] = [dict(
+                netmission=dict(path='/guard-net-061-059.bai', sha256=second_net_sha),
+                vertices=dict(path='/guard-vertices-061-059.bai', sha256=second_verts_sha),
+                path_block=[61, 59], spawner_ids=[100203])]
+            runtime['scene']['static_mesh_projections'] = [dict(
+                cgf=dict(path='/guard-cliff-rock-a-big.cgf', sha256=second_cgf_sha),
+                frames=dict(path='/guard-static-mesh-frames.json', sha256=second_frame_sha),
+                spec=dict(SceneSHA256=runtime['scene']['static_source']['sha256'], CGFSHA256=second_cgf_sha,
+                    BlobSHA256='d6bdf9c857078488b3cef2376df4b33cc490eedcd7b096bbdfdcfe8821c3f5f8',
+                    FrameSourceSHA256=second_frame_sha, Binding=[197, 33, 35, 34, 0], Vertices=967, Triangles=1724))]
         boot_inputs = run / 'application-inputs'
         boot_inputs.mkdir()
         save(boot_inputs / 'runtime.json', runtime)
@@ -758,7 +840,7 @@ def main():
                 RuntimeConfigSha256=H((boot_inputs / 'runtime.json').read_bytes()),
                 NormalListenPort=38410, ActorListenPort=38412, ActorEpoch=68000,
                 StartupTimeoutMilliseconds=15000, StopTimeoutMilliseconds=20000,
-                CapturePeriodMilliseconds=50, MaxActorsPerPump=2, CaptureTimeoutMilliseconds=5000))
+                CapturePeriodMilliseconds=50, MaxActorsPerPump=(4 if args.multi_guard else 2), CaptureTimeoutMilliseconds=5000))
         game_config = dict(Id=1, SecretKey='zonego-isolated-bootstrap-no-auth', DiscordToken='',
             Account=dict(AccessLevelDefault=0, AccessLevelFirstAccount=0, AccessLevelFirstCharacter=0),
             Network=dict(Host='127.0.0.1', Port=38419, NumConnections=8),
@@ -867,26 +949,29 @@ def main():
             # old UTC sentinel distinguishes the real UpdateLoginTime write.
             seed = (b"SET SESSION time_zone = '+00:00';\n"
                     b"INSERT INTO accounts (account_id, last_login) VALUES (2130706433, '2000-01-01 00:00:00');\n")
+            if args.multi_guard:
+                seed += b"INSERT INTO accounts (account_id, last_login) VALUES (2130706434, '2000-01-01 00:00:00');\n"
         schema = (b'CREATE DATABASE zonego_factory;\nUSE zonego_factory;\n' + b'\n'.join(ddl) +
             b'\n' + seed + b"SET GLOBAL log_output='TABLE';\nSET GLOBAL general_log='ON';\n")
         assert len(schema) < (16384 if args.mode == 'guard-main-world' else 8192) and b'CREATE USER' not in schema
-        assert schema.count(b'INSERT INTO ') == (1 if args.mode == 'guard-main-world' else 0)
+        assert schema.count(b'INSERT INTO ') == ((2 if args.multi_guard else 1) if args.mode == 'guard-main-world' else 0)
         schema_path = run / ('main-world-fixture-schema.sql' if args.mode == 'guard-main-world' else 'factory-empty-schema.sql')
         schema_path.write_bytes(schema)
         private_inputs[str(repo_path(sql_name))] = H(sql_current)
         private_inputs[str(schema_path)] = H(schema)
         factory_mysql = dict(image='mysql@sha256:a532724022429812ec797c285c1b540a644c15e248579c6bfdf12a8fbaab4964',
             source=sql_name, published_source_sha256=H(sql_base), schema_sha256=H(schema), tables=list(tables),
-            seeded_rows=(1 if args.mode == 'guard-main-world' else 0), data_in_tmpfs=True, network='none; SDK shares only this namespace via container:id',
+            seeded_rows=((2 if args.multi_guard else 1) if args.mode == 'guard-main-world' else 0), data_in_tmpfs=True, network='none; SDK shares only this namespace via container:id',
             exposed_host_ports=[], accessed_existing_services=False)
         if args.mode == 'guard-main-world':
             factory_mysql.update(cohort='main0_original_logout_save_game_account_fixture',
-                seeded_rows_by_table={table: (1 if table == 'accounts' else 0) for table in tables},
+                seeded_rows_by_table={table: ((2 if args.multi_guard else 1) if table == 'accounts' else 0) for table in tables},
                 published_table_DDL_sha256={table: H(statement) for table, statement in zip(tables, ddl)},
                 seed_sql_sha256=H(seed), seed_session_time_zone='+00:00',
                 game_account_seed=dict(account_id=2130706433, account_id_hex='0x7f000001',
                     last_login_utc='2000-01-01T00:00:00Z', access_level_default=0,
                     login_auth_account_created=False, real_credentials_used=False),
+                multi_guard_fixture_account_ids=([2130706433, 2130706434] if args.multi_guard else None),
                 character_rows_seeded=0, character_save_expected_after_delete=True,
                 original_update_login_time_uses_UTC=True)
     manifest = dict(base=BASE, source_hashes={p: H(b) for p, b in sorted(files.items())},
@@ -922,7 +1007,10 @@ def main():
         manifest['scene_transcript_budgets'] = None
     if args.mode == 'guard-main-world':
         if not args.go_published_snapshot:
-            manifest['Go_source_authority'] = 'fresh_exact_current_Go_inputs_from_same_BASE'
+            manifest['Go_source_authority'] = ('current_frozen_proof_explicit_overlays_and_exact_current_inputs_from_same_BASE' if args.go_current_frozen_source else 'fresh_exact_current_Go_inputs_from_same_BASE')
+        manifest['Go_current_frozen_source_requested'] = args.go_current_frozen_source
+        manifest['Go_frozen_proof_own_overlays'] = worker['own_overlays'] if args.go_current_frozen_source else None
+        manifest['multi_guard'] = args.multi_guard
         manifest['World_mutation_exclusion'] = 'Actual cold factory MainWorld0 shared by CS Decode, original region tick and Go dispatch; one real World/owner, no new crossWorld claim.'
         manifest['actual_factory_Main0_scene'] = True
         manifest['planned_World_count'] = 1
@@ -986,6 +1074,11 @@ mkdir -p /out/application-bootstrap
 AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 dotnet /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll /zoneworker /out/application-bootstrap guard-main-world /guard-content /guard-assets /guard-route.json > /out/application-bootstrap/run.log 2>&1
 cat /out/application-bootstrap/run.log
 '''
+        if args.multi_guard:
+            bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 dotnet',
+                'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_MULTI_GUARD=1 '
+                f'AAEMU_ZONEGO_SECOND_ROUTE_SHA256={args.second_route_sha256} '
+                'AAEMU_ZONEGO_SECOND_STATIC_SHA256=ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b dotnet')
         if args.application_bootstrap_only:
             shell = shell[:shell.index('test ! -e /src/Data\n')] + bootstrap_shell
         else:
@@ -1238,36 +1331,50 @@ cat /out/application-bootstrap/run.log
                 proof['routing_scope'] = 'One actual MainWorld0 and existing owner179 using the installed original Program relay callbacks and existing configured static source; no mixed Native/Go routing or global physics acceptance.'
                 canonical_path = run / 'application-bootstrap/canonical-character-session.json'
                 canonical = (app.get('canonical_character') if app else None) or (read(canonical_path) if canonical_path.is_file() else {})
+                if args.multi_guard:
+                    proof['scope'] = 'Actual application, one Main0/owner179, two distinct original guard8172 slots and two canonical preauthenticated Characters; per-life chase/Basic/damage, independent EOF/return and shared navigation resources. No login/global physics/scale or memory saving claim.'
                 proof['canonical_combat_journey'] = canonical.get('combat_journey')
                 proof['canonical_combat_journey_executed'] = bool(canonical.get('combat_journey'))
                 proof['canonical_CharacterSelect_leave80_reexecuted'] = False
                 log_path = run / 'application-bootstrap/run.log'
                 log = log_path.read_text(encoding='utf-8', errors='replace') if log_path.is_file() else ''
-                character_id = canonical.get('canonical_entry', {}).get('character', {}).get('Id')
-                markers = [r'CSSpawnCharacterPacket faction=\S+ premiumGrade=\d+',
-                    rf'NotifyInGame: Probehero \({character_id}\) zoneAuth=',
-                    rf'NotifyInGameCompleted SubZoneId .*Probehero \({character_id}\) mirrorStream armed']
-                matches = [re.search(pattern, log) for pattern in markers]
-                positions = [match.start() if match else -1 for match in matches]
-                dispatch_errors = [line for line in log.splitlines() if re.search(
-                    r'C2S dispatch of .* threw:|C2S RAW .*UNKNOWN|\bFATAL\b|Unhandled exception', line)]
-                # Entry flags precede portions of the handlers. The original final
-                # packets plus a released World gate and absence of caught dispatch
-                # failures establish their complete tails in this bounded cohort.
-                entry_errors = [line for line in log[max(positions[0], 0):].splitlines()
-                    if re.search(r'\bERROR\b', line)] if positions[0] >= 0 else []
-                tails = canonical.get('canonical_entry', {})
-                tail_log = dict(marker_positions=positions, ordered=all(p >= 0 for p in positions) and positions == sorted(positions),
-                    character_id=character_id, caught_dispatch_or_terminal_errors=dispatch_errors,
-                    errors_after_spawn_tail=entry_errors,
-                    Notify_tail_sequence=tails.get('Notify_tail_sequence'),
-                    Completed_CraftOrder_tail_sequence=tails.get('Completed_CraftOrder_tail_sequence'),
-                    log_SHA256=H(log_path.read_bytes()) if log_path.is_file() else None)
-                tail_log['passed'] = (tail_log['ordered'] and not dispatch_errors and not entry_errors and
-                    bool(tail_log['Notify_tail_sequence']) and bool(tail_log['Completed_CraftOrder_tail_sequence']))
-                proof['canonical_handler_tail_log_validation'] = tail_log
-                proof['passed'] = (proof['passed'] and bool(canonical.get('passed')) and tail_log['passed'] and
-                    bool(canonical.get('combat_journey', {}).get('passed')))
+                canonical_sessions = canonical.get('character_sessions', []) if args.multi_guard else [canonical]
+                # A failed application can stop before publishing the aggregate.
+                # Preserve that terminal/primary and missing evidence in proof,
+                # rather than raising an unrelated post-run count assertion.
+                canonical_session_count_valid = len(canonical_sessions) == (2 if args.multi_guard else 1)
+                proof['canonical_session_count_valid'] = canonical_session_count_valid
+                proof['canonical_application_primary_error'] = app.get('primary_error') if app else None
+                tail_logs = []
+                for session in canonical_sessions:
+                    character_id = session.get('canonical_entry', {}).get('character', {}).get('Id')
+                    character_name = session.get('character_name', 'Probehero')
+                    markers = [r'CSSpawnCharacterPacket faction=\S+ premiumGrade=\d+',
+                        rf'NotifyInGame: {re.escape(character_name)} \({character_id}\) zoneAuth=',
+                        rf'NotifyInGameCompleted SubZoneId .*{re.escape(character_name)} \({character_id}\) mirrorStream armed']
+                    matches = [re.search(pattern, log) for pattern in markers]
+                    positions = [match.start() if match else -1 for match in matches]
+                    dispatch_errors = [line for line in log.splitlines() if re.search(
+                        r'C2S dispatch of .* threw:|C2S RAW .*UNKNOWN|\bFATAL\b|Unhandled exception', line)]
+                    # Actual final packets, a released World gate and original
+                    # handler tails remain required for each distinct Character.
+                    entry_errors = [line for line in log[max(positions[0], 0):].splitlines()
+                        if re.search(r'\bERROR\b', line)] if positions[0] >= 0 else []
+                    tails = session.get('canonical_entry', {})
+                    tail_log = dict(marker_positions=positions, ordered=all(p >= 0 for p in positions) and positions == sorted(positions),
+                        character_id=character_id, character_name=character_name, caught_dispatch_or_terminal_errors=dispatch_errors,
+                        errors_after_spawn_tail=entry_errors,
+                        Notify_tail_sequence=tails.get('Notify_tail_sequence'),
+                        Completed_CraftOrder_tail_sequence=tails.get('Completed_CraftOrder_tail_sequence'),
+                        log_SHA256=H(log_path.read_bytes()) if log_path.is_file() else None)
+                    tail_log['passed'] = (tail_log['ordered'] and not dispatch_errors and not entry_errors and
+                        bool(tail_log['Notify_tail_sequence']) and bool(tail_log['Completed_CraftOrder_tail_sequence']))
+                    tail_logs.append(tail_log)
+                proof['canonical_handler_tail_log_validation'] = tail_logs if args.multi_guard else tail_logs[0]
+                proof['multi_guard'] = args.multi_guard
+                proof['canonical_character_sessions'] = canonical_sessions if args.multi_guard else None
+                proof['passed'] = (proof['passed'] and bool(canonical.get('passed')) and canonical_session_count_valid and bool(tail_logs) and
+                    all(t['passed'] for t in tail_logs) and all(bool(s.get('passed')) and bool(s.get('combat_journey', {}).get('passed')) for s in canonical_sessions))
     save(run / 'proof.json', proof)
     if proof['passed']:
         save(OUT / ((args.mode + '-proof-latest.json') if args.mode else ('supplement-proof-latest.json' if args.supplement else 'proof-latest.json')), proof)

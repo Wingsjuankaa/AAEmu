@@ -250,6 +250,29 @@
           "custom_IV_dynamic_coverage_claimed": false,
           "full_goal_complete": false,
           "next_blocker": "Expand single controller to per-fullLife states and correlated birth slots with shared data/workspace; admit original geometry for second active guard, no fabricated duplicate spawn or passive-only substitute."
+        },
+        "multi_active_guards_increment85": {
+          "run": "run-20261208T173459669790Z",
+          "accepted": true,
+          "behavior": "Two original guard8172 slots100200/100203 and two canonical Characters share Main0/owner179 and immutable data; separate full-life chase/World Basic2/damage/return, exact Player0EOF preserves other pair, then Player1EOF and joined stop.",
+          "source_geometry": "061_058+061_059, sharedcell015014; exactrow197TriMeshrefinement; no straight fallback",
+          "active_PSS_MiB": {
+            "application": 2169.056640625,
+            "go_worker": 45.296875,
+            "mysql": 202.3037109375
+          },
+          "World_applied_Move_segments": [
+            313,
+            57
+          ],
+          "return_distance_m": [
+            1.977214,
+            1.9741654
+          ],
+          "author": "artifacts/zonego/world-capture-schedule-probe/validation-main0-multi-active-guards-author.json",
+          "author_SHA256": "7ec2a2329ed8ba9811e0a4943fbb85a6dbb8c15afa08aa104e148c3b8f9271fb",
+          "full_goal_complete": false,
+          "next": "Reuse these components to close repeated encounter and full-life NPC retirement/rebirth before scaling population; measure worker/sharedGame costs together."
         }
       }
     },
@@ -706,7 +729,7 @@
   "updated": "2026-12-08",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 84,
+    "accepted_increment": 85,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -1614,6 +1637,29 @@
       "custom_IV_dynamic_coverage_claimed": false,
       "full_goal_complete": false,
       "next_blocker": "Expand single controller to per-fullLife states and correlated birth slots with shared data/workspace; admit original geometry for second active guard, no fabricated duplicate spawn or passive-only substitute."
+    },
+    "multi_active_guards_increment85": {
+      "run": "run-20261208T173459669790Z",
+      "accepted": true,
+      "behavior": "Two original guard8172 slots100200/100203 and two canonical Characters share Main0/owner179 and immutable data; separate full-life chase/World Basic2/damage/return, exact Player0EOF preserves other pair, then Player1EOF and joined stop.",
+      "source_geometry": "061_058+061_059, sharedcell015014; exactrow197TriMeshrefinement; no straight fallback",
+      "active_PSS_MiB": {
+        "application": 2169.056640625,
+        "go_worker": 45.296875,
+        "mysql": 202.3037109375
+      },
+      "World_applied_Move_segments": [
+        313,
+        57
+      ],
+      "return_distance_m": [
+        1.977214,
+        1.9741654
+      ],
+      "author": "artifacts/zonego/world-capture-schedule-probe/validation-main0-multi-active-guards-author.json",
+      "author_SHA256": "7ec2a2329ed8ba9811e0a4943fbb85a6dbb8c15afa08aa104e148c3b8f9271fb",
+      "full_goal_complete": false,
+      "next": "Reuse these components to close repeated encounter and full-life NPC retirement/rebirth before scaling population; measure worker/sharedGame costs together."
     }
   }
 }

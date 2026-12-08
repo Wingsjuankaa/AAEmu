@@ -106,7 +106,7 @@ func TestRuntimeOwnerActionsPendingACKReplayNoSecondStore(t *testing.T) {
 	expected, _ := o.Lookup(a.Ref.ID)
 	_, ack := actionAckFor(t, f, wire.ZoneActionApplied)
 	st, e := o.Handle(o.ticket, SideActor, ack, 2)
-	if e != nil || !st.HasActionAck || st.ActionReplayed {
+	if e != nil || !st.HasActionAck || st.ActionReplayed || st.ActionActorRef != a.Ref {
 		t.Fatal(st, e)
 	}
 	after, _ := o.Lookup(a.Ref.ID)
@@ -151,7 +151,7 @@ func TestRuntimeOwnerActionsRetireReadmitBeforeACK(t *testing.T) {
 	}
 	_, ack := actionAckFor(t, f, wire.ZoneActionApplied)
 	st, e = o.Handle(o.ticket, SideActor, ack, 3)
-	if e != nil || !st.HasActionAck {
+	if e != nil || !st.HasActionAck || st.ActionActorRef != a.Ref || st.ActionActorRef == fresh.Ref {
 		t.Fatal(st, e)
 	}
 	after, _ := o.Lookup(a.Ref.ID)

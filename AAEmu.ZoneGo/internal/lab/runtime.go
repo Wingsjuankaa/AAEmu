@@ -34,6 +34,7 @@ type RuntimeEvent struct {
 	Error            string                           `json:"error,omitempty"`
 	GameplayReady    bool                             `json:"gameplay_ready"`
 	Scene            *RuntimeSceneEvent               `json:"scene,omitempty"`
+	Birth            *runtimeowner.BirthCommitReceipt `json:"birth,omitempty"`
 }
 
 // Observers run synchronously and must return promptly, as in actorpeer.Run.
@@ -223,11 +224,12 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 	var readers sync.WaitGroup
 	var normal, actor net.Conn
 	var owner *runtimeowner.Owner
+	var sceneRun *runtimeSceneOwner
 	var ticket RuntimeTicket
 	var epoch uint64
 	var started time.Time
 	observerBroken := false
-	emit := func(kind string, actorEvent *actorpeer.Event, notice *runtimeowner.WorldFactionNotice, actionAck *wire.ZoneActionAck, e error) error {
+	emit := func(kind string, actorEvent *actorpeer.Event, notice *runtimeowner.WorldFactionNotice, actionAck *wire.ZoneActionAck, birth *runtimeowner.BirthCommitReceipt, e error) error {
 		if observe == nil {
 			return nil
 		}
@@ -235,7 +237,7 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			return actorpeer.ErrObserver
 		}
 		event := RuntimeEvent{Profile: c.Profile, Kind: kind, ZoneID: z.ZoneID,
-			NormalInstanceID: z.NormalInstanceID, ActorInstanceID: z.ActorInstanceID, ActorEpoch: epoch, Actor: actorEvent, WorldNotice: notice, ActionAck: actionAck}
+			NormalInstanceID: z.NormalInstanceID, ActorInstanceID: z.ActorInstanceID, ActorEpoch: epoch, Actor: actorEvent, WorldNotice: notice, ActionAck: actionAck, Birth: birth}
 		if owner != nil {
 			summary := owner.Summary()
 			event.Summary = &summary
@@ -258,10 +260,13 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			actor.Close()
 		}
 		readers.Wait()
+		if sceneRun != nil {
+			sceneRun.close()
+		}
 		if owner != nil {
 			owner.Close()
 		}
-		if err := emit("runtime_closed", nil, nil, nil, result); result == nil {
+		if err := emit("runtime_closed", nil, nil, nil, nil, result); result == nil {
 			result = err
 		}
 	}()
@@ -368,7 +373,7 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 		return err
 	}
 	startReader(actor, runtimeowner.SideActor)
-	if err = emit("runtime_transports_ready", nil, nil, nil, nil); err != nil {
+	if err = emit("runtime_transports_ready", nil, nil, nil, nil, nil); err != nil {
 		return err
 	}
 	bindDeadline := time.NewTimer(time.Duration(c.HandshakeTimeoutMS) * time.Millisecond)
@@ -392,10 +397,10 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 	if err != nil {
 		return err
 	}
-	if err = emit("owner_activated", nil, nil, nil, nil); err != nil {
+	if err = emit("owner_activated", nil, nil, nil, nil, nil); err != nil {
 		return err
 	}
-	sceneRun, err := newRuntimeSceneRun(c.sceneEnvironment, z)
+	sceneRun, err = newRuntimeSceneOwner(c.sceneEnvironment, z)
 	if err != nil {
 		return err
 	}
@@ -444,7 +449,7 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 		case command := <-commands:
 			if command.RuntimeTicket != ticket || command.Command == "activate" ||
 				(!runtimeActionProfile(c.Profile) && command.Command != "request_birth") || (sceneRun != nil && command.Command != "request_birth") {
-				if err = emit("control_rejected", nil, nil, nil, runtimeowner.ErrStaleTicket); err != nil {
+				if err = emit("control_rejected", nil, nil, nil, nil, runtimeowner.ErrStaleTicket); err != nil {
 					return err
 				}
 				continue
@@ -471,7 +476,7 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 				if owner.Summary().Closed {
 					return err
 				}
-				if err = emit("control_rejected", nil, nil, nil, err); err != nil {
+				if err = emit("control_rejected", nil, nil, nil, nil, err); err != nil {
 					return err
 				}
 				continue
@@ -479,7 +484,7 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			if err = write(destination, frame); err != nil {
 				return err
 			}
-			if err = emit(kind, nil, nil, nil, nil); err != nil {
+			if err = emit(kind, nil, nil, nil, nil, nil); err != nil {
 				return err
 			}
 		case next := <-input:
@@ -512,21 +517,28 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			if step.HasWorldNotice {
 				notice = &step.WorldNotice
 			}
+			if sceneRun != nil && step.HasRetiredRef {
+				sceneRun.forget(step.RetiredRef)
+			}
 			var actionAck *wire.ZoneActionAck
+			var sceneDetail *RuntimeSceneEvent
 			if step.HasActionAck {
 				actionAck = &step.ActionAck
 				if sceneRun != nil && !step.ActionReplayed {
-					sceneRun.acknowledge(step.ActionAck, time.Since(started))
+					sceneDetail = sceneRun.acknowledge(step.ActionActorRef, step.ActionAck, time.Since(started))
 				}
 			}
-			if err = emit(step.Kind, actorEvent, notice, actionAck, nil); err != nil {
+			var birth *runtimeowner.BirthCommitReceipt
+			if step.HasBirth {
+				birth = &step.Birth
+			}
+			if err = emit(step.Kind, actorEvent, notice, actionAck, birth, nil); err != nil {
 				return err
 			}
-			if sceneRun != nil && step.HasActionAck && !step.ActionReplayed {
-				if err = emitScene(sceneRun.event(step.ActionAck.BaselineRevision)); err != nil {
-					return err
-				}
+			if err = emitScene(sceneDetail); err != nil {
+				return err
 			}
+
 		case <-expiry.C:
 			if err := owner.Expire(ticket.ownerTicket(), time.Since(started)); err != nil {
 				return err

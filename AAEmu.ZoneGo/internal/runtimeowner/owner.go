@@ -78,6 +78,19 @@ type Step struct {
 	Bootstrap                    bootstrap.Summary
 	Kind                         string
 	CloseBoth                    bool
+	Birth                        BirthCommitReceipt
+	HasBirth                     bool
+	RetiredRef                   entity.GoActorRef
+	HasRetiredRef                bool
+	ActionActorRef               entity.GoActorRef
+}
+
+// BirthCommitReceipt binds local control metadata to the exact matched request.
+// It is not another actor snapshot or a new external wire body.
+type BirthCommitReceipt struct {
+	Slot          int          `json:"slot"`
+	Descriptor    entity.Spawn `json:"descriptor"`
+	RequestSHA256 [32]byte     `json:"request_sha256"`
 }
 type birth struct {
 	active, normal bool
@@ -353,6 +366,11 @@ func (o *Owner) Handle(t Ticket, side Side, frame wire.Frame, now time.Duration)
 		if c.Operation == wire.GoActorRetire {
 			o.clearSceneLife(c.ID)
 		}
+		if c.Operation == wire.GoActorRetire {
+			if current, present := o.engine.Lookup(c.ID); present {
+				step.RetiredRef, step.HasRetiredRef = current.Ref, true
+			}
+		}
 		step.Actor, err = o.engine.Apply(frame, o.diagnostics)
 		if err != nil {
 			return step, err
@@ -447,6 +465,12 @@ func (o *Owner) snapshot(frame wire.Frame, normal bool) (step Step, err error) {
 		return step, err
 	}
 	delete(o.contexts, n.ID)
+	descriptor, _, present := o.pool.NPCSlotExpectation(index)
+	if !present {
+		return step, ErrOwner
+	}
+	step.Birth = BirthCommitReceipt{Slot: index, Descriptor: descriptor, RequestSHA256: b.echo}
+	step.HasBirth = true
 	o.release(index)
 	step.Kind = "birth_committed"
 	return step, nil

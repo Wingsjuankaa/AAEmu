@@ -24,17 +24,19 @@ static partial class Probe
         GoZoneBackendHost backend, WorldInstance world, GoZoneBackendHostBirth birth, Character player,
         GoWorldDirectLifeHandle playerLife, HostedWorkerView view, string routePath,
         Func<ushort, PacketStream, Task<long>> send, Func<Task> closeAndJoinEOF, CancellationToken ct,
-        Action<bool, string> check)
+        Action<bool, string> check, CanonicalCharacterSession.Cohort? cohort = null)
     {
-        var witness = ReadPlayerInputWitness(routePath);
+        var witness = cohort is { PlayerInput: false } ? ReadBoundCombatWitness(routePath, cohort, check) : ReadPlayerInputWitness(routePath);
+        var routeSha = cohort?.RouteSha256 ?? PlayerInputRouteSha;
+        var staticSha = cohort?.StaticSha256 ?? SceneStaticSha;
         var npcWire = InputWireLife(birth.Life); var playerWire = InputWireLife(playerLife);
         var samples = new List<object>(); var inputs = new List<object>(); var phases = new HashSet<string>();
         var loggedOnBuff = new List<object>();
         var owner = backend.Owner; var ticket = owner.Ticket; var clock = Stopwatch.StartNew();
         Dictionary<string, object?> result = new() { ["passed"] = false, ["NPC_life"] = birth.Life,
             ["Player_life"] = playerLife, ["World_samples"] = samples, ["Player_CS_input"] = inputs,
-            ["LoggedOn_buff_observations"] = loggedOnBuff, ["static_source_sha256"] = SceneStaticSha,
-            ["route_witness_sha256"] = PlayerInputRouteSha };
+            ["LoggedOn_buff_observations"] = loggedOnBuff, ["static_source_sha256"] = staticSha,
+            ["route_witness_sha256"] = routeSha };
         T Read<T>(Func<T> action)
         {
             T value = default!; WorldMutationGate.Run(world, () => value = action()); return value;
@@ -98,6 +100,7 @@ static partial class Probe
             for (var i = 0; i < events.Length; i++)
                 if (events[i].TryGetProperty("action_ack", out var ack) && ack.ValueKind == JsonValueKind.Object)
                 {
+                    if (cohort != null && CombatJsonLife(ack.GetProperty("Life")) != npcWire) continue;
                     var t = ack.GetProperty("Ticket");
                     check(t.GetProperty("ZoneID").GetInt32() == ticket.ActorAssignment.Endpoint.ZoneId &&
                         t.GetProperty("NormalInstanceID").GetUInt32() == ticket.Key.JoinInstanceId &&
@@ -147,12 +150,28 @@ static partial class Probe
             }
             return rows.ToArray();
         }
+        bool SceneForThisNpc(JsonElement e, out JsonElement scene)
+        {
+            scene = default;
+            if (!e.TryGetProperty("scene", out scene) || scene.ValueKind != JsonValueKind.Object) return false;
+            if (cohort == null) return true; // Historical single-guard event schema remains accepted.
+            if (!scene.TryGetProperty("NPC", out var npcRef) || !SameCanonicalGoRef(npcRef, birth.ActorRef)) return false;
+            var target = scene.GetProperty("Target");
+            if (target.GetProperty("ID").GetUInt32() != 0)
+            {
+                var exactPlayer = Events().First(x => x.TryGetProperty("actor", out var actor) &&
+                    actor.TryGetProperty("HasObservation", out var h) && h.GetBoolean() &&
+                    CombatJsonLife(actor.GetProperty("ObservationAck").GetProperty("Actor")) == playerWire)
+                    .GetProperty("actor").GetProperty("Actor").GetProperty("Ref");
+                check(SameCanonicalGoRef(target, exactPlayer), "scene target retains this cohort's exact epoch/token/generation/session/World Player ref");
+            }
+            return true;
+        }
         bool NoBasic()
         {
             var events = Events();
             return !Acks().Any(x => x.Ack.GetProperty("Kind").GetUInt16() == (ushort)GoZoneActionKind.UseBasicSkill) &&
-                !events.Any(e => e.TryGetProperty("scene", out var s) && s.ValueKind == JsonValueKind.Object &&
-                    s.GetProperty("skill_attempts").GetInt32() != 0);
+                !events.Any(e => SceneForThisNpc(e, out var s) && s.GetProperty("skill_attempts").GetInt32() != 0);
         }
         async Task Wait(Func<bool> condition, string description, bool playerPresent = true, int milliseconds = 75000, int pollMilliseconds = 100)
         {
@@ -172,8 +191,7 @@ static partial class Probe
         JsonElement Phase(string phase)
         {
             foreach (var e in Events())
-                if (e.TryGetProperty("scene", out var s) && s.ValueKind == JsonValueKind.Object &&
-                    e.GetProperty("normal_instance_id").GetUInt32() == ticket.Key.JoinInstanceId)
+                if (SceneForThisNpc(e, out var s) && e.GetProperty("normal_instance_id").GetUInt32() == ticket.Key.JoinInstanceId)
                 {
                     var name = s.GetProperty("phase").GetString()!; phases.Add(name);
                     if (name == phase) return e;
@@ -198,6 +216,15 @@ static partial class Probe
         await Wait(() => Acks().Any(a => a.Ack.GetProperty("Kind").GetUInt16() == 1 && a.Ack.GetProperty("Status").GetUInt16() == 1 &&
             Observations().Any(o => o.Life == npcWire && o.Order > a.Order && o.Revision > a.Ack.GetProperty("BaselineRevision").GetUInt64() &&
                 o.State.WorldPosition == CombatJsonVector(a.Ack.GetProperty("WorldPosition")))), "confirmed-initial-NPC-Move").ConfigureAwait(false);
+        // With no CS input, the earliest exact Player H4 precedes any Go
+        // acquisition/Basic. A later sample taken after the other entry barrier
+        // is not a lower bound for a legitimately earlier accepted Basic.
+        CanonicalCombatObservation changed = cohort?.PlayerInput == false
+            ? Observations().First(o => o.Life == playerWire)
+            : Observations().Last(o => o.Life == playerWire);
+        (int Order, JsonElement Event, JsonElement Ack) freshMove = default;
+        if (cohort?.PlayerInput != false)
+        {
         check(NoBasic(), "canonical Player stimulus starts before any typed Basic request-phase or ACK");
         var prior = Read(() => { ExactPair(); owner.TryGetNpc(birth.ObjId, out var npc, out _);
             var npcXY = new Vector2(npc.Transform.World.Position.X, npc.Transform.World.Position.Y);
@@ -260,11 +287,10 @@ static partial class Probe
         var stopBody = new PacketStream(); stopBody.WriteBc(player.ObjId); stopBody.Write((byte)MoveTypeEnum.Unit); stopBody.Write(stop);
         var stopSeq = await send(CSOffsets.CSMoveUnitPacket, stopBody).ConfigureAwait(false);
         inputs.Add(new { stopping = true, C2S_sequence = stopSeq, BodyHex = Convert.ToHexString(stopBody.GetBytes()), World = Bits(prior) });
-        CanonicalCombatObservation changed = default;
+        changed = default;
         await Wait(() => { changed = Observations().FirstOrDefault(o => o.Life == playerWire && o.Revision > beforePlayerRevision &&
             o.State.WorldPosition == new GoActorObservationVector(prior.X, prior.Y, prior.Z)); return changed.Revision != 0; }, "changed-Player-H4-ACK").ConfigureAwait(false);
         check(NoBasic() && changed.State.Hp > 0, "changed Player H4 is confirmed before Basic");
-        (int Order, JsonElement Event, JsonElement Ack) freshMove = default;
         await Wait(() => { freshMove = Acks().FirstOrDefault(a => a.Order > changed.Order && a.Ack.GetProperty("Kind").GetUInt16() == 1 &&
             a.Ack.GetProperty("Status").GetUInt16() == 1 && Observations().Any(o => o.Life == npcWire && o.Order > changed.Order &&
                 o.Order < a.Order && o.Revision == a.Ack.GetProperty("BaselineRevision").GetUInt64() &&
@@ -273,18 +299,20 @@ static partial class Probe
             return freshMove.Event.ValueKind == JsonValueKind.Object; }, "fresh-NPC-Move-after-Player-H4").ConfigureAwait(false);
         check(!Acks().Any(a => a.Order <= freshMove.Order && a.Ack.GetProperty("Kind").GetUInt16() == 5),
             "no typed Basic ACK precedes the first fresh Move after Player input");
-        check(!Events().Take(freshMove.Order + 1).Any(e => e.TryGetProperty("scene", out var scene) &&
-            scene.ValueKind == JsonValueKind.Object && scene.GetProperty("skill_attempts").GetInt32() != 0),
+        check(!Events().Take(freshMove.Order + 1).Any(e => SceneForThisNpc(e, out var scene) && scene.GetProperty("skill_attempts").GetInt32() != 0),
             "source-emitted scene attempts prove no Basic request-phase precedes the first fresh Move ACK");
+        }
         CaptureLoggedOn("before-original-damage-wait");
         await Wait(() => Read(() => player.Hp <= 0), "original-Basic-lethal-HP").ConfigureAwait(false);
         await Wait(() => Phase("damage_observed").ValueKind == JsonValueKind.Object, "damage_observed").ConfigureAwait(false);
-        var skill = Read(() => { ExactPair(); var report = owner.LastSceneSkill;
-            check(report.Available && report.Caster == npcWire && report.Target == playerWire && report.Outcome.UseAccepted &&
-                report.Outcome.BodyEntered && report.Outcome.Error.Length == 0 && player.Hp <= 0,
-                "LastSceneSkill records the exact original accepted/application-entered Basic and actual lethal World HP"); return report; });
+        var diagnosticSkill = Read(() => owner.LastSceneSkill);
+        if (cohort == null)
+            Read(() => { ExactPair(); check(diagnosticSkill.Available && diagnosticSkill.Caster == npcWire && diagnosticSkill.Target == playerWire &&
+                diagnosticSkill.Outcome.UseAccepted && diagnosticSkill.Outcome.BodyEntered && diagnosticSkill.Outcome.Error.Length == 0 && player.Hp <= 0,
+                "LastSceneSkill records the exact original accepted/application-entered Basic and actual lethal World HP"); return true; });
         var skillAck = Acks().First(a => a.Ack.GetProperty("Kind").GetUInt16() == 5 && a.Ack.GetProperty("Status").GetUInt16() == 1 &&
-            a.Ack.GetProperty("Sequence").GetUInt64() == skill.Sequence);
+            (cohort != null || a.Ack.GetProperty("Sequence").GetUInt64() == diagnosticSkill.Sequence));
+        check(skillAck.Ack.GetProperty("Effects").GetUInt16() == 16, "the exact caster's accepted Basic ACK carries SkillAccepted, independently of the owner's last-skill diagnostic");
         var npcBaseline = Observations().First(o => o.Life == npcWire && o.Revision == skillAck.Ack.GetProperty("BaselineRevision").GetUInt64());
         var npcDigest = GoSceneActionProtocolWire.ActorBaselineDigest(ticket.ActorAssignment.Epoch, ticket.ActorAssignment.Endpoint,
             npcWire, npcBaseline.Revision, npcBaseline.State);
@@ -293,8 +321,9 @@ static partial class Probe
             GoSceneActionProtocolWire.PairBaselineDigest(npcDigest, GoSceneActionProtocolWire.ActorBaselineDigest(
                 ticket.ActorAssignment.Epoch, ticket.ActorAssignment.Endpoint, playerWire, o.Revision, o.State)));
         Capture("original-World-damage-before-EOF");
+        if (cohort != null) await cohort.BeforeEOF().ConfigureAwait(false);
         await closeAndJoinEOF().ConfigureAwait(false);
-        check(backend.Registry.PlayerSessionCount == 0 && !backend.Directory.TryGetLive(playerLife.Assignment.Endpoint, playerLife.ObjId, out _),
+        check(backend.Registry.PlayerSessionCount == (cohort?.ExpectedRemainingSessionLeases ?? 0) && !backend.Directory.TryGetLive(playerLife.Assignment.Endpoint, playerLife.ObjId, out _),
             "actual canonical EOF joins the exact Player retirement and releases its only session lease");
         Read(() => { check(world.GetUnit(playerLife.ObjId) == null && AAEmu.Game.Core.Managers.World.WorldManager.Instance.GetCharacterByObjId(playerLife.ObjId) == null,
             "actual canonical cleanup removes both Player World indices"); return true; });
@@ -314,15 +343,20 @@ static partial class Probe
             return new { NPC = OriginalGuardData.Describe(npc), life, home = Bits(home), distance = Vector3.Distance(npc.Transform.World.Position, home),
                 source = npc.GameAggroFacts!.Summary, scene = Phase("returned") }; });
         Capture("returned-after-original-EOF", playerPresent: false);
+        if (cohort != null) await cohort.AfterReturn().ConfigureAwait(false);
         result = new() { ["passed"] = true, ["seconds"] = clock.Elapsed.TotalSeconds, ["NPC_life"] = birth.Life,
-            ["Player_life"] = playerLife, ["static_source_sha256"] = SceneStaticSha, ["route_witness_sha256"] = PlayerInputRouteSha,
-            ["World_samples"] = samples, ["Player_CS_input"] = inputs, ["changed_Player_H4_ACK"] = changed.Event,
-            ["first_fresh_NPC_Move_ACK"] = freshMove.Event, ["last_scene_skill"] = skill, ["Basic_ACK"] = skillAck.Event,
+            ["Player_life"] = playerLife, ["static_source_sha256"] = staticSha, ["route_witness_sha256"] = routeSha,
+            ["World_samples"] = samples, ["Player_CS_input"] = inputs,
+            ["changed_Player_H4_ACK"] = cohort?.PlayerInput == false ? null : changed.Event,
+            ["initial_Player_H4_ACK_without_input_stimulus"] = cohort?.PlayerInput == false ? changed.Event : null,
+            ["first_fresh_NPC_Move_ACK"] = freshMove.Event.ValueKind == JsonValueKind.Object ? freshMove.Event : null,
+            ["last_scene_skill"] = cohort == null ? (object)diagnosticSkill : null, ["owner_last_scene_skill_diagnostic_only"] = diagnosticSkill,
+            ["Player_input_stimulus"] = cohort?.PlayerInput ?? true, ["Basic_ACK"] = skillAck.Event,
             ["Basic_NPC_H4"] = npcBaseline.Event, ["Basic_target_H4"] = targetBaseline.Event,
             ["LoggedOn_buff_observations"] = loggedOnBuff,
             ["Player_RETIRE_ACK"] = retired, ["returned"] = returned, ["phases"] = phases.ToArray(),
             ["actual_Program_callbacks_unchanged"] = true, ["manual_NPC_movement_skill_or_HP"] = false,
-            ["typed_event_order_not_raw_TCP_global_order"] = true, ["replan_source_inferred_not_distinct_route"] = true,
+            ["typed_event_order_not_raw_TCP_global_order"] = true, ["replan_source_inferred_not_distinct_route"] = cohort?.PlayerInput != false,
             ["full_EOF_capture_claimed"] = false, ["login_accepted"] = false, ["native_AI_or_global_collision_parity"] = false };
         return result;
         }
@@ -348,6 +382,35 @@ static partial class Probe
     }
 
     static GoActorDigest CombatJsonDigest(JsonElement value) => GoActorDigest.Read(value.EnumerateArray().Select(x => x.GetByte()).ToArray());
+    // The second route is supplied by the same frozen Go query, not synthesized
+    // from a straight line or nominal block bounds. It has no extra Player input.
+    static PlayerInputWitness ReadBoundCombatWitness(string path, CanonicalCharacterSession.Cohort cohort, Action<bool, string> check)
+    {
+        var bytes = File.ReadAllBytes(path);
+        check(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).Equals(cohort.RouteSha256, StringComparison.OrdinalIgnoreCase),
+            "second guard consumes its exact frozen Go route witness");
+        using var document = JsonDocument.Parse(bytes); var root = document.RootElement;
+        check(root.GetProperty("ConfiguredStaticSetSeparated").GetBoolean() &&
+            root.GetProperty("Input").GetProperty("StaticSceneSHA").GetString() == cohort.StaticSha256,
+            "second guard route was admitted against its declared configured static source");
+        var points = root.GetProperty("Evidence").GetProperty("Route").GetProperty("Points");
+        var count = points.GetArrayLength();
+        check(count >= 2 && count <= 10000, "second guard has a bounded nonempty source route");
+        foreach (var direction in new[] { "Forward", "Reverse" })
+            check(root.GetProperty(direction).GetArrayLength() == count - 1 &&
+                root.GetProperty(direction).EnumerateArray().All(value => value.GetInt32() == 2),
+                "every second-guard source route segment has archived separation in " + direction);
+        var goal = new Vector2(points[count - 1].GetProperty("X").GetSingle(), points[count - 1].GetProperty("Y").GetSingle());
+        check(goal == cohort.Goal, "the second canonical seed is the exact source query goal before original SQL rounding");
+        return new(goal, goal);
+    }
+    internal static bool SameCanonicalGoRef(JsonElement actual, JsonElement expected)
+    {
+        if (actual.ValueKind != JsonValueKind.Object || expected.ValueKind != JsonValueKind.Object) return false;
+        foreach (var field in new[] { "Epoch", "WorldToken", "Generation", "LocalSession", "ZoneID", "InstanceID", "ID", "Kind" })
+            if (!actual.TryGetProperty(field, out var a) || !expected.TryGetProperty(field, out var e) || a.GetRawText() != e.GetRawText()) return false;
+        return true;
+    }
     static GoWorldThreatLife CombatJsonLife(JsonElement value) => new(value.GetProperty("Token").GetUInt64(),
         value.GetProperty("ID").GetUInt32(), (GoActorKind)value.GetProperty("Kind").GetByte(), CombatJsonDigest(value.GetProperty("SnapshotSHA256")));
     static GoActorObservationVector CombatJsonVector(JsonElement value) => new(value[0].GetSingle(), value[1].GetSingle(), value[2].GetSingle());

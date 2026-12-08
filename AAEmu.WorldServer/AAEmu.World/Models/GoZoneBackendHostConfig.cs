@@ -1,5 +1,6 @@
 #nullable enable
 using System.Net;
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text.Json;
 using AAEmu.World.Core.Relay.GoActors;
@@ -60,10 +61,11 @@ public sealed class GoZoneBackendHostConfig
         var spawns = zone.GetProperty("expected_npc_spawns");
         if (owner is 0 or > int.MaxValue || spatial != owner || join != 0 || actorInstance != 0 || runtime != 0 ||
             transform != 0 || spawnRoute != 0 || capacity is < 1 or > 128 || MaxActorsPerPump > capacity ||
-            spawns.ValueKind != JsonValueKind.Array || spawns.GetArrayLength() != 1)
-            throw new InvalidOperationException("Go host requires coherent explicit Main0 mapping and the accepted initial NPC slot");
+            spawns.ValueKind != JsonValueKind.Array || spawns.GetArrayLength() < 1 || spawns.GetArrayLength() > capacity)
+            throw new InvalidOperationException("Go host requires coherent explicit Main0 mapping and bounded initial NPC slots");
+        var descriptors = spawns.EnumerateArray().Select(GoZoneBackendHostSpawn.Read).ToArray();
         return new(new(owner, join), new(owner, join, runtime, transform, spatial, spawnRoute), capacity,
-            spawns.GetArrayLength(), normal, actor);
+            descriptors.Length, normal, actor) { InitialNpcSpawns = Array.AsReadOnly(descriptors) };
     }
 
     private static byte[] RequireFile(string path, string expected, int maxBytes)
@@ -89,4 +91,54 @@ public sealed class GoZoneBackendHostConfig
 }
 
 public sealed record GoZoneBackendHostPlan(GoZoneBackendKey Key, GoZoneBackendMapping Mapping,
-    int Capacity, int InitialNpcSlots, IPEndPoint NormalDialEndpoint, IPEndPoint ActorDialEndpoint);
+    int Capacity, int InitialNpcSlots, IPEndPoint NormalDialEndpoint, IPEndPoint ActorDialEndpoint)
+{
+    // Immutable provisioning values, not another NPC/actor registry.
+    public IReadOnlyList<GoZoneBackendHostSpawn> InitialNpcSpawns { get; init; } = Array.Empty<GoZoneBackendHostSpawn>();
+}
+
+public readonly record struct GoZoneBackendHostSpawn(uint SpawnerId, uint SpawnerType, byte Member,
+    byte Part, ushort Table, uint TemplateId, uint GroupType, uint GroupId, byte GroupMember,
+    float X, float Y, float Z, float Heading, float Scale)
+{
+    internal static GoZoneBackendHostSpawn Read(JsonElement value)
+    {
+        var spawn = new GoZoneBackendHostSpawn(value.GetProperty("spawner_id").GetUInt32(), value.GetProperty("spawner_type").GetUInt32(),
+            OptionalByte(value, "member_index"), OptionalByte(value, "part_index"), OptionalUInt16(value, "table_index"),
+            value.GetProperty("template_id").GetUInt32(), OptionalUInt32(value, "group_type"), OptionalUInt32(value, "group_id"),
+            OptionalByte(value, "group_member_index"), value.GetProperty("x").GetSingle(), value.GetProperty("y").GetSingle(),
+            value.GetProperty("z").GetSingle(), value.GetProperty("heading").GetSingle(), value.GetProperty("scale").GetSingle());
+        if (spawn.SpawnerId == 0 || spawn.SpawnerType == 0 || spawn.TemplateId == 0 || !float.IsFinite(spawn.X) ||
+            !float.IsFinite(spawn.Y) || !float.IsFinite(spawn.Z) || !float.IsFinite(spawn.Heading) || !float.IsFinite(spawn.Scale) || spawn.Scale <= 0)
+            throw new InvalidOperationException("Invalid explicit ambient NPC descriptor");
+        return spawn;
+    }
+
+    internal bool Matches(GoZoneBackendHostSpawn other) => SpawnerId == other.SpawnerId && SpawnerType == other.SpawnerType &&
+        Member == other.Member && Part == other.Part && Table == other.Table && TemplateId == other.TemplateId && GroupType == other.GroupType &&
+        GroupId == other.GroupId && GroupMember == other.GroupMember && Bits(X) == Bits(other.X) && Bits(Y) == Bits(other.Y) &&
+        Bits(Z) == Bits(other.Z) && Bits(Heading) == Bits(other.Heading) && Bits(Scale) == Bits(other.Scale);
+
+    internal GoActorDigest RequestSha256()
+    {
+        // Existing Go entity.Spawn.FrameWithContext(default): the ambient
+        // 78-byte descriptor has a canonical zero creator/reason/context tail.
+        Span<byte> body = stackalloc byte[78]; body.Clear();
+        BinaryPrimitives.WriteUInt32LittleEndian(body, SpawnerId); BinaryPrimitives.WriteUInt32LittleEndian(body[4..], SpawnerType);
+        body[8] = Member; body[9] = Part; BinaryPrimitives.WriteUInt16LittleEndian(body[10..], Table);
+        BinaryPrimitives.WriteUInt32LittleEndian(body[12..], TemplateId); BinaryPrimitives.WriteUInt32LittleEndian(body[16..], GroupType);
+        BinaryPrimitives.WriteUInt32LittleEndian(body[20..], GroupId); body[24] = GroupMember;
+        BinaryPrimitives.WriteSingleLittleEndian(body[25..], X); BinaryPrimitives.WriteSingleLittleEndian(body[29..], Y);
+        BinaryPrimitives.WriteSingleLittleEndian(body[33..], Z); BinaryPrimitives.WriteSingleLittleEndian(body[37..], Heading);
+        BinaryPrimitives.WriteSingleLittleEndian(body[41..], Scale);
+        return GoActorDigest.Hash(body);
+    }
+
+    private static uint Bits(float value) => BitConverter.SingleToUInt32Bits(value);
+
+    // Go's existing Spawn JSON accepts omitted ambient metadata as zero. Keep
+    // that provisioning contract while comparing all fourteen canonical values.
+    private static byte OptionalByte(JsonElement value, string name) => value.TryGetProperty(name, out var field) ? field.GetByte() : (byte)0;
+    private static ushort OptionalUInt16(JsonElement value, string name) => value.TryGetProperty(name, out var field) ? field.GetUInt16() : (ushort)0;
+    private static uint OptionalUInt32(JsonElement value, string name) => value.TryGetProperty(name, out var field) ? field.GetUInt32() : 0u;
+}

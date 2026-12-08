@@ -85,6 +85,13 @@ func (x *Engine) OnlyObservedScenePlayerLab() (entity.GoActorRef, entity.GoActor
 	}
 	return x.owner.OnlyObservedScenePlayerLab()
 }
+
+func (x *Engine) NearestObservedScenePlayerLab(position [3]float32, parameters entity.ScenePerceptionParametersLab) (entity.GoActorRef, entity.GoActorObservationView, bool, error) {
+	if x == nil {
+		return entity.GoActorRef{}, entity.GoActorObservationView{}, false, nil
+	}
+	return x.owner.NearestObservedScenePlayerLab(position, parameters)
+}
 func (x *Engine) Close() {
 	if x != nil {
 		x.owner.Close()

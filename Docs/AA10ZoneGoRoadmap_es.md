@@ -311,3 +311,57 @@ El plan inicial se creó con todo el backlog en `planned`. El objetivo autónomo
 - [WzOpcodes](../AAEmu.WorldServer/AAEmu.World/Core/Packets/Wz/WzOpcodes.cs) y [ZwOpcodes](../AAEmu.WorldServer/AAEmu.World/Core/Packets/Zw/ZwOpcodes.cs): inventario inicial de protocolo.
 - [WorldTemplate](../AAEmu.Game/Models/Game/World/WorldTemplate.cs): navegación/terreno en C#, útil como evidencia y posible fuente de exportación.
 - [Bootstrap ZoneHost](../Tools/AAEmu.ZoneHost/README.md): alcance del fuente disponible.
+
+
+## Incremento85: dos controladores activos con navegación compartida (2026-12-08)
+
+Aceptado en el App real privado `run-20261208T173459669790Z`: dos guardias
+originales8172 (100200/100203), dos Characters canónicos y un único Main0/owner179.
+Ambos detectan, persiguen, aplican Basic2 mediante World/Game y regresan≤2m.
+El primer EOF conserva la vida/índices y FSM del otro par; después se une el
+segundo EOF y el cierre de Main/worker/capturas. El segundo Character ya tiene
+HP0 y su guardia puede haber regresado: no se afirma que siga vivo o persiguiendo.
+
+Los controladores guardan home/ruta/fase por referencia de vida completa. Las
+respuestas se enrutan a la referencia congelada al emitir, incluso tras ABA;
+la retirada elimina sólo esa vida. Los nacimientos correlacionan slot, los14
+valores del descriptor, SHA78B y ticket completo antes de publicar World.
+Se conserva el default0 del JSON antiguo para los6 metadatos ambient omitidos.
+
+Una sola navegación preparada comparte terreno/modelos, dos bloques originales
+061_058/061_059 y un workspace por owner de67296bytes lógicos (2804×24, sin
+cabeceras/allocator), sin copiarlo por NPC. Las rutas resultantes sí pertenecen
+a cada vida. El segundo spawn cae dentro del AABB conservador de una roca: se
+refina exclusivamente row197/physical33/Node35/Mesh34/slot0 con sus1724triángulos
+y4frames RNE verificados, todos los materiales y mapas; sus vértices quedan
+dentro del AABB original. Los1023otros parts permanecen. Separación XY
+conservadora no equivale a cápsula nativa, suelo o colisión dinámica/global.
+
+El verificador existente admite22+14tramos de ruta y sus inversos; repite con
+poses H4 iniciales reales y las cadenas de313+57ACK Move aplicados por World
+(incluidas paradas), todos separados del conjunto estático configurado. No
+sustituye por una recta ni usa el Z del descriptor como altura World.
+
+Go256tests+vet y ELF5f1f026c pasan con fuentes estables. El App Linux compila y
+sale0; ambos Characters conservan Create/Save/Load/4C/4E/51/52 originales,
+Basic/HP, SQL y EOF. Sólo el primero añade el estímulo53CS anterior. El intento
+inicial descubrió que el cliente de prueba omitía el Ping: el watchdog original
+30s retiró al segundo Player antes del assert. Se corrige enviando ProxyPing
+0x012/nivel2 por el mismo TCP cada10s, con Pong0x013/echo validado, escrituras
+serializadas y tarea cancelada/unida antes de EOF. No se toca LastPing, flags
+ni relojes directamente. Pasan2+4Ping/Pong reales y aislamiento del otro par.
+
+Mediana PSS activa de este único pase: Go45,297MiB, host compartido2169,057MiB,
+MySQL202,304MiB separados; CPU mediana Go0,826% de un núcleo y host10%.
+Instrumentación incluida; no es pendiente por NPC, ahorro frente a Native ni
+proyección de todas las Zones. Captura512/512unidas,501expiraciones coalescidas
+y0timeouts: no se afirma una cadencia nativa50ms. Quedan12housing en la
+referencia World dispuesta, con índice mundial vacío; no se atribuye liberaciónGC.
+
+Autor privado: `artifacts/zonego/world-capture-schedule-probe/validation-main0-multi-active-guards-author.json`.
+El objetivo global sigue activo, con20tareas y sus estados conservados. El
+cohorte mantiene `returned` terminal: falta repetición de encuentros y retirada/
+renacimiento de NPC por vida, ampliar mecánicas/población y medir escala.
+No hay aceptación de Login/RSA, loot/quests, AI/física global, operación larga
+ni despliegue sobre Zones de jugadores. Siguiente trabajo reutiliza estos
+componentes para cerrar el ciclo repetido y su identidad; no abre otro harness.

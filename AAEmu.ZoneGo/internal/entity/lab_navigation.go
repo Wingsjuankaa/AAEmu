@@ -17,48 +17,69 @@ type NavigationGoal struct {
 	SpawnerID uint32 `json:"spawner_id"`
 	X, Y      float32
 }
+
+// Additional blocks bind explicit source placements, not nominal 256m bounds.
+// Archived vertices can extend beyond that nominal block size.
+type NavigationBlock struct {
+	NetMission NavigationAsset `json:"netmission"`
+	Vertices   NavigationAsset `json:"vertices"`
+	Block      [2]int          `json:"path_block"`
+	SpawnerIDs []uint32        `json:"spawner_ids"`
+}
 type NavigationConfig struct {
-	NetMission  NavigationAsset  `json:"netmission"`
-	Vertices    NavigationAsset  `json:"vertices"`
-	Terrain     NavigationAsset  `json:"terrain"`
-	Models      NavigationAsset  `json:"models"`
-	Block       [2]int           `json:"path_block"`
-	Cell        [2]int           `json:"terrain_cell"`
-	Goals       []NavigationGoal `json:"goals"`
-	environment *navigationEnvironment
+	NetMission       NavigationAsset   `json:"netmission"`
+	Vertices         NavigationAsset   `json:"vertices"`
+	Terrain          NavigationAsset   `json:"terrain"`
+	Models           NavigationAsset   `json:"models"`
+	Block            [2]int            `json:"path_block"`
+	Cell             [2]int            `json:"terrain_cell"`
+	Goals            []NavigationGoal  `json:"goals"`
+	AdditionalBlocks []NavigationBlock `json:"additional_blocks,omitempty"`
+	environment      *navigationEnvironment
+}
+type navigationBlock struct {
+	mesh     *geometry.NavMesh
+	coverage geometry.TriangleProfile
+	origin   geometry.Vec2
+	evidence NavigationBlockEvidence
 }
 type navigationEnvironment struct {
-	mesh        *geometry.NavMesh
-	surface     *geometry.TerrainSurface
-	models      *MotionModels
-	coverage    geometry.TriangleProfile
-	goals       map[uint32]geometry.Vec2
-	block, cell geometry.Vec2
-	evidence    NavigationEvidence
+	// Legacy fields identify the primary block; all source data remains shared.
+	mesh           *geometry.NavMesh
+	surface        *geometry.TerrainSurface
+	models         *MotionModels
+	coverage       geometry.TriangleProfile
+	goals          map[uint32]geometry.Vec2
+	block, cell    geometry.Vec2
+	evidence       NavigationEvidence
+	blocks         []navigationBlock
+	blockBySpawner map[uint32]int
+}
+type NavigationBlockEvidence struct {
+	PathBlock                                 [2]int
+	NetCanonicalSHA256, VertexCanonicalSHA256 string
+	NetNodes, Vertices                        int
+	Coverage                                  geometry.TriangleProfile
 }
 type NavigationEvidence struct {
 	NetCanonicalSHA256, VertexCanonicalSHA256, TerrainCanonicalSHA256    string
 	NetNodes, Vertices, TerrainNodes, TerrainSamples, MotionCatalogBytes int
 	Coverage                                                             geometry.TriangleProfile
+	AdditionalBlocks                                                     []NavigationBlockEvidence `json:",omitempty"`
 }
 
 func (n *NavigationConfig) Evidence() *NavigationEvidence {
-	if n.environment == nil {
+	if n == nil || n.environment == nil {
 		return nil
 	}
 	copy := n.environment.evidence
+	copy.AdditionalBlocks = append([]NavigationBlockEvidence(nil), copy.AdditionalBlocks...)
 	return &copy
 }
-
 func finiteNumber(v float32) bool { return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0) }
 func (n *NavigationConfig) validate() error {
-	if len(n.Goals) < 1 || len(n.Goals) > 512 {
-		return fmt.Errorf("bounded navigation goals required")
-	}
-	for i := 0; i < 2; i++ {
-		if n.Block[i] < 0 || n.Block[i] > 511 || n.Cell[i] < 0 || n.Cell[i] > 127 || n.Block[i]/4 != n.Cell[i] {
-			return fmt.Errorf("path block must belong to terrain cell")
-		}
+	if len(n.Goals) < 1 || len(n.Goals) > 512 || len(n.AdditionalBlocks) >= geometry.MaxSharedRouteMeshes {
+		return fmt.Errorf("bounded navigation goals/blocks required")
 	}
 	seen := map[uint32]bool{}
 	for _, g := range n.Goals {
@@ -67,16 +88,73 @@ func (n *NavigationConfig) validate() error {
 		}
 		seen[g.SpawnerID] = true
 	}
-	for _, ref := range []NavigationAsset{n.NetMission, n.Vertices, n.Terrain, n.Models} {
+	blocks := map[[2]int]bool{}
+	bound := map[uint32]bool{}
+	refs := []NavigationAsset{n.NetMission, n.Vertices, n.Terrain, n.Models}
+	checkBlock := func(block [2]int) error {
+		if blocks[block] {
+			return fmt.Errorf("duplicate navigation block")
+		}
+		blocks[block] = true
+		for i := 0; i < 2; i++ {
+			if block[i] < 0 || block[i] > 511 || n.Cell[i] < 0 || n.Cell[i] > 127 || block[i]/4 != n.Cell[i] {
+				return fmt.Errorf("path block must belong to terrain cell")
+			}
+		}
+		return nil
+	}
+	if err := checkBlock(n.Block); err != nil {
+		return err
+	}
+	for _, block := range n.AdditionalBlocks {
+		if err := checkBlock(block.Block); err != nil {
+			return err
+		}
+		if len(block.SpawnerIDs) < 1 || len(block.SpawnerIDs) > len(n.Goals) {
+			return fmt.Errorf("bounded additional block spawner bindings required")
+		}
+		for _, id := range block.SpawnerIDs {
+			if !seen[id] || bound[id] {
+				return fmt.Errorf("unknown/duplicate navigation spawner binding")
+			}
+			bound[id] = true
+		}
+		refs = append(refs, block.NetMission, block.Vertices)
+	}
+	for _, ref := range refs {
 		if ref.Path == "" || len(ref.SHA256) != 64 {
 			return fmt.Errorf("explicit navigation asset identity required")
 		}
 	}
 	return nil
 }
+func prepareNavigationBlock(net, vertices NavigationAsset, block [2]int) (navigationBlock, error) {
+	g, err := geometry.LoadNetMission(net.Path, net.SHA256)
+	if err != nil {
+		return navigationBlock{}, err
+	}
+	v, err := geometry.LoadVertices(vertices.Path, vertices.SHA256)
+	if err != nil {
+		return navigationBlock{}, err
+	}
+	mesh, coverage, err := geometry.NewTriangleProfile(g, v)
+	if err != nil {
+		return navigationBlock{}, fmt.Errorf("triangle profile: %w", err)
+	}
+	netCanonical, err := g.CanonicalSHA256()
+	if err != nil {
+		return navigationBlock{}, err
+	}
+	vertexCanonical, err := v.CanonicalSHA256()
+	if err != nil {
+		return navigationBlock{}, err
+	}
+	evidence := NavigationBlockEvidence{block, netCanonical, vertexCanonical, g.NodeCount(), v.Count(), coverage}
+	return navigationBlock{mesh, coverage, geometry.Vec2{X: float32(block[0] * 256), Y: float32(block[1] * 256)}, evidence}, nil
+}
 
-// PrepareNavigation publishes one immutable environment for every session using
-// this explicit lab input. No per-NPC copy of the catalog, mesh or terrain exists.
+// PrepareNavigation publishes immutable blocks with one shared terrain/models
+// environment. Nothing is copied per actor; publication follows all validation.
 func (m *LabMotion) PrepareNavigation(content *Content) error {
 	if m.Navigation == nil {
 		return nil
@@ -85,17 +163,18 @@ func (m *LabMotion) PrepareNavigation(content *Content) error {
 	if err := n.validate(); err != nil {
 		return err
 	}
-	g, err := geometry.LoadNetMission(n.NetMission.Path, n.NetMission.SHA256)
+	first, err := prepareNavigationBlock(n.NetMission, n.Vertices, n.Block)
 	if err != nil {
 		return err
 	}
-	v, err := geometry.LoadVertices(n.Vertices.Path, n.Vertices.SHA256)
-	if err != nil {
-		return err
-	}
-	mesh, coverage, err := geometry.NewTriangleProfile(g, v)
-	if err != nil {
-		return fmt.Errorf("triangle profile: %w", err)
+	blocks := make([]navigationBlock, 1, 1+len(n.AdditionalBlocks))
+	blocks[0] = first
+	for _, input := range n.AdditionalBlocks {
+		block, err := prepareNavigationBlock(input.NetMission, input.Vertices, input.Block)
+		if err != nil {
+			return err
+		}
+		blocks = append(blocks, block)
 	}
 	h, err := geometry.LoadHeightmap(n.Terrain.Path, n.Terrain.SHA256)
 	if err != nil {
@@ -114,23 +193,29 @@ func (m *LabMotion) PrepareNavigation(content *Content) error {
 		return err
 	}
 	goals := make(map[uint32]geometry.Vec2, len(n.Goals))
+	bindings := make(map[uint32]int, len(n.Goals))
 	for _, p := range n.Goals {
 		goals[p.SpawnerID] = geometry.Vec2{X: p.X, Y: p.Y}
+		bindings[p.SpawnerID] = 0
 	}
-	netCanonical, err := g.CanonicalSHA256()
-	if err != nil {
-		return err
-	}
-	vertexCanonical, err := v.CanonicalSHA256()
-	if err != nil {
-		return err
+	for i, block := range n.AdditionalBlocks {
+		for _, id := range block.SpawnerIDs {
+			bindings[id] = i + 1
+		}
 	}
 	samples := 0
 	for row := 0; row < h.NodeCount(); row++ {
 		node, _ := h.Node(row)
 		samples += node.Size * node.Size
 	}
-	n.environment = &navigationEnvironment{mesh: mesh, surface: surface, models: mm, coverage: coverage, goals: goals, block: geometry.Vec2{X: float32(n.Block[0] * 256), Y: float32(n.Block[1] * 256)}, cell: geometry.Vec2{X: float32(n.Cell[0] * 1024), Y: float32(n.Cell[1] * 1024)}, evidence: NavigationEvidence{netCanonical, vertexCanonical, h.CanonicalSHA256(), g.NodeCount(), v.Count(), h.NodeCount(), samples, models.Bytes(), coverage}}
+	evidence := NavigationEvidence{NetCanonicalSHA256: first.evidence.NetCanonicalSHA256, VertexCanonicalSHA256: first.evidence.VertexCanonicalSHA256,
+		TerrainCanonicalSHA256: h.CanonicalSHA256(), NetNodes: first.evidence.NetNodes, Vertices: first.evidence.Vertices,
+		TerrainNodes: h.NodeCount(), TerrainSamples: samples, MotionCatalogBytes: models.Bytes(), Coverage: first.coverage}
+	for _, block := range blocks[1:] {
+		evidence.AdditionalBlocks = append(evidence.AdditionalBlocks, block.evidence)
+	}
+	n.environment = &navigationEnvironment{mesh: first.mesh, surface: surface, models: mm, coverage: first.coverage, goals: goals, block: first.origin,
+		cell: geometry.Vec2{X: float32(n.Cell[0] * 1024), Y: float32(n.Cell[1] * 1024)}, evidence: evidence, blocks: blocks, blockBySpawner: bindings}
 	return nil
 }
 func (n *NavigationConfig) ValidateSpawns(spawns []Spawn) error {
@@ -150,11 +235,13 @@ func (e *navigationEnvironment) height(p geometry.Vec2) (float32, bool) {
 }
 
 type PathEvidence struct {
-	UnitID, SpawnerID   uint32
-	Agent               GroundAgent
-	Coverage            geometry.TriangleProfile
-	Route               geometry.Route2D
-	GroundOffset, GoalZ float32
+	UnitID, SpawnerID                         uint32
+	Agent                                     GroundAgent
+	Coverage                                  geometry.TriangleProfile
+	Route                                     geometry.Route2D
+	GroundOffset, GoalZ                       float32
+	PathBlock                                 [2]int
+	NetCanonicalSHA256, VertexCanonicalSHA256 string
 }
 type actorPath struct {
 	evidence         PathEvidence

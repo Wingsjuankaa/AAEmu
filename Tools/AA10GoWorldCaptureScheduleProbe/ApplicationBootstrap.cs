@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Numerics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -17,6 +18,7 @@ using AAEmu.Game.Core.Network.Stream;
 using AAEmu.Game.Models;
 using AAEmu.Game.IO;
 using AAEmu.Game.Models.Game.World;
+using AAEmu.Game.Models.Game.Char;
 using AAEmu.World.Core.Relay.GoActors;
 using Microsoft.Extensions.Hosting;
 
@@ -31,6 +33,7 @@ static class ApplicationBootstrap
     internal static async Task RunAsync(string output, Action<bool, string> check)
     {
         Directory.CreateDirectory(output);
+        var multiGuard = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_MULTI_GUARD") == "1";
         var path = Path.Combine(output, "application-bootstrap.json");
         var watch = Stopwatch.StartNew();
         const int timelineLimit = 32;
@@ -49,7 +52,7 @@ static class ApplicationBootstrap
         }
         var facts = new Dictionary<string, object?> {
             ["scope"] = "actual World.Program -> Game.Program -> GameService, Linux isolated bootstrap",
-            ["ApplicationStarted"] = false, ["passed"] = false,
+            ["ApplicationStarted"] = false, ["passed"] = false, ["multi_guard"] = multiGuard,
             ["login_accepted"] = false, ["Character_provisioned"] = false,
             ["global_gameplay_readiness"] = false, ["functional_RAM_saving"] = false };
         Exception? primary = null;
@@ -151,17 +154,49 @@ static class ApplicationBootstrap
             var birth = await backend!.RequestInitialNpcAsync(0, startup.Token).ConfigureAwait(false);
             var again = await backend.RequestInitialNpcAsync(0, startup.Token).ConfigureAwait(false);
             check(birth == again, "initial birth call reuses the Program-issued idempotent receipt");
+            var births = new List<GoZoneBackendHostBirth> { birth };
+            if (multiGuard)
+            {
+                check(backend.Plan.InitialNpcSlots == 2 && backend.Plan.InitialNpcSpawns.Count == 2,
+                    "multi-guard consumes exactly two original descriptors in the same production host");
+                var secondTask = backend.RequestInitialNpcAsync(1, startup.Token);
+                var duplicateTask = backend.RequestInitialNpcAsync(1, startup.Token);
+                check(ReferenceEquals(secondTask, duplicateTask), "concurrent duplicate slot1 requests retain the same productive receipt Task");
+                var second = await secondTask.ConfigureAwait(false);
+                check(second == await duplicateTask.ConfigureAwait(false) && second.ObjId != birth.ObjId && second.Life != birth.Life,
+                    "slot1 yields one distinct exact NPC life without duplicating its birth");
+                births.Add(second);
+                var receipts = new List<JsonElement>();
+                for (var slot = 0; slot < births.Count; slot++)
+                {
+                    var exactSlot = slot; var expectedBirth = births[slot];
+                    var receipt = await backend.Worker.WaitForEventAsync("birth_committed", 0, startup.Token, e =>
+                        e.TryGetProperty("birth", out var b) && b.GetProperty("slot").GetInt32() == exactSlot &&
+                        Probe.SameCanonicalGoRef(e.GetProperty("actor").GetProperty("Actor").GetProperty("Ref"), expectedBirth.ActorRef)).ConfigureAwait(false);
+                    receipts.Add(receipt.Clone());
+                }
+                facts["exact_slot_birth_receipts"] = receipts;
+                WorldMutationGate.Run(mainWorld, () => {
+                    facts["multi_guard_World_births"] = births.Select((b, slot) => {
+                        check(backend.Owner.TryGetNpc(b.ObjId, out var npc, out var life) && life == b.Life &&
+                            ReferenceEquals(npc.ParentWorld, mainWorld) && ReferenceEquals(mainWorld.GetBaseUnit(b.ObjId), npc),
+                            "each configured slot has its own original factory NPC, exact life and canonical World index");
+                        return new { slot, descriptor = backend.Plan.InitialNpcSpawns[slot], b.ObjId, b.Life, b.ActorRef,
+                            NPC = OriginalGuardData.Describe(npc), height_taken_from_actual_factory_not_descriptor_override = true };
+                    }).ToArray();
+                });
+            }
             WorldMutationGate.Run(mainWorld, () =>
             {
                 check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life &&
                     ReferenceEquals(npc.ParentWorld, mainWorld) && ReferenceEquals(mainWorld.GetBaseUnit(birth.ObjId), npc),
                     "actual Program birth identifies the exact Main0 NPC and full live life");
-                check(backend.Owner.Summary is { Births: 1, Live: 1 } && backend.Registry.PlayerSessionCount == 0,
-                    "the actual owner contains one NPC and no fixture Character lease");
+                check(backend.Owner.Summary.Births == births.Count && backend.Owner.Summary.Live == births.Count && backend.Registry.PlayerSessionCount == 0,
+                    "the actual owner contains exactly its configured NPC slots and no fixture Character lease");
                 facts["World_live"] = new { mainWorld.Id, template_id = mainWorld.Template.Id, mainWorld.Template.Name,
                     gate_present = mainWorld.MutationGate != null, actual_world_ids = worlds.GetWorlds().Select(w => w.Id).ToArray(),
                     units = mainWorld.GetAllUnits().Count(), npcs = mainWorld.GetAllNpcs().Count(),
-                    original_housing_or_other_units_not_deleted = true, birth.ObjId, birth.Life, birth.ActorRef,
+                    original_housing_or_other_units_not_deleted = true, birth.ObjId, birth.Life, birth.ActorRef, births = births.ToArray(),
                     npc_template = npc.TemplateId, npc.Hp, npc.Mp,
                     pose = new[] { npc.Transform.World.Position.X, npc.Transform.World.Position.Y, npc.Transform.World.Position.Z } };
             });
@@ -185,9 +220,19 @@ static class ApplicationBootstrap
                 ackValue.GetProperty("WorldStateRevision").GetUInt64() > 0, "real H4 observation ACK identifies the same full birth and snapshot");
             var mobility = await backend.Worker.WaitForEventAsync("npc_mobility", 0, startup.Token, e =>
                 e.GetProperty("actor_epoch").GetUInt64() == birth.Life.Assignment.Epoch &&
-                e.GetProperty("summary").GetProperty("Actors").GetProperty("LastWorldToken").GetUInt64() == birth.Life.Token &&
-                e.GetProperty("summary").GetProperty("Actors").GetProperty("NPCs").GetInt32() == 1).ConfigureAwait(false);
+                e.GetProperty("summary").GetProperty("Actors").GetProperty("LastWorldToken").GetUInt64() == births[^1].Life.Token &&
+                e.GetProperty("summary").GetProperty("Actors").GetProperty("NPCs").GetInt32() == births.Count).ConfigureAwait(false);
             facts["H4_observation_event"] = observation.Clone();
+            if (multiGuard)
+            {
+                var second = births[1];
+                facts["second_H4_observation_event"] = (await backend.Worker.WaitForEventAsync("actor", 0, startup.Token, e =>
+                    e.TryGetProperty("actor", out var a) && a.TryGetProperty("HasObservation", out var h) && h.GetBoolean() &&
+                    Probe.SameCanonicalGoRef(a.GetProperty("Actor").GetProperty("Ref"), second.ActorRef) &&
+                    a.GetProperty("ObservationAck").GetProperty("Actor").GetProperty("Token").GetUInt64() == second.Life.Token &&
+                    GoActorDigest.Read(a.GetProperty("ObservationAck").GetProperty("Actor").GetProperty("SnapshotSHA256").EnumerateArray().Select(x => x.GetByte()).ToArray()) == second.Life.SnapshotSha256)
+                    .ConfigureAwait(false)).Clone();
+            }
             facts["mobility_accepted_event"] = mobility.Clone();
             facts["mobility_has_separate_ACK_wire"] = false;
             Save("original-host-observed-before-canonical-Character");
@@ -196,8 +241,10 @@ static class ApplicationBootstrap
             Save("metrics-idle-before-Character");
             await Task.Delay(TimeSpan.FromSeconds(5), consumer.Token).ConfigureAwait(false);
             Save("metrics-Character-start");
-            var canonical = await CanonicalCharacterSession.RunAsync(output, game, backend, mainWorld!, birth, consumer.Token, check,
-                workerView, "/guard-route.json").ConfigureAwait(false);
+            var canonical = multiGuard
+                ? await RunMultiGuardCharactersAsync(output, game, backend, mainWorld!, births.ToArray(), workerView, consumer.Token, check).ConfigureAwait(false)
+                : await CanonicalCharacterSession.RunAsync(output, game, backend, mainWorld!, birth, consumer.Token, check,
+                    workerView, "/guard-route.json").ConfigureAwait(false);
             check(canonical["passed"] is true, "canonical Character entry, configured combat journey and actual EOF completed through the original consumers");
             facts["canonical_character"] = canonical;
             facts["Character_provisioned"] = true;
@@ -283,6 +330,133 @@ static class ApplicationBootstrap
         }
         if (primary != null || cleanup.Count != 0)
             throw new AggregateException("Actual application bootstrap/cleanup failed", (primary == null ? cleanup : cleanup.Prepend(primary)));
+    }
+
+    // Two original canonical sessions share the existing Application/host/World.
+    // These barriers order only external Player EOF; they never stop NPC capture,
+    // movement, skills, immunity or the production scheduler.
+    static async Task<Dictionary<string, object?>> RunMultiGuardCharactersAsync(string output, Server game,
+        GoZoneBackendHost backend, WorldInstance world, GoZoneBackendHostBirth[] births, HostedWorkerView view,
+        CancellationToken ct, Action<bool, string> check)
+    {
+        check(births.Length == 2 && births[0].Life != births[1].Life, "two distinct full NPC lives share one World/owner");
+        var route = "/guard-route-second.json";
+        var routeSha = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_SECOND_ROUTE_SHA256") ?? "";
+        var staticSha = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_SECOND_STATIC_SHA256") ?? "";
+        check(routeSha.Length == 64 && staticSha.Length == 64, "multi-guard has explicit frozen second route and configured static identities");
+        using var witness = JsonDocument.Parse(File.ReadAllBytes(route));
+        var points = witness.RootElement.GetProperty("Evidence").GetProperty("Route").GetProperty("Points");
+        check(points.GetArrayLength() >= 2, "second guard uses an actual nonempty route query");
+        var last = points[points.GetArrayLength() - 1];
+        var goals = new[] { new Vector2(15723.26171875f, 15086.3916015625f), new Vector2(last.GetProperty("X").GetSingle(), last.GetProperty("Y").GetSingle()) };
+        check(Vector2.Distance(goals[0], goals[1]) > 100, "canonical pairs are spatially separated without a second World or artificial NPC control");
+        using var cohortStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var token = cohortStop.Token;
+        var entries = Enumerable.Range(0, 2).Select(_ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
+        var damages = Enumerable.Range(0, 2).Select(_ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).ToArray();
+        var firstReturned = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var players = new Character?[2]; var lives = new GoWorldDirectLifeHandle[2];
+        object? independence = null;
+        var started = new List<Task<Dictionary<string, object?>>>();
+        async Task Entered(int slot, Character player, GoWorldDirectLifeHandle life)
+        {
+            players[slot] = player; lives[slot] = life;
+            entries[slot].TrySetResult();
+            await Task.WhenAll(entries.Select(e => e.Task)).WaitAsync(token).ConfigureAwait(false);
+            WorldMutationGate.Run(world, () => {
+                check(backend.Registry.PlayerSessionCount == 2 && players.All(p => p != null && ReferenceEquals(world.GetUnit(p.ObjId), p)) &&
+                    lives[0] != lives[1], "both canonical Characters and exact Player leases coexist before either journey proceeds");
+            });
+        }
+        async Task BeforeEOF(int slot)
+        {
+            damages[slot].TrySetResult();
+            await Task.WhenAll(damages.Select(e => e.Task)).WaitAsync(token).ConfigureAwait(false);
+            if (slot == 1) await firstReturned.Task.WaitAsync(token).ConfigureAwait(false);
+        }
+        Task Returned(int slot)
+        {
+            if (slot == 0)
+            {
+                WorldMutationGate.Run(world, () => {
+                    var player = players[1]!; var expected = lives[1];
+                    var npcPresent = backend.Owner.TryGetNpc(births[1].ObjId, out var npc, out var npcLife);
+                    var sessionLeases = backend.Registry.PlayerSessionCount;
+                    var worldPlayerExact = ReferenceEquals(world.GetUnit(player.ObjId), player);
+                    var globalPlayerExact = ReferenceEquals(WorldManager.Instance.GetCharacterByObjId(player.ObjId), player);
+                    var directoryPresent = backend.Directory.TryGetLive(expected.Assignment.Endpoint, player.ObjId, out var live);
+                    GoWorldDirectLifeHandle? actualPlayerLife = directoryPresent ? GoWorldDirectLifeHandle.From(live) : null;
+                    var directoryLifeExact = actualPlayerLife == expected;
+                    var npcLifeExact = npcPresent && npcLife == births[1].Life;
+                    var npcIndexExact = npcPresent && ReferenceEquals(world.GetBaseUnit(npc.ObjId), npc);
+                    var phases = view.Events.Where(e => e.TryGetProperty("scene", out var scene) &&
+                        scene.TryGetProperty("NPC", out var r) && Probe.SameCanonicalGoRef(r, births[1].ActorRef)).ToArray();
+                    var hadChase = phases.Any(e => e.GetProperty("scene").GetProperty("phase").GetString() == "chasing");
+                    var lastPhase = phases.Length == 0 ? null : phases[^1].GetProperty("scene").GetProperty("phase").GetString();
+                    var retainedPair = sessionLeases == 1 && worldPlayerExact && globalPlayerExact && directoryPresent &&
+                        directoryLifeExact && npcPresent && npcLifeExact && npcIndexExact;
+                    independence = new { after_first_pair_return = true, passed = retainedPair && hadChase && lastPhase != null && lastPhase != "idle",
+                        player.Id, player.ObjId, player.Hp, expected_Player_life = expected, actual_Player_life = actualPlayerLife,
+                        remaining_session_leases = sessionLeases, World_Player_index_exact = worldPlayerExact,
+                        global_Player_index_exact = globalPlayerExact, Directory_present = directoryPresent, Directory_life_exact = directoryLifeExact,
+                        NPC_present = npcPresent, expected_NPC_life = births[1].Life, actual_NPC_life = npcLife,
+                        NPC_life_exact = npcLifeExact, NPC_World_index_exact = npcIndexExact,
+                        prior_chasing = hadChase, last_phase = lastPhase, matching_scene_events = phases.Length,
+                        last_scene = phases.Length == 0 ? (JsonElement?)null : phases[^1],
+                        positive_HP_or_still_chasing_not_claimed = true };
+                    // Persist every conjunct before either unchanged acceptance
+                    // gate: failure is evidence, never replaced by an optimistic
+                    // boolean after an assertion that may not have completed.
+                    File.WriteAllText(Path.Combine(output, "canonical-pair-independence.json"), JsonSerializer.Serialize(independence, Json));
+                    check(retainedPair, "first Player EOF/guard return does not retire or replace the other canonical pair");
+                    check(hadChase && lastPhase != null && lastPhase != "idle",
+                        "second full-life FSM retains its own prior chase and non-default phase through first-pair retirement");
+                });
+                firstReturned.TrySetResult();
+            }
+            return Task.CompletedTask;
+        }
+        Task<Dictionary<string, object?>> Start(int slot)
+        {
+            var spec = new CanonicalCharacterSession.Cohort(slot, slot == 1 ? 0 : 1, 0x7f000001u + (uint)slot,
+                slot == 0 ? "Probehero" : "Probesentry", goals[slot],
+                slot == 0 ? "e82f208668867db2dd5f491943f8d003b93c3c8501c884bd687848923a9c1bca" : routeSha,
+                slot == 0 ? "ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b" : staticSha,
+                slot == 0, (p, l) => Entered(slot, p, l), () => BeforeEOF(slot), () => Returned(slot), slot == 0 ? 1 : 0);
+            return Run();
+            async Task<Dictionary<string, object?>> Run()
+            {
+                try { return await CanonicalCharacterSession.RunAsync(Path.Combine(output, "guard-" + slot), game, backend, world,
+                    births[slot], token, check, view, slot == 0 ? "/guard-route.json" : route, spec).ConfigureAwait(false); }
+                catch { cohortStop.Cancel(); throw; }
+            }
+        }
+        try
+        {
+            // Prepare the no-input pair first: creating another canonical Avatar
+            // must not consume guard0's unchanged pre-Basic Player-input margin.
+            started.Add(Start(1));
+            await entries[1].Task.WaitAsync(token).ConfigureAwait(false); // Original Create/Load remains sequential.
+            started.Add(Start(0));
+            var sessions = (await Task.WhenAll(started).ConfigureAwait(false)).OrderBy(s => (int)s["cohort_slot"]!).ToArray();
+            check(sessions.All(s => s["passed"] is true) && independence != null && backend.Registry.PlayerSessionCount == 0,
+                "both independent original pairs finish their damage/EOF/return and release both leases");
+            return new() { ["passed"] = true, ["multi_guard"] = true, ["character_sessions"] = sessions,
+                ["independent_retirement"] = independence, ["goal_separation_metres"] = Vector2.Distance(goals[0], goals[1]),
+                ["combat_journey"] = new { passed = true, cohorts = sessions.Select(s => s["combat_journey"]).ToArray() },
+                ["manual_NPC_moves_or_skills"] = false, ["login_accepted"] = false };
+        }
+        catch (Exception primary)
+        {
+            cohortStop.Cancel();
+            try { await Task.WhenAll(started).ConfigureAwait(false); } catch { /* All actual session cleanup is joined before collecting failures. */ }
+            var failures = started.Where(task => task.IsFaulted).SelectMany(task => task.Exception!.InnerExceptions).ToList();
+            if (!failures.Contains(primary)) failures.Insert(0, primary);
+            // WhenAll's first task can be a sibling cancelled by the actual
+            // failure. Preserve every child primary instead of reporting that
+            // cancellation as the sole cause of the integrated failure.
+            throw new AggregateException("Canonical multi-pair session/cleanup failed", failures);
+        }
     }
 
     static object ObserveManagedMemory()

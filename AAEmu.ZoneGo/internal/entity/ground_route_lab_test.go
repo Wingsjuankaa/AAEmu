@@ -124,3 +124,109 @@ func TestGroundRoutePlannerRejectsUnsupportedInputsAndPreservesPriorPlan(t *test
 		t.Fatal("nil candidate sample accepted")
 	}
 }
+
+func TestGroundPlannerBindsSpawnerToBlockAndRetainsBothCandidates(t *testing.T) {
+	r, m := navigationRegistry(t, 2)
+	n := m.Navigation
+	n.AdditionalBlocks = []NavigationBlock{{NetMission: fixtureAsset(t, "nav-net.bai"), Vertices: fixtureAsset(t, "nav-vertices.bai"), Block: [2]int{1, 0}, SpawnerIDs: []uint32{100201}}}
+	n.Goals = []NavigationGoal{{SpawnerID: 100200, X: 2, Y: 8}, {SpawnerID: 100201, X: 258, Y: 8}}
+	if err := m.PrepareNavigation(r.content); err != nil {
+		t.Fatal(err)
+	}
+	planner, err := n.NewGroundRoutePlannerLab()
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := planner.Plan(groundRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := first.Evidence()
+	secondReq := groundRequest()
+	secondReq.UnitID = 101
+	secondReq.SpawnerID = 100201
+	secondReq.WorldStart = [3]float32{264, 2, 0}
+	secondReq.WorldGoal = geometry.Vec2{X: 258, Y: 8}
+	h, ok := n.environment.height(geometry.Vec2{X: 264, Y: 2})
+	if !ok {
+		t.Fatal("fixture terrain coverage")
+	}
+	secondReq.WorldStart[2] = h + 1
+	second, err := planner.Plan(secondReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Evidence().PathBlock != [2]int{} || second.Evidence().PathBlock != [2]int{1, 0} || second.Evidence().NetCanonicalSHA256 == "" ||
+		!reflect.DeepEqual(before, first.Evidence()) || first.environment != second.environment || planner.query.ScratchBytes() != 2*24 {
+		t.Fatal("block/source/workspace ownership")
+	}
+	point, err := second.Point(0)
+	if err != nil || point[0] != 264 || point[1] != 2 {
+		t.Fatal("block origin was inferred/doubled", point, err)
+	}
+	exported := second.Evidence()
+	exported.Route.Points[0].X = 999
+	exported.Route.NodeIDs[0] = 999
+	if second.Evidence().Route.Points[0].X != 264 || !reflect.DeepEqual(before, first.Evidence()) {
+		t.Fatal("candidate result alias")
+	}
+	for _, req := range []GroundRouteRequestLab{
+		func() GroundRouteRequestLab { x := groundRequest(); x.WorldGoal = secondReq.WorldGoal; return x }(),
+		func() GroundRouteRequestLab { x := secondReq; x.WorldGoal = groundRequest().WorldGoal; return x }(),
+		func() GroundRouteRequestLab { x := groundRequest(); x.SpawnerID = 999; return x }(),
+	} {
+		if _, err := planner.Plan(req); err == nil {
+			t.Fatal("cross-mesh/unmapped route invented")
+		}
+	}
+	if !reflect.DeepEqual(before, first.Evidence()) {
+		t.Fatal("failed other-block request mutated prior route")
+	}
+	e := n.Evidence()
+	if len(e.AdditionalBlocks) != 1 || e.NetCanonicalSHA256 == "" || e.TerrainCanonicalSHA256 == "" {
+		t.Fatal("missing per-block/legacy evidence")
+	}
+	e.AdditionalBlocks[0].NetCanonicalSHA256 = "mutated"
+	if n.Evidence().AdditionalBlocks[0].NetCanonicalSHA256 == "mutated" {
+		t.Fatal("exported environment metadata alias")
+	}
+}
+
+func TestGroundPlannerAdmitsBoundSourceVerticesBeyondNominalBlock(t *testing.T) {
+	r, m := navigationRegistry(t, 2)
+	n := m.Navigation
+	n.AdditionalBlocks = []NavigationBlock{{NetMission: translateNavigationFixture(t, "nav-net.bai", 300), Vertices: translateNavigationFixture(t, "nav-vertices.bai", 300), Block: [2]int{1, 0}, SpawnerIDs: []uint32{100201}}}
+	n.Goals[1] = NavigationGoal{SpawnerID: 100201, X: 558, Y: 8}
+	if err := m.PrepareNavigation(r.content); err != nil {
+		t.Fatal(err)
+	}
+	planner, err := n.NewGroundRoutePlannerLab()
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := groundRequest()
+	req.SpawnerID = 100201
+	req.UnitID = 101
+	req.WorldStart = [3]float32{564, 2, 0}
+	req.WorldGoal = geometry.Vec2{X: 558, Y: 8}
+	h, ok := n.environment.height(geometry.Vec2{X: 564, Y: 2})
+	if !ok {
+		t.Fatal("fixture terrain coverage")
+	}
+	req.WorldStart[2] = h + 1
+	plan, err := planner.Plan(req)
+	if err != nil {
+		t.Fatal("raw X308 is valid for explicitly bound block1, not inferred block2", err)
+	}
+	point, err := plan.Point(0)
+	if err != nil || point[0] != 564 || point[1] != 2 || plan.Evidence().PathBlock != [2]int{1, 0} {
+		t.Fatal("source origin/clipping", point, err)
+	}
+	if plan.Evidence().NetCanonicalSHA256 == n.Evidence().NetCanonicalSHA256 {
+		t.Fatal("missing translated source identity")
+	}
+	req.SpawnerID = 100200
+	if _, err := planner.Plan(req); err == nil {
+		t.Fatal("fallback to another registered source mesh")
+	}
+}
