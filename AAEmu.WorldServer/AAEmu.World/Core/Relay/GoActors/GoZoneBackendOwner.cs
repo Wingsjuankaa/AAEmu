@@ -28,6 +28,8 @@ public sealed partial class GoZoneBackendOwner
         internal bool SceneTargetActive;
         internal GoSceneBasicSkillLease? SceneSkill;
         internal CorpseWorldLease? Corpse;
+        internal bool ForcedFullRetirement;
+        internal Task? FullWorldRetirementTask;
     }
     private sealed record Work(Func<Task> Body, TaskCompletionSource<bool> Completion, bool Cleanup);
     private readonly object _gate = new();
@@ -269,6 +271,9 @@ public sealed partial class GoZoneBackendOwner
                 !ReferenceEquals(birth.Npc, exactNpc) || birth.Life != expectedLife || !birth.Live || birth.RetireRequested || birth.Retiring)
                 throw new InvalidOperationException("NPC retirement requires exact owner ticket/Unit/life");
             result = QueueWorkLocked(() => RetireAsync(birth), false, out start);
+            // The reserved Work, not generic Requested state, owns this full removal.
+            birth.FullWorldRetirementTask = result;
+            birth.ForcedFullRetirement = true;
             birth.RetireRequested = true;
         }
         if (start) _ = RunQueueAsync();
@@ -286,18 +291,66 @@ public sealed partial class GoZoneBackendOwner
             birth.Retiring = true;
         }
         await CancelSceneSkillAsync(birth).ConfigureAwait(false);
-        Task? retirement = null;
+        Task<GoActorBridgeRetirementResult>? retirement = null;
+        Task<GoActorObservationAck>? finalDeath = null;
+        CorpseWorldLease? corpse = null;
+        void BeginFullWorldRemoval()
+        {
+            try
+            {
+                retirement = _bridge.RetireActorAsync(birth.Npc!, birth.Life, GoActorBridgeRetireMode.WorldLifeEnded);
+                // The Game ending/cleanup is synchronous before transport ACK.
+                if (!birth.Npc!.GameActorLifeEnded) throw new InvalidOperationException("NPC World cleanup did not finalize");
+                ClearSceneReferencesAfterNpcLifeEnd(birth);
+                DeleteAndRelease(birth);
+                _normal.SendPacket(new WZUnitRemovedPacket(birth.Id));
+            }
+            finally
+            {
+                if (corpse != null)
+                    lock (_gate) corpse.WorldLifeEnded = birth.Npc!.GameActorLifeEnded;
+            }
+        }
         await _reservation.DispatchWorld(() =>
         {
             RequireCurrent();
-            retirement = _bridge.RetireActorAsync(birth.Npc!, birth.Life, GoActorBridgeRetireMode.WorldLifeEnded);
-            // The Game ending/cleanup is synchronous before transport ACK.
-            if (!birth.Npc!.GameActorLifeEnded) throw new InvalidOperationException("NPC World cleanup did not finalize");
-            ClearSceneReferencesAfterNpcLifeEnd(birth);
-            DeleteAndRelease(birth);
-            _normal.SendPacket(new WZUnitRemovedPacket(birth.Id));
+            if (birth.Corpse is { } claimed)
+            {
+                if (!birth.ForcedFullRetirement || birth.FullWorldRetirementTask == null)
+                    throw new GoActorProtocolException("Full retirement does not own the completed corpse claim");
+                ValidateCorpseOnWorld(claimed);
+                corpse = claimed;
+                finalDeath = _bridge.ObserveFinalNpcDeathAsync(birth.Npc!, birth.Life);
+            }
+            else
+            {
+                if (Ticket.ActorAssignment.Profile == GoActorProfile.SceneV6 && birth.Npc!.Hp <= 0)
+                    throw new GoActorProtocolException("Full retirement cannot certify an incomplete Game death");
+                // Alive decision and full removal share this one World admission.
+                BeginFullWorldRemoval();
+            }
         }).ConfigureAwait(false);
-        await retirement!.ConfigureAwait(false);
+        if (finalDeath != null)
+        {
+            // Completed Game death must reach Go before full World removal.
+            var dead = await finalDeath.ConfigureAwait(false);
+            RequireCurrent();
+            await _reservation.DispatchWorld(() =>
+            {
+                RequireCurrent(); ValidateCorpseOnWorld(corpse!);
+                lock (_gate) corpse!.DeadObservationRevision = dead.WorldStateRevision;
+                BeginFullWorldRemoval();
+            }).ConfigureAwait(false);
+        }
+        var result = await retirement!.ConfigureAwait(false);
+        if (corpse != null)
+        {
+            RequireCurrent();
+            if (!result.Retired || result.Life != corpse.Life || result.Mode != GoActorBridgeRetireMode.WorldLifeEnded ||
+                result.SourceStream != birth.Stream || _directory.TryGetLive(Ticket.ActorAssignment.Endpoint, birth.Id, out _))
+                throw new GoActorProtocolException("Forced corpse full retirement receipt changed");
+            CompleteForcedCorpseRetirement(corpse);
+        }
         Forget(birth);
     }
     public void QueueRemove(byte[] raw)
@@ -346,6 +399,7 @@ public sealed partial class GoZoneBackendOwner
         {
             if (_births.Remove(birth.Id)) --_reservedBirths;
             if (birth.PendingDescriptor) _descriptors.Remove(birth.Descriptor);
+            birth.ForcedFullRetirement = false; birth.FullWorldRetirementTask = null;
         }
         birth.Npc = null; birth.Source = null; birth.Corpse = null;
     }

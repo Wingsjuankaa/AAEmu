@@ -24,7 +24,7 @@
         "run": "world-capture-schedule-probe/run-20261207T221535834018Z",
         "behavior": "Original NPC detect/chase through configured real static source, original World Basic2, observed HP1000 to0, exact Player replica retirement, return within2m and cleanup.",
         "limits": "Configured original static source only; no complete native AI/global physics, production relays, death loot/quest gates or equivalent functional RAM acceptance.",
-        "next_essential_risk": "RetireRequested/Retiring currently makes the completed death tail queue an owner-revoking failure",
+        "next_essential_risk": "Go queues replacement after alive retirement with death_respawn=true, but Host currently arms automatic publication only from completed-death claim; live retirement leaves PublishedA cached despite real automaticB",
         "routing_increment70": {
           "run": "world-capture-schedule-probe/run-20261207T230839348756Z",
           "SDK_checks": 404,
@@ -372,6 +372,36 @@
             "blocker": "RetireRequested/Retiring currently makes the completed death tail queue an owner-revoking failure",
             "missing_evidence": "Deterministic pre-Worldgate hold for exact retirement while original GM GameTCP DoDie wins; inspect owner after Drain, not just retire Task",
             "acceptance": "Preserve forced FULL World removal, finalDeadH4 ACK before RETIRE, one population release, no queued corpse owner leak, same Player/sibling healthy; use existing components, no timer race/new harness"
+          }
+        },
+        "forced_retire_death_increment90": {
+          "accepted": true,
+          "author": "artifacts/zonego/world-capture-schedule-probe/validation-main0-forced-retire-death-author.json",
+          "author_SHA256": "b85a016aaabb2d9abe994222d3dbe109e78c65618108f4a64acf70cec709881f",
+          "behavior": "Retirement reserved before original098Decode death under same real Worldgate; completed-death claim preserved, final deadH4 ACK before full retirement, A ends/normal+index removed, one population release, automatic B reuses numeric268 with token/generation4, SAME canonical Player World Basic/EOF/return. Natural-death/corpse and pending-corpse Stop regressions also pass.",
+          "red_run": "run-20261208T202557170168Z",
+          "forced_run": "run-20261208T203241430979Z",
+          "natural_regression": "run-20261208T203241432940Z",
+          "Stop_regression": "run-20261208T203725244572Z",
+          "H5_all": "run-20261208T203247672611Z",
+          "automatic_delay_observed_ms": 10031,
+          "death_release_count": 1,
+          "alive_retire_release_count": 0,
+          "ID_reused": 268,
+          "World_segments_by_life": [
+            311,
+            313
+          ],
+          "reused_Go_tests": 268,
+          "reused_Go_inputs": 356,
+          "functional_RAM_saving_measured": false,
+          "full_goal_complete": false,
+          "next_essential_open_gap": {
+            "status": "source_confirmed_not_runtime_reproduced",
+            "step": "Connect live full retirement to existing automatic population lifecycle",
+            "blocker": "Go queues replacement after alive retirement with death_respawn=true, but Host currently arms automatic publication only from completed-death claim; live retirement leaves PublishedA cached despite real automaticB",
+            "missing_evidence": "Same A2 consumer retires alive A, waits native-qualified +10 automatic B without Recreate/request_birth, preserves Player and World Basic/EOF/return",
+            "acceptance": "Capture same queued retirement Task before Forget and arm existing bounded Automatic request without false corpse claim or new ledger; alive_retire_release once/death_release0, new BfullLife, unchanged owner/Player, joined Stop"
           }
         }
       }
@@ -829,7 +859,7 @@
   "updated": "2026-12-08",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 89,
+    "accepted_increment": 90,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -1861,6 +1891,36 @@
         "acceptance": "Preserve forced FULL World removal, finalDeadH4 ACK before RETIRE, one population release, no queued corpse owner leak, same Player/sibling healthy; use existing components, no timer race/new harness"
       }
     },
-    "timed_respawn_scope": "Opt-in Scene8172/solo9075 fixed10/10/all-day, first committed deadH4; no general timed activation/spawner or World-date integration acceptance"
+    "timed_respawn_scope": "Opt-in Scene8172/solo9075 fixed10/10/all-day, first committed deadH4; no general timed activation/spawner or World-date integration acceptance",
+    "forced_retire_death_increment90": {
+      "accepted": true,
+      "author": "artifacts/zonego/world-capture-schedule-probe/validation-main0-forced-retire-death-author.json",
+      "author_SHA256": "b85a016aaabb2d9abe994222d3dbe109e78c65618108f4a64acf70cec709881f",
+      "behavior": "Retirement reserved before original098Decode death under same real Worldgate; completed-death claim preserved, final deadH4 ACK before full retirement, A ends/normal+index removed, one population release, automatic B reuses numeric268 with token/generation4, SAME canonical Player World Basic/EOF/return. Natural-death/corpse and pending-corpse Stop regressions also pass.",
+      "red_run": "run-20261208T202557170168Z",
+      "forced_run": "run-20261208T203241430979Z",
+      "natural_regression": "run-20261208T203241432940Z",
+      "Stop_regression": "run-20261208T203725244572Z",
+      "H5_all": "run-20261208T203247672611Z",
+      "automatic_delay_observed_ms": 10031,
+      "death_release_count": 1,
+      "alive_retire_release_count": 0,
+      "ID_reused": 268,
+      "World_segments_by_life": [
+        311,
+        313
+      ],
+      "reused_Go_tests": 268,
+      "reused_Go_inputs": 356,
+      "functional_RAM_saving_measured": false,
+      "full_goal_complete": false,
+      "next_essential_open_gap": {
+        "status": "source_confirmed_not_runtime_reproduced",
+        "step": "Connect live full retirement to existing automatic population lifecycle",
+        "blocker": "Go queues replacement after alive retirement with death_respawn=true, but Host currently arms automatic publication only from completed-death claim; live retirement leaves PublishedA cached despite real automaticB",
+        "missing_evidence": "Same A2 consumer retires alive A, waits native-qualified +10 automatic B without Recreate/request_birth, preserves Player and World Basic/EOF/return",
+        "acceptance": "Capture same queued retirement Task before Forget and arm existing bounded Automatic request without false corpse claim or new ledger; alive_retire_release once/death_release0, new BfullLife, unchanged owner/Player, joined Stop"
+      }
+    }
   }
 }

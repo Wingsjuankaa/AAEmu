@@ -42,6 +42,8 @@ static class ApplicationBootstrap
         var repeatGuard = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REPEAT_GUARD") == "1";
         var deathRespawn = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_DEATH_RESPAWN") == "1";
         var corpseStop = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_CORPSE_STOP") == "1";
+        var forcedRetireDeath = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_FORCED_RETIRE_DEATH") == "1";
+        if (forcedRetireDeath && (!deathRespawn || corpseStop)) throw new ArgumentException("Forced retirement/death requires deathRespawn and excludes the corpse Stop control");
         if (corpseStop && !deathRespawn) throw new ArgumentException("Corpse Stop control requires the explicit GM death/respawn consumer");
         if (deathRespawn && !repeatGuard) throw new ArgumentException("NPC death/automatic respawn requires the existing repeated canonical consumer");
         if (multiGuard && repeatGuard) throw new ArgumentException("Repeated encounters and simultaneous two-guard cohorts are distinct bounded consumers");
@@ -63,7 +65,7 @@ static class ApplicationBootstrap
         }
         var facts = new Dictionary<string, object?> {
             ["scope"] = "actual World.Program -> Game.Program -> GameService, Linux isolated bootstrap",
-            ["ApplicationStarted"] = false, ["passed"] = false, ["multi_guard"] = multiGuard, ["repeat_guard"] = repeatGuard, ["npc_death_respawn"] = deathRespawn, ["npc_corpse_stop"] = corpseStop,
+            ["ApplicationStarted"] = false, ["passed"] = false, ["multi_guard"] = multiGuard, ["repeat_guard"] = repeatGuard, ["npc_death_respawn"] = deathRespawn, ["npc_corpse_stop"] = corpseStop, ["npc_forced_retire_death"] = forcedRetireDeath,
             ["login_accepted"] = false, ["Character_provisioned"] = false,
             ["global_gameplay_readiness"] = false, ["functional_RAM_saving"] = false };
         Exception? primary = null;
@@ -257,7 +259,7 @@ static class ApplicationBootstrap
             var repeatProgress = new Dictionary<string, object?> { ["passed"] = false, ["completed_sessions"] = 0 };
             if (repeatGuard) facts["repeated_guard_lifecycle_progress"] = repeatProgress;
             var canonical = repeatGuard
-                ? await RunRepeatedGuardCharactersAsync(output, game, backend, mainWorld!, birth, workerView, consumer.Token, check, repeatProgress, deathRespawn, corpseStop).ConfigureAwait(false)
+                ? await RunRepeatedGuardCharactersAsync(output, game, backend, mainWorld!, birth, workerView, consumer.Token, check, repeatProgress, deathRespawn, corpseStop, forcedRetireDeath).ConfigureAwait(false)
                 : multiGuard
                 ? await RunMultiGuardCharactersAsync(output, game, backend, mainWorld!, births.ToArray(), workerView, consumer.Token, check).ConfigureAwait(false)
                 : await CanonicalCharacterSession.RunAsync(output, game, backend, mainWorld!, birth, consumer.Token, check,
@@ -360,7 +362,7 @@ static class ApplicationBootstrap
     // completes against B with the same Player. No NPC pose/HP/target is assigned.
     static async Task<Dictionary<string, object?>> RunRepeatedGuardCharactersAsync(string output, Server game,
         GoZoneBackendHost backend, WorldInstance world, GoZoneBackendHostBirth birth, HostedWorkerView view,
-        CancellationToken ct, Action<bool, string> check, Dictionary<string, object?> progress, bool deathRespawn = false, bool corpseStop = false)
+        CancellationToken ct, Action<bool, string> check, Dictionary<string, object?> progress, bool deathRespawn = false, bool corpseStop = false, bool forcedRetireDeath = false)
     {
         var owner = backend.Owner; var worldId = world.Id; var workerPid = backend.Worker.ProcessId;
         var currentBirth = birth; Npc? retainedCorpse = null;
@@ -381,7 +383,7 @@ static class ApplicationBootstrap
                 retainedCorpse = actual;
             });
             currentBirth = await KillAndAutomaticallyRespawnNpcAsync(backend, world, birth, player, playerLife,
-                send, view, active, ct, check).ConfigureAwait(false)
+                send, view, active, ct, check, forcedRetireDeath: forcedRetireDeath).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("Productive automatic birth returned a Stop-only result");
             return currentBirth;
         }
@@ -412,7 +414,7 @@ static class ApplicationBootstrap
                     AfterActiveTarget = index == 1 && !deathRespawn ? ReplaceActive : null,
                     AfterActiveTargetWithInput = index == 1 && deathRespawn && !corpseStop ? KillActive : null,
                     ActiveTargetControlWithInput = index == 1 && corpseStop ? StopCorpseControl : null,
-                    ExpectedAccessLevel = deathRespawn ? 50 : 0 };
+                    ExpectedAccessLevel = deathRespawn ? 50 : 0, ForcedRetireDeath = index == 1 && forcedRetireDeath };
             var session = await CanonicalCharacterSession.RunAsync(Path.Combine(output, "encounter-" + (index + 1)), game,
                 backend, world, birth, ct, check, view, "/guard-route.json", spec).ConfigureAwait(false);
             check(session["passed"] is true, "each canonical session joins its original EOF after configured productive combat");
@@ -500,7 +502,7 @@ static class ApplicationBootstrap
             e.TryGetProperty("scene", out var scene) && Probe.SameCanonicalGoRef(scene.GetProperty("NPC"), birth.ActorRef));
         check(oldSceneAfterRetire == 0, "captured retired A generates no further Scene FSM phases after its exact RETIRE receipt through B return");
         active["old_A_Scene_events_after_RETIRE"] = oldSceneAfterRetire;
-        if (deathRespawn)
+        if (deathRespawn && !forcedRetireDeath)
         {
             // Keep the existing 16k/16MiB transcript bound. The host reader,
             // capture schedule and original corpse clock continue independently.
@@ -538,11 +540,13 @@ static class ApplicationBootstrap
         }
         active["passed"] = true; progress["passed"] = true;
         return new() { ["passed"] = true, ["repeat_guard"] = true, ["character_sessions"] = sessions,
-            ["active_NPC_retirement"] = active, ["npc_death_respawn"] = deathRespawn, ["encounter_watermarks"] = watermarks, ["completed_idle_events"] = idleReceipts,
+            ["active_NPC_retirement"] = active, ["npc_death_respawn"] = deathRespawn, ["npc_forced_retire_death"] = forcedRetireDeath, ["encounter_watermarks"] = watermarks, ["completed_idle_events"] = idleReceipts,
             ["NPC_A"] = birth, ["NPC_A_RETIRE_ACK"] = active["NPC_A_RETIRE_ACK"], ["NPC_B"] = currentBirth, ["NPC_B_H4_ACK"] = active["NPC_B_H4_ACK"],
             ["same_object_id_ABA_exercised"] = currentBirth.ObjId == birth.ObjId, ["same_worker_pid"] = workerPid, ["same_World_id"] = worldId,
             ["combat_journey"] = new { passed = true, encounters = sessions.Select(x => x["combat_journey"]).ToArray() },
-            ["scope"] = deathRespawn
+            ["scope"] = forcedRetireDeath
+                ? "GM50 A1 complete; A2 original054TCP then same-World-gate RetireNpcAsync reservation followed by original098 body Decode/Command/Kill; full A retirement/dead-H4-before-RETIRE, automatic B combat/EOF/return; no098TCP, corpse-coexistence or natural-expiry claim in this control"
+                : deathRespawn
                 ? "explicit original-config GM50: A encounter1 complete; session2 original ChangeTarget/Chat /kill, completed Game death and Native-qualified automatic B birth, B encounter1 with SAME Player; natural A corpse expiry, no ordinary-player lethal-skill claim"
                 : "A encounter1 complete; session2 sees A active retirement then B encounter1 complete with the SAME live Player; two completed A encounters remain prior86/87 evidence",
             ["manual_NPC_movement_HP_or_target"] = false, ["login_accepted"] = false };
@@ -553,7 +557,7 @@ static class ApplicationBootstrap
     static async Task<GoZoneBackendHostBirth?> KillAndAutomaticallyRespawnNpcAsync(GoZoneBackendHost backend, WorldInstance world,
         GoZoneBackendHostBirth original, Character player, GoWorldDirectLifeHandle playerLife,
         Func<ushort, PacketStream, Task<long>> send, HostedWorkerView view, Dictionary<string, object?> facts,
-        CancellationToken ct, Action<bool, string> check, Func<Task>? closeAndJoinEOF = null)
+        CancellationToken ct, Action<bool, string> check, Func<Task>? closeAndJoinEOF = null, bool forcedRetireDeath = false)
     {
         var owner = backend.Owner; var connection = player.Connection;
         var session = connection.BackendSession; var disconnect = connection.DisconnectCompletion;
@@ -600,18 +604,72 @@ static class ApplicationBootstrap
         await Wait(() => { var exact = false; WorldMutationGate.Run(world, () => exact =
             PlayerStillLive() && ReferenceEquals(player.CurrentTarget, oldNpc)); return exact; }, "original 054 target selection").ConfigureAwait(false);
         var chatBody = new PacketStream().Write((byte)0).Write((ulong)0).Write("").Write((byte)0).Write("/kill").Write((byte)0).Write(0);
-        var chatSequence = await send(CSOffsets.CSSendChatMessagePacket, chatBody).ConfigureAwait(false);
-        facts["GM_Game_TCP_stimulus"] = new { target_sequence = targetSequence, target_opcode = CSOffsets.CSChangeTargetPacket,
+        long? chatSequence = null; Task? forcedRetirement = null; Exception? forcedDecodeFailure = null;
+        if (forcedRetireDeath)
+        {
+            WorldMutationGate.Run(world, () => {
+                check(PlayerStillLive() && ReferenceEquals(player.CurrentTarget, oldNpc) &&
+                    ReferenceEquals(world.GetBaseUnit(original.ObjId), oldNpc) && oldNpc.Hp > 0,
+                    "forced race starts with the selected exact live A and same canonical Player inside one World gate");
+                forcedRetirement = owner.RetireNpcAsync(ticket, oldNpc, original.Life);
+                // The original packet body Decode is the existing Game seam,
+                // deliberately injected under the SAME gate after reservation.
+                // This control does not attribute opcode098 to TCP ingress.
+                try { new CSSendChatMessagePacket { Connection = connection }.Decode(new PacketStream(chatBody.GetBytes())); }
+                catch (Exception error) { forcedDecodeFailure = error; } // Join the reserved Task before preserving this primary.
+                facts["forced_retire_death_inside_gate"] = new { passed = false, phase = "reserved-retire-then-original-Decode-under-one-gate",
+                    A_life = original.Life, body098_TCP = false, original_body_Decode = true,
+                    retire_task_status = forcedRetirement.Status.ToString(), Decode_error = forcedDecodeFailure?.ToString(), oldNpc.Hp, oldNpc.GameActorLifeEnded,
+                    completed_death_claim_present = owner.HasClaimedNpcCorpse(original.Life),
+                    corpse_snapshot = owner.GetCorpseSnapshots().SingleOrDefault(c => c.Life == original.Life),
+                    owner = owner.Summary, corpse = owner.CorpseSummary, observed_utc = DateTime.UtcNow };
+            });
+        }
+        else chatSequence = await send(CSOffsets.CSSendChatMessagePacket, chatBody).ConfigureAwait(false);
+        facts["GM_054_TCP_stimulus"] = new { target_sequence = targetSequence, target_opcode = CSOffsets.CSChangeTargetPacket,
+            target_body_hex = Convert.ToHexString(targetBody.GetBytes()) };
+        facts[forcedRetireDeath ? "GM_Game_Decode_stimulus" : "GM_Game_TCP_stimulus"] = new { target_sequence = targetSequence, target_opcode = CSOffsets.CSChangeTargetPacket,
             target_body_hex = Convert.ToHexString(targetBody.GetBytes()), chat_sequence = chatSequence,
             chat_opcode = CSOffsets.CSSendChatMessagePacket, chat_body_hex = Convert.ToHexString(chatBody.GetBytes()),
             original_GamePacket_World_gate = true, original_CommandManager_permission = true,
+            body098_TCP = !forcedRetireDeath, injected_original_body_Decode_under_reserved_retire_gate = forcedRetireDeath,
             original_Kill_side_effects_include_target_clear_and_Player_battle_false = true };
-        await Wait(() => { var claimed = false; WorldMutationGate.Run(world, () => claimed = oldNpc.Hp == 0 &&
-            owner.HasClaimedNpcCorpse(original.Life) && owner.GetCorpseSnapshots().Any(c => c.Life == original.Life &&
-                c.DeathCompletedTimestamp > 0 && c.DeathCompletedUtc.Kind == DateTimeKind.Utc)); return claimed; },
-            "completed original Game DoDie corpse claim, not merely a command log").ConfigureAwait(false);
-        var death = owner.GetCorpseSnapshots().Single(c => c.Life == original.Life);
-        facts["completed_Game_death"] = death;
+        if (forcedRetireDeath)
+        {
+            Exception? retirementFailure = null, drainFailure = null;
+            try { await (forcedRetirement ?? throw new InvalidOperationException("No retirement reservation Task")).WaitAsync(ct).ConfigureAwait(false); }
+            catch (Exception error) { retirementFailure = error; }
+            try { await owner.DrainAsync().WaitAsync(ct).ConfigureAwait(false); }
+            catch (Exception error) { drainFailure = error; }
+            facts["forced_retire_death"] = new { passed = false, phase = "retirement-and-owner-drain-joined",
+                A_life = original.Life, retire_task_status = forcedRetirement?.Status.ToString(),
+                Decode_error = forcedDecodeFailure?.ToString(), retirement_error = retirementFailure?.ToString(), drain_error = drainFailure?.ToString(),
+                owner = owner.Summary, corpse = owner.CorpseSummary, observed_utc = DateTime.UtcNow,
+                successful_RetireTask_alone_is_not_acceptance = true };
+            if (forcedDecodeFailure != null || retirementFailure != null || drainFailure != null)
+                throw new AggregateException("Reserved retirement/death must join without owner failure",
+                    new[] { forcedDecodeFailure, retirementFailure, drainFailure }.OfType<Exception>());
+            check(!owner.Summary.Revoking && !owner.Summary.Closed,
+                "reserved-retire/death leaves the owner healthy even when the retirement Task itself succeeds");
+            WorldMutationGate.Run(world, () => {
+                check(oldNpc.Hp == 0 && oldNpc.GameActorLifeEnded && world.GetBaseUnit(original.ObjId) == null &&
+                    !owner.TryGetNpc(original.ObjId, out _, out _) && !normal.Units.TryGet(original.ObjId, out _) &&
+                    !backend.Directory.TryGetLive(original.Life.Assignment.Endpoint, original.ObjId, out _) &&
+                    owner.CorpseSummary is { Count: 0, Pending: 0, Retired: 0, Expired: 0 } && PlayerStillLive(),
+                    "forced full retirement ends/deletes exact dead A without a corpse lease/expiry and preserves the same admitted Player");
+                facts["forced_full_removal_completed"] = new { passed = true, exactLife = original.Life, NPC_Hp = oldNpc.Hp, oldNpc.GameActorLifeEnded,
+                    A_World_index_and_normal_raw_absent = true, Player_life = playerLife, Player_Hp = player.Hp,
+                    owner = owner.Summary, corpse = owner.CorpseSummary, no_explicit_recreate_or_request_birth = true };
+            });
+        }
+        else
+        {
+            await Wait(() => { var claimed = false; WorldMutationGate.Run(world, () => claimed = oldNpc.Hp == 0 &&
+                owner.HasClaimedNpcCorpse(original.Life) && owner.GetCorpseSnapshots().Any(c => c.Life == original.Life &&
+                    c.DeathCompletedTimestamp > 0 && c.DeathCompletedUtc.Kind == DateTimeKind.Utc)); return claimed; },
+                "completed original Game DoDie corpse claim, not merely a command log").ConfigureAwait(false);
+            facts["completed_Game_death"] = owner.GetCorpseSnapshots().Single(c => c.Life == original.Life);
+        }
         bool IsRetirement(JsonElement e) => e.TryGetProperty("actor", out var a) && a.TryGetProperty("HasReceipt", out var h) && h.GetBoolean() &&
             a.GetProperty("Receipt") is var r && r.GetProperty("Operation").GetUInt16() == 4 && r.GetProperty("Status").GetUInt16() == 1 &&
             r.GetProperty("Epoch").GetUInt64() == original.Life.Assignment.Epoch && ExactLife(r, original.Life);
@@ -647,13 +705,13 @@ static class ApplicationBootstrap
             facts["corpse_stop_EOF_ready"] = true;
             return null; // Explicit control outcome, not a fabricated B birth.
         }
-        // Only the original death scheduler may request the new life. No Tool
-        // RetireNpcAsync, RecreateNpcAsync or sleep used to manufacture its due.
+        // Only the original death scheduler may request the new life. No extra
+        // retirement, recreate, control or sleep is used to manufacture its due.
         var replacement = await backend.WaitForAutomaticNpcBirthAsync(0, original, ct).ConfigureAwait(false);
-        check(replacement.ObjId != original.ObjId && replacement.Life != original.Life &&
+        check((forcedRetireDeath || replacement.ObjId != original.ObjId) && replacement.Life != original.Life &&
             replacement.Life.Assignment == original.Life.Assignment && replacement.Life.Token != original.Life.Token &&
             replacement.ActorRef.GetProperty("Generation").GetUInt64() != original.ActorRef.GetProperty("Generation").GetUInt64(),
-            "automatic B has a fresh full life and different original allocated ID while A corpse reserves its ID");
+            "automatic B has a fresh full life; only the corpse variant requires a different ID while A reserves its ID");
         JsonElement firstH4 = default;
         await Wait(() => {
             firstH4 = view.Events.Skip(start).FirstOrDefault(e => e.TryGetProperty("actor", out var a) &&
@@ -664,21 +722,47 @@ static class ApplicationBootstrap
                 ExactLife(a.GetProperty("ObservationAck").GetProperty("Actor"), replacement.Life));
             return firstH4.ValueKind == JsonValueKind.Object && view.Events.Skip(start).Any(IsRetirement);
         }, "automatic B first full-life H4 and A exact RETIRE ACK").ConfigureAwait(false);
-        var finalCorpse = owner.GetCorpseSnapshots().Single(c => c.Life == original.Life);
-        var deadH4 = view.Events.Skip(start).FirstOrDefault(e => e.TryGetProperty("actor", out var a) &&
+        var expectedDeadRevision = forcedRetireDeath ? 0UL : owner.GetCorpseSnapshots().Single(c => c.Life == original.Life).DeadObservationRevision;
+        var retirementEventIndex = Array.FindIndex(view.Events, start, IsRetirement);
+        var deadH4 = view.Events.Take(retirementEventIndex).Skip(start).LastOrDefault(e => e.TryGetProperty("actor", out var a) &&
             a.TryGetProperty("HasObservation", out var h) && h.GetBoolean() &&
             Probe.SameCanonicalGoRef(a.GetProperty("Actor").GetProperty("Ref"), original.ActorRef) &&
             a.GetProperty("ObservationAck").GetProperty("Epoch").GetUInt64() == original.Life.Assignment.Epoch &&
             a.GetProperty("ObservationAck").GetProperty("RuntimeWorldID").GetUInt32() == world.Id &&
             ExactLife(a.GetProperty("ObservationAck").GetProperty("Actor"), original.Life) &&
-            a.GetProperty("ObservationAck").GetProperty("WorldStateRevision").GetUInt64() == finalCorpse.DeadObservationRevision &&
+            a.GetProperty("ObservationAck").GetProperty("WorldStateRevision").GetUInt64() > 0 &&
+            (expectedDeadRevision == 0 || a.GetProperty("ObservationAck").GetProperty("WorldStateRevision").GetUInt64() == expectedDeadRevision) &&
+            ((GoActorObservationFlags)a.GetProperty("Observation").GetProperty("State").GetProperty("Flags").GetUInt32() & GoActorObservationFlags.Dead) != 0 &&
             a.GetProperty("Observation").GetProperty("State").GetProperty("HP").GetInt32() == 0);
-        check(deadH4.ValueKind == JsonValueKind.Object, "original dead A final H4 ACK matches the corpse's exact completed death revision");
+        check(deadH4.ValueKind == JsonValueKind.Object, forcedRetireDeath
+            ? "full retirement has an exact-life final dead A H4 ACK"
+            : "original dead A final H4 ACK matches the corpse's exact completed death revision");
         facts["NPC_A_DEAD_H4_ACK"] = deadH4;
         facts["death_timestamp_frequency"] = Stopwatch.Frequency;
         facts["NPC_A_RETIRE_ACK"] = view.Events.Skip(start).First(IsRetirement);
         facts["RETIRE_event_index"] = Array.FindIndex(view.Events, start, IsRetirement);
         facts["NPC_B"] = replacement; facts["NPC_B_H4_ACK"] = firstH4;
+        if (forcedRetireDeath)
+        {
+            var deadIndex = Array.FindIndex(view.Events, start, e => e.Equals(deadH4));
+            check(deadIndex >= start && deadIndex < (int)facts["RETIRE_event_index"]!,
+                "forced full retirement publishes exact final dead H4 ACK before exact A RETIRE ACK");
+            WorldMutationGate.Run(world, () => {
+                var presentB = owner.TryGetNpc(replacement.ObjId, out var liveB, out var lifeB);
+                check(presentB && lifeB == replacement.Life && !ReferenceEquals(liveB, oldNpc) &&
+                    ReferenceEquals(world.GetBaseUnit(replacement.ObjId), liveB) && oldNpc.GameActorLifeEnded &&
+                    owner.CorpseSummary.Count == 0 && owner.CorpseSummary.Expired == 0 && owner.Summary.Live == 1 &&
+                    !owner.Summary.Revoking && !owner.Summary.Closed && PlayerStillLive() &&
+                    player.IsInAggroListOf.Values.All(n => !ReferenceEquals(n, oldNpc)),
+                    "automatic B is a new operational life with old A ended and the same live canonical Player, even if original allocator reused A ID");
+                facts["forced_retire_death"] = new { passed = true, A_life = original.Life, B_life = lifeB,
+                    A_dead_H4_event_index = deadIndex, A_RETIRE_event_index = facts["RETIRE_event_index"],
+                    same_object_id_observed = replacement.ObjId == original.ObjId, B = OriginalGuardData.Describe(liveB),
+                    same_Player_life = playerLife, player.Hp, owner = owner.Summary, corpse = owner.CorpseSummary,
+                    body098_TCP = false, no_explicit_recreate_or_request_birth = true };
+            });
+            return replacement;
+        }
         WorldMutationGate.Run(world, () => {
             var corpse = owner.GetCorpseSnapshots().Single(c => c.Life == original.Life);
             var presentB = owner.TryGetNpc(replacement.ObjId, out var liveB, out var lifeB);
@@ -693,7 +777,7 @@ static class ApplicationBootstrap
                 !owner.Summary.Closed && !owner.Summary.Revoking,
                 "dead A corpse/ID coexists with operational B while the same live canonical Player remains admitted without EOF");
             facts["corpse_A_and_live_B_coexistence"] = new { passed = true, observed_utc = DateTime.UtcNow,
-                seconds_from_completed_Game_death = (Stopwatch.GetTimestamp() - death.DeathCompletedTimestamp) / (double)Stopwatch.Frequency,
+                seconds_from_completed_Game_death = (Stopwatch.GetTimestamp() - corpse.DeathCompletedTimestamp) / (double)Stopwatch.Frequency,
                 corpse, A_life = original.Life, B_life = lifeB, A = OriginalGuardData.Describe(oldNpc), B = OriginalGuardData.Describe(liveB),
                 Player_life = playerLife, player.Hp, normal_A_ID_reserved = true,
                 respawn_anchor = "Native-qualified death callback + original10s, not corpse removal; exact Host control/receipt evidence required",

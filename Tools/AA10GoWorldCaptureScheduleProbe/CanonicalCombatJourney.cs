@@ -261,7 +261,8 @@ static partial class Probe
                 ["NPC_A_pair_baseline"] = npcTargetBaseline.Event, ["Player_pair_baseline"] = playerTargetBaseline.Event,
                 ["NPC_B"] = next, ["same_Player_life"] = playerLife, ["replacement_event_start"] = replacementStart,
                 ["no_manual_NPC_target_HP_pose_or_delayed_Basic"] = true,
-                ["explicit_GM_Game_TCP_death_and_automatic_birth"] = cohort.AfterActiveTargetWithInput != null };
+                ["explicit_GM_Game_TCP_death_and_automatic_birth"] = cohort.AfterActiveTargetWithInput != null && !cohort.ForcedRetireDeath,
+                ["forced_retire_then_original_chat_Decode_under_same_World_gate"] = cohort.ForcedRetireDeath };
             result["active_target_handoff"] = activeHandoff;
             birth = next; npcWire = InputWireLife(next.Life); eventStart = replacementStart;
             result["NPC_life"] = next.Life; result["final_NPC"] = next;

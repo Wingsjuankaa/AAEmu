@@ -414,3 +414,14 @@ recorrido anterior sin muerte automática. Véanse [evidencia y límites](ZoneGo
 No acredita skill letal ordinaria, extensión de loot300s, AI/física completa ni
 ahorro funcional. Siguiente riesgo: retirada explícita concurrente con muerte;
 la migración global permanece activa, sin otra fase previa ni nuevo harness.
+
+
+## Incremento90: muerte frente a retirada reservada (2026-12-08)
+
+Corregida la revocación del owner cuando la muerte gana el Worldgate después de
+reservar una retirada completa. Se confirma muerte antes del retiro, se limpia
+una vez y B automático reutiliza el ID con nueva vida, preservando el jugador.
+Pasan muerte natural, Stop y H5 con el mismo código. [Evidencia y alcance](ZoneGo/PROGRESS.md#incremento90-retirada-completa-concurrente-con-muerte-2026-12-08).
+Siguiente: conectar también la retirada viva a la publicación automática que el
+scheduler Go ya ejecuta. No requiere otro harness ni reabrir evidencia aceptada.
+La migración completa y la puerta de coste equivalente siguen pendientes.

@@ -43,6 +43,7 @@ static class CanonicalCharacterSession
         internal Func<Character, GoWorldDirectLifeHandle, Task<GoZoneBackendHostBirth>>? AfterActiveTarget { get; init; }
         internal Func<Character, GoWorldDirectLifeHandle, Func<ushort, PacketStream, Task<long>>, Task<GoZoneBackendHostBirth>>? AfterActiveTargetWithInput { get; init; }
         internal int ExpectedAccessLevel { get; init; }
+        internal bool ForcedRetireDeath { get; init; }
         internal Func<Character, GoWorldDirectLifeHandle, Func<ushort, PacketStream, Task<long>>, Func<Task>, Task<Dictionary<string, object?>>>? ActiveTargetControlWithInput { get; init; }
     }
 
@@ -61,6 +62,7 @@ static class CanonicalCharacterSession
             ["passed"] = false, ["scope"] = "actual application canonical Character entry/CharacterSelect leave; provisioned preauthenticated TCP account, no login/RSA",
             ["account_id"] = accountId, ["login_accepted"] = false,
             ["expected_access_level"] = expectedAccess, ["explicit_GM_fixture"] = expectedAccess == 50,
+            ["forced_retire_then_original_chat_body_Decode"] = cohort?.ForcedRetireDeath ?? false,
             ["manual_ObjId_World_Add_Spawn_Show_Prepare_Notify"] = false };
         if (view != null && string.IsNullOrEmpty(routePath)) throw new ArgumentException("Canonical combat requires its admitted route witness", nameof(routePath));
         facts["combat_journey_requested"] = view != null;

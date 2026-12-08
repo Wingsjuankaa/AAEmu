@@ -686,3 +686,30 @@ latencia ni de reloj con el proceso nativo. El corpse20s+300si loot es política
 World conservada; sólo20s sin loot fue probado. La carrera forced-retire/DoDie
 sigue failclosed y requiere el siguiente control de retirada World completa.
 Véanse [recorrido y límites](PROGRESS.md#incremento89-muerte-real-y-reposición-independiente-del-cadáver-2026-12-08).
+
+
+## Incremento90: muerte que gana a una retirada FULL reservada
+
+La intención de `RetireNpcAsync(ticket, exactNpc, fullLife)` se registra junto
+con la Task del Work bajo el mismo lock de admisión. Requested por sí solo no
+autoriza una claim: puede provenir de fallo o revocación. Sólo una reserva FULL
+exacta pendiente admite el tail completado de muerte pese a Requested/Retiring.
+Conserva la lease para certificar el final H4 y no encola otro Work.
+
+El Work elige vivo/remoción dentro de una sola entrada World, sin una ventana
+entre precheck vivo y borrado. Si hay muerte certificada, captura el H4 final,
+espera su ACK fuera del gate y ejecuta después la retirada WorldLifeEnded y su
+limpieza original. Lease y cola se quitan tras el recibo exacto sin Expired++.
+Forget limpia intención/Task; los fallos conservan la ruta de reparación existente.
+
+Host captura la Task del mismo Work durante el tail antes de Forget. Instalar
+la espera no ejecuta getters/capture en ese stack: la continuación automática
+cede y usa el gate físico. Éxito de esa Task acredita retirada completa; la espera
+no exige que el entero ObjId continúe libre si ya está ligada una vida nueva.
+La publicación de B conserva todos sus guards de ticket/fullLife/raw78.
+No se retiene otro mapa de vidas terminales ni un resultado Unit en la Task.
+
+[Control y evidencia](PROGRESS.md#incremento90-retirada-completa-concurrente-con-muerte-2026-12-08):
+098 es Decode inyectado y054 es TCP. El orden typed DeadH4ACK/RETIRE se apoya en
+el await productivo; no se presenta como captura raw de todos los canales.
+La reposición automática de un retiro vivo sin muerte sigue pendiente en Host.

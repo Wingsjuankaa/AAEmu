@@ -3314,3 +3314,55 @@ al retorno. No sustituye la puerta de coste funcional equivalente.
 
 Autor: `artifacts/zonego/world-capture-schedule-probe/validation-main0-npc-death-respawn-author.json`
 (SHA256 `ab092eae3b63fb3984c4695039a12fe988135575fa3a14b3ba6dac4fa325886b`).
+
+
+## Incremento90: retirada completa concurrente con muerte (2026-12-08)
+
+El control rojo `run-20261208T202557170168Z` reserva el retiro exacto dentro del
+Worldgate y ejecuta enseguida el body098 por GamePacket.Decode original. HP llega
+a0 con la vida todavía indexada; el tail rechaza la claim por RetireRequested/
+Retiring y el owner termina revocado. El retiro en este pase falla cancelado;
+el verificador comprueba también Drain y salud del owner, sin aceptar sólo el
+resultado de una Task. La selección054 sí viaja por TCP canónico. La098 de este
+control se inyecta en Decode para ordenar la intercalación: Read, permisos,
+CommandManager, Kill, ReduceCurrentHp y DoDie son originales. La entrada098TCP
+real se conserva como evidencia89; no se vuelve a atribuir a este control.
+
+La corrección distingue la intención FULL explícita de Requested genérico y
+conserva la Task FIFO ya reservada. Si DoDie completa antes de borrar World,
+registra su lease exacta sin añadir otra retirada ni cambiarla a ReplicaOnly.
+El retiro decide vivo/claim dentro del mismo gate que realiza la eliminación
+viva. Para muerte certificada espera el ACK final H4 fuera del gate y luego hace
+WorldLifeEnded, borrado y RETIRE exacto. Al completar, quita lease y entrada de
+cola sin aumentar Expired. Los fallos mantienen propiedad/cuarentena.
+
+Host captura esa Task sincrónicamente en el tail certificado, antes de que Forget
+quite la lease; instala sólo la espera acotada. La continuación cede antes de
+cualquier dispatch World. Tras el éxito de la Task acepta ausencia de A o una
+vida más nueva que ya reutilice su número; B sigue requiriendo ticket, descriptor,
+raw78, snapshot y fullLife exactos. No se añade ledger terminal, timer ni otro
+registro de actores, ni se usa el stdout tardío para recuperar una lease perdida.
+
+El verde `run-20261208T203241430979Z` conserva la claim, retira A por completo con
+Expired0 y mantiene Player270/token3. Hay un death_release, ningún
+alive_retire_release para A, una única solicitud automática y delay observado
+10031ms (due10000ms desde H4 muerto). B reutiliza ID268 con token/generación4,
+frente a1 de A, y completa Basic World, EOF y retorno contra el mismo Player.
+Los311+313tramos ACK World se auditan desde el H4 inicial de cada vida, sin unir
+las cadenas por el ID, y pasan el conjunto estático configurado.
+
+Pasan además la muerte natural con cadáver retenido/expiración original20s
+`run-20261208T203241432940Z`, H5 completo `run-20261208T203247672611Z` y Stop con
+cadáver/reaparición pendientes `run-20261208T203725244572Z`. Este último conserva
+Expired0, limpia antes de disponer World, une worker0 y restaura exactamente los
+hooks. Los tres App usan Game/World/Tool byte idénticos. Go no cambió: se reutiliza
+el ELF aceptado de89 y sus268tests+vet/356inputs publicados exactos.
+
+Autor: `artifacts/zonego/world-capture-schedule-probe/validation-main0-forced-retire-death-author.json`
+(SHA256 `b85a016aaabb2d9abe994222d3dbe109e78c65618108f4a64acf70cec709881f`).
+No acredita todos los órdenes concurrentes, AI/física general ni ahorro funcional.
+La siguiente brecha del ciclo existente es retirar un NPC vivo y dejar su
+reposición al scheduler: Go ya encola10s, pero Host sólo arma su publicación desde
+una muerte completada. Falta enlazar la Task de esa retirada viva antes de Forget
+sin inventar cadáver ni duplicar stores. La migración global y los20estados del
+backlog siguen abiertos; no se operaron Zones de jugadores.

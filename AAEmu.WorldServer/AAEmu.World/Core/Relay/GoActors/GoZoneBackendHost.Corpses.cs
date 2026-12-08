@@ -3,6 +3,8 @@ using System.Text.Json;
 using AAEmu.Game;
 using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.Game.Models.Game.World;
+using AAEmu.Game.Models.Game.Units;
+using AAEmu.Game.Models.Game.Char;
 
 namespace AAEmu.World.Core.Relay.GoActors;
 
@@ -43,6 +45,25 @@ public sealed partial class GoZoneBackendHost
         // cleanup or quarantine ownership; it must never fall back to Native.
         if (!ReferenceEquals(world, _world) || !Owner.TryHandleNpcCorpse(npc, originalDeadline, deathCompleted))
             throw new GoActorProtocolException("Fenced NPC corpse was not claimed by its exact World owner");
+        // Capture the exact pending full-retirement Task while the certified
+        // death tail still owns World. Its lease can disappear before stdout
+        // reports H4. Only the bounded request cache is installed synchronously;
+        // BirthAndCompleteAsync yields before any dispatcher/transport wait.
+        if (deathCompleted && Plan.DeathRespawn)
+        {
+            List<(int Slot, GoZoneBackendHostBirth Birth)> candidates;
+            lock (_gate)
+                candidates = !_started || _stopping ? [] : _birthTasks
+                    .Where(item => item.Value.Published is { } birth && birth.ObjId == npc.ObjId)
+                    .Select(item => (item.Key, item.Value.Published!.Value)).ToList();
+            foreach (var (slot, birth) in candidates)
+                if (Owner.HasClaimedNpcCorpse(birth.Life))
+                    try { _ = BeginAutomaticNpcBirthAsync(slot, birth); }
+                    catch (GoPrivateActorClosedException)
+                    {
+                        lock (_gate) if (!_stopping && !_stopped) throw;
+                    }
+        }
         return true;
     }
 
@@ -55,6 +76,13 @@ public sealed partial class GoZoneBackendHost
         if (WorldMutationGate.IsAnyEnteredByCurrentThread)
             throw new InvalidOperationException("Automatic birth observation must run outside World mutation gates");
         ct.ThrowIfCancellationRequested();
+        return BeginAutomaticNpcBirthAsync(slot, previous).WaitAsync(ct);
+    }
+
+    // Internal certified-tail admission may run under World; no World mutation
+    // or await runs inline. The public API keeps its outside-gate restriction.
+    private Task<GoZoneBackendHostBirth> BeginAutomaticNpcBirthAsync(int slot, GoZoneBackendHostBirth previous)
+    {
         BirthRequest request;
         lock (_gate)
         {
@@ -63,17 +91,19 @@ public sealed partial class GoZoneBackendHost
             if (slot < 0 || slot >= Plan.InitialNpcSlots || !_birthTasks.TryGetValue(slot, out var existing))
                 throw new ArgumentOutOfRangeException(nameof(slot));
             if (existing.Automatic && existing.Predecessor is { } predecessor && predecessor == previous)
-                return existing.Completion.Task.WaitAsync(ct);
+                return existing.Completion.Task;
             if (existing.Published is not { } published || published != previous ||
                 previous.Life.Assignment != Owner.Ticket.ActorAssignment || !Owner.HasClaimedNpcCorpse(previous.Life))
                 throw new InvalidOperationException("Automatic birth requires the exact published life and completed Game corpse claim");
+            _ = Owner.TryGetForcedNpcCorpseRetirement(previous.Life, out var fullRetirement);
             request = new() { Automatic = true, Predecessor = previous, PreviousOperation = existing,
+                ForcedWorldRetirement = fullRetirement,
                 ObservedReceipt = new(TaskCreationOptions.RunContinuationsAsynchronously) };
             _birthTasks[slot] = request;
         }
         _ = BirthAndCompleteAsync(slot, _birthStop.Token, request);
         _ = ObserveAutomaticBirthCompletionAsync(request.Completion.Task);
-        return request.Completion.Task.WaitAsync(ct);
+        return request.Completion.Task;
     }
 
     private async Task ObserveAutomaticBirthCompletionAsync(Task<GoZoneBackendHostBirth> completion)
@@ -83,6 +113,48 @@ public sealed partial class GoZoneBackendHost
         {
             lock (_gate)
                 if (!_stopping && !_stopped) _workerFailure ??= failure;
+        }
+    }
+
+    private async Task WaitForForcedWorldRetirementAsync(GoZoneBackendHostBirth previous, Task exactRetirement, CancellationToken ct)
+    {
+        // This is the original queued RetireNpcAsync operation, captured from
+        // the exact completed-death lease. Success includes World life end,
+        // normal removal, exact RETIRE ACK and lease unlink; no terminal ledger.
+        await exactRetirement.WaitAsync(ct).ConfigureAwait(false);
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested(); ThrowWorkerFailure();
+            var ready = false;
+            await DispatchAsync(() =>
+            {
+                var normal = Reservation.Normal;
+                if (normal == null || !Registry.IsCurrent(Reservation, normal) || Owner.HasClaimedNpcCorpse(previous.Life))
+                    throw new GoActorProtocolException("Forced predecessor did not finish exact World ownership cleanup");
+                var hasLive = Directory.TryGetLive(previous.Life.Assignment.Endpoint, previous.ObjId, out var live);
+                if (hasLive && (live.Assignment != previous.Life.Assignment || live.Token <= previous.Life.Token))
+                    throw new GoActorProtocolException("Forced predecessor still resolves its old actor life");
+                var unit = _world!.GetBaseUnit(previous.ObjId);
+                if (unit == null && !hasLive && !normal.Units.TryGet(previous.ObjId, out _)) { ready = true; return; }
+                if (unit is Unit ended && ended.GameActorLifeEnded)
+                    throw new GoActorProtocolException("Ended predecessor remains indexed after full retirement");
+                // The allocator may already have reused the number for B (or
+                // another admitted actor). Require a newer exact live binding,
+                // never insist that the integer remain unused until this wait.
+                if (hasLive && unit is Unit current && ReferenceEquals(current.ParentWorld, _world) && !current.GameActorLifeUnavailable)
+                {
+                    var fresh = GoWorldDirectLifeHandle.From(live);
+                    if ((unit is Npc && fresh.Kind == GoActorKind.Npc) || (unit is Character && fresh.Kind == GoActorKind.Player))
+                    {
+                        if (unit is Npc && (!normal.Units.TryGet(previous.ObjId, out var raw) || raw == null || raw.Length != 78)) return;
+                        ready = true;
+                    }
+                }
+            }).ConfigureAwait(false);
+            if (ready) return;
+            var state = Owner.Summary;
+            if (state.Revoking || state.Closed) throw new GoPrivateActorClosedException("Backend closed while full predecessor retirement published");
+            await Task.Delay(5, ct).ConfigureAwait(false);
         }
     }
 

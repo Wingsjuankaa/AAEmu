@@ -56,6 +56,19 @@ public sealed partial class GoZoneBackendOwner
         exactNpc = null!; return false;
     }
 
+    // Host captures this already-reserved Work synchronously at the completed
+    // Game tail, before full removal can forget the bounded corpse lease.
+    internal bool TryGetForcedNpcCorpseRetirement(GoWorldDirectLifeHandle life, out Task exactRetirement)
+    {
+        lock (_gate)
+            if (_corpses.TryGetValue(life, out var corpse) && corpse.Life == life && corpse.Birth.Life == life &&
+                !corpse.GoReplicaRetired && !corpse.WorldLifeEnded && !corpse.Birth.Released &&
+                corpse.Birth.ForcedFullRetirement && corpse.Birth.FullWorldRetirementTask is { IsCompleted: false } retirement &&
+                _births.TryGetValue(life.ObjId, out var birth) && ReferenceEquals(birth, corpse.Birth))
+            { exactRetirement = retirement; return true; }
+        exactRetirement = null!; return false;
+    }
+
     // Called ONLY on Game's World thread, at the completed DoDie tail or its
     // original loot deadline update. Never start a consumer or await here:
     // original Game fact mutation scopes may still be active on this stack.
@@ -90,8 +103,10 @@ public sealed partial class GoZoneBackendOwner
             if (!deathCompleted) return true;
             try
             {
+                var forcedFull = birth.ForcedFullRetirement && birth.RetireRequested &&
+                    birth.FullWorldRetirementTask is { IsCompleted: false };
                 if (!WorldMutationGate.IsAnyEnteredByCurrentThread || _reservation.World.MutationGate?.IsEnteredByCurrentThread != true ||
-                    !birth.Live || !birth.Bound || birth.Retiring || birth.RetireRequested || birth.Source == null ||
+                    !birth.Live || !birth.Bound || (!forcedFull && (birth.Retiring || birth.RetireRequested)) || birth.Source == null ||
                     birth.Life.Assignment != Ticket.ActorAssignment || birth.Life.Kind != GoActorKind.Npc ||
                     !ReferenceEquals(exactNpc.ParentWorld, _reservation.World) ||
                     !ReferenceEquals(_reservation.World.GetBaseUnit(birth.Id), exactNpc) ||
@@ -101,7 +116,10 @@ public sealed partial class GoZoneBackendOwner
                     throw new GoActorProtocolException("Game corpse claim requires the exact completed dead World NPC/source/life");
                 if (_corpses.Count >= CorpseCapacity) throw new GoActorProtocolException("Bounded World corpse ownership is full");
                 var corpse = new CorpseWorldLease(birth, originalDespawn);
-                _ = QueueWorkLocked(() => RetireCorpseReplicaAsync(corpse), false, out _, deferStart: true);
+                // An explicit full-removal Work already owns the FIFO position.
+                // Do not enqueue a second retirement or downgrade it to ReplicaOnly.
+                if (!forcedFull)
+                    _ = QueueWorkLocked(() => RetireCorpseReplicaAsync(corpse), false, out _, deferStart: true);
                 _corpses.Add(corpse.Life, corpse); _corpseOrder.Enqueue(corpse);
                 birth.Corpse = corpse; birth.RetireRequested = true;
             }
@@ -252,6 +270,28 @@ public sealed partial class GoZoneBackendOwner
             }
         }
         Forget(birth); // Last exact references disappear only after World delete/release.
+    }
+
+    private void CompleteForcedCorpseRetirement(CorpseWorldLease corpse)
+    {
+        lock (_gate)
+        {
+            var birth = corpse.Birth;
+            if (!birth.ForcedFullRetirement || birth.FullWorldRetirementTask == null || !corpse.WorldLifeEnded ||
+                !birth.Released || corpse.GoReplicaRetired || !_corpses.TryGetValue(corpse.Life, out var current) ||
+                !ReferenceEquals(current, corpse))
+                throw new GoActorProtocolException("Forced corpse completion lost its exact full-removal ownership");
+            _corpses.Remove(corpse.Life);
+            // ExpireCorpses may hold this lease outside the physical queue. Its
+            // finally requeues only still-owned leases, so no tombstone remains.
+            var count = _corpseOrder.Count;
+            for (var i = 0; i < count; ++i)
+            {
+                var queued = _corpseOrder.Dequeue();
+                if (!ReferenceEquals(queued, corpse)) _corpseOrder.Enqueue(queued);
+            }
+            // Explicit full removal is not natural corpse expiry.
+        }
     }
 
     private async Task CleanupCorpsesAsync(List<Exception> failures)

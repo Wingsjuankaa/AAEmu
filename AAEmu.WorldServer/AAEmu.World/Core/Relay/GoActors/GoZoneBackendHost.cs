@@ -27,6 +27,7 @@ public sealed partial class GoZoneBackendHost : IAsyncDisposable
         internal BirthRequest? PreviousOperation;
         internal bool Automatic;
         internal TaskCompletionSource<JsonElement>? ObservedReceipt;
+        internal Task? ForcedWorldRetirement;
     }
     private readonly object _gate = new();
     private readonly GoZoneBackendHostConfig _config;
@@ -276,7 +277,12 @@ public sealed partial class GoZoneBackendHost : IAsyncDisposable
                     // The native scheduler is already authorized by a completed
                     // Game death. Cancelling this observer cannot roll it back.
                     sendAttempted = true;
-                    await WaitForOperationalCorpseAsync(slot, retired, timeout.Token).ConfigureAwait(false);
+                    if (request.ForcedWorldRetirement is { } fullRetirement)
+                    {
+                        request.ForcedWorldRetirement = null;
+                        await WaitForForcedWorldRetirementAsync(retired, fullRetirement, timeout.Token).ConfigureAwait(false);
+                    }
+                    else await WaitForOperationalCorpseAsync(slot, retired, timeout.Token).ConfigureAwait(false);
                 }
                 else
                 {
@@ -397,7 +403,7 @@ public sealed partial class GoZoneBackendHost : IAsyncDisposable
             {
                 lock (_gate)
                 {
-                    request.ObservedReceipt = null;
+                    request.ObservedReceipt = null; request.ForcedWorldRetirement = null;
                     if (terminalFailure != null) completion.TrySetException(terminalFailure);
                     request.Finished.TrySetResult();
                     // Restore only after BOTH terminal boundaries/resources.
