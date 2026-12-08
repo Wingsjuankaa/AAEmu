@@ -119,6 +119,32 @@
           "auth_login_accepted": false,
           "functional_RAM_saving_measured": false,
           "full_goal_complete": false
+        },
+        "canonical_character_increment80": {
+          "run": "world-capture-schedule-probe/run-20261208T133512401102Z",
+          "passed": true,
+          "application_checks": 57,
+          "behavior": "Original full application plus Create/Save/LoadAccount/CSSelect full Character.Load, real TCP Spawn/Notify/Completed/10s CharacterSelect Leave, exact fullLife retirement and EOF/SQL; guest account0 mutation prevented, positive timestamp preserved",
+          "canonical_Character_Load_entry_Leave_EOF_accepted": true,
+          "preauthenticated_fixture_only": true,
+          "auth_login_accepted": false,
+          "new_combat_or_geometry_executed": false,
+          "Go240_and_scene79_reused": true,
+          "frames_C2S": 5,
+          "frames_S2C_observed": 162,
+          "complete_S2C_EOF_stream_claimed": false,
+          "leave_seconds": 10.2013284,
+          "capture_joined": 175,
+          "World_disposed_retained_housing_units": 12,
+          "World_index_after_Stop": [],
+          "diagnostics": {
+            "ERROR": 138,
+            "WARN": 573,
+            "FATAL": 0
+          },
+          "functional_RAM_saving_measured": false,
+          "full_goal_complete": false,
+          "next_blocker": "Connect canonical actual-application Character to existing obstacle/combat journey; then equivalent functional load measurement; auth/mixed writers/handoff remain open"
         }
       }
     },
@@ -575,7 +601,7 @@
   "updated": "2026-12-08",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 77,
+    "accepted_increment": 80,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -1352,6 +1378,32 @@
       "auth_login_accepted": false,
       "functional_RAM_saving_measured": false,
       "full_goal_complete": false
+    },
+    "canonical_character_increment80": {
+      "run": "world-capture-schedule-probe/run-20261208T133512401102Z",
+      "passed": true,
+      "application_checks": 57,
+      "behavior": "Original full application plus Create/Save/LoadAccount/CSSelect full Character.Load, real TCP Spawn/Notify/Completed/10s CharacterSelect Leave, exact fullLife retirement and EOF/SQL; guest account0 mutation prevented, positive timestamp preserved",
+      "canonical_Character_Load_entry_Leave_EOF_accepted": true,
+      "preauthenticated_fixture_only": true,
+      "auth_login_accepted": false,
+      "new_combat_or_geometry_executed": false,
+      "Go240_and_scene79_reused": true,
+      "frames_C2S": 5,
+      "frames_S2C_observed": 162,
+      "complete_S2C_EOF_stream_claimed": false,
+      "leave_seconds": 10.2013284,
+      "capture_joined": 175,
+      "World_disposed_retained_housing_units": 12,
+      "World_index_after_Stop": [],
+      "diagnostics": {
+        "ERROR": 138,
+        "WARN": 573,
+        "FATAL": 0
+      },
+      "functional_RAM_saving_measured": false,
+      "full_goal_complete": false,
+      "next_blocker": "Connect canonical actual-application Character to existing obstacle/combat journey; then equivalent functional load measurement; auth/mixed writers/handoff remain open"
     }
   }
 }

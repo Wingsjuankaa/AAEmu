@@ -149,7 +149,12 @@ public partial class GameConnection
             subscriber.Dispose();
 
         SaveAndRemoveFromWorld(ActiveChar);
-        AccountManager.Instance.UpdateLoginTime(AccountId, DateTime.UtcNow);
+        // Zero is the connection's unassigned account id. The timestamp lookup
+        // also creates a missing account row, so a bare TCP close must not call
+        // it and consume the configured first-account policy.
+        var accountId = AccountId;
+        if (accountId != 0)
+            AccountManager.Instance.UpdateLoginTime(accountId, DateTime.UtcNow);
     }
 
     /// <summary>

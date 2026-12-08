@@ -461,3 +461,19 @@ reutiliza con su procedencia exacta; no se reejecutó en el pase final de Scene.
 WorldManager.Stop del App limpia el índice, pero la referencia dispuesta conserva
 12housing originales. No acredita GC/RAM, ausencia de drops de catálogo, ingreso
 completo CSNotify/Leave ni login. Ver el dossier conectado79 y sus fallos previos.
+
+## Consumidor Character canónico — incremento80
+
+La misma aplicación original admite y retira un Character creado/guardado por
+CharacterManager, reconstruido por LoadAccount y cargado por CSSelect4C. El Tool
+sólo provisiona una cuenta preautenticada y la pose previa a LoadAccount; los
+paquetes TCP4E/51/52 realizan sus operaciones originales. Se exigen tails completos,
+ausencia de dispatch errors, fullLife/SHA/H4, lease1 y ambos índices exactos.
+
+Leave1 conserva el delay10s, observa Granted/Lobby con TCP abierto y une el Task
+_backendLeave real fuera del gate, RETIRE revision2/status1 y leases0/índices
+eliminados. EOF y su DisconnectCompletion se comprueban después, con SQL original
+persistente y last_login actualizado. AccountId0 ya no materializa cuentas al
+cerrar el transporte; la cuenta positiva conserva UpdateLoginTime. No se atribuye
+a este caso autenticación, persecución/ataque nuevos, memoria liberada ni flujo
+S2C completo al EOF. Evidencia y fallos: dossier conectado80.

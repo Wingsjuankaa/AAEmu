@@ -1,0 +1,387 @@
+#nullable enable
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
+using System.Numerics;
+using System.Reflection;
+using System.Text.Json;
+using AAEmu.Commons.Network;
+using AAEmu.Commons.Network.Core;
+using AAEmu.Game.Core.Managers;
+using AAEmu.Game.Core.Managers.UnitManagers;
+using AAEmu.Game.Core.Managers.World;
+using AAEmu.Game.Core.Network.Connections;
+using AAEmu.Game.Core.Packets.C2G;
+using AAEmu.Game.Core.Packets.G2C;
+using AAEmu.Game.Core.Packets.Proxy;
+using AAEmu.Game.Models;
+using AAEmu.Game.Models.Game.Char;
+using AAEmu.Game.Models.Game.Skills;
+using AAEmu.Game.Models.Game.Units;
+using AAEmu.Game.Models.Game.World;
+using AAEmu.Game.Models.Game.World.Transform;
+using AAEmu.World.Core.Relay.GoActors;
+
+// Same application probe, with an explicitly provisioned preauthenticated TCP peer.
+// Production Create/LoadAccount/4C/4E/51/52/Leave own the Character lifecycle.
+static class CanonicalCharacterSession
+{
+    const uint AccountId = 0x7f000001;
+    const int MaxFrames = 16384, MaxBytes = 16 * 1024 * 1024;
+    sealed record Frame(long Sequence, string Direction, byte Level, ushort Opcode, string Hex);
+
+    internal static async Task<Dictionary<string, object?>> RunAsync(string output, Server server, GoZoneBackendHost backend,
+        WorldInstance world, GoZoneBackendHostBirth birth, CancellationToken ct, Action<bool, string> check)
+    {
+        var facts = new Dictionary<string, object?> {
+            ["passed"] = false, ["scope"] = "actual application canonical Character entry/CharacterSelect leave; provisioned preauthenticated TCP account, no login/RSA",
+            ["account_id"] = AccountId, ["login_accepted"] = false,
+            ["manual_ObjId_World_Add_Spawn_Show_Prepare_Notify"] = false };
+        var frames = new List<Frame>(); var frameGate = new object();
+        long sequence = 0; var capturedBytes = 0;
+        Exception? primary = null, readerFailure = null;
+        var cleanup = new List<Exception>();
+        GameConnection? connection = null; Session? session = null;
+        Task? disconnect = null, reader = null;
+        using var client = new TcpClient(AddressFamily.InterNetwork);
+        using var readStop = new CancellationTokenSource();
+        var intentionalEOF = false;
+
+        void Record(string direction, byte[] raw)
+        {
+            if (raw.Length < 6 || BinaryPrimitives.ReadUInt16LittleEndian(raw) != raw.Length - 2 || raw[2] != 0xdd)
+                throw new InvalidDataException("Canonical Game capture contains an invalid original frame");
+            var level = raw[3]; var offset = level == 1 ? 6 : 4;
+            if (level is not (1 or 2) || raw.Length < offset + 2)
+                throw new InvalidDataException("Canonical preauthenticated capture is plaintext level1/2 only");
+            lock (frameGate)
+            {
+                if (frames.Count == MaxFrames || capturedBytes + raw.Length > MaxBytes)
+                    throw new InvalidOperationException("Canonical Game capture exceeded its bounded cohort");
+                capturedBytes += raw.Length;
+                frames.Add(new(++sequence, direction, level, BinaryPrimitives.ReadUInt16LittleEndian(raw.AsSpan(offset)), Convert.ToHexString(raw)));
+            }
+        }
+        async Task ReadFrames()
+        {
+            PacketStream? pending = null;
+            var buffer = new byte[8192];
+            var stream = client.GetStream();
+            try
+            {
+                while (true)
+                {
+                    var count = await stream.ReadAsync(buffer, readStop.Token).ConfigureAwait(false);
+                    if (count == 0) break;
+                    pending ??= new PacketStream(); pending.Insert(pending.Count, buffer, 0, count);
+                    while (pending is { Count: > 0 })
+                    {
+                        var status = LengthPrefixedFrames.TryTake(ref pending, 4, out var frame);
+                        if (status == LengthPrefixedFrameResult.NeedMore) break;
+                        if (status != LengthPrefixedFrameResult.GotFrame) throw new InvalidDataException("Invalid S2C frame length");
+                        Record("S2C", frame!.GetBytes());
+                    }
+                }
+                if (!intentionalEOF) throw new EndOfStreamException("Game transport ended before orderly CharacterSelect leave");
+                if (pending is { Count: > 0 }) throw new InvalidDataException("Game capture ended with a partial S2C frame");
+            }
+            catch (Exception error) when (intentionalEOF && (error is OperationCanceledException or ObjectDisposedException or IOException)) { }
+            catch (Exception error) { readerFailure = error; }
+        }
+        async Task Wait(Func<bool> condition)
+        {
+            while (!condition())
+            {
+                if (readerFailure != null) throw new IOException("Canonical Game reader failed", readerFailure);
+                if (backend.Worker.HasExited) throw new InvalidOperationException("Application backend exited during canonical Character entry");
+                await Task.Delay(10, ct).ConfigureAwait(false);
+            }
+        }
+        async Task<long> Send(ushort opcode, PacketStream body)
+        {
+            var packet = new PacketStream().Write((byte)0xdd).Write((byte)1).Write((byte)0).Write((byte)0)
+                .Write(opcode).Write(body, false);
+            var raw = new PacketStream().Write(packet).GetBytes();
+            Record("C2S", raw);
+            long sent; lock (frameGate) sent = sequence;
+            await client.GetStream().WriteAsync(raw, ct).ConfigureAwait(false);
+            return sent;
+        }
+        async Task<Frame> Packet(ushort opcode, long after, byte level = 1)
+        {
+            Frame? found = null;
+            await Wait(() => { lock (frameGate) found = frames.FirstOrDefault(f => f.Direction == "S2C" && f.Level == level && f.Opcode == opcode && f.Sequence > after); return found != null; }).ConfigureAwait(false);
+            return found!;
+        }
+        object Snapshot(Character character) => new { character.Id, character.ObjId, character.AccountId, character.AccessLevel,
+            character.Hp, character.Mp, character.IsOnline, character.IsVisible, character.IsInBattle, character.WorldEntryCompleted,
+            character.Transform.InstanceId, character.Transform.ZoneId,
+            xyz = new[] { character.Transform.World.Position.X, character.Transform.World.Position.Y, character.Transform.World.Position.Z },
+            World_index_exact = ReferenceEquals(world.GetUnit(character.ObjId), character),
+            global_index_exact = ReferenceEquals(WorldManager.Instance.GetCharacterByObjId(character.ObjId), character) };
+
+        try
+        {
+            check(!WorldMutationGate.IsAnyEnteredByCurrentThread, "canonical Game operations start outside every World gate");
+            var endpoint = (IPEndPoint)server.Endpoint;
+            await client.ConnectAsync(endpoint.Address, endpoint.Port, ct).ConfigureAwait(false);
+            await Wait(() => (session = server.GetSession(s => Equals(s.RemoteEndPoint, client.Client.LocalEndPoint))) != null).ConfigureAwait(false);
+            await Wait(() => (connection = GameConnectionTable.Instance.GetConnection(session!.SessionId)) != null).ConfigureAwait(false);
+            var actualConnection = connection ?? throw new InvalidOperationException("Original Game connection was not published");
+            var actualSession = session ?? throw new InvalidOperationException("Original TCP Session was not published");
+            check(ReferenceEquals(typeof(GameConnection).GetField("_session", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(actualConnection), actualSession) &&
+                actualConnection.AccountId == 0 && actualConnection.ActiveChar == null && actualConnection.BackendSession == null && !actualConnection.EncryptionActive,
+                "canonical probe selects its exact original TCP GameConnection before fixture preauthentication");
+            disconnect = actualConnection.DisconnectCompletion;
+            check(!disconnect.IsCompleted, "canonical actual disconnect receipt remains pending while Game TCP is live");
+            reader = ReadFrames();
+            // Explicit test provisioning only; no LoginNetwork, RSA handshake or fabricated account cache.
+            actualConnection.AccountId = AccountId; actualConnection.State = GameState.Lobby;
+            StreamManager.Instance.AddToken(AccountId, actualConnection.Id);
+            AccountManager.Instance.Add(actualConnection);
+            var account = AccountManager.Instance.GetAccountDetails(AccountId);
+            facts["preauthentication"] = new { AccountId, actual_SessionId = actualSession!.SessionId, encryption_active = actualConnection.EncryptionActive,
+                original_AccountManager_Add = true, original_GetAccountDetails = true, account.AccessLevel, original_Stream_AddToken = true, login_or_RSA = false };
+            check(actualConnection.Characters.Count == 0 && CharacterManager.Instance.IsCreatable(Race.Nuian, Gender.Male),
+                "actual full character templates admit a fresh Nuian male fixture account");
+            CharacterManager.Instance.Create(actualConnection, "Probehero", Race.Nuian, Gender.Male, new uint[7], new UnitCustomModelParams(),
+                AbilityType.Fight, AbilityType.None, AbilityType.None, 1);
+            check(actualConnection.Characters.Count == 1, "original CharacterManager.Create saved and published exactly one lobby Character");
+            var seed = actualConnection.Characters.Values.Single();
+            check(seed.AccessLevel == 0 && seed.ObjId == 0 && WorldManager.Instance.GetCharacterById(seed.Id) == null,
+                "original seed remains non-GM and unindexed with no Tool ObjectId assignment");
+            var acquisition = ReadAcquisition(backend, birth, world, check);
+            WorldMutationGate.Run(world, () => {
+                var x = acquisition.Home.X + 64f; var y = acquisition.Home.Y; var z = world.Template.GetHeight(x, y);
+                check(float.IsFinite(z) && z != 0 && WorldManager.Instance.GetZoneId(world.Template, x, y) == 179,
+                    "canonical seed uses finite original World height and actual zone179 at the declared test offset");
+                var squared = Vector3.DistanceSquared(acquisition.Home, new(x, y, z));
+                check(squared > MathF.Max(acquisition.Base * acquisition.Base, acquisition.Effective * acquisition.Effective),
+                    "canonical seed is outside both original and fresh effective NPC acquisition ranges");
+                seed.Transform.ApplyWorldSpawnPosition(new WorldSpawnPosition { WorldId = 0, ZoneId = 179, X = x, Y = y, Z = z, Yaw = 0 });
+                facts["seed_precombat"] = new { x, y, z, distance_squared = squared, acquisition.Base, acquisition.Effective, acquisition.Raw, acquisition.Source,
+                    position_changed_only_before_original_Save_and_LoadAccount = true, no_World_Add_Spawn_Show = true };
+            });
+            check(seed.SaveDirectlyToDatabase(), "original Character seed Save persists its grounded precombat position");
+            var characterId = seed.Id;
+            actualConnection.LoadAccount();
+            check(actualConnection.Characters.ContainsKey(characterId), "original LoadAccount includes the saved Character id");
+            var selected = actualConnection.Characters[characterId];
+            check(!ReferenceEquals(selected, seed) && selected.ObjId == 0 && actualConnection.ActiveChar == null,
+                "original LoadAccount reconstructs the lobby Character from SQL before original Select");
+            seed = null!;
+            var select = await Send(CSOffsets.CSSelectCharacterPacket, new PacketStream().Write((ulong)characterId).Write(false)).ConfigureAwait(false);
+            await Packet(SCOffsets.SCShowCurrentWorldPacket, select).ConfigureAwait(false);
+            await Packet(SCOffsets.SCUpdateAdditionalSkillPointPacket, select).ConfigureAwait(false);
+            var spawn = await Send(CSOffsets.CSSpawnCharacterPacket, new PacketStream().Write((byte)0)).ConfigureAwait(false);
+            await Packet(SCOffsets.SCUnitStatePacket, spawn).ConfigureAwait(false);
+            await Wait(() => ReferenceEquals(actualConnection.ActiveChar, selected) && actualConnection.State == GameState.World).ConfigureAwait(false);
+            WorldMutationGate.Run(world, () => {
+                check(selected!.ObjId != 0 && selected.Transform.InstanceId == 0 && selected.Transform.ZoneId == 179 && ReferenceEquals(selected.ParentWorld, world) &&
+                    selected.AccessLevel == 0 && selected.Slots.Length == Character.MaxActionSlots && ReferenceEquals(WorldManager.Instance.GetCharacterByObjId(selected.ObjId), selected),
+                    "original 4C assigns and globally indexes the exact full-loaded Main0 Character");
+                check(actualConnection.BackendSession == null && backend.Registry.PlayerSessionCount == 0 && !backend.Directory.TryGetLive(backend.Owner.Ticket.ActorAssignment.Endpoint, selected.ObjId, out _),
+                    "before actual Notify there is no prepared backend actualSession, lease or Player BEGIN");
+                facts["after_Select_and_SpawnPacket_before_Notify"] = Snapshot(selected);
+            });
+            var notify = await Send(CSOffsets.CSNotifyInGamePacket, new PacketStream()).ConfigureAwait(false);
+            var notifyTail = await Packet(SCOffsets.SCReturnAccountStatusPacket, notify).ConfigureAwait(false);
+            await Wait(() => actualConnection.BackendSession != null).ConfigureAwait(false);
+            var exactBackend = actualConnection.BackendSession;
+            await actualConnection.BackendAdmission.WaitAsync(ct).ConfigureAwait(false); // Never awaited under the World gate.
+            check(backend.Directory.TryGetLive(backend.Owner.Ticket.ActorAssignment.Endpoint, selected!.ObjId, out var live),
+                "actual Notify/Spawn hooks admit the exact Player in the existing production owner");
+            var playerLife = GoWorldDirectLifeHandle.From(live);
+            check(playerLife.Kind == GoActorKind.Player && playerLife.Assignment == birth.Life.Assignment && backend.Registry.PlayerSessionCount == 1,
+                "canonical Player and NPC share one assignment with one exact actualSession lease");
+            var completed = await Send(CSOffsets.CSNotifyInGameCompletedPacket, new PacketStream()).ConfigureAwait(false);
+            var completedTail = await Packet(SCOffsets.SCLoadCraftOrderEntryPacket, completed).ConfigureAwait(false);
+            WorldMutationGate.Run(world, () => {
+                check(ReferenceEquals(actualConnection.BackendSession, exactBackend) && ReferenceEquals(exactBackend.Character, selected) &&
+                    selected.WorldEntryCompleted && selected.IsOnline && selected.IsVisible && ReferenceEquals(world.GetUnit(selected.ObjId), selected),
+                    "original NotifyCompleted tail is followed by a released World gate and exact live completed Character");
+                facts["canonical_entry"] = new { character = Snapshot(selected), playerLife, session_leases = backend.Registry.PlayerSessionCount,
+                    Notify_tail_sequence = notifyTail.Sequence, Completed_CraftOrder_tail_sequence = completedTail.Sequence,
+                    full_handler_log_validation_required = "Root runner checks original Notify/Completed log and no dispatch exception/truncation; Live or WorldEntryCompleted alone is insufficient" };
+            });
+            var observation = await backend.Worker.WaitForEventAsync("actor", 0, ct, e => {
+                if (!MatchesTicket(e, backend.Owner.Ticket) || !e.TryGetProperty("actor", out var a) ||
+                    !a.TryGetProperty("Kind", out var kind) || kind.GetString() != "actor_observation" ||
+                    !a.TryGetProperty("HasObservation", out var hasObservation) || !hasObservation.GetBoolean()) return false;
+                var ack = a.GetProperty("ObservationAck");
+                return ack.GetProperty("Epoch").GetUInt64() == playerLife.Assignment.Epoch &&
+                    ack.GetProperty("ZoneID").GetUInt32() == playerLife.Assignment.Endpoint.ZoneId &&
+                    ack.GetProperty("InstanceID").GetUInt32() == playerLife.Assignment.Endpoint.InstanceId &&
+                    ack.GetProperty("RuntimeWorldID").GetUInt32() == world.Id && ack.GetProperty("CoordinateFrame").GetInt32() == 1 &&
+                    ack.GetProperty("WorldStateRevision").GetUInt64() > 0 && MatchesLife(ack.GetProperty("Actor"), playerLife);
+            }).ConfigureAwait(false);
+            facts["Player_H4_ACK_event"] = observation.Clone();
+            WorldMutationGate.Run(world, () => {
+                check(!selected.IsInBattle && world.SlaveManager.GetActiveSlaveByOwnerObjId(selected.ObjId) == null && selected.Hp > 0,
+                    "fresh canonical leave preconditions are real nonbattle/noSlave/live, with no flag or HP rewrite");
+                facts["before_Leave"] = Snapshot(selected);
+            });
+            var leaveWatch = Stopwatch.StartNew();
+            var leave = await Send(CSOffsets.CSLeaveWorldPacket, new PacketStream().Write((byte)1)).ConfigureAwait(false);
+            var prepare = await Packet(SCOffsets.SCPrepareLeaveWorldPacket, leave).ConfigureAwait(false);
+            var prepareRaw = Convert.FromHexString(prepare.Hex);
+            check(prepareRaw.Length == 14 && BinaryPrimitives.ReadInt32LittleEndian(prepareRaw.AsSpan(8)) == 10000 && prepareRaw[12] == 1 && prepareRaw[13] == 0,
+                "original CharacterSelect Leave advertises its unchanged real ten-second delay");
+            var granted = await Packet(SCOffsets.SCLeaveWorldGrantedPacket, leave).ConfigureAwait(false);
+            var lobbyState = await Packet(PPOffsets.ChangeStatePacket, leave, 2).ConfigureAwait(false);
+            check(Convert.FromHexString(granted.Hex).AsSpan(8).SequenceEqual(new byte[] { 1 }) &&
+                BinaryPrimitives.ReadInt32LittleEndian(Convert.FromHexString(lobbyState.Hex).AsSpan(6)) == 0,
+                "original leave publishes CharacterSelect grant and Lobby ChangeState over the still-open TCP socket");
+            await Wait(() => actualConnection.ActiveChar == null && actualConnection.BackendSession == null && actualConnection.State == GameState.Lobby && backend.Registry.PlayerSessionCount == 0).ConfigureAwait(false);
+            var actualLeaveTask = ExistingBackendLeaveTask(actualConnection);
+            await actualLeaveTask.WaitAsync(ct).ConfigureAwait(false); // The retained production Task, not the original ten-second timer Task.
+            check(actualLeaveTask.IsCompletedSuccessfully, "the actual backend Character leave task joins after retirement, original cleanup and lease release");
+            WorldMutationGate.Run(world, () => {
+                check(world.GetUnit(selected.ObjId) == null && WorldManager.Instance.GetCharacterByObjId(selected.ObjId) == null &&
+                    !backend.Directory.TryGetLive(backend.Owner.Ticket.ActorAssignment.Endpoint, selected.ObjId, out _) &&
+                    backend.Owner.TryGetNpc(birth.ObjId, out _, out var remainingNpcLife) && remainingNpcLife == birth.Life,
+                    "orderly canonical leave retires the exact Player and both indices while preserving NPC authority");
+            });
+            var retired = await backend.Worker.WaitForEventAsync("actor", 0, ct, e => {
+                if (!MatchesTicket(e, backend.Owner.Ticket) || !e.TryGetProperty("actor", out var a) ||
+                    !a.TryGetProperty("Kind", out var kind) || kind.GetString() != "context" ||
+                    !a.TryGetProperty("HasReceipt", out var hasReceipt) || !hasReceipt.GetBoolean()) return false;
+                var receipt = a.GetProperty("Receipt");
+                return receipt.GetProperty("Operation").GetInt32() == 4 && receipt.GetProperty("Epoch").GetUInt64() == playerLife.Assignment.Epoch &&
+                    receipt.GetProperty("Revision").GetUInt64() == 2 && receipt.GetProperty("Status").GetInt32() == 1 && MatchesLife(receipt, playerLife);
+            }).ConfigureAwait(false);
+            check(!reader.IsCompleted && !disconnect.IsCompleted && actualSession.IsConnected && !actualConnection.IsClosing && HasStreamToken(actualConnection.Id),
+                "canonical CharacterSelect leave completes before transport EOF; no implicit disconnect substitutes for leave");
+            facts["canonical_leave"] = new { playerLife, elapsed_seconds = leaveWatch.Elapsed.TotalSeconds, advertised_delay_ms = 10000,
+                Player_RETIRE_event = retired.Clone(), session_leases = backend.Registry.PlayerSessionCount, Lobby = actualConnection.State.ToString(), ActiveChar_null = actualConnection.ActiveChar == null,
+                exact_indices_and_Directory_absent = true, TCP_still_open = true, Stream_token_still_present = true, actual_backend_LeaveTask_joined = actualLeaveTask.IsCompletedSuccessfully, initial_timer_Task_not_assumed_join = true };
+            facts["SQL_after_orderly_leave_before_EOF"] = ReadSaved(characterId);
+            var loginBeforeEOF = ReadAccountLoginUtc(); var eofUtc = DateTime.UtcNow;
+            intentionalEOF = true; client.Close();
+            await disconnect.WaitAsync(ct).ConfigureAwait(false);
+            await reader.ConfigureAwait(false);
+            check(disconnect.IsCompletedSuccessfully && GameConnectionTable.Instance.GetConnection(actualConnection.Id) == null && !HasStreamToken(actualConnection.Id),
+                "canonical TCP EOF joins actual disconnect completion and removes the exact original table entry");
+            var loginAfterEOF = ReadAccountLoginUtc();
+            check(loginAfterEOF > loginBeforeEOF && loginAfterEOF >= eofUtc.AddSeconds(-1) && loginAfterEOF <= DateTime.UtcNow.AddSeconds(1),
+                "original positive-account EOF updates its real UTC last_login after orderly Character leave");
+            facts["SQL_after_EOF"] = ReadSaved(characterId);
+            facts["canonical_EOF"] = new { loginBeforeEOF, loginAfterEOF, eofUtc, disconnect_completion_joined = true, table_absent = true, Stream_token_absent = true, account_positive = AccountId,
+                no_Guest_account_zero = CountGuestAccounts() == 0, no_login_authentication_claimed = true };
+            check(CountGuestAccounts() == 0, "canonical positive-account EOF still never creates account zero");
+            facts["passed"] = true;
+        }
+        catch (Exception error) { primary = error; }
+        finally
+        {
+            intentionalEOF = true; client.Close();
+            if (disconnect != null)
+                try { await disconnect.ConfigureAwait(false); } catch (Exception error) { cleanup.Add(error); }
+            if (reader != null)
+                try { await reader.ConfigureAwait(false); } catch (Exception error) { cleanup.Add(error); }
+            if (readerFailure != null) cleanup.Add(readerFailure);
+            facts["passed"] = primary == null && cleanup.Count == 0 && facts["passed"] is true;
+            facts["primary_error"] = primary?.ToString(); facts["cleanup_errors"] = cleanup.Select(x => x.ToString()).ToArray();
+            facts["capture_limits"] = new { MaxFrames, MaxBytes, capturedBytes };
+            lock (frameGate) facts["Game_frames"] = frames.ToArray();
+            File.WriteAllText(Path.Combine(output, "canonical-character-session.json"), JsonSerializer.Serialize(facts, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        if (primary != null || cleanup.Count != 0)
+            throw new AggregateException("Canonical Character session/cleanup failed", primary == null ? cleanup : cleanup.Prepend(primary));
+        return facts;
+    }
+
+    static bool MatchesTicket(JsonElement element, GoZoneBackendTicket expected)
+    {
+        if (!element.TryGetProperty("ticket", out var actual)) return false;
+        var fields = JsonSerializer.SerializeToElement(expected.Activation);
+        foreach (var field in fields.EnumerateObject())
+            if (field.Name != "command" && (!actual.TryGetProperty(field.Name, out var value) || value.GetUInt64() != field.Value.GetUInt64())) return false;
+        return true;
+    }
+    static bool MatchesLife(JsonElement value, GoWorldDirectLifeHandle expected) =>
+        value.GetProperty("Token").GetUInt64() == expected.Token && value.GetProperty("ID").GetUInt32() == expected.ObjId &&
+        value.GetProperty("Kind").GetByte() == (byte)expected.Kind &&
+        GoActorDigest.Read(value.GetProperty("SnapshotSHA256").EnumerateArray().Select(x => x.GetByte()).ToArray()) == expected.SnapshotSha256;
+    static Task ExistingBackendLeaveTask(GameConnection connection)
+    {
+        var type = typeof(GameConnection);
+        var gate = type.GetField("_backendGate", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(connection)!;
+        lock (gate)
+            return type.GetField("_backendLeave", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(connection) as Task
+                ?? throw new InvalidOperationException("Original backend leave did not publish its retained completion Task");
+    }
+
+    static (Vector3 Home, float Base, float Effective, double Raw, object Source) ReadAcquisition(
+        GoZoneBackendHost backend, GoZoneBackendHostBirth birth, WorldInstance world, Action<bool, string> check)
+    {
+        using var connection = AAEmu.Game.Utils.DB.SQLite.CreateConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT n.model_id,n.use_range_mod,n.aggression,n.attack_start_range_scale,n.sight_range_scale,n.sight_fov_scale,m.sub_type,m.sub_id,a.attack_start_range,a.sight_range,a.sight_fov FROM npcs n JOIN models m ON m.id=n.model_id JOIN actor_models a ON a.id=m.sub_id WHERE n.id=8172";
+        using var r = command.ExecuteReader();
+        check(r.Read(), "original compact contains the NPC/model/ActorModel acquisition source rows");
+        var model = Convert.ToUInt32(r["model_id"]); var actor = Convert.ToUInt32(r["sub_id"]);
+        var subtype = Convert.ToString(r["sub_type"]); var rangeMod = Convert.ToString(r["use_range_mod"]);
+        var aggression = Convert.ToString(r["aggression"]);
+        var scale = Convert.ToSingle(r["attack_start_range_scale"], CultureInfo.InvariantCulture);
+        var attack = Convert.ToSingle(r["attack_start_range"], CultureInfo.InvariantCulture);
+        var source = new { model, actor, subtype, use_range_mod = rangeMod, aggression, attack_start_range_scale = scale,
+            attack_start_range = attack, sight_range_scale = Convert.ToSingle(r["sight_range_scale"], CultureInfo.InvariantCulture),
+            sight_fov_scale = Convert.ToSingle(r["sight_fov_scale"], CultureInfo.InvariantCulture),
+            sight_range = Convert.ToSingle(r["sight_range"], CultureInfo.InvariantCulture), sight_fov = Convert.ToSingle(r["sight_fov"], CultureInfo.InvariantCulture) };
+        check(model == 10 && actor == 1 && subtype == "ActorModel" && rangeMod == "f" && aggression == "t" && !r.Read(),
+            "canonical precombat cohort consumes its exact original acquisition branch without a range fallback");
+        Vector3 home = default; double raw = double.NaN;
+        WorldMutationGate.Run(world, () => {
+            check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life,
+                "precombat seed samples the exact live original NPC under its productive World gate");
+            home = npc.Transform.World.Position; raw = npc.CalculateWithBonuses(0, UnitAttribute.AggroRangeMul);
+        });
+        check(double.IsFinite(raw) && raw >= int.MinValue && raw <= int.MaxValue && Math.Truncate(raw) == raw && (double)(float)raw == raw,
+            "fresh World range getter is exact finite signed32/integral/f32 as required by the existing mobility contract");
+        var baseRange = attack * scale; var factor = ((float)(int)raw + 100f) / 100f; var effective = baseRange * factor;
+        check(float.IsFinite(baseRange) && baseRange > 0 && float.IsFinite(effective) && effective >= 0,
+            "existing Go acquisition source arithmetic yields finite ranges without hardcoded25");
+        return (home, baseRange, effective, raw, source);
+    }
+
+    static object ReadSaved(uint characterId)
+    {
+        using var connection = AAEmu.Commons.Utils.DB.MySQL.CreateConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT DATABASE()";
+        if (Convert.ToString(command.ExecuteScalar()) != "zonego_full") throw new InvalidOperationException("Canonical SQL diagnostics require isolated zonego_full");
+        command.CommandText = "SELECT c.id,c.account_id,c.hp,c.mp,c.zone_id,c.x,c.y,c.z,OCTET_LENGTH(c.slots) AS slots_bytes,a.last_login FROM characters c JOIN accounts a ON a.account_id=c.account_id WHERE c.id=@id AND c.account_id=@account";
+        command.Parameters.AddWithValue("@id", characterId); command.Parameters.AddWithValue("@account", AccountId);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) throw new InvalidOperationException("Original canonical Character Save row is missing");
+        return new { characterId, AccountId, hp = reader.GetInt32("hp"), mp = reader.GetInt32("mp"), zone = reader.GetUInt32("zone_id"),
+            x = reader.GetFloat("x"), y = reader.GetFloat("y"), z = reader.GetFloat("z"), slots_bytes = reader.GetInt32("slots_bytes"), last_login = reader.GetDateTime("last_login"),
+            original_Save_after_Delete = true, raw_World_pose_bit_equality_claimed = false };
+    }
+    static DateTime ReadAccountLoginUtc()
+    {
+        using var connection = AAEmu.Commons.Utils.DB.MySQL.CreateConnection(); using var command = connection.CreateCommand();
+        command.CommandText = "SELECT last_login FROM accounts WHERE account_id=@account";
+        command.Parameters.AddWithValue("@account", AccountId);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read() || reader.IsDBNull(reader.GetOrdinal("last_login")))
+            throw new InvalidOperationException("Original positive account timestamp is missing");
+        // The production connector allows MySqlDateTime values from untyped
+        // ExecuteScalar. Use its original typed reader conversion, as ReadSaved
+        // and AccountManager do, rather than requiring the scalar CLR type.
+        return DateTime.SpecifyKind(reader.GetDateTime("last_login"), DateTimeKind.Utc);
+    }
+    static bool HasStreamToken(uint sessionId)
+    {
+        var tokens = (IReadOnlyDictionary<uint, uint>)typeof(StreamManager).GetField("_accounts", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(StreamManager.Instance)!;
+        return tokens.ContainsKey(sessionId);
+    }
+    static long CountGuestAccounts()
+    {
+        using var connection = AAEmu.Commons.Utils.DB.MySQL.CreateConnection(); using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM accounts WHERE account_id=0"; return Convert.ToInt64(command.ExecuteScalar());
+    }
+}

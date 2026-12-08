@@ -74,9 +74,11 @@ def main():
     parser.add_argument('--full-compact', type=Path)
     parser.add_argument('--client-pak', type=Path)
     parser.add_argument('--reuse-application-bootstrap-proof', type=Path)
+    parser.add_argument('--application-bootstrap-only', action='store_true')
     args = parser.parse_args()
     assert not args.application_bootstrap or args.mode == 'guard-main-world'
     assert not args.reuse_application_bootstrap_proof or args.application_bootstrap
+    assert not args.application_bootstrap_only or (args.application_bootstrap and not args.reuse_application_bootstrap_proof)
     BASE = args.base_commit
     assert len(BASE) == 40 and all(c in '0123456789abcdef' for c in BASE)
     assert subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO).decode().strip() == BASE
@@ -201,7 +203,7 @@ def main():
     # Reuse the existing real-TCP frontend probe for the persistent host's TX
     # regression. Compile it against these same production project inputs.
     frontend_inputs = []
-    if args.mode == 'guard-main-world':
+    if args.mode == 'guard-main-world' and not args.application_bootstrap_only:
         frontend_inputs = ['Tools/AA10GoPrivateFrontendProbe/' + name for name in (
             'Program.cs', 'AA10GoPrivateFrontendProbe.csproj', 'NuGet.Config')]
         frontend_inputs.append('AAEmu.ZoneGo/internal/wire/testdata/player-fixtures.json')
@@ -320,6 +322,7 @@ def main():
                 StartupTimeoutMilliseconds=15000, StopTimeoutMilliseconds=20000,
                 CapturePeriodMilliseconds=50, MaxActorsPerPump=2, CaptureTimeoutMilliseconds=5000))
         game_config = dict(Id=1, SecretKey='zonego-isolated-bootstrap-no-auth', DiscordToken='',
+            Account=dict(AccessLevelDefault=0, AccessLevelFirstAccount=0, AccessLevelFirstCharacter=0),
             Network=dict(Host='127.0.0.1', Port=38419, NumConnections=8),
             StreamNetwork=dict(Host='127.0.0.1', Port=38420),
             WebApiNetwork=dict(Host='127.0.0.1', Port=38421),
@@ -489,6 +492,8 @@ def main():
         manifest['planned_backend_composition'] = 'GoZoneBackendHost owns process, private listeners, registry, player factory and periodic capture; Program/GameService compile only'
     manifest['selected_mode'] = args.mode
     manifest['application_bootstrap'] = application
+    manifest['application_bootstrap_only'] = args.application_bootstrap_only
+    manifest['frontend_regression_executed'] = args.mode == 'guard-main-world' and not args.application_bootstrap_only
     manifest['frontend_regression_source_hashes'] = {p: frozen[p] for p in frontend_inputs}
     manifest['method_source_path'] = str(Path(__file__).resolve())
     save(run / 'source-manifest.json', manifest)
@@ -527,7 +532,7 @@ done
   dotnet /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll /zoneworker "/out/$mode" "$mode" /guard-content /guard-assets /guard-route.json
 done
 '''
-    if args.mode == 'guard-main-world':
+    if args.mode == 'guard-main-world' and not args.application_bootstrap_only:
         frontend = '''dotnet build Tools/AA10GoPrivateFrontendProbe/AA10GoPrivateFrontendProbe.csproj -c Release -o /tmp/probe --configfile Tools/AA10GoPrivateFrontendProbe/NuGet.Config -p:UseSharedCompilation=false -p:NuGetAudit=false -p:RestoreSources=/nuget -maxcpucount:2 --disable-build-servers
 dotnet /tmp/probe/AA10GoPrivateFrontendProbe.dll /src/AAEmu.ZoneGo/internal/wire/testdata/player-fixtures.json > /out/frontend-regression.log 2>&1
 cat /out/frontend-regression.log
@@ -543,7 +548,10 @@ mkdir -p /out/application-bootstrap
 AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 dotnet /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll /zoneworker /out/application-bootstrap guard-main-world /guard-content /guard-assets /guard-route.json > /out/application-bootstrap/run.log 2>&1
 cat /out/application-bootstrap/run.log
 '''
-        shell = shell.replace('test ! -e /src/Data\n', bootstrap_shell + 'test ! -e /src/Data\n', 1)
+        if args.application_bootstrap_only:
+            shell = shell[:shell.index('test ! -e /src/Data\n')] + bootstrap_shell
+        else:
+            shell = shell.replace('test ! -e /src/Data\n', bootstrap_shell + 'test ! -e /src/Data\n', 1)
     (run / 'run.sh').write_text(shell, encoding='utf-8', newline='\n')
     command = ['docker', 'run', '--rm', '-i', '--pull', 'never', '--network', 'none', '--read-only',
         '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--cpus', '2', '--memory', '3g', '--pids-limit', '256', '--ulimit', 'core=0',
@@ -755,6 +763,46 @@ cat /out/application-bootstrap/run.log
             proof['Go_executed_in_scene'] = proof['Go_executed']
             proof['Go_execution_in_application'] = 'see the actual host/worker observations in application-bootstrap.json; absent means unproved'
             proof['passed'] = proof['passed'] and bool(app and app.get('passed'))
+            if args.application_bootstrap_only:
+                proof['scope'] = 'Actual application bootstrap with complete canonical Character select/spawn/notify/completed/leave through Game TCP; preauthenticated fixture, no login or new movement/geometry claim.'
+                proof['Go_executed_in_application'] = bool(app and app.get('H4_observation_event'))
+                proof['Go_executed'] = proof['Go_executed_in_application']
+                proof['actual_World_count'] = len(app['World_live']['actual_world_ids']) if app and app.get('World_live') else None
+                proof['actual_owner_count'] = 1 if app and app.get('owner_before_stop') else None
+                proof['application_bootstrap_only'] = True
+                proof['Scene_journey_reexecuted'] = False
+                proof['frontend_regression_reexecuted'] = False
+                proof['Go_executed_in_scene'] = False
+                proof['player_input_scope'] = 'Actual original Character Create/Save/LoadAccount and Game TCP Select/Spawn/Notify/Completed/CharacterSelect leave/EOF; explicit preauthenticated account, no Login/RSA authentication.'
+                proof['routing_scope'] = 'One actual MainWorld0 and existing owner179; no new native routing or geometry evidence.'
+                canonical_path = run / 'application-bootstrap/canonical-character-session.json'
+                canonical = (app.get('canonical_character') if app else None) or (read(canonical_path) if canonical_path.is_file() else {})
+                log_path = run / 'application-bootstrap/run.log'
+                log = log_path.read_text(encoding='utf-8', errors='replace') if log_path.is_file() else ''
+                character_id = canonical.get('canonical_entry', {}).get('character', {}).get('Id')
+                markers = [r'CSSpawnCharacterPacket faction=\S+ premiumGrade=\d+',
+                    rf'NotifyInGame: Probehero \({character_id}\) zoneAuth=',
+                    rf'NotifyInGameCompleted SubZoneId .*Probehero \({character_id}\) mirrorStream armed']
+                matches = [re.search(pattern, log) for pattern in markers]
+                positions = [match.start() if match else -1 for match in matches]
+                dispatch_errors = [line for line in log.splitlines() if re.search(
+                    r'C2S dispatch of .* threw:|C2S RAW .*UNKNOWN|\bFATAL\b|Unhandled exception', line)]
+                # Entry flags precede portions of the handlers. The original final
+                # packets plus a released World gate and absence of caught dispatch
+                # failures establish their complete tails in this bounded cohort.
+                entry_errors = [line for line in log[max(positions[0], 0):].splitlines()
+                    if re.search(r'\bERROR\b', line)] if positions[0] >= 0 else []
+                tails = canonical.get('canonical_entry', {})
+                tail_log = dict(marker_positions=positions, ordered=all(p >= 0 for p in positions) and positions == sorted(positions),
+                    character_id=character_id, caught_dispatch_or_terminal_errors=dispatch_errors,
+                    errors_after_spawn_tail=entry_errors,
+                    Notify_tail_sequence=tails.get('Notify_tail_sequence'),
+                    Completed_CraftOrder_tail_sequence=tails.get('Completed_CraftOrder_tail_sequence'),
+                    log_SHA256=H(log_path.read_bytes()) if log_path.is_file() else None)
+                tail_log['passed'] = (tail_log['ordered'] and not dispatch_errors and not entry_errors and
+                    bool(tail_log['Notify_tail_sequence']) and bool(tail_log['Completed_CraftOrder_tail_sequence']))
+                proof['canonical_handler_tail_log_validation'] = tail_log
+                proof['passed'] = proof['passed'] and bool(canonical.get('passed')) and tail_log['passed']
     save(run / 'proof.json', proof)
     if proof['passed']:
         save(OUT / ((args.mode + '-proof-latest.json') if args.mode else ('supplement-proof-latest.json' if args.supplement else 'proof-latest.json')), proof)

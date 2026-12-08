@@ -2986,3 +2986,23 @@ Siguiente bloqueo: Character.Load y la entrada/salida canónicas CS, con servici
 y estado completos, preservando vida/autoridad/persistencia. Login real, otros
 writers/handoff, limpieza física de referencias y RAM equivalente siguen abiertos.
 El objetivo global y los20 estados del backlog permanecen activos/sin cerrar.
+
+## Incremento80 — entrada y salida canónicas aceptadas
+
+La aplicación original pasa57 checks con Character.Create/Save/LoadAccount y
+Character.Load por4C, seguida de4E/51/52 y Leave por TCP real. No usa Avatar parcial
+ni Spawn/índices manuales. La cuenta preautenticada es un fixture explícito, sin
+login/RSA. Los tails originales, fullLife/H4 y retiro exacto se verifican además
+de las flags. Leave conserva10s y une su Task backend real antes de EOF y SQL.
+
+El guard de AccountId0 evita crear cuentas al cerrar un TCP anónimo, sin alterar
+el UPDATE de una cuenta positiva; ambos casos pasan en SQL real aislado. Se
+conservan los dos fallos previos del observador, corregidos sin relajar producción.
+El run133512 termina Main/worker0 y175/175 capturas, owner/leases0, hooks restaurados
+y World index[]. Conserva12housing en la referencia dispuesta; no demuestra GC/RAM.
+El dossier habitual detalla138ERROR/573WARN/0FATAL y las exclusiones de catálogo.
+
+El combate/obstáculo79 y Go240 se reutilizan, no se cuentan como reejecutados aquí.
+Siguiente bloqueo: unir ese recorrido al Character cargado por la aplicación real;
+login, otros writers/handoff y memoria equivalente siguen pendientes. Continúan
+las20 tareas con sus estados anteriores; el objetivo global no está terminado.

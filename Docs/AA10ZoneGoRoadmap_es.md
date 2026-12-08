@@ -73,6 +73,13 @@ incluye el roundtrip TCP y conserva sus límites. Quedan12housing en el World
 dispuesto, dominios con exclusiones de datos y sin prueba de liberación RAM.
 Siguen pendientes Character.Load/entrada/salida completas, auth/login y la
 comparación funcional de memoria. No declara readiness ni opera Zones de jugadores.
+El80 completa Create/Save/LoadAccount/Character.Load y4C/4E/51/52/Leave/EOF
+con la aplicación original y SQL/TCP reales. El guard de AccountId0 evita crear
+cuentas anónimas; las positivas actualizan su fecha original. Se comprueban tails,
+identidad por vida, diez segundos de salida, persistencia y shutdown unidos.
+La preautenticación es un fixture explícito, sin login/RSA ni nueva prueba de
+combate/RAM. Sigue unir ese Character al recorrido con obstáculo ya aceptado;
+se conservan los20 estados y el alcance global de migración.
 El objetivo global permanece activo.
 
 La elección de Go está tomada. El ahorro todavía es una hipótesis: vendrá de compartir datos, reducir duplicaciones y representar/simular el estado con menos coste. Docker aporta distribución y límites de recursos; no reduce por sí solo la memoria de una simulación.

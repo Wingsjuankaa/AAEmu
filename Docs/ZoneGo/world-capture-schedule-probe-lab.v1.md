@@ -1140,3 +1140,75 @@ siguen vigentes. Scene registra8ERROR/36WARN y frontend0ERROR/0WARN. No se acept
 readiness global, paridad Native completa, otros writers, replan instrumentado,
 WeakRef, ahorro RAM ni login. El siguiente consumidor sigue siendo la entrada
 canónica Character/CSNotify/Leave después del arranque real.
+
+## Personaje completo en la aplicación original — incremento80
+
+`run-20261208T133512401102Z` pasa57 comprobaciones en una ejecución nueva de
+World.Program → Game.Program → GameService. Arranque107,9485616s, componente
+App121,5143949s y ejecución Docker195,652768s, con restore/build158 warnings y
+0 errores. Usa los loaders, SQL original nuevo, SQLite completa y PAK RO ya
+acotados en79. No repite la escena1480, frontend11600 ni Go240: sus fuentes
+aceptadas se reutilizan; Go conserva349 inputs y el mismo ELF.
+
+La conexión Game anónima se identifica por su Session/endpoint exactos; se espera
+DisconnectCompletion y SQL conserva0 cuentas y0 filas de account_id=0. El único
+cambio de producción omite UpdateLoginTime cuando AccountId sigue siendo0,
+porque su lookup puede crear una cuenta y consumir la política de primera cuenta.
+Las cuentas positivas siguen la ruta original, comprobada hasta su UPDATE real.
+
+Una segunda conexión TCP provisiona explícitamente una cuenta preautenticada,
+sin LoginNetwork, cookie de entrada, RSA ni autenticación aceptada. Los accesos
+default/primera cuenta/primer Character son0 sólo en esta configuración aislada.
+AccountManager.Add y CharacterManager.Create originales generan Probehero,
+Nuian masculino, equipo y submodelos persistentes. Antes de LoadAccount se guarda
+una pose de prueba en179: X=home.X+64, Y original y Z del heightmap original.
+La distancia cuadrada4440,8 supera ambos radios actuales25m, calculados desde
+SQLite/modelo/escala y el getter raw61=0; no se afirma transitabilidad de esa pose.
+LoadAccount reconstruye otra instancia desde SQL; 4C ejecuta Character.Load
+completo y asigna Obj269 al Character1000. No hay Add/Spawn/Show/Prepare/Notify
+manuales desde el Tool. El state SQL redondea la pose a15787,9/15080,7/107,73;
+no se afirma igualdad bit a bit con la pose inicial sin guardar.
+
+Se capturan167 frames completos observados (5 C2S/162 S2C,143.758bytes) en el
+capturador acotado16.384frames/16MiB. Los C2S son4C/4E/51/52/01 y los cuerpos
+coinciden con el productor original. Se exige el tail ReturnAccountStatus del51,
+el CraftOrder del52, logs originales de Spawn/Notify/Completed ordenados, gate
+World liberado y ningún error de dispatch/FATAL/ERROR posterior al tail Spawn.
+Las banderas Live/WorldEntryCompleted no bastan por sí solas. La entrada conserva
+los dos índices exactos, lease1 y Player token2, mismo assignment/epoch68000 que
+el NPC, con H4 ACK y SHA completos.
+
+Leave CharacterSelect anuncia10.000ms y tarda10,2013284s, con no-battle/no-slave
+observados sin reescribir flags, HP ni temporizadores. Se reciben Granted y
+ChangeState Lobby con TCP aún abierto. RETIRE revision2/status1 conserva ticket,
+vida y digest completos; desaparecen Directory y ambos índices, leases0 y se
+espera el Task real retenido _backendLeave fuera del gate. No se confunde con el
+Task inicial del delay ni con LeaveTask=null. Luego EOF une DisconnectCompletion,
+elimina tabla y token Stream y actualiza last_login de13:38:13 a13:38:26UTC.
+SQL conserva Character1000/HP388/MP300/zona179,14items/7containers y slots BLOB145B;
+no se equipara ese tamaño con los85slots. Notify conserva sus efectos originales,
+incluidos fidelidad y temporizadores; no se afirma ausencia de otras escrituras.
+
+SIGTERM real termina Main0/worker0,175/175 capturas,74 expiraciones coalescidas,
+0 timeouts, owner/leases0 y los cuatro hooks restaurados. WorldManager.Stop
+elimina el índice; la referencia dispuesta conserva12 unidades housing originales.
+No demuestra GC, ausencia de caches, rendimiento ni ahorro de RAM. Se conservan
+157tablas/180marcadores SQL; no son180 migraciones ejecutadas. El log tiene
+138ERROR/573WARN/0FATAL: los errores de catálogo siguen los de79, sin ERROR tras
+Spawn. Los23WARN adicionales son CharacterManager1, BuffTemplate19 del seed con
+ObjId0, IndunManager1 sin portales y ticks World/Tick1+1 de≈914ms. No se promueven
+esos dominios a paridad completa ni se ocultan sus exclusiones. Smelting sigue
+DEPRECADO/fuera de alcance.
+
+Se conservan dos intentos fallidos, sin sumar sus comprobaciones:132646 llegó
+hasta entrada pero el observador leyó HasObservation en otro tipo de evento;
+133109 completó Leave pero su lectura escalar exigía DateTime cuando el conector
+original devuelve MySqlDateTime. Se corrigieron los discriminantes exactos y la
+lectura tipada GetDateTime, sin cambiar producción ni relajar las guardas. Ambos
+unieron su limpieza. No se afirma captura de todo el flujo S2C sin cola parcial
+al EOF: el lector tolera IOException durante el cierre intencional; sí se
+comprueban los tails completos recibidos antes. Tampoco hay login, nuevo combate,
+paridad Native global, handoff ni memoria funcional aceptados. El siguiente paso
+es conectar el personaje canónico al recorrido de combate con obstáculo existente,
+reutilizando los componentes y la geometría aceptados, antes de medir carga
+funcional equivalente. El objetivo global de20 tareas continúa activo.

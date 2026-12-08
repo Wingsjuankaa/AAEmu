@@ -12,6 +12,7 @@ using AAEmu.Game;
 using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Network.Game;
+using AAEmu.Game.Core.Network.Connections;
 using AAEmu.Game.Core.Network.Stream;
 using AAEmu.Game.Models;
 using AAEmu.Game.IO;
@@ -137,7 +138,7 @@ static class ApplicationBootstrap
             });
             game = ServerOf(GameNetwork.Instance);
             stream = ServerOf(StreamNetwork.Instance);
-            facts["Game_TCP"] = await ObserveListener(game, AppConfiguration.Instance.Network, startup.Token, check).ConfigureAwait(false);
+            facts["Game_TCP"] = await ObserveListener(game, AppConfiguration.Instance.Network, startup.Token, check, observeGuestAccount: true).ConfigureAwait(false);
             facts["Stream_TCP"] = await ObserveListener(stream, AppConfiguration.Instance.StreamNetwork, startup.Token, check).ConfigureAwait(false);
             var observation = await backend.Worker.WaitForEventAsync("actor", 0, startup.Token, e =>
             {
@@ -160,6 +161,11 @@ static class ApplicationBootstrap
             facts["H4_observation_event"] = observation.Clone();
             facts["mobility_accepted_event"] = mobility.Clone();
             facts["mobility_has_separate_ACK_wire"] = false;
+            Save("original-host-observed-before-canonical-Character");
+            var canonical = await CanonicalCharacterSession.RunAsync(output, game, backend, mainWorld!, birth, startup.Token, check).ConfigureAwait(false);
+            check(canonical["passed"] is true, "canonical Character entry, orderly leave and actual EOF all completed through the original consumers");
+            facts["canonical_character"] = canonical;
+            facts["Character_provisioned"] = true;
             facts["capture_before_stop"] = backend.CaptureSchedule.Summary;
             facts["worker_pid"] = backend.Worker.ProcessId;
             facts["owner_before_stop"] = backend.Owner.Summary;
@@ -248,11 +254,14 @@ static class ApplicationBootstrap
     static Server ServerOf(object network) => (Server)(network.GetType().GetField("_server", BindingFlags.Instance | BindingFlags.NonPublic)!
         .GetValue(network) ?? throw new InvalidOperationException("Original network has no server"));
 
-    static async Task<object> ObserveListener(Server server, AppConfiguration.NetworkConfig config, CancellationToken ct, Action<bool, string> check)
+    static async Task<object> ObserveListener(Server server, AppConfiguration.NetworkConfig config, CancellationToken ct, Action<bool, string> check, bool observeGuestAccount = false)
     {
         var address = IPAddress.Parse(config.Host);
         check(server.IsStarted && IPAddress.IsLoopback(address) && server.Endpoint is IPEndPoint bound && bound.Port == config.Port,
             "original listener is actually started at its explicit private endpoint");
+        var accountsBefore = observeGuestAccount ? ReadAccountCount() : (long?)null;
+        if (observeGuestAccount)
+            check(accountsBefore == 0 && ReadAccountCount(0) == 0, "bare Game TCP starts without any account row or guest account zero");
         using var client = new TcpClient(address.AddressFamily);
         await client.ConnectAsync(address, config.Port, ct).ConfigureAwait(false);
         var local = client.Client.LocalEndPoint;
@@ -261,10 +270,45 @@ static class ApplicationBootstrap
             await Task.Delay(5, ct).ConfigureAwait(false);
         check(ReferenceEquals(session.ProtocolHandler, server.GetHandler()) && client.Connected,
             "actual TCP peer is accepted by the original Commons listener/handler");
-        var result = new { endpoint = server.Endpoint.ToString(), client_endpoint = local!.ToString(), session_id = session.SessionId,
-            actual_TCP_connected = true, protocol_bytes_sent = 0, protocol_bytes_read = 0, login_or_handshake_claimed = false };
+        GameConnection? guest = null;
+        Task? guestCompletion = null;
+        if (observeGuestAccount)
+        {
+            while ((guest = GameConnectionTable.Instance.GetConnection(session.SessionId)) == null)
+                await Task.Delay(5, ct).ConfigureAwait(false);
+            check(guest != null && guest.AccountId == 0 && guest.ActiveChar == null && guest.BackendSession == null &&
+                ReferenceEquals(typeof(GameConnection).GetField("_session", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(guest), session),
+                "bare TCP selects its exact original guest GameConnection without an authenticated account");
+            guestCompletion = guest!.DisconnectCompletion;
+            check(!guestCompletion.IsCompleted, "bare guest disconnect receipt is pending while transport is live");
+        }
         client.Close();
-        return result;
+        if (guestCompletion != null)
+        {
+            await guestCompletion.WaitAsync(ct).ConfigureAwait(false);
+            check(guestCompletion.IsCompletedSuccessfully && GameConnectionTable.Instance.GetConnection(session.SessionId) == null,
+                "bare Game TCP EOF joins its actual disconnect callback and removes the exact connection table entry");
+            check(ReadAccountCount() == 0 && ReadAccountCount(0) == 0,
+                "guest AccountId zero disconnect does not materialize any account row");
+        }
+        return new { endpoint = server.Endpoint.ToString(), client_endpoint = local!.ToString(), session_id = session.SessionId,
+            actual_TCP_connected = true, protocol_bytes_sent = 0, protocol_bytes_read = 0, login_or_handshake_claimed = false,
+            guest_account_observed = observeGuestAccount, accounts_before = accountsBefore,
+            accounts_after_joined_EOF = observeGuestAccount ? ReadAccountCount() : (long?)null,
+            account_zero_rows_after_joined_EOF = observeGuestAccount ? ReadAccountCount(0) : (long?)null,
+            guest_disconnect_joined = guestCompletion?.IsCompletedSuccessfully };
+    }
+
+    static long ReadAccountCount(uint? accountId = null)
+    {
+        using var connection = AAEmu.Commons.Utils.DB.MySQL.CreateConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT DATABASE()";
+        if (Convert.ToString(command.ExecuteScalar()) != "zonego_full")
+            throw new InvalidOperationException("Guest account diagnostics require the isolated zonego_full schema");
+        command.CommandText = "SELECT COUNT(*) FROM accounts" + (accountId.HasValue ? " WHERE account_id=@id" : "");
+        if (accountId.HasValue) command.Parameters.AddWithValue("@id", accountId.Value);
+        return Convert.ToInt64(command.ExecuteScalar());
     }
 
     static object ReadSqlCounts()
