@@ -425,3 +425,14 @@ Pasan muerte natural, Stop y H5 con el mismo código. [Evidencia y alcance](Zone
 Siguiente: conectar también la retirada viva a la publicación automática que el
 scheduler Go ya ejecuta. No requiere otro harness ni reabrir evidencia aceptada.
 La migración completa y la puerta de coste equivalente siguen pendientes.
+
+
+## Incremento91: retiro vivo y publicación automática (2026-12-08)
+
+Conectado el retiro vivo al scheduler Go existente: la reserva FULL arma su
+publicación antes de Forget y B reaparece a10s con nueva vida, manteniendo al
+jugador y la identidad por vida incluso si se reutiliza el ID. [Evidencia y límites](ZoneGo/PROGRESS.md#incremento91-reposición-automática-tras-retiro-vivo-2026-12-08).
+Siguiente frontera funcional: quitar la dependencia del EOF controlado tras el
+primer daño y validar combate Basic continuo con dos daños reales mientras el
+mismo Player permanece vivo, con cálculos/cooldown World originales. La selección
+de listas AI nativas, resto de mecánicas y coste equivalente siguen abiertos.

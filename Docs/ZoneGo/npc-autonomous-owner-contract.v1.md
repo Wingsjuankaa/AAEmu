@@ -713,3 +713,25 @@ No se retiene otro mapa de vidas terminales ni un resultado Unit en la Task.
 098 es Decode inyectado y054 es TCP. El orden typed DeadH4ACK/RETIRE se apoya en
 el await productivo; no se presenta como captura raw de todos los canales.
 La reposición automática de un retiro vivo sin muerte sigue pendiente en Host.
+
+
+## Incremento91: observar la reserva FULL antes de ejecutarla
+
+El observador interno de Owner recibe fullLife y la misma Task ya reservada
+por RetireNpcAsync. Se captura bajo el monitor; se invoca fuera de él. El Work
+observado espera Ready RCS antes de RetireAsync, incluso con consumidor previo
+activo. Callback y barrera no crean otra cola ni resultado Unit. Si el callback
+falla, Ready termina fallada y el FIFO conserva la Task y el cierre habitual;
+no se pierde un Work ya admitido por lanzar después de reservarlo.
+
+El callback de Host instala el mismo Automatic request sin exigir un cadáver
+para una reserva FULL certificada. TAIL, observer y Recreate coalescen por el
+Predecessor exacto. La continuación cede antes de esperar esa Task/World y aplica
+los mismos guards de ausencia/nueva vida y publicación de B de90. En Stop, el
+callback puede declinar sin faultar Ready: el Work sigue unido por Owner.Drain.
+El observador se valida/desinstala sólo tras OwnerClosed; un fallo de cleanup
+retiene la propiedad y la fence. Las condiciones sin suscriptor no cambian.
+
+[Recorrido y alcance](PROGRESS.md#incremento91-reposición-automática-tras-retiro-vivo-2026-12-08):
+A viva→fullRetire→alive_retire_release10s→B con nueva vida y mismo Player.
+No se fabrica una muerte/corpse, ni otro request_birth, ni un recibo por ID.

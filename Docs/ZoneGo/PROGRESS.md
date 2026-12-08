@@ -3366,3 +3366,59 @@ reposición al scheduler: Go ya encola10s, pero Host sólo arma su publicación 
 una muerte completada. Falta enlazar la Task de esa retirada viva antes de Forget
 sin inventar cadáver ni duplicar stores. La migración global y los20estados del
 backlog siguen abiertos; no se operaron Zones de jugadores.
+
+
+## Incremento91: reposición automática tras retiro vivo (2026-12-08)
+
+El rojo `run-20261208T205230650850Z` retira A con HP397392, une la Task/Drain y
+conserva owner y Player270/token3 sanos. No hay corpse ni expiración. Host falla
+al pedir la publicación automática porque exigía una claim de cadáver; Go ya
+contempla alive_retire_release y su reposición10s. No se atribuye un B nacido a
+ese rojo: la aplicación entra en cleanup al encontrar el rechazo del Host.
+
+Owner publica ahora la reserva exacta `(fullLife, Task)` a su observador de Host
+fuera del monitor. Una barrera Ready transitoria, acotada por la cola existente,
+impide que otro consumidor retire/Forget antes de armar la espera. El callback
+registra sólo el request acotado y no espera World ni la Task que acaba de
+recibir. Ready termina con éxito o con el error del callback; se devuelve siempre
+la Task ya admitida y el FIFO observa/revoca el fallo. Sin suscriptor se conserva
+el camino anterior. No hay ledger, timer ni otro almacén de actores.
+
+Host instala su delegado exacto en el perfil de población automática y conserva
+su propiedad hasta OwnerClosed. Durante Stop declina nuevas observaciones sin
+faultar Ready ni cerrar TCP antes del SIGTERM. La muerte que coincide con esa
+reserva reutiliza el mismo request; tampoco Recreate duplica la operación ya
+armada por Predecessor. El perfil sin DeathRespawn conserva sus controles
+manuales. Publicar B sigue exigiendo ticket, descriptor, raw78 y fullLife exactos.
+
+El verde `run-20261208T205755429921Z` retira A viva, deja Corpse/Expired0 y emite
+un alive_retire_release, ningún death_release y una sola solicitud automática.
+El delay observado es10020ms (due10000ms). B reutiliza ID268 con token/generación4
+frente a1 de A y combate contra el mismo Player, seguido de EOF/retorno original.
+El query existente audita622tramos World desde el primer H4 de cada vida sin
+unir las cadenas por compartir ID. La098/kill no se ejecuta en este control.
+
+La retirada concurrente con muerte vuelve a pasar en
+`run-20261208T205755721003Z`, y H5 completo en `run-20261208T205805272073Z`.
+La regresión de Stop se recoge con el mismo código en su evidencia de cierre.
+Go no cambió: se conserva su ELF,268tests+vet y356inputs publicados exactos.
+Estos resultados no acreditan ahorro funcional equivalente ni AI general.
+
+La siguiente frontera funcional de ZG-010/011 es combate continuo. El cohorte
+mínimo aún pausa `damage_observed` esperando el EOF controlado del Tool. El Lua
+original almighty_attack inicia StartAiSkillLists y no contiene esa pausa, pero
+su consumidor C++/selección/SkillFinish todavía no está cerrado: repetir Basic2
+no se presentará como paridad de listas nativas. Se comprobarán dos outcomes
+Basic originales y dos descensos HP mientras el mismo Player/TCP siga vivo,
+respetando el cooldown que decida World. El parámetro level55 original de
+CharacterManager.Create permite preparar el candidato sin setters HP/Stats o
+inmunidad añadida; su supervivencia se medirá, no se deducirá de una fórmula.
+Se conserva el objetivo global y el backlog de20tareas, sin otra fase previa.
+
+
+Stop pasa en `run-20261208T210157740885Z`: worker0, World todavía vivo al comprobar
+cadáver/index/raw ausentes, Expired0 intacto, segundo Stop idempotente y hooks
+restaurados. Los tres App usan Game/World/Tool byte idénticos. Autor:
+`artifacts/zonego/world-capture-schedule-probe/validation-main0-live-retire-auto-author.json`
+(SHA256 `f7b25e97bcc0d5fbbd45ded1971d8c43b83ad7ca4591623cba795d350d96f44d`). Los fallos de observer/ready conservan el cierre del
+FIFO por fuente revisada; este pase positivo no simula un callback averiado.

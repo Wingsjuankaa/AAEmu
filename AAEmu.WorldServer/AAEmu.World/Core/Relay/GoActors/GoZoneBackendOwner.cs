@@ -49,7 +49,16 @@ public sealed partial class GoZoneBackendOwner
     private int _reservedBirths;
     private Exception? _cleanupError;
     private string _error = "";
+    private Action<GoWorldDirectLifeHandle, Task>? _fullWorldRetirementObserver;
     public GoZoneBackendTicket Ticket { get; }
+
+    // Host installs/removes its exact observer with its owner lifecycle. The
+    // callback must return without awaiting this retirement or entering World.
+    internal Action<GoWorldDirectLifeHandle, Task>? FullWorldRetirementObserver
+    {
+        get { lock (_gate) return _fullWorldRetirementObserver; }
+        set { lock (_gate) _fullWorldRetirementObserver = value; }
+    }
 
     internal GoZoneBackendOwner(GoZoneBackendRegistry registry, GoZoneBackendReservation reservation,
         ZoneConnection normal, GoPrivateActorDirectory directory, GoPrivateAssignment assignment)
@@ -265,19 +274,50 @@ public sealed partial class GoZoneBackendOwner
     {
         ArgumentNullException.ThrowIfNull(exactNpc); RequireCurrent();
         bool start; Task result;
+        Action<GoWorldDirectLifeHandle, Task>? observer;
+        TaskCompletionSource<bool>? observationReady = null;
         lock (_gate)
         {
             if (expectedTicket != Ticket || !_births.TryGetValue(exactNpc.ObjId, out var birth) ||
                 !ReferenceEquals(birth.Npc, exactNpc) || birth.Life != expectedLife || !birth.Live || birth.RetireRequested || birth.Retiring)
                 throw new InvalidOperationException("NPC retirement requires exact owner ticket/Unit/life");
-            result = QueueWorkLocked(() => RetireAsync(birth), false, out start);
+            observer = _fullWorldRetirementObserver;
+            if (observer == null)
+                result = QueueWorkLocked(() => RetireAsync(birth), false, out start);
+            else
+            {
+                var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                observationReady = ready;
+                // An already-running consumer may dequeue immediately after
+                // _gate is released. It cannot retire/Forget before Host is armed.
+                result = QueueWorkLocked(() => RetireAfterObservationAsync(birth, ready.Task), false, out start);
+            }
             // The reserved Work, not generic Requested state, owns this full removal.
             birth.FullWorldRetirementTask = result;
             birth.ForcedFullRetirement = true;
             birth.RetireRequested = true;
         }
+        if (observer != null)
+        {
+            try
+            {
+                observer(expectedLife, result);
+                observationReady!.TrySetResult(true);
+            }
+            catch (Exception failure)
+            {
+                // Admission already owns the Work/Task. Its normal FIFO fault
+                // path observes this failure and revokes; never lose that Task.
+                observationReady!.TrySetException(failure);
+            }
+        }
         if (start) _ = RunQueueAsync();
         return result;
+    }
+    private async Task RetireAfterObservationAsync(Birth birth, Task observationReady)
+    {
+        await observationReady.ConfigureAwait(false);
+        await RetireAsync(birth).ConfigureAwait(false);
     }
     private async Task RetireAsync(Birth birth)
     {

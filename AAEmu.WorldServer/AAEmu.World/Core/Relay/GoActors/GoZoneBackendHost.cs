@@ -55,6 +55,7 @@ public sealed partial class GoZoneBackendHost : IAsyncDisposable
         _eventObserver = eventObserver; _controlObserver = controlObserver;
         _factory = PreparePlayer;
         _corpseHandler = HandleNpcCorpse;
+        _fullRetirementObserver = HandleFullWorldRetirementReservation;
     }
 
     public GoZoneBackendRegistry Registry { get; private set; } = null!;

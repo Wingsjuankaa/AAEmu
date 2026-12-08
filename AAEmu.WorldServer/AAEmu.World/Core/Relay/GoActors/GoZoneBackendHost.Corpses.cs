@@ -13,16 +13,27 @@ public sealed partial class GoZoneBackendHost
     private readonly Func<Npc, DateTime, bool, bool> _corpseHandler;
     private Func<Npc, DateTime, bool, bool>? _priorCorpseHandler;
     private bool _corpseHandlerInstalled;
+    private readonly Action<GoWorldDirectLifeHandle, Task> _fullRetirementObserver;
+    private bool _fullRetirementObserverInstalled;
 
     private void InstallCorpseHandlerLocked()
     {
         _priorCorpseHandler = WorldIntegration.TryHandleGoZoneNpcCorpse;
         WorldIntegration.TryHandleGoZoneNpcCorpse = _corpseHandler;
         _corpseHandlerInstalled = true;
+        if (Plan.DeathRespawn)
+        {
+            if (Owner.FullWorldRetirementObserver != null)
+                throw new InvalidOperationException("Backend owner retirement observer is already claimed");
+            Owner.FullWorldRetirementObserver = _fullRetirementObserver;
+            _fullRetirementObserverInstalled = true;
+        }
     }
 
     private void ValidateCorpseHandlerOwnership()
     {
+        if (_fullRetirementObserverInstalled && !ReferenceEquals(Owner.FullWorldRetirementObserver, _fullRetirementObserver))
+            throw new InvalidOperationException("Backend retirement observer was replaced before registry detach");
         if (_corpseHandlerInstalled && !ReferenceEquals(WorldIntegration.TryHandleGoZoneNpcCorpse, _corpseHandler))
             throw new InvalidOperationException("Backend corpse handler was replaced before registry detach");
     }
@@ -30,6 +41,11 @@ public sealed partial class GoZoneBackendHost
     private void RestoreCorpseHandler()
     {
         ValidateCorpseHandlerOwnership();
+        if (_fullRetirementObserverInstalled)
+        {
+            Owner.FullWorldRetirementObserver = null;
+            _fullRetirementObserverInstalled = false;
+        }
         if (!_corpseHandlerInstalled) return;
         WorldIntegration.TryHandleGoZoneNpcCorpse = _priorCorpseHandler;
         _priorCorpseHandler = null; _corpseHandlerInstalled = false;
@@ -67,6 +83,36 @@ public sealed partial class GoZoneBackendHost
         return true;
     }
 
+    private void HandleFullWorldRetirementReservation(GoWorldDirectLifeHandle life, Task exactRetirement)
+    {
+        ArgumentNullException.ThrowIfNull(exactRetirement);
+        int slot; GoZoneBackendHostBirth previous;
+        lock (_gate)
+        {
+            // Stop owns the queued retirement through Owner.Drain. Declining a
+            // new automatic observer must not fault its readiness barrier and
+            // close TCP before Worker.Stop has sent its graceful cancellation.
+            if (_stopping || _stopped) return;
+            if (!_started || _workerFailure != null || !Plan.DeathRespawn || life.Assignment != Owner.Ticket.ActorAssignment)
+                throw new GoPrivateActorClosedException("Backend retirement observation is not active");
+            var candidates = _birthTasks.Where(item => item.Value.Published is { } birth && birth.Life == life ||
+                item.Value.Automatic && item.Value.Predecessor is { } old && old.Life == life).ToArray();
+            if (candidates.Length != 1)
+                throw new GoActorProtocolException("Full retirement requires one exact published slot life");
+            slot = candidates[0].Key;
+            previous = candidates[0].Value.Automatic && candidates[0].Value.Predecessor is { } predecessor && predecessor.Life == life
+                ? predecessor : candidates[0].Value.Published!.Value;
+        }
+        // Owner invokes this outside its monitor, before the reserved Work may
+        // enter RetireAsync. Install the bounded cache synchronously; the existing
+        // Automatic continuation yields before dispatching or awaiting anything.
+        try { _ = BeginAutomaticNpcBirthAsync(slot, previous, exactRetirement); }
+        catch (GoPrivateActorClosedException)
+        {
+            lock (_gate) if (!_stopping && !_stopped) throw;
+        }
+    }
+
     // This observes a birth issued by Go's native-qualified population queue.
     // No request_birth control is sent, and caller cancellation cancels only
     // that caller's wait. The tracked operation remains joined by Stop.
@@ -79,9 +125,10 @@ public sealed partial class GoZoneBackendHost
         return BeginAutomaticNpcBirthAsync(slot, previous).WaitAsync(ct);
     }
 
-    // Internal certified-tail admission may run under World; no World mutation
-    // or await runs inline. The public API keeps its outside-gate restriction.
-    private Task<GoZoneBackendHostBirth> BeginAutomaticNpcBirthAsync(int slot, GoZoneBackendHostBirth previous)
+    // Internal certified-tail/reserved-Work admission may run under World; no
+    // World mutation or await runs inline. Public waits remain outside gates.
+    private Task<GoZoneBackendHostBirth> BeginAutomaticNpcBirthAsync(int slot, GoZoneBackendHostBirth previous,
+        Task? reservedFullRetirement = null)
     {
         BirthRequest request;
         lock (_gate)
@@ -93,9 +140,11 @@ public sealed partial class GoZoneBackendHost
             if (existing.Automatic && existing.Predecessor is { } predecessor && predecessor == previous)
                 return existing.Completion.Task;
             if (existing.Published is not { } published || published != previous ||
-                previous.Life.Assignment != Owner.Ticket.ActorAssignment || !Owner.HasClaimedNpcCorpse(previous.Life))
-                throw new InvalidOperationException("Automatic birth requires the exact published life and completed Game corpse claim");
-            _ = Owner.TryGetForcedNpcCorpseRetirement(previous.Life, out var fullRetirement);
+                previous.Life.Assignment != Owner.Ticket.ActorAssignment ||
+                (reservedFullRetirement == null && !Owner.HasClaimedNpcCorpse(previous.Life)))
+                throw new InvalidOperationException("Automatic birth requires exact published life and certified corpse or reserved full-retirement Work");
+            var fullRetirement = reservedFullRetirement;
+            if (fullRetirement == null) _ = Owner.TryGetForcedNpcCorpseRetirement(previous.Life, out fullRetirement);
             request = new() { Automatic = true, Predecessor = previous, PreviousOperation = existing,
                 ForcedWorldRetirement = fullRetirement,
                 ObservedReceipt = new(TaskCreationOptions.RunContinuationsAsynchronously) };
@@ -119,7 +168,7 @@ public sealed partial class GoZoneBackendHost
     private async Task WaitForForcedWorldRetirementAsync(GoZoneBackendHostBirth previous, Task exactRetirement, CancellationToken ct)
     {
         // This is the original queued RetireNpcAsync operation, captured from
-        // the exact completed-death lease. Success includes World life end,
+        // its exact reservation or the completed-death lease. Success includes World life end,
         // normal removal, exact RETIRE ACK and lease unlink; no terminal ledger.
         await exactRetirement.WaitAsync(ct).ConfigureAwait(false);
         while (true)

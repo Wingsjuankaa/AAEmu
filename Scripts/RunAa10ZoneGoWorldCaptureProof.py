@@ -517,6 +517,7 @@ def main():
     parser.add_argument('--npc-death-respawn', action='store_true')
     parser.add_argument('--npc-corpse-stop', action='store_true')
     parser.add_argument('--npc-forced-retire-death', action='store_true')
+    parser.add_argument('--npc-live-retire-auto', action='store_true')
     parser.add_argument('--second-route-witness', type=Path)
     parser.add_argument('--second-route-sha256')
     parser.add_argument('--second-nav-root', type=Path)
@@ -530,6 +531,7 @@ def main():
     args = parser.parse_args()
     assert not args.application_bootstrap or args.mode == 'guard-main-world'
     assert not (args.multi_guard and args.repeat_guard)
+    assert not args.npc_live_retire_auto or (args.npc_death_respawn and not args.npc_forced_retire_death and not args.npc_corpse_stop)
     assert not args.npc_forced_retire_death or (args.npc_death_respawn and not args.npc_corpse_stop)
     assert not args.npc_corpse_stop or args.npc_death_respawn
     assert not args.npc_death_respawn or args.repeat_guard
@@ -1035,6 +1037,7 @@ def main():
         manifest['npc_death_respawn'] = args.npc_death_respawn
         manifest['npc_corpse_stop'] = args.npc_corpse_stop
         manifest['npc_forced_retire_death'] = args.npc_forced_retire_death
+        manifest['npc_live_retire_auto'] = args.npc_live_retire_auto
         manifest['explicit_fixture_GM_access'] = 50 if args.npc_death_respawn else 0
         manifest['World_mutation_exclusion'] = 'Actual cold factory MainWorld0 shared by CS Decode, original region tick and Go dispatch; one real World/owner, no new crossWorld claim.'
         manifest['actual_factory_Main0_scene'] = True
@@ -1105,6 +1108,9 @@ cat /out/application-bootstrap/run.log
         if args.npc_death_respawn:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_REPEAT_GUARD=1 dotnet',
                 'AAEMU_ZONEGO_REPEAT_GUARD=1 AAEMU_ZONEGO_NPC_DEATH_RESPAWN=1 dotnet')
+        if args.npc_live_retire_auto:
+            bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_NPC_DEATH_RESPAWN=1 dotnet',
+                'AAEMU_ZONEGO_NPC_DEATH_RESPAWN=1 AAEMU_ZONEGO_NPC_LIVE_RETIRE_AUTO=1 dotnet')
         if args.npc_forced_retire_death:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_NPC_DEATH_RESPAWN=1 dotnet',
                 'AAEMU_ZONEGO_NPC_DEATH_RESPAWN=1 AAEMU_ZONEGO_NPC_FORCED_RETIRE_DEATH=1 dotnet')
@@ -1378,7 +1384,11 @@ cat /out/application-bootstrap/run.log
                     proof['active_NPC_retirement'] = active_retirement
                     proof['active_scene_retirement_accepted'] = bool(active_retirement.get('passed'))
                     proof['passed'] = proof['passed'] and proof['active_scene_retirement_accepted']
-                    if args.npc_forced_retire_death:
+                    if args.npc_live_retire_auto:
+                        proof['scope'] = 'Actual canonical Player and A1 complete, active alive A2 exact Owner full retirement, existing Go alive-retire population +10 automatic B and SAME Player WorldBasic/EOF/return. Fixture config GM50 without kill/DoDie/098, no explicit Recreate/request_birth, no corpse/natural-expiry acceptance in this live-retire control.'
+                        proof['npc_live_retire_auto_accepted'] = bool(canonical.get('npc_live_retire_auto') is True and active_retirement.get('passed') and active_retirement.get('live_retire_before', {}).get('NPC_Hp', 0) > 0 and active_retirement.get('live_retire_after_full_retire', {}).get('NPC_Hp', 0) > 0 and active_retirement.get('live_retire_automatic', {}).get('passed'))
+                        proof['passed'] = proof['passed'] and proof['npc_live_retire_auto_accepted']
+                    elif args.npc_forced_retire_death:
                         proof['scope'] = 'Actual canonical Game session and 054 TCP target; deterministic exact retirement reservation then original 098 body injected to GamePacket.Decode in the SAME World gate, original permission/Command/Kill/ReduceHp/DoDie. Full World removal with deadH4 ACK before RETIRE, one native-qualified population release, automatic B and same Player combat/EOF/return. 098 TCP ingress reused89, not reexecuted for this injected control; no retained-corpse/natural-expiry acceptance here.'
                         proof['npc_forced_retire_death_accepted'] = bool(canonical.get('npc_forced_retire_death') is True and active_retirement.get('passed') and active_retirement.get('GM_Game_Decode_stimulus', {}).get('injected_original_body_Decode_under_reserved_retire_gate') is True and active_retirement.get('GM_Game_Decode_stimulus', {}).get('body098_TCP') is False and active_retirement.get('forced_full_removal_completed', {}).get('passed') and active_retirement.get('forced_retire_death', {}).get('passed'))
                         proof['passed'] = proof['passed'] and proof['npc_forced_retire_death_accepted']

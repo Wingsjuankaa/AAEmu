@@ -24,7 +24,7 @@
         "run": "world-capture-schedule-probe/run-20261207T221535834018Z",
         "behavior": "Original NPC detect/chase through configured real static source, original World Basic2, observed HP1000 to0, exact Player replica retirement, return within2m and cleanup.",
         "limits": "Configured original static source only; no complete native AI/global physics, production relays, death loot/quest gates or equivalent functional RAM acceptance.",
-        "next_essential_risk": "Go queues replacement after alive retirement with death_respawn=true, but Host currently arms automatic publication only from completed-death claim; live retirement leaves PublishedA cached despite real automaticB",
+        "next_essential_risk": "runtime_scene.go damage_observed returns without further attacks while live target remains; attempts128 and acceptedSkills16 no-delta are lab lifetime guards, not native combat limits",
         "routing_increment70": {
           "run": "world-capture-schedule-probe/run-20261207T230839348756Z",
           "SDK_checks": 404,
@@ -402,6 +402,37 @@
             "blocker": "Go queues replacement after alive retirement with death_respawn=true, but Host currently arms automatic publication only from completed-death claim; live retirement leaves PublishedA cached despite real automaticB",
             "missing_evidence": "Same A2 consumer retires alive A, waits native-qualified +10 automatic B without Recreate/request_birth, preserves Player and World Basic/EOF/return",
             "acceptance": "Capture same queued retirement Task before Forget and arm existing bounded Automatic request without false corpse claim or new ledger; alive_retire_release once/death_release0, new BfullLife, unchanged owner/Player, joined Stop"
+          }
+        },
+        "live_retire_auto_increment91": {
+          "accepted": true,
+          "author": "artifacts/zonego/world-capture-schedule-probe/validation-main0-live-retire-auto-author.json",
+          "author_SHA256": "f7b25e97bcc0d5fbbd45ded1971d8c43b83ad7ca4591623cba795d350d96f44d",
+          "behavior": "Alive A exact full retirement with HP397392, no corpse/death/expiry, healthy original Player and SQL; existing Go alive_retire_release+10, Host publishes automatic B reusing268 with token/generation4, SAME Player original WorldBasic/EOF/return; forced-death and pending-corpse Stop regressions pass.",
+          "red_run": "run-20261208T205230650850Z",
+          "live_run": "run-20261208T205755429921Z",
+          "forced_death_regression": "run-20261208T205755721003Z",
+          "Stop_regression": "run-20261208T210157740885Z",
+          "H5_all": "run-20261208T205805272073Z",
+          "automatic_delay_observed_ms": 10020,
+          "alive_retire_release": 1,
+          "death_release": 0,
+          "World_segments_by_life": [
+            312,
+            310
+          ],
+          "reused_Go_tests": 268,
+          "reused_Go_inputs": 356,
+          "functional_RAM_saving_measured": false,
+          "full_goal_complete": false,
+          "next_essential_open_gap": {
+            "step": "Continuous World-authoritative Basic combat beyond the minimum controlled scene",
+            "blocker": "runtime_scene.go damage_observed returns without further attacks while live target remains; attempts128 and acceptedSkills16 no-delta are lab lifetime guards, not native combat limits",
+            "native_source": "existing detection-consumer-frontier/almighty_attack.lua SHA b2080e391b673320cbee0412228819773eb1d25dc7a15bd0186eabc635bf9b6f: Constructor StopCasting/InitAICombat/StartAiSkillLists; destructor EndAiSkillLists/ClearAICombat; no first-damage pause. Actual list/SkillFinish C++ consumer remains unclosed; Basic-only policy must not claim full NativeAI equivalence.",
+            "missing_evidence": "At least two original Basic outcomes BodyEntered and two actual HP descents while SAME fullLife Player/TCP survives; then original EOF/return",
+            "legitimate_fixture_candidate": "CharacterManager.Create(..., level:55) original level byte before getters/equip/Save; Load normalizes exp; no HP/Exp/Stats setters, no added invulnerability. Final HP/survival measured, never infer10246 from source formula alone.",
+            "World_cooldown": "Skill.Use/NpcSwingGateRules.GetAttackDelay and actual cooldown/GCD tags/bonuses authoritative; Go300ms only existing lab anti-spam, not universal cadence",
+            "new_harness_or_preliminary_phase": false
           }
         }
       }
@@ -859,7 +890,7 @@
   "updated": "2026-12-08",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 90,
+    "accepted_increment": 91,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -1920,6 +1951,37 @@
         "blocker": "Go queues replacement after alive retirement with death_respawn=true, but Host currently arms automatic publication only from completed-death claim; live retirement leaves PublishedA cached despite real automaticB",
         "missing_evidence": "Same A2 consumer retires alive A, waits native-qualified +10 automatic B without Recreate/request_birth, preserves Player and World Basic/EOF/return",
         "acceptance": "Capture same queued retirement Task before Forget and arm existing bounded Automatic request without false corpse claim or new ledger; alive_retire_release once/death_release0, new BfullLife, unchanged owner/Player, joined Stop"
+      }
+    },
+    "live_retire_auto_increment91": {
+      "accepted": true,
+      "author": "artifacts/zonego/world-capture-schedule-probe/validation-main0-live-retire-auto-author.json",
+      "author_SHA256": "f7b25e97bcc0d5fbbd45ded1971d8c43b83ad7ca4591623cba795d350d96f44d",
+      "behavior": "Alive A exact full retirement with HP397392, no corpse/death/expiry, healthy original Player and SQL; existing Go alive_retire_release+10, Host publishes automatic B reusing268 with token/generation4, SAME Player original WorldBasic/EOF/return; forced-death and pending-corpse Stop regressions pass.",
+      "red_run": "run-20261208T205230650850Z",
+      "live_run": "run-20261208T205755429921Z",
+      "forced_death_regression": "run-20261208T205755721003Z",
+      "Stop_regression": "run-20261208T210157740885Z",
+      "H5_all": "run-20261208T205805272073Z",
+      "automatic_delay_observed_ms": 10020,
+      "alive_retire_release": 1,
+      "death_release": 0,
+      "World_segments_by_life": [
+        312,
+        310
+      ],
+      "reused_Go_tests": 268,
+      "reused_Go_inputs": 356,
+      "functional_RAM_saving_measured": false,
+      "full_goal_complete": false,
+      "next_essential_open_gap": {
+        "step": "Continuous World-authoritative Basic combat beyond the minimum controlled scene",
+        "blocker": "runtime_scene.go damage_observed returns without further attacks while live target remains; attempts128 and acceptedSkills16 no-delta are lab lifetime guards, not native combat limits",
+        "native_source": "existing detection-consumer-frontier/almighty_attack.lua SHA b2080e391b673320cbee0412228819773eb1d25dc7a15bd0186eabc635bf9b6f: Constructor StopCasting/InitAICombat/StartAiSkillLists; destructor EndAiSkillLists/ClearAICombat; no first-damage pause. Actual list/SkillFinish C++ consumer remains unclosed; Basic-only policy must not claim full NativeAI equivalence.",
+        "missing_evidence": "At least two original Basic outcomes BodyEntered and two actual HP descents while SAME fullLife Player/TCP survives; then original EOF/return",
+        "legitimate_fixture_candidate": "CharacterManager.Create(..., level:55) original level byte before getters/equip/Save; Load normalizes exp; no HP/Exp/Stats setters, no added invulnerability. Final HP/survival measured, never infer10246 from source formula alone.",
+        "World_cooldown": "Skill.Use/NpcSwingGateRules.GetAttackDelay and actual cooldown/GCD tags/bonuses authoritative; Go300ms only existing lab anti-spam, not universal cadence",
+        "new_harness_or_preliminary_phase": false
       }
     }
   }
