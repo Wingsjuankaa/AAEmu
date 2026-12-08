@@ -13,6 +13,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -89,6 +90,62 @@ func TestRuntimeConfigRequiresExplicitNamespacesAndControl(t *testing.T) {
 	}
 }
 
+func TestRuntimeZeroReadTimeoutIsExplicitAndDoesNotDisableOtherLimits(t *testing.T) {
+	for _, profile := range []string{ZoneRuntimeProfile, ZoneActionsProfile, ZoneSceneProfile} {
+		c := runtimeTestConfig()
+		if runtimeActionProfile(profile) {
+			c = actionsTestConfig()
+		}
+		c.Profile, c.ReadTimeoutMS = profile, 0
+		b := runtimeJSON(t, c)
+		if _, err := decodeRuntimeConfig(b); err != nil {
+			t.Fatal(profile, err)
+		}
+		for _, raw := range [][]byte{
+			bytes.Replace(b, []byte(`"read_timeout_ms":0,`), nil, 1),
+			bytes.Replace(b, []byte(`"read_timeout_ms":0`), []byte(`"read_timeout_ms":null`), 1),
+		} {
+			if _, err := decodeRuntimeConfig(raw); err == nil {
+				t.Fatal("implicit zero inactivity deadline accepted", profile)
+			}
+		}
+		for _, field := range []string{"handshake_timeout_ms", "write_timeout_ms", "birth_timeout_ms", "read_timeout_ms", "action_timeout_ms"} {
+			if field == "action_timeout_ms" && !runtimeActionProfile(profile) {
+				continue
+			}
+			for _, value := range []int{-1, 3600001, 0} {
+				if field == "read_timeout_ms" && value == 0 {
+					continue
+				}
+				var fields map[string]any
+				if err := json.Unmarshal(b, &fields); err != nil {
+					t.Fatal(err)
+				}
+				fields[field] = value
+				if _, err := decodeRuntimeConfig(runtimeJSON(t, fields)); err == nil {
+					t.Fatalf("%s %s=%d accepted", profile, field, value)
+				}
+			}
+		}
+	}
+}
+
+func TestRuntimeDurationBoundsCloseOwnedControl(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "absent-runtime.json")
+	for _, duration := range []time.Duration{-time.Second, -time.Nanosecond, time.Nanosecond, time.Second - 1, time.Hour + 1, 0, time.Second, time.Hour} {
+		reader, writer := io.Pipe()
+		err := ConnectZoneRuntimes(context.Background(), missing, duration, reader, nil)
+		valid := duration == 0 || duration >= time.Second && duration <= time.Hour
+		if err == nil || (valid && !os.IsNotExist(err)) || (!valid && !strings.Contains(err.Error(), "duration")) {
+			t.Fatalf("duration %v: %v", duration, err)
+		}
+		if _, err := writer.Write([]byte("x")); !errors.Is(err, io.ErrClosedPipe) {
+			t.Fatal("control not closed on validation/open failure", err)
+		}
+		writer.Close()
+	}
+}
+
 // The body is an existing synthetic original-writer fixture, normalized only
 // to this ambient cohort, as in the entity/actorpeer tests. It is not retail
 // traffic or a substitute for the separately linked original C# factory proof.
@@ -129,6 +186,7 @@ func TestRuntimeTCPActivationBarrierRoutingAndPeerLoss(t *testing.T) {
 	for _, scenario := range []struct {
 		name                                                         string
 		actorFirst, observerPanic, closedPanic, ownDeadline, actions bool
+		permanent, cancelRun, actionTimeout                          bool
 	}{
 		{name: "normal-first-control-EOF"},
 		{name: "actor-first-normal-EOF", actorFirst: true},
@@ -136,6 +194,10 @@ func TestRuntimeTCPActivationBarrierRoutingAndPeerLoss(t *testing.T) {
 		{name: "observer-panic-during-cancelled-close", closedPanic: true},
 		{name: "bounded-run-with-controller-open", ownDeadline: true},
 		{name: "H5-actions-routing-with-controller-open", ownDeadline: true, actions: true},
+		{name: "permanent-H4-zero-idle-context-cancel", permanent: true, cancelRun: true},
+		{name: "permanent-H5-zero-idle-context-cancel", permanent: true, cancelRun: true, actions: true},
+		{name: "permanent-zero-idle-control-EOF-still-fatal", permanent: true},
+		{name: "permanent-zero-idle-action-timeout-still-fatal", permanent: true, actions: true, actionTimeout: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			actorFirst := scenario.actorFirst
@@ -153,6 +215,9 @@ func TestRuntimeTCPActivationBarrierRoutingAndPeerLoss(t *testing.T) {
 			if scenario.actions {
 				c = actionsTestConfig()
 			}
+			if scenario.permanent {
+				c.ReadTimeoutMS = 0
+			}
 			c.NormalEndpoint = normalListener.Addr().String()
 			c.ActorEndpoint = actorListener.Addr().String()
 			path := filepath.Join(t.TempDir(), "runtime.json")
@@ -168,6 +233,9 @@ func TestRuntimeTCPActivationBarrierRoutingAndPeerLoss(t *testing.T) {
 			runFor := 5 * time.Second
 			if scenario.ownDeadline {
 				runFor = time.Second
+			}
+			if scenario.permanent {
+				runFor = 0
 			}
 			go func() {
 				finished <- ConnectZoneRuntimes(ctx, path, runFor, reader, func(e RuntimeEvent) {
@@ -344,15 +412,31 @@ func TestRuntimeTCPActivationBarrierRoutingAndPeerLoss(t *testing.T) {
 					if e != nil {
 						t.Fatal(e)
 					}
-					write(actor, wire.Frame{Opcode: wire.ZoneActionAckOpcode, Body: ackBody[:]})
-					ackEvent := wait("action_ack")
-					if ackEvent.ActionAck == nil || *ackEvent.ActionAck != ack || ackEvent.Summary.Actors.NPCs != 1 {
-						t.Fatal("action ACK failed to correlate without retiring NPC", ackEvent)
+					if !scenario.actionTimeout {
+						write(actor, wire.Frame{Opcode: wire.ZoneActionAckOpcode, Body: ackBody[:]})
+						ackEvent := wait("action_ack")
+						if ackEvent.ActionAck == nil || *ackEvent.ActionAck != ack || ackEvent.Summary.Actors.NPCs != 1 {
+							t.Fatal("action ACK failed to correlate without retiring NPC", ackEvent)
+						}
 					}
 					noFrame(normal) // Actions never escape onto the ID-only normal stream.
 				}
 				noFrame(normal) // H4-first completion on normal must reply to ACTOR only.
-				if scenario.ownDeadline {
+				if scenario.permanent && !scenario.actionTimeout {
+					// Both peers and the control writer remain open. There is no
+					// lifetime or idle-read deadline to end this settled live owner.
+					select {
+					case err := <-finished:
+						t.Fatal("permanent runtime ended before cancellation/control EOF", err)
+					case <-time.After(80 * time.Millisecond):
+					}
+				}
+				if scenario.actionTimeout {
+					// No ACK: the action deadline must still fail closed, even
+					// with lifetime=0 and no inactivity deadline on either reader.
+				} else if scenario.cancelRun {
+					cancel()
+				} else if scenario.ownDeadline {
 					// Keep the controller writer and both server sockets open:
 					// only the worker's own bounded deadline may finish this case.
 				} else if scenario.closedPanic {
@@ -365,11 +449,14 @@ func TestRuntimeTCPActivationBarrierRoutingAndPeerLoss(t *testing.T) {
 			}
 			select {
 			case err := <-finished:
-				if scenario.ownDeadline && err != nil {
+				if (scenario.ownDeadline || scenario.cancelRun) && err != nil {
 					t.Fatal("bounded shutdown returned a fault", err)
 				}
-				if !scenario.ownDeadline && err == nil {
+				if !scenario.ownDeadline && !scenario.cancelRun && err == nil {
 					t.Fatal("peer/control loss accepted")
+				}
+				if scenario.actionTimeout && (err == nil || !strings.Contains(err.Error(), "action timeout")) {
+					t.Fatal("action deadline lost", err)
 				}
 				if (scenario.observerPanic || scenario.closedPanic) && !errors.Is(err, actorpeer.ErrObserver) {
 					t.Fatal("observer failure lost", err)

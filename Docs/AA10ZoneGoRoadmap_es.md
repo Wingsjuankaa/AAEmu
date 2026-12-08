@@ -56,6 +56,14 @@ inventario, con persistencia aislada. El Character sigue provisionado por la
 prueba: no se acredita autenticación, CSNotify completo ni Program/GameService.
 Las reservas activas o fallidas impiden desmontar el registro; no hay reparación
 automática ni liberación por WeakReference/RAM demostradas.
+El78 extrae la composición al host productivo: listeners privados, worker Go
+persistente, Registry/owner, factory y captura. El mismo recorrido Main0 pasa
+con TCP/SQL originales, cancelación de startup, Stop rechazado con una lease y
+cierre SIGTERM/exit0 tras EOF y regreso. La cola TX se acota por datos pendientes
+en vez de bytes históricos sólo en el modo persistente. Corrige la carrera entre
+el evento Go de nacimiento y su publicación World, conservando las guardas.
+Program/GameService sólo se compilaron y revisaron: su arranque completo y login,
+el modo mixto Native/Go y la comparación funcional de RAM siguen abiertos.
 El objetivo global permanece activo.
 
 La elección de Go está tomada. El ahorro todavía es una hipótesis: vendrá de compartir datos, reducir duplicaciones y representar/simular el estado con menos coste. Docker aporta distribución y límites de recursos; no reduce por sí solo la memoria de una simulación.

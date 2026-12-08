@@ -1,14 +1,18 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.NetworkInformation;
+using System.Security.Cryptography;
 using System.Text.Json;
 using AAEmu.Commons.Network;
 using AAEmu.Commons.Network.Core;
+using AAEmu.Game;
 using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.Game.Models.Game.World;
 using AAEmu.World.Core.Network;
 using AAEmu.World.Core.Relay.GoActors;
 using AAEmu.World.Core.Zone;
+using AAEmu.World.Models;
 
 static partial class Probe
 {
@@ -46,7 +50,7 @@ static partial class Probe
         internal MutationTeardownHold? PendingTeardownHold;
         internal int CleanupRejectionsRemaining, CleanupRejectionCount;
         internal readonly TaskCompletionSource<object> CleanupRejected = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal readonly GoPrivateActorDirectory Directory;
+        internal GoPrivateActorDirectory Directory;
         internal readonly Dictionary<GoZoneBackendKey, GoZoneBackendReservation> Reservations = [];
         internal readonly List<GoZoneWorldCaptureSchedule> Schedules = [];
         internal readonly List<object> Observations = [];
@@ -62,7 +66,8 @@ static partial class Probe
         internal GoZoneBackendProtocolHandler Handler = null!;
         internal Server NormalServer = null!;
         internal ActionsTcpProxy Normal = null!, Actor = null!;
-        internal RuntimeWorkerProcess Worker = null!;
+        internal HostedWorkerView Worker = null!;
+        internal GoZoneBackendHost? Host;
         bool workerDisposed;
         bool originalSchedulerStarted;
         internal GoZoneBackendOwner First = null!, Second = null!;
@@ -96,7 +101,9 @@ static partial class Probe
             }
             else World = new();
             SpatialZoneId = original?.SpatialZoneId ?? 129;
-            Directory = new(AllWorlds.Select(w => SceneEndpoint(w.Id)).ToArray(), 68000,
+            // Main0 obtains its one directory from the production host. Other
+            // modes preserve the historical composition and lifetime.
+            Directory = factoryMainWorld ? null! : new(AllWorlds.Select(w => SceneEndpoint(w.Id)).ToArray(), 68000,
                 wholeJourney ? GoActorProfile.SceneV6 : GoActorProfile.WorldActionsV5);
         }
         internal GoActorEndpoint SceneEndpoint(uint instance) => new(checked((int)SpatialZoneId), instance);
@@ -104,14 +111,17 @@ static partial class Probe
         internal async Task Open(string binary, int seconds, int expectedNpcSlots = 2)
         {
             if (expectedNpcSlots is < 1 or > 2) throw new ArgumentOutOfRangeException(nameof(expectedNpcSlots));
-            Network = new(IPAddress.Loopback, 38412, Directory, new() {
-                ActorCapacity = 2, HelloTimeout = TimeSpan.FromSeconds(5), ReceiptTimeout = TimeSpan.FromSeconds(5), ActionTimeout = TimeSpan.FromSeconds(5) });
-            Network.Start();
-            Registry = new(ZoneSession.Instance);
-            foreach (var world in AllWorlds)
-                Reservations[new(SpatialZoneId, world.Id)] = Registry.Reserve(new(SpatialZoneId, world.Id), world, SceneMapping(world.Id), a => DispatchProvisioned(world.Id, a), new(Capacity: 2, MaxRows: 8));
-            Handler = new(Registry, (_, key) => Reservations[key]);
-            NormalServer = Handler.CreateServer(IPAddress.Loopback, 38410); NormalServer.Start();
+            if (!FactoryMainWorld)
+            {
+                Network = new(IPAddress.Loopback, 38412, Directory, new() {
+                    ActorCapacity = 2, HelloTimeout = TimeSpan.FromSeconds(5), ReceiptTimeout = TimeSpan.FromSeconds(5), ActionTimeout = TimeSpan.FromSeconds(5) });
+                Network.Start();
+                Registry = new(ZoneSession.Instance);
+                foreach (var world in AllWorlds)
+                    Reservations[new(SpatialZoneId, world.Id)] = Registry.Reserve(new(SpatialZoneId, world.Id), world, SceneMapping(world.Id), a => DispatchProvisioned(world.Id, a), new(Capacity: 2, MaxRows: 8));
+                Handler = new(Registry, (_, key) => Reservations[key]);
+                NormalServer = Handler.CreateServer(IPAddress.Loopback, 38410); NormalServer.Start();
+            }
             Normal = new(38411, 38410, "normal", WholeJourney ? 16384 : 2048); Normal.Start();
             Actor = new(38413, 38412, "actor", WholeJourney ? 16384 : 2048); Actor.Start();
             var config = Path.Combine(Output, "runtime-capture.json");
@@ -120,7 +130,7 @@ static partial class Probe
                 x = Original?.LocalSpawn.X ?? -64.125f, y = Original?.LocalSpawn.Y ?? 456.5f, z = Original?.LocalSpawn.Z ?? 78.125f,
                 heading = Original?.Heading ?? 0f };
             var configuration = new { profile = "go-zone-actions-lab-v1", normal_endpoint = "127.0.0.1:38411", actor_endpoint = "127.0.0.1:38413",
-                handshake_timeout_ms = 5000, write_timeout_ms = 2000, read_timeout_ms = WholeJourney ? 180000 : 60000, birth_timeout_ms = 5000,
+                handshake_timeout_ms = 5000, write_timeout_ms = 2000, read_timeout_ms = FactoryMainWorld ? 0 : WholeJourney ? 180000 : 60000, birth_timeout_ms = 5000,
                 action_timeout_ms = 5000, max_held_bytes = 16384,
                 world_threat_facts_limits = new { max_owners = 4, max_rows_per_owner = 8, max_relations = 16 },
                 catalog = new { path = "/catalog.zgpack", sha256 = Original == null ? "62cc7387c641d78ba2676d0aadda65471494ee1b5ebedf0652738bb3ea5a8485" : "3eec314ea7ada8265fc44b37a0c2d7e662b7ff28cd8857195174305bb00147b7" },
@@ -135,8 +145,25 @@ static partial class Probe
                 Save(config, node);
             }
             else Save(config, configuration);
-            Worker = new(binary, config, Output, seconds, WholeJourney ? 16384 : 4096);
-            await BindActualOwners();
+            if (FactoryMainWorld)
+            {
+                await VerifyHostStartupControls(binary, config);
+                Worker = new(Output);
+                Host = new(HostConfig(binary, config), a => DispatchProvisioned(PrimaryRuntime, a), Worker.Observe, ObserveHostControl);
+                await Host.StartAsync(Data.First);
+                Worker.Attach(Host.Worker);
+                Registry = Host.Registry; Directory = Host.Directory; First = Host.Owner; Second = null!;
+                Owners = [First]; Reservations[Host.Plan.Key] = Host.Reservation;
+                Check(Host.IsStarted && !Host.IsStopped && Host.Plan.Mapping == SceneMapping(0) &&
+                    ReferenceEquals(First, Host.Owner) && ReferenceEquals(Host.CaptureSchedule, Start(First)),
+                    "Main0 transport, registry, owner, factory, worker and sole periodic capture belong to the production host");
+                SaveMainWorldBootstrap();
+            }
+            else
+            {
+                Worker = new(binary, config, Output, seconds, WholeJourney ? 16384 : 4096);
+                await BindActualOwners();
+            }
             if (WholeJourney)
             {
                 TaskManager.Instance.Start(); TickManager.Instance.Initialize();
@@ -150,21 +177,139 @@ static partial class Probe
             {
                 await Bind(world.Id);
             }
-            if (FactoryMainWorld)
+            if (FactoryMainWorld) SaveMainWorldBootstrap();
+        }
+        void SaveMainWorldBootstrap()
+        {
+            Check(Owners.Length == 1 && First.Ticket.Key.OwnerZoneId == 179 && First.Ticket.Mapping.RuntimeWorldId == 0 &&
+                First.Ticket.Mapping.TransformInstanceId == 0 && First.Ticket.Mapping.WorldSpawnRouteInstanceId == 0 &&
+                First.Ticket.ActorAssignment.Endpoint == SceneEndpoint(0) && First.Ticket.Key.JoinInstanceId == 0 && Second == null,
+                "factory scene binds exactly one real owner and its normal/runtime mapping is Main0");
+            Save(Path.Combine(Output, "main-world-bootstrap.json"), new { actual_world_ids = AllWorlds.Select(w => w.Id).ToArray(),
+                actual_owner_tickets = Owners.Select(o => o.Ticket).ToArray(), legacy_Context_Second = "null, not a second World or owner",
+                factory = Original!.SourceDiagnostics, indexed_world_ids = Data.Worlds.GetWorlds().Select(w => w.Id).ToArray(),
+                MainWorld_exact = ReferenceEquals(Data.Worlds.MainWorld, Data.First),
+                original_factory_manager_types = new[] { Data.First.SphereQuestManager.GetType().FullName, Data.First.SpawnManager.GetType().FullName,
+                    Data.First.GimmickManager.GetType().FullName, Data.First.SlaveManager.GetType().FullName,
+                    Data.First.MateManager.GetType().FullName, Data.First.TransferManager.GetType().FullName },
+                original_tasks_before_scheduler_start = TaskManager.Instance.GetQueueCount(),
+                composition = Host == null ? "historical Tool" : "GoZoneBackendHost production",
+                worker_run_seconds = Host == null ? (int?)null : 0,
+                worker_process_id = Host?.Worker.ProcessId,
+                host_started = Host?.IsStarted,
+                capture_schedule_owned_by_host = Host != null,
+                Tool_transcript_limits = Host == null ? null : new { events = 16384, bytes = 16 * 1024 * 1024,
+                    controls = 64, control_bytes_each = 4096, stderr = "production bounded 16KiB tail" } });
+        }
+        static GoZoneBackendHostConfig HostConfig(string binary, string config) => new() {
+            Enabled = true, WorkerExecutable = Path.GetFullPath(binary),
+            WorkerSha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(binary))).ToLowerInvariant(),
+            RuntimeConfigPath = Path.GetFullPath(config),
+            RuntimeConfigSha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(config))).ToLowerInvariant(),
+            NormalListenPort = 38410, ActorListenPort = 38412, ActorEpoch = 68000,
+            StartupTimeoutMilliseconds = 15000, StopTimeoutMilliseconds = 20000,
+            CapturePeriodMilliseconds = 50, MaxActorsPerPump = 2, CaptureTimeoutMilliseconds = 5000
+        };
+        void ObserveHostControl(object value)
+        {
+            var detached = JsonSerializer.SerializeToElement(value);
+            if (System.Text.Encoding.UTF8.GetByteCount(detached.GetRawText()) > 4096)
+                throw new IOException("host control observation byte budget");
+            lock (Controls)
             {
-                Check(Owners.Length == 1 && First.Ticket.Key.OwnerZoneId == 179 && First.Ticket.Mapping.RuntimeWorldId == 0 &&
-                    First.Ticket.Mapping.TransformInstanceId == 0 && First.Ticket.Mapping.WorldSpawnRouteInstanceId == 0 &&
-                    First.Ticket.ActorAssignment.Endpoint == SceneEndpoint(0) && First.Ticket.Key.JoinInstanceId == 0 && Second == null,
-                    "factory scene binds exactly one real owner and its normal/runtime mapping is Main0");
-                Save(Path.Combine(Output, "main-world-bootstrap.json"), new { actual_world_ids = AllWorlds.Select(w => w.Id).ToArray(),
-                    actual_owner_tickets = Owners.Select(o => o.Ticket).ToArray(), legacy_Context_Second = "null, not a second World or owner",
-                    factory = Original!.SourceDiagnostics, indexed_world_ids = Data.Worlds.GetWorlds().Select(w => w.Id).ToArray(),
-                    MainWorld_exact = ReferenceEquals(Data.Worlds.MainWorld, Data.First),
-                    original_factory_manager_types = new[] { Data.First.SphereQuestManager.GetType().FullName, Data.First.SpawnManager.GetType().FullName,
-                        Data.First.GimmickManager.GetType().FullName, Data.First.SlaveManager.GetType().FullName,
-                        Data.First.MateManager.GetType().FullName, Data.First.TransferManager.GetType().FullName },
-                    original_tasks_before_scheduler_start = TaskManager.Instance.GetQueueCount() });
+                if (Controls.Count >= 64) throw new IOException("host control observation count budget");
+                Controls.Add(detached);
             }
+        }
+        static int[] HostListenerPorts() => IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners()
+            .Where(e => (e.Port is 38410 or 38412) && IPAddress.IsLoopback(e.Address))
+            .Select(e => e.Port).Order().ToArray();
+        async Task VerifyHostStartupControls(string binary, string config)
+        {
+            var priorPlayerFactory = WorldIntegration.PreparePlayerBackendSession;
+            var priorNpcFactory = WorldIntegration.OnZoneNpcSpawn;
+            var evidence = new List<object>();
+            Exception? primary = null;
+            try
+            {
+                Check(HostListenerPorts().Length == 0 && ZoneSession.Instance.GetJoinedByZoneInstance(SpatialZoneId, 0) == null,
+                    "host controls start before any backend listeners, peer or Unit");
+                Check(await World.Read(() => !Data.First.GetAllUnits().Any()), "host startup controls precede all World actors");
+                var invalid = HostConfig(binary, config); invalid.WorkerSha256 = new string('0', 64);
+                await using (var bad = new GoZoneBackendHost(invalid))
+                {
+                    Host = bad; // Retain ownership if a failed control cannot join its resources.
+                    var rejected = false;
+                    try { await bad.StartAsync(Data.First); }
+                    catch (InvalidOperationException error) when (error.Message == "Go host file SHA256 does not match its declared input")
+                    { rejected = true; }
+                    Check(rejected && !bad.IsStarted && bad.IsStopped && bad.Registry == null && bad.Directory == null && bad.Worker == null &&
+                        HostListenerPorts().Length == 0 && ReferenceEquals(WorldIntegration.PreparePlayerBackendSession, priorPlayerFactory) &&
+                        ReferenceEquals(WorldIntegration.OnZoneNpcSpawn, priorNpcFactory),
+                        "bad SHA rejects before backend resources or factory installation");
+                    evidence.Add(new { control = "bad-worker-SHA", rejected, started = bad.IsStarted, stopped = bad.IsStopped,
+                        process_created = bad.Worker != null, registry_created = bad.Registry != null,
+                        listener_ports = HostListenerPorts(), player_factory_preserved = true, npc_factory_preserved = true });
+                }
+                Host = null;
+                var cancelOutput = Path.Combine(Output, "host-startup-cancel");
+                var view = new HostedWorkerView(cancelOutput);
+                var cancelled = new GoZoneBackendHost(HostConfig(binary, config),
+                    a => DispatchProvisioned(PrimaryRuntime, a), view.Observe);
+                Host = cancelled; Worker = view;
+                using var cancellation = new CancellationTokenSource();
+                var held = Actor.Arm("go_to_world", GoActorProtocolWire.HelloOpcode, SceneEndpoint(0));
+                var starting = cancelled.StartAsync(Data.First, cancellation.Token);
+                Exception? controlFailure = null;
+                try
+                {
+                    await Until(() => cancelled.Worker?.ProcessId is > 0 && held.IsCompletedSuccessfully,
+                        "real startup process reaches the held exact H6 Hello before cancellation");
+                    view.Attach(cancelled.Worker);
+                    var pid = cancelled.Worker.ProcessId;
+                    Check(!starting.IsCompleted && !cancelled.IsStarted && !cancelled.Worker.Completion.IsCompleted &&
+                        !view.Events.Any(e => e.GetProperty("kind").GetString() == "owner_activated"),
+                        "held actual handshake never publishes host startup success");
+                    cancellation.Cancel();
+                    var observedCancellation = false;
+                    try { await starting.WaitAsync(TimeSpan.FromSeconds(25)); }
+                    catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { observedCancellation = true; }
+                    await cancelled.Worker.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+                    Check(observedCancellation && !cancelled.IsStarted && cancelled.IsStopped && cancelled.Worker.HasExited &&
+                        cancelled.Worker.ExitCode == 0 && !cancelled.Registry.IsKeyFenced(new(SpatialZoneId, 0)) &&
+                        !cancelled.Registry.IsRuntimeScopeFenced(SpatialZoneId, 0) && cancelled.Directory.Summary.ReadyPeers == 0 &&
+                        cancelled.Directory.Summary.LiveActors == 0 && HostListenerPorts().Length == 0 &&
+                        ZoneSession.Instance.GetJoinedByZoneInstance(SpatialZoneId, 0) == null &&
+                        ReferenceEquals(WorldIntegration.PreparePlayerBackendSession, priorPlayerFactory) &&
+                        ReferenceEquals(WorldIntegration.OnZoneNpcSpawn, priorNpcFactory),
+                        "cancelled real startup joins process/readers and removes listeners, fences and factory ownership");
+                    Check(await World.Read(() => !Data.First.GetAllUnits().Any()), "cancelled host startup creates no World actors");
+                    evidence.Add(new { control = "cancel-real-held-H6-start", pid, held_frame_barrier = true,
+                        cancellation_observed = observedCancellation, started = cancelled.IsStarted, stopped = cancelled.IsStopped,
+                        worker_completion_joined = cancelled.Worker.Completion.IsCompletedSuccessfully,
+                        cancelled.Worker.ExitCode, listener_ports = HostListenerPorts(),
+                        registry_fence = cancelled.Registry.IsRuntimeScopeFenced(SpatialZoneId, 0),
+                        directory = cancelled.Directory.Summary, player_factory_preserved = true, npc_factory_preserved = true,
+                        no_ready_published = !view.Events.Any(e => e.GetProperty("kind").GetString() == "owner_activated") });
+                }
+                catch (Exception error) { controlFailure = error; throw; }
+                finally
+                {
+                    cancellation.Cancel(); Actor.Release();
+                    var cleanupErrors = new List<Exception>();
+                    try { await starting; } catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+                    catch (Exception error) { if (!ReferenceEquals(error, controlFailure)) cleanupErrors.Add(error); }
+                    try { await cancelled.DisposeAsync(); } catch (Exception error) { cleanupErrors.Add(error); }
+                    try { if (cancelled.Worker != null) view.Attach(cancelled.Worker); await view.DisposeAsync(); }
+                    catch (Exception error) { cleanupErrors.Add(error); }
+                    if (cleanupErrors.Count == 0 && cancelled.IsStopped) { Host = null; Worker = null!; }
+                    if (cleanupErrors.Count != 0)
+                        throw new AggregateException("host startup control cleanup failed", controlFailure == null ? cleanupErrors : cleanupErrors.Prepend(controlFailure));
+                }
+            }
+            catch (Exception error) { primary = error; throw; }
+            finally { Save(Path.Combine(Output, "host-startup-controls.json"), new { evidence, primary_error = primary?.ToString(),
+                same_Main0_before_actors = true, manual_Control_EOF_or_process_Kill = false }); }
         }
         internal async Task<GoZoneBackendOwner> Bind(uint instance)
         {
@@ -191,6 +336,7 @@ static partial class Probe
         }
         internal async Task RestartWorker(string binary)
         {
+            if (Host != null) throw new InvalidOperationException("Main0 worker lifecycle belongs to its host");
             await Worker.DisposeAsync(); // Preserve first JSONL before replacing the process reference.
             workerDisposed = true;
             await Until(() => AllWorlds.All(w => ZoneSession.Instance.GetJoinedByZoneInstance(SpatialZoneId, w.Id) == null),
@@ -202,7 +348,11 @@ static partial class Probe
             workerDisposed = false;
             await BindActualOwners();
         }
-        internal Task Control(object value) { Controls.Add(value); return Worker.Control(value); }
+        internal Task Control(object value)
+        {
+            if (Host != null) throw new InvalidOperationException("Main0 controls belong to its host");
+            Controls.Add(value); return Worker.Control(value);
+        }
         static string? OriginalGoClosureMethod(Action provisioned, string method = "ExecuteActionAsync")
         {
             // The productive reservation wraps the original closure in its own
@@ -250,6 +400,19 @@ static partial class Probe
         }
         internal async Task<Birth> Spawn(GoZoneBackendOwner owner, int slot, int occurrence)
         {
+            if (Host != null)
+            {
+                Check(ReferenceEquals(owner, Host.Owner) && slot == 0 && occurrence == 1,
+                    "host requests only the accepted initial original NPC slot");
+                var born = await Host.RequestInitialNpcAsync(slot);
+                return await World.Read(() => {
+                    Check(owner.TryGetNpc(born.ObjId, out var npc, out var life) && life == born.Life &&
+                        ReferenceEquals(npc.ParentWorld, Data.First) && ReferenceEquals(Data.First.GetUnit(born.ObjId), npc) &&
+                        npc.Transform.InstanceId == 0 && life.Assignment == owner.Ticket.ActorAssignment,
+                        "productive host birth, full life, actor reference and original Main0 factory/index identify one NPC");
+                    return new Birth(born.ObjId, born.Life, born.ActorRef);
+                });
+            }
             var raw = JsonSerializer.SerializeToElement(owner.Ticket.Activation);
             var command = raw.EnumerateObject().ToDictionary(p => p.Name, p => (object?)p.Value.Clone());
             command["command"] = "request_birth"; command["slot"] = slot; await Control(command);
@@ -264,7 +427,18 @@ static partial class Probe
             });
         }
         internal GoZoneWorldCaptureSchedule Start(GoZoneBackendOwner owner, GoZoneWorldCaptureOptions? options = null, TimeProvider? time = null)
-        { var schedule = owner.StartCaptureSchedule(owner.Ticket, options ?? Options, time); Schedules.Add(schedule); return schedule; }
+        {
+            if (Host != null)
+            {
+                if (!ReferenceEquals(owner, Host.Owner) || time != null ||
+                    (options != null && options != new GoZoneWorldCaptureOptions(TimeSpan.FromMilliseconds(50), 2, TimeSpan.FromSeconds(5))))
+                    throw new InvalidOperationException("Main0 uses only its productive host capture schedule");
+                var current = Host.CaptureSchedule;
+                if (!Schedules.Contains(current)) Schedules.Add(current);
+                return current;
+            }
+            var schedule = owner.StartCaptureSchedule(owner.Ticket, options ?? Options, time); Schedules.Add(schedule); return schedule;
+        }
         internal int ObservationCount(uint instance) => Actor.Frames.Count(f => f.Opcode == GoActorObservationProtocolWire.ObservationOpcode &&
             f.Direction == "world_to_go" && f.ObservedInstanceId == instance);
         internal async Task Record(string phase)
@@ -300,6 +474,7 @@ static partial class Probe
         }
         internal async Task Finish(int exit)
         {
+            if (Host != null) await Host.StopAsync();
             await Worker.WaitForExit(exit, 20);
             await Until(() => Owners.All(o => o.Summary.Closed), "all actual owners terminal after current peer close");
             foreach (var owner in Owners) await owner.DrainAsync();
@@ -310,13 +485,21 @@ static partial class Probe
             var failures = new List<Exception>();
             DispatchRelease?.TrySetResult(true);
             Normal?.Release(); Actor?.Release();
-            foreach (var s in Schedules) s.Stop();
-            foreach (var owner in Owners)
-                try { owner.Revoke("capture fixture cleanup"); } catch (Exception e) { failures.Add(e); }
-            foreach (var s in Schedules) try { await s.DisposeAsync(); } catch (Exception e) { if (!ExpectedFaults.Contains(s)) failures.Add(e); }
             var allOwnerDrainsSucceeded = true;
-            foreach (var owner in Owners)
-                try { await owner.DrainAsync(); } catch (Exception e) { allOwnerDrainsSucceeded = false; failures.Add(e); }
+            if (Host != null)
+            {
+                try { await Host.StopAsync(); }
+                catch (Exception e) { allOwnerDrainsSucceeded = false; failures.Add(e); }
+            }
+            else
+            {
+                foreach (var s in Schedules) s.Stop();
+                foreach (var owner in Owners)
+                    try { owner.Revoke("capture fixture cleanup"); } catch (Exception e) { failures.Add(e); }
+                foreach (var s in Schedules) try { await s.DisposeAsync(); } catch (Exception e) { if (!ExpectedFaults.Contains(s)) failures.Add(e); }
+                foreach (var owner in Owners)
+                    try { await owner.DrainAsync(); } catch (Exception e) { allOwnerDrainsSucceeded = false; failures.Add(e); }
+            }
             var ownersAfterDrain = Owners.Select(o => o.Summary).ToArray();
             // Summary.Error also contains the normal Revoke reason. The actual
             // cleanup barrier is successful Drain plus terminal Closed.
@@ -339,6 +522,7 @@ static partial class Probe
                     actual_owners = Owners.Select(o => o.Summary).ToArray(), original_tasks_after_StopAsync = TaskManager.Instance.GetQueueCount(),
                     all_owner_drains_succeeded = allOwnerDrainsSucceeded, owners_after_drain = ownersAfterDrain,
                     active_Player_session_leases = activePlayerSessionLeases,
+                    host_stopped = Host?.IsStopped, worker_completion_joined = Host?.Worker?.Completion.IsCompletedSuccessfully,
                     World_dispose_admitted = mayDisposeFactoryWorld, World_retained_for_owner_cleanup_failure = !mayDisposeFactoryWorld,
                     indexed_world_ids_after_Dispose = Data.Worlds.GetWorlds().Select(w => w.Id).ToArray(),
                     Dispose_removes_WorldManager_index_claimed = false, respawn_Join_API_claimed = false,
@@ -346,8 +530,16 @@ static partial class Probe
             Save(Path.Combine(Output, "world-observations.json"), Observations); Save(Path.Combine(Output, "controls.json"), Controls);
             if (Actor != null) Save(Path.Combine(Output, "actor-frames.json"), Actor.Frames);
             if (Normal != null) Save(Path.Combine(Output, "normal-frames.json"), Normal.Frames);
-            try { if (Worker != null && !workerDisposed) await Worker.DisposeAsync(); } catch (Exception e) { failures.Add(e); }
-            try { if (Registry != null) await Registry.DisposeAsync(); } catch (Exception e) { failures.Add(e); }
+            try
+            {
+                if (Worker != null && !workerDisposed)
+                {
+                    if (Host?.Worker != null) Worker.Attach(Host.Worker);
+                    await Worker.DisposeAsync();
+                }
+            }
+            catch (Exception e) { failures.Add(e); }
+            try { if (Host == null && Registry != null) await Registry.DisposeAsync(); } catch (Exception e) { failures.Add(e); }
             try { NormalServer?.Stop(); } catch (Exception e) { failures.Add(e); }
             try { Network?.Stop(); } catch (Exception e) { failures.Add(e); }
             try { if (Normal != null) await Normal.DisposeAsync(); } catch (Exception e) { failures.Add(e); }

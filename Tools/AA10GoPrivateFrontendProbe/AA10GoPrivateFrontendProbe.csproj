@@ -6,7 +6,6 @@
   <ItemGroup>
     <Compile Remove="ManagedFixtures/**/*.cs" />
     <ProjectReference Include="../../AAEmu.Commons/AAEmu.Commons.csproj" />
-    <Compile Include="../../AAEmu.WorldServer/AAEmu.World/Core/Relay/GoActors/*.cs" Link="Production/%(Filename)%(Extension)" />
-    <Compile Include="../../AAEmu.WorldServer/AAEmu.World/Core/Network/GoPrivateActor*.cs" Link="Production/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../AAEmu.WorldServer/AAEmu.World/AAEmu.World.csproj" />
   </ItemGroup>
 </Project>

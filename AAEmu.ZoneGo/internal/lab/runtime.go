@@ -97,8 +97,8 @@ func ConnectZoneRuntimes(ctx context.Context, path string, runFor time.Duration,
 		return errors.New("Zone runtime requires its trusted control pipe")
 	}
 	defer control.Close()
-	if ctx == nil || runFor < time.Second || runFor > time.Hour {
-		return errors.New("Zone runtime duration must be 1 second..1 hour")
+	if ctx == nil || (runFor != 0 && runFor < time.Second) || runFor > time.Hour {
+		return errors.New("Zone runtime duration must be 0 (until cancellation) or 1 second..1 hour")
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -137,7 +137,13 @@ func ConnectZoneRuntimes(ctx context.Context, path string, runFor time.Duration,
 			}
 		}
 	}
-	runCtx, cancel := context.WithTimeout(ctx, runFor)
+	var runCtx context.Context
+	var cancel context.CancelFunc
+	if runFor == 0 {
+		runCtx, cancel = context.WithCancel(ctx)
+	} else {
+		runCtx, cancel = context.WithTimeout(ctx, runFor)
+	}
 	defer cancel()
 	commands := make(map[[2]uint32]chan RuntimeControl, len(c.Zones))
 	for _, z := range c.Zones {
@@ -260,6 +266,11 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 		}
 	}()
 	timeout := func(ms int) time.Time {
+		// Only post-handshake inactivity reads may be unbounded. Context
+		// cancellation still closes both sockets and joins their readers.
+		if ms == 0 {
+			return time.Time{}
+		}
 		end := time.Now().Add(time.Duration(ms) * time.Millisecond)
 		if deadline, ok := ctx.Deadline(); ok && deadline.Before(end) {
 			end = deadline

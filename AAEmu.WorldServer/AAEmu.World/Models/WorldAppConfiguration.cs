@@ -2,6 +2,7 @@ namespace AAEmu.World.Models;
 
 public class WorldAppConfiguration
 {
+    public GoZoneBackendHostConfig GoZones { get; set; } = new();
     public ZoneNetworkConfig ZoneNetwork { get; set; } = new();
     /// <summary>Legacy stub — unused when Game CS/SC is hosted in-process.</summary>
     public ClientNetworkConfig ClientNetwork { get; set; } = new() { Enabled = false };

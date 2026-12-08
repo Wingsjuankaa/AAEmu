@@ -24,7 +24,7 @@
         "run": "world-capture-schedule-probe/run-20261207T221535834018Z",
         "behavior": "Original NPC detect/chase through configured real static source, original World Basic2, observed HP1000 to0, exact Player replica retirement, return within2m and cleanup.",
         "limits": "Configured original static source only; no complete native AI/global physics, production relays, death loot/quest gates or equivalent functional RAM acceptance.",
-        "next_essential_risk": "Actual opt-in Program/bootstrap, backend worker lifetime and complete Character admission, using current Linux container/registry/configuration/runner. Preserve exact lease/life through stop and logout. No new preparatory phase or harness.",
+        "next_essential_risk": "Execute complete opt-in Program/GameService bootstrap and full Character admission with existing Linux containers and components; no new harness. Preserve accepted exact life/authority/SQL/stop; mixed Native ingress pre-index fence and functional RAM parity remain unaccepted.",
         "routing_increment70": {
           "run": "world-capture-schedule-probe/run-20261207T230839348756Z",
           "SDK_checks": 404,
@@ -75,6 +75,21 @@
           "SDK_checks": 1378,
           "behavior": "Actual GameNetwork/Commons.Session TCP, original OnConnect/Receive/Disconnect, exact prepared/admitted player lease, real EOF joins replica retirement before original logout/Delete/Save. Original SQL persists Character29abilities7containers/account login timestamp. Full NPC World-damage1070to0 and return1.9775m, token/table/both indices removed and lease1to0 before final World/owner closure.",
           "scope": "Preauthenticated Character/token fixture; no login/RSA, complete CSNotify/Leave/GameService/Program flow or general writer/native/RAM parity. Client sender thread not server callback identity. Container caches may retain Character; no WeakReference acceptance. Canonical cleanup automatic repair not implemented."
+        },
+        "production_backend_host_increment78": {
+          "run": "world-capture-schedule-probe/run-20261208T120843021624Z",
+          "SDK_scene_checks": 1337,
+          "frontend_checks": 11596,
+          "Go_tests": 240,
+          "Go_inputs": 349,
+          "behavior": "Production host owns private transports/registry/worker/player factory/capture; original Main0 TCP/SQL journey, exact post-ACK World birth publication, startup cancellation and live-lease rejection, EOF/return and joined SIGTERM exit0.",
+          "persistent_queue_payload_limit_bytes": 1048576,
+          "per_internal_buffer_limit_bytes": 524288,
+          "pending_buffer_snapshots_atomic": false,
+          "RSS_bound_claimed": false,
+          "Program_GameService_executed": false,
+          "full_goal_complete": false,
+          "functional_RAM_saving_measured": false
         }
       }
     },
@@ -528,7 +543,7 @@
       ]
     }
   ],
-  "updated": "2026-12-07",
+  "updated": "2026-12-08",
   "current_evidence": {
     "progress": "PROGRESS.md",
     "accepted_increment": 77,
@@ -1264,6 +1279,21 @@
         "functional_RAM_saving_measured": false,
         "full_goal_complete": false
       }
+    },
+    "production_backend_host_increment78": {
+      "run": "world-capture-schedule-probe/run-20261208T120843021624Z",
+      "SDK_scene_checks": 1337,
+      "frontend_checks": 11596,
+      "Go_tests": 240,
+      "Go_inputs": 349,
+      "behavior": "Production host owns private transports/registry/worker/player factory/capture; original Main0 TCP/SQL journey, exact post-ACK World birth publication, startup cancellation and live-lease rejection, EOF/return and joined SIGTERM exit0.",
+      "persistent_queue_payload_limit_bytes": 1048576,
+      "per_internal_buffer_limit_bytes": 524288,
+      "pending_buffer_snapshots_atomic": false,
+      "RSS_bound_claimed": false,
+      "Program_GameService_executed": false,
+      "full_goal_complete": false,
+      "functional_RAM_saving_measured": false
     }
   }
 }

@@ -12,6 +12,11 @@ public sealed record GoPrivateActorOptions
     public int MaxConnections { get; init; } = 4;
     public int ActorCapacity { get; init; } = 32;
     public int LifetimeSendBytes { get; init; } = 1024 * 1024;
+    // Explicit host opt-in. NetCoreServer has separate main/flush buffers;
+    // its atomic limit covers main only, so cap each at half the queue budget.
+    public bool PersistentSendQueue { get; init; }
+    public const int PersistentBufferLimit = 512 * 1024;
+    public const int PersistentPendingLimit = 2 * PersistentBufferLimit;
     public TimeSpan HelloTimeout { get; init; } = TimeSpan.FromSeconds(5);
     public TimeSpan ReceiptTimeout { get; init; } = TimeSpan.FromSeconds(5);
     public TimeSpan DeadlinePoll { get; init; } = TimeSpan.FromMilliseconds(50);
@@ -48,6 +53,8 @@ public sealed partial class GoPrivateActorFrontend : BaseProtocolHandler, IDispo
     internal GoPrivateActorFrontend(GoPrivateActorDirectory directory, GoPrivateActorOptions options, Func<ISession, byte[], bool>? sendSeam)
     {
         ArgumentNullException.ThrowIfNull(directory); options.Validate();
+        if (options.PersistentSendQueue && sendSeam != null)
+            throw new ArgumentException("Persistent TX requires a real Session, without a send seam", nameof(sendSeam));
         if (GoActorProfiles.Actions(directory.Profile) ? options.ActionTimeout < TimeSpan.FromMilliseconds(1) || options.ActionTimeout > TimeSpan.FromHours(1) : options.ActionTimeout != TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(options.ActionTimeout), "H5 requires bounded ActionTimeout; other profiles require zero");
         _directory = directory; _options = options; _sendSeam = sendSeam;
@@ -70,7 +77,9 @@ public sealed partial class GoPrivateActorFrontend : BaseProtocolHandler, IDispo
         {
             if (!_stopped && session is Session) _transportKnown.Add(session);
             if (_owners.TryGetValue(session, out duplicate)) { }
-            else if (!_stopped && _owners.Count < _options.MaxConnections && _serial < GoActorProtocolWire.MaxSequence && (session is Session || _sendSeam != null))
+            else if (!_stopped && _owners.Count < _options.MaxConnections && _serial < GoActorProtocolWire.MaxSequence &&
+                (session is Session || _sendSeam != null) &&
+                (!_options.PersistentSendQueue || session is Session { Socket: not null }))
             {
                 owner = new Owner(this, session, ++_serial); _owners.Add(session, owner);
             }
@@ -192,7 +201,13 @@ public sealed partial class GoPrivateActorFrontend : BaseProtocolHandler, IDispo
             public readonly TaskCompletionSource<GoPrivateActorCompletion> Waiter = new(TaskCreationOptions.RunContinuationsAsynchronously);
             public GoPrivateActorOperation Operation => new(Context, Waiter.Task);
         }
-        public Owner(GoPrivateActorFrontend frontend, ISession session, ulong serial) { _front = frontend; _session = session; _serial = serial; InitializeDirect(); }
+        public Owner(GoPrivateActorFrontend frontend, ISession session, ulong serial)
+        {
+            _front = frontend; _session = session; _serial = serial;
+            if (frontend._options.PersistentSendQueue)
+                ((Session)session).OptionSendBufferLimit = GoPrivateActorOptions.PersistentBufferLimit;
+            InitializeDirect();
+        }
         public int PendingCount { get { lock (_gate) return _pending.Count + (_directPending == null ? 0 : 1) + (_factsPending == null ? 0 : 1) + (_observationPending == null ? 0 : 1) + (_actionPending == null ? 0 : 1); } }
         public int FrameBufferBytes { get { lock (_gate) return _frame.Length; } }
         private T Run<T>(Func<List<Action>, T> work)
@@ -455,8 +470,31 @@ public sealed partial class GoPrivateActorFrontend : BaseProtocolHandler, IDispo
         }
         public void SendBatch(byte[] batch)
         {
-            if (_closed || batch.Length > _front._options.LifetimeSendBytes - _sent) throw new IOException("private lifetime TX budget/closed");
-            _sent += batch.Length;
+            if (_front._options.PersistentSendQueue)
+            {
+                if (_closed || _front._sendSeam != null || _session is not Session session ||
+                    session.OptionSendBufferLimit != GoPrivateActorOptions.PersistentBufferLimit ||
+                    batch.Length > GoPrivateActorOptions.PersistentBufferLimit)
+                    throw new IOException("private persistent TX buffer budget/closed");
+                // These are separate, non-atomic snapshots; conservative refusal
+                // is permitted. They are NOT the proof of the hard queue bound.
+                // NetCoreServer.SendAsync checks main+batch under _sendLock;
+                // flush only receives a bounded main buffer under that same
+                // lock. Hence main/flush each <=512KiB, combined logical queued
+                // bytes <=1MiB, irrespective of lifetime traffic. This excludes
+                // socket/kernel buffers, batch callers and total process RSS.
+                var pending = session.BytesPending;
+                var sending = session.BytesSending;
+                const long limit = GoPrivateActorOptions.PersistentPendingLimit;
+                if (pending < 0 || sending < 0 || pending > limit || sending > limit - pending ||
+                    batch.Length > limit - pending - sending)
+                    throw new IOException("private persistent TX pending queue budget");
+            }
+            else
+            {
+                if (_closed || batch.Length > _front._options.LifetimeSendBytes - _sent) throw new IOException("private lifetime TX budget/closed");
+                _sent += batch.Length;
+            }
             var sent = _front._sendSeam != null ? _front._sendSeam(_session, batch) : ((Session)_session).SendAsync(batch);
             if (!sent) throw new IOException("Session.SendAsync returned false");
         }

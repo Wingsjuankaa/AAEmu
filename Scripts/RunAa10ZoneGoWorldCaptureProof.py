@@ -192,6 +192,15 @@ def main():
     own = sorted(p.relative_to(REPO).as_posix() for p in tool_directory.iterdir()
                  if p.is_file() and p.suffix.lower() in ('.cs', '.csproj', '.config'))
     assert 'Tools/AA10GoWorldCaptureScheduleProbe/Program.cs' in own
+    # Reuse the existing real-TCP frontend probe for the persistent host's TX
+    # regression. Compile it against these same production project inputs.
+    frontend_inputs = []
+    if args.mode == 'guard-main-world':
+        frontend_inputs = ['Tools/AA10GoPrivateFrontendProbe/' + name for name in (
+            'Program.cs', 'AA10GoPrivateFrontendProbe.csproj', 'NuGet.Config')]
+        frontend_inputs.append('AAEmu.ZoneGo/internal/wire/testdata/player-fixtures.json')
+        own += frontend_inputs
+        own.sort()
     frozen = {p: H(repo_path(p).read_bytes()) for p in [*own, *overlays, *declared_dependencies, *LINKS]}
     linked_compiled = {}
     linked_base_hashes = {}
@@ -269,7 +278,7 @@ def main():
         (run / f'additional-csharp-freeze-{i}.json').write_bytes(raw)
     # Preserve only the small owned Tool sources, not a repository/runtime copy.
     for p in own:
-        target = run / 'owned-tool-sources' / Path(p).name
+        target = run / ('frontend-regression-sources' if p in frontend_inputs else 'owned-tool-sources') / Path(p).name
         target.parent.mkdir(exist_ok=True)
         target.write_bytes(files[p])
     for p in linked_overlays:
@@ -361,7 +370,9 @@ def main():
         manifest['actual_factory_Main0_scene'] = True
         manifest['planned_World_count'] = 1
         manifest['planned_owner_count'] = 1
+        manifest['planned_backend_composition'] = 'GoZoneBackendHost owns process, private listeners, registry, player factory and periodic capture; Program/GameService compile only'
     manifest['selected_mode'] = args.mode
+    manifest['frontend_regression_source_hashes'] = {p: frozen[p] for p in frontend_inputs}
     manifest['method_source_path'] = str(Path(__file__).resolve())
     save(run / 'source-manifest.json', manifest)
     shell = '''set -eu
@@ -399,6 +410,12 @@ done
   dotnet /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll /zoneworker "/out/$mode" "$mode" /guard-content /guard-assets /guard-route.json
 done
 '''
+    if args.mode == 'guard-main-world':
+        frontend = '''dotnet build Tools/AA10GoPrivateFrontendProbe/AA10GoPrivateFrontendProbe.csproj -c Release -o /tmp/probe --configfile Tools/AA10GoPrivateFrontendProbe/NuGet.Config -p:UseSharedCompilation=false -p:NuGetAudit=false -p:RestoreSources=/nuget -maxcpucount:2 --disable-build-servers
+dotnet /tmp/probe/AA10GoPrivateFrontendProbe.dll /src/AAEmu.ZoneGo/internal/wire/testdata/player-fixtures.json > /out/frontend-regression.log 2>&1
+cat /out/frontend-regression.log
+'''
+        shell = shell.replace('test ! -e /src/Data\n', frontend + 'test ! -e /src/Data\n', 1)
     (run / 'run.sh').write_text(shell, encoding='utf-8', newline='\n')
     command = ['docker', 'run', '--rm', '-i', '--pull', 'never', '--network', 'none', '--read-only',
         '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--cpus', '2', '--memory', '3g', '--pids-limit', '256', '--ulimit', 'core=0',
@@ -533,8 +550,8 @@ done
     if args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world'):
         go_stable = go_stable and not go_current_differences_after
     foreign_stable = all(H(repo_path(p).read_bytes()) == s for p, s in foreign_before.items())
-    same_tool_set = own == sorted(p.relative_to(REPO).as_posix() for p in tool_directory.iterdir()
-        if p.is_file() and p.suffix.lower() in ('.cs', '.csproj', '.config'))
+    same_tool_set = own == sorted([*(p.relative_to(REPO).as_posix() for p in tool_directory.iterdir()
+        if p.is_file() and p.suffix.lower() in ('.cs', '.csproj', '.config')), *frontend_inputs])
     proof = dict(passed=result.returncode == 0 and source_stable and go_stable and foreign_stable and same_tool_set and private_stable and method_stable and freeze_stable,
         exit_code=result.returncode, seconds=time.monotonic() - tick, run_relative=run.name, base=BASE,
         source_hashes={p: frozen[p] for p in own}, dependency_hashes=overlays, explicit_linked_overlay_hashes=linked_overlays,
@@ -580,6 +597,12 @@ done
         bootstrap = read(bootstrap_path) if bootstrap_path.is_file() else None
         proof['actual_World_count'] = len(bootstrap['actual_world_ids']) if bootstrap else None
         proof['actual_owner_count'] = len(bootstrap['actual_owner_tickets']) if bootstrap else None
+        host_stop_path = run / 'guard-main-world' / 'host-stop.json'
+        host_start_path = run / 'guard-main-world' / 'host-startup-controls.json'
+        proof['backend_host_startup_controls_executed'] = host_start_path.is_file()
+        proof['backend_host_stop_evidence_present'] = host_stop_path.is_file()
+        proof['backend_host_started'] = bool(bootstrap and bootstrap.get('host_started'))
+        proof['Program_GameService_startup_executed'] = False
     save(run / 'proof.json', proof)
     if proof['passed']:
         save(OUT / ((args.mode + '-proof-latest.json') if args.mode else ('supplement-proof-latest.json' if args.supplement else 'proof-latest.json')), proof)

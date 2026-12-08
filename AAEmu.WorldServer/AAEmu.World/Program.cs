@@ -17,6 +17,7 @@ using AAEmu.Game.Models.Game.Skills;
 using AAEmu.World.Core.Network;
 using AAEmu.World.Core.Packets.Wz;
 using AAEmu.World.Core.Relay;
+using AAEmu.World.Core.Relay.GoActors;
 using AAEmu.World.Core.Zone;
 using AAEmu.World.Core.ZoneHost;
 using AAEmu.World.Models;
@@ -65,7 +66,38 @@ public static class Program
             Environment.SetEnvironmentVariable("AAEMU_ZONE_GAME_DATA_ROOT", appConfig.ZoneGameDataRoot);
         }
 
-        ZoneNetwork.Instance.Start(appConfig.ZoneNetwork);
+        GoZoneBackendHost? goHost = null;
+        Action? prepareGo = null;
+        Func<AAEmu.Game.Models.Game.World.WorldInstance, CancellationToken, Task>? startGo = null;
+        Func<CancellationToken, Task>? stopGo = null;
+        if (appConfig.GoZones.Enabled)
+        {
+            if (appConfig.GameBridge.Enabled || appConfig.ZoneHost.Enabled)
+                throw new InvalidOperationException("The explicit Go host cannot start with Native bridge or automatic ZoneHost orchestration");
+            appConfig.GoZones.ReadPlan(); // Exact files/limits before any listener is opened.
+            if (WorldIntegration.PrepareWorldBackends != null ||
+                WorldIntegration.StartWorldBackendsBeforeGameListenersAsync != null ||
+                WorldIntegration.StopWorldBackendsAfterGameSessionsAsync != null)
+                throw new InvalidOperationException("Another World backend owns the application lifecycle");
+            goHost = new GoZoneBackendHost(appConfig.GoZones);
+            prepareGo = () => AAEmu.Game.Models.AppConfiguration.Instance.World.SerializeMainWorldMutations = true;
+            startGo = async (main, cancellation) =>
+            {
+                await goHost.StartAsync(main, cancellation);
+                await goHost.RequestInitialNpcAsync(0, cancellation);
+                // This accepted cohort is exclusively Go. The legacy Native
+                // index can replace a peer before its late reservation check;
+                // mixed-backend admission needs a separate pre-index fence.
+            };
+            stopGo = async cancellation =>
+            {
+                await goHost.StopAsync(cancellation);
+            };
+            WorldIntegration.PrepareWorldBackends = prepareGo;
+            WorldIntegration.StartWorldBackendsBeforeGameListenersAsync = startGo;
+            WorldIntegration.StopWorldBackendsAfterGameSessionsAsync = stopGo;
+        }
+        else ZoneNetwork.Instance.Start(appConfig.ZoneNetwork);
         if (appConfig.GameBridge.Enabled)
             GameBridgeNetwork.Instance.Start(appConfig.GameBridge);
 
@@ -1564,6 +1596,22 @@ public static class Program
         }
         finally
         {
+            Exception? goStopFailure = null;
+            if (goHost != null)
+            {
+                try
+                {
+                    await goHost.StopAsync(CancellationToken.None);
+                    if (ReferenceEquals(WorldIntegration.PrepareWorldBackends, prepareGo)) WorldIntegration.PrepareWorldBackends = null;
+                    if (ReferenceEquals(WorldIntegration.StartWorldBackendsBeforeGameListenersAsync, startGo)) WorldIntegration.StartWorldBackendsBeforeGameListenersAsync = null;
+                    if (ReferenceEquals(WorldIntegration.StopWorldBackendsAfterGameSessionsAsync, stopGo)) WorldIntegration.StopWorldBackendsAfterGameSessionsAsync = null;
+                }
+                catch (Exception error)
+                {
+                    goStopFailure = error;
+                    Logger.Error(error, "Go backend cleanup remains incomplete; its reservation must not be treated as released");
+                }
+            }
             WorldIntegration.ZoneAuthority = false;
             WorldIntegration.TryEnterZone = null;
             WorldIntegration.IsZoneLoaded = null;
@@ -1686,6 +1734,8 @@ public static class Program
             try { ZoneNetwork.Instance.Stop(); } catch { /* ignore */ }
             try { GameBridgeNetwork.Instance.Stop(); } catch { /* ignore */ }
             LogManager.Shutdown();
+            if (goStopFailure != null)
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(goStopFailure).Throw();
         }
     }
 

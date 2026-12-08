@@ -13,6 +13,10 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if os.Getenv("ZONEGO_TEST_CLI_ARGUMENTS") == "1" {
+		main()
+		return
+	}
 	if os.Getenv("ZONEGO_TEST_INHERITED_CONTROL_PIPE") == "1" {
 		control, err := runtimeControlInput()
 		if err != nil {
@@ -34,6 +38,39 @@ func TestMain(m *testing.M) {
 		return
 	}
 	os.Exit(m.Run())
+}
+
+func TestRuntimeCLIDurationBounds(t *testing.T) {
+	for _, scenario := range []struct {
+		mode, seconds string
+		exit          int
+	}{
+		{"--lab-runtime-config", "0", 1}, // accepted duration; missing file is the later failure
+		{"--lab-runtime-config", "-1", 2},
+		{"--lab-runtime-config", "3601", 2},
+		{"--lab-world-config", "0", 2},
+		{"--lab-actor-config", "0", 2},
+	} {
+		t.Run(scenario.mode+"/"+scenario.seconds, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			command := exec.CommandContext(ctx, os.Args[0], scenario.mode, "/zonego-nonexistent-runtime-config", "--run-seconds", scenario.seconds)
+			command.Env = append(os.Environ(), "ZONEGO_TEST_CLI_ARGUMENTS=1")
+			writer, err := command.StdinPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer writer.Close() // Supply the same real inherited control pipe as the CLI host.
+			output, err := command.CombinedOutput()
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != scenario.exit {
+				t.Fatalf("CLI exit %v: %s", err, output)
+			}
+			if scenario.exit == 1 && !bytes.Contains(output, []byte("no such file")) {
+				t.Fatalf("zero duration rejected before opening config: %s", output)
+			}
+		})
+	}
 }
 
 func TestRuntimeControlClosesBlockingInheritedPipe(t *testing.T) {

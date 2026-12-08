@@ -1,0 +1,92 @@
+#nullable enable
+using System.Net;
+using System.Security.Cryptography;
+using System.Text.Json;
+using AAEmu.World.Core.Relay.GoActors;
+
+namespace AAEmu.World.Models;
+
+/// <summary>Explicit experimental Go composition; disabled leaves Native startup unchanged.</summary>
+public sealed class GoZoneBackendHostConfig
+{
+    public bool Enabled { get; set; }
+    public string WorkerExecutable { get; set; } = "/app/zoneworker";
+    public string WorkerSha256 { get; set; } = "";
+    public string RuntimeConfigPath { get; set; } = "";
+    public string RuntimeConfigSha256 { get; set; } = "";
+    public int NormalListenPort { get; set; } = 38410;
+    public int ActorListenPort { get; set; } = 38412;
+    public ulong ActorEpoch { get; set; } = 68000;
+    public int StartupTimeoutMilliseconds { get; set; } = 15000;
+    public int StopTimeoutMilliseconds { get; set; } = 10000;
+    public int CapturePeriodMilliseconds { get; set; } = 50;
+    public int MaxActorsPerPump { get; set; } = 2;
+    public int CaptureTimeoutMilliseconds { get; set; } = 5000;
+
+    public GoZoneBackendHostPlan ReadPlan()
+    {
+        if (!Enabled) throw new InvalidOperationException("Go backend host was not explicitly selected");
+        if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("Go backend host requires a Linux container");
+        if (NormalListenPort is < 1024 or > 65535 || ActorListenPort is < 1024 or > 65535 || NormalListenPort == ActorListenPort ||
+            ActorEpoch is 0 or > long.MaxValue || StartupTimeoutMilliseconds is < 100 or > 60000 ||
+            StopTimeoutMilliseconds is < 100 or > 60000 || CapturePeriodMilliseconds is < 50 or > 60000 ||
+            MaxActorsPerPump is < 1 or > 128 || CaptureTimeoutMilliseconds is < 1 or > 3600000)
+            throw new InvalidOperationException("Invalid Go host limits or listener endpoints");
+        RequireFile(WorkerExecutable, WorkerSha256, 32 * 1024 * 1024);
+        var data = RequireFile(RuntimeConfigPath, RuntimeConfigSha256, 128 * 1024);
+        using var document = JsonDocument.Parse(data, new JsonDocumentOptions { MaxDepth = 32 });
+        var root = document.RootElement;
+        if (root.GetProperty("profile").GetString() != "go-zone-scene-lab-v1")
+            throw new InvalidOperationException("Only the accepted explicit SceneV6 backend can be hosted");
+        if (root.GetProperty("read_timeout_ms").GetInt32() != 0)
+            throw new InvalidOperationException("The persistent host requires explicit context-owned inactivity reads");
+        var normal = RequireEndpoint(root.GetProperty("normal_endpoint").GetString());
+        var actor = RequireEndpoint(root.GetProperty("actor_endpoint").GetString());
+        if (normal.Equals(actor)) throw new InvalidOperationException("Go normal and actor transports must be distinct");
+        var zones = root.GetProperty("zones");
+        if (zones.ValueKind != JsonValueKind.Array || zones.GetArrayLength() != 1)
+            throw new InvalidOperationException("The accepted host composition requires exactly one explicit Main0 owner");
+        var zone = zones[0];
+        // GetProperty requires every mapping member, including zero. Go remains
+        // the authoritative strict config/asset parser before any TCP handshake.
+        var owner = zone.GetProperty("owner_zone_id").GetUInt32();
+        var join = zone.GetProperty("normal_instance_id").GetUInt32();
+        var actorInstance = zone.GetProperty("actor_instance_id").GetUInt32();
+        var runtime = zone.GetProperty("runtime_world_id").GetUInt32();
+        var transform = zone.GetProperty("transform_instance_id").GetUInt32();
+        var spatial = zone.GetProperty("spatial_zone_id").GetUInt32();
+        var spawnRoute = zone.GetProperty("world_spawn_route_instance_id").GetUInt32();
+        var capacity = zone.GetProperty("capacity").GetInt32();
+        var spawns = zone.GetProperty("expected_npc_spawns");
+        if (owner is 0 or > int.MaxValue || spatial != owner || join != 0 || actorInstance != 0 || runtime != 0 ||
+            transform != 0 || spawnRoute != 0 || capacity is < 1 or > 128 || MaxActorsPerPump > capacity ||
+            spawns.ValueKind != JsonValueKind.Array || spawns.GetArrayLength() != 1)
+            throw new InvalidOperationException("Go host requires coherent explicit Main0 mapping and the accepted initial NPC slot");
+        return new(new(owner, join), new(owner, join, runtime, transform, spatial, spawnRoute), capacity,
+            spawns.GetArrayLength(), normal, actor);
+    }
+
+    private static byte[] RequireFile(string path, string expected, int maxBytes)
+    {
+        if (!Path.IsPathFullyQualified(path) || expected.Length != 64 || !expected.All(Uri.IsHexDigit))
+            throw new InvalidOperationException("Go host files require absolute paths and exact SHA256 hashes");
+        var info = new FileInfo(path);
+        if (!info.Exists || info.Length is <= 0 || info.Length > maxBytes)
+            throw new InvalidOperationException("Go host file is missing or exceeds its explicit budget");
+        var data = File.ReadAllBytes(path);
+        if (data.Length != info.Length || !Convert.ToHexString(SHA256.HashData(data)).Equals(expected, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Go host file SHA256 does not match its declared input");
+        return data;
+    }
+
+    private static IPEndPoint RequireEndpoint(string? text)
+    {
+        if (text == null || !IPEndPoint.TryParse(text, out var endpoint) || !IPAddress.IsLoopback(endpoint.Address) ||
+            endpoint.Port is < 1024 or > 65535)
+            throw new InvalidOperationException("Go host requires explicit private loopback dial endpoints");
+        return endpoint;
+    }
+}
+
+public sealed record GoZoneBackendHostPlan(GoZoneBackendKey Key, GoZoneBackendMapping Mapping,
+    int Capacity, int InitialNpcSlots, IPEndPoint NormalDialEndpoint, IPEndPoint ActorDialEndpoint);

@@ -135,7 +135,8 @@ func decodeRuntimeConfig(data []byte) (c RuntimeConfig, err error) {
 		return
 	}
 	var raw struct {
-		Zones []json.RawMessage `json:"zones"`
+		Zones         []json.RawMessage `json:"zones"`
+		ReadTimeoutMS json.RawMessage   `json:"read_timeout_ms"`
 	}
 	if err = json.Unmarshal(data, &raw); err != nil {
 		return
@@ -146,6 +147,12 @@ func decodeRuntimeConfig(data []byte) (c RuntimeConfig, err error) {
 		}
 	}
 	bad := func() (RuntimeConfig, error) { return c, errors.New("invalid explicit Zone runtime lab configuration") }
+	// Zero disables only the post-handshake inactivity deadline. It must be
+	// explicit; an omitted or null field must not silently disable a deadline.
+	if len(raw.ReadTimeoutMS) == 0 || bytes.Equal(bytes.TrimSpace(raw.ReadTimeoutMS), []byte("null")) ||
+		c.ReadTimeoutMS < 0 || c.ReadTimeoutMS > 3600000 {
+		return bad()
+	}
 	if c.Scene != nil && c.Profile != ZoneSceneProfile {
 		return bad()
 	}
@@ -161,7 +168,7 @@ func decodeRuntimeConfig(data []byte) (c RuntimeConfig, err error) {
 	if e != nil || len(h) != 32 {
 		return bad()
 	}
-	for _, ms := range []int{c.HandshakeTimeoutMS, c.WriteTimeoutMS, c.ReadTimeoutMS, c.BirthTimeoutMS} {
+	for _, ms := range []int{c.HandshakeTimeoutMS, c.WriteTimeoutMS, c.BirthTimeoutMS} {
 		if ms < 1 || ms > 3600000 {
 			return bad()
 		}

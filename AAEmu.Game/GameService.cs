@@ -115,6 +115,7 @@ public sealed class GameService : IHostedService, IDisposable
 
         // --- Stage 5: World creation + network ---
         // Start main_world and other static instances
+        WorldIntegration.PrepareWorldBackends?.Invoke();
         WorldManager.Instance.CreateStaticInstances();
         WorldManager.Instance.Initialize();
         FactionPowerManager.Instance.Start();
@@ -130,9 +131,34 @@ public sealed class GameService : IHostedService, IDisposable
         if (recoveredCrossServerTransfers > 0)
             Logger.Info("Recovered {0} interrupted cross-server transfer(s)", recoveredCrossServerTransfers);
 
-        GameNetwork.Instance.Start();
-        StreamNetwork.Instance.Start();
-        LoginNetwork.Instance.Start();
+        var startBackends = WorldIntegration.StartWorldBackendsBeforeGameListenersAsync;
+        if (startBackends != null)
+            await startBackends(WorldManager.Instance.MainWorld, cancellationToken);
+
+        try
+        {
+            if (startBackends != null) cancellationToken.ThrowIfCancellationRequested();
+            GameNetwork.Instance.Start();
+            StreamNetwork.Instance.Start();
+            LoginNetwork.Instance.Start();
+        }
+        catch (Exception startupFailure) when (startBackends != null)
+        {
+            // A later listener can fail after Game has accepted a session.
+            // Join canonical logout while World and its dispatcher remain live;
+            // the cancelled startup token must not abandon that cleanup.
+            var failures = new List<Exception> { startupFailure };
+            try { await GameNetwork.Instance.StopAsync(CancellationToken.None); }
+            catch (Exception error) { failures.Add(error); }
+            if (WorldIntegration.StopWorldBackendsAfterGameSessionsAsync is { } cleanupBackends)
+                try { await cleanupBackends(CancellationToken.None); }
+                catch (Exception error) { failures.Add(error); }
+            try { StreamNetwork.Instance.Stop(); }
+            catch (Exception error) { failures.Add(error); }
+            try { LoginNetwork.Instance.Stop(); }
+            catch (Exception error) { failures.Add(error); }
+            throw new AggregateException("Game listener startup and backend cleanup", failures);
+        }
 
         // Keep this independent from TaskManager: initial world/doodad work can saturate its queue long
         // enough for the 10.0.2.13 client's game-channel receive watchdog to expire. The retail server's
@@ -182,6 +208,8 @@ public sealed class GameService : IHostedService, IDisposable
 
         // SpawnManager.Instance.Stop(); Moved to World Instance
         await GameNetwork.Instance.StopAsync(cancellationToken);
+        if (WorldIntegration.StopWorldBackendsAfterGameSessionsAsync is { } stopBackends)
+            await stopBackends(cancellationToken);
         // Backend retirement/cleanup may need the live World dispatcher. Join
         // Game sessions before stopping its scheduler and World managers.
         await TaskManager.Instance.StopAsync(cancellationToken);

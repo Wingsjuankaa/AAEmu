@@ -424,3 +424,22 @@ CSNotify/Leave/GameService tienen consumidores nuevos, pero no se ejecuta su
 flujo completo ni Program/login. El hilo cliente observado no acredita identidad
 del callback servidor. Inventario/caches persistentes, otros writers, handoff,
 física nativa y RAM funcional conservan sus límites abiertos.
+
+## Host persistente sobre Main0 — incremento78
+
+GoZoneBackendHost es el único dueño de listeners privados, Registry, owner,
+proceso GoZoneWorkerProcess, factory Player y captura del Main0 seleccionado.
+La configuración es explícita, con archivos/SHA exactos; Native por defecto no
+cambia. Duración0 del worker y read_timeout_ms0 conservan los demás deadlines.
+Start no publica éxito hasta Bind/activación/bootstrap; el recibo de nacimiento
+no sustituye la publicación de la vida exacta en World. Stop rechaza leases
+activas antes de cambiar estado, une captura/proceso/owner antes de desmontar y
+conserva rechazo del scope si falla la limpieza. No hace reparación ni restart.
+
+El pase Docker120843 verificó cancelación real en handshake, rechazo con lease1,
+recorrido original TCP/SQL, EOF/lease0 y SIGTERM/exit0 con join y factory restaurada.
+La cola TX persistente usa el límite interno512KiB por buffer; la cota combinada
+es de payload lógico1MiB, no de RSS. El modo histórico conserva su techo total.
+Program/GameService están compilados y revisados; su ejecución completa, login,
+modo mixto, física global y ahorro funcional de RAM siguen pendientes. Evidencia:
+[prueba conectada](world-capture-schedule-probe-lab.v1.md), incremento78.

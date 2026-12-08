@@ -22,7 +22,7 @@ func main() {
 	worldConfig := flag.String("lab-world-config", "", "explicit isolated World bootstrap profile; no players or ZoneLoaded")
 	actorConfig := flag.String("lab-actor-config", "", "explicit private actor frontend profile on loopback; no ZoneLoaded")
 	runtimeConfig := flag.String("lab-runtime-config", "", "paired loopback transports, one semantic owner, trusted stdin controller; no ZoneLoaded")
-	runSeconds := flag.Int("run-seconds", 15, "bounded isolated World test duration")
+	runSeconds := flag.Int("run-seconds", 15, "isolated World test duration; 0 waits for cancellation only with --lab-runtime-config")
 	flag.Parse()
 	modes := 0
 	if *selfTest {
@@ -45,8 +45,8 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if *runtimeConfig != "" {
-		if *runSeconds < 1 || *runSeconds > 3600 {
-			fmt.Fprintln(os.Stderr, "--run-seconds must be 1..3600")
+		if *runSeconds < 0 || *runSeconds > 3600 {
+			fmt.Fprintln(os.Stderr, "--run-seconds must be 0..3600 for --lab-runtime-config")
 			os.Exit(2)
 		}
 		var output sync.Mutex

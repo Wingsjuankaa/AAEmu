@@ -1096,9 +1096,16 @@ static partial class Probe
         Check(WorldIntegration.RelayUnitDamagedToZone == null, "private scene has no legacy UnitDamaged delegate");
         Check(WorldIntegration.RelayUnitPointsToZone == null, "private scene has no legacy UnitPoints delegate");
         Check(WorldIntegration.RelayCastingStoppedToZone == null, "private scene has no legacy CastingStopped delegate");
-        await using var s = new Scene(output, provision, wholeJourney: true, worldMutations: worldMutations,
+        var s = new Scene(output, provision, wholeJourney: true, worldMutations: worldMutations,
             actualWorlds: mainWorldFactory ? [provision.WorldData.First] : null, factoryMainWorld: mainWorldFactory);
+        // Bootstrap and initial birth can fail before the journey's own catch.
+        // Explicit disposal must retain that original failure, not replace it.
+        Exception? scenePrimary = null;
+        var sceneStage = "Open";
+        try
+        {
         await s.Open(binary, 90, expectedNpcSlots: 1);
+        sceneStage = "InitialNpcBirth";
         var routingEvidence = new List<object>();
         RoutingFixture? routing = null;
         var birthRouting = new ConcurrentQueue<BirthRoutingObservation>();
@@ -1147,6 +1154,7 @@ static partial class Probe
             }
         }
         var birth = await SpawnWithRoutingObservation();
+        sceneStage = "InitialNpcHome";
         var observedHome = await s.World.Read(() => {
             if (!s.First.TryGetNpc(birth.Id, out var npc, out var life) || life != birth.Life)
                 throw new InvalidOperationException("original home life absent");
@@ -1155,7 +1163,6 @@ static partial class Probe
         var packets = new OriginalGameFixtures.PacketCapture();
         Character? player = null;
         ToolSocketIngress? gameSocket = null;
-        var previousBackendPreparation = WorldIntegration.PreparePlayerBackendSession;
         object? preparedSessionSnapshot = null;
         var admittedSessionCount = 0;
         GoZoneWorldCaptureSchedule? schedule = null;
@@ -1166,12 +1173,14 @@ static partial class Probe
         ActionsTcpProxy.CapturedFrame? changedPlayerAck = null;
         var beforeDamageHp = 1000;
         Exception? primary = null;
+        sceneStage = "Journey";
         try
         {
             if (mainWorldFactory)
             {
                 Save(Path.Combine(output, "game-socket-services.json"), OriginalGuardData.InitializeGameSocketServices(s.Data));
-                WorldIntegration.PreparePlayerBackendSession = s.Registry.PreparePlayerSession;
+                Check(s.Host is { IsStarted: true } && ReferenceEquals(WorldIntegration.PreparePlayerBackendSession?.Target, s.Host),
+                    "production host installs the original Player backend preparation factory before GameTCP opens");
                 gameSocket = await ToolSocketIngress.OpenAsync(output);
             }
             var initial = await s.World.Read(() => {
@@ -1235,6 +1244,24 @@ static partial class Probe
                     after_admission_and_rejected_Dispose = afterRejectedDispose,
                     rejected_message = "Backend registry retains active Player session leases",
                     unsafe_repair_or_cleanup_failure_case_executed = false });
+                if (s.Host != null)
+                {
+                    var hostRejected = false; var stopReturnedTask = false;
+                    try { var stopping = s.Host.StopAsync(); stopReturnedTask = true; await stopping; }
+                    catch (InvalidOperationException error) when (error.Message == "Backend host retains active Player session leases")
+                    { hostRejected = true; }
+                    Check(hostRejected && !stopReturnedTask && s.Host.IsStarted && !s.Host.IsStopped &&
+                        !s.Host.Worker.HasExited && !s.Host.CaptureSchedule.Summary.Stopping &&
+                        ReferenceEquals(s.Host.Owner, s.First) && s.Registry.PlayerSessionCount == 1 &&
+                        !s.First.Summary.Revoking && !s.First.Summary.Closed &&
+                        s.Registry.IsRuntimeScopeFenced(179, s.PrimaryRuntime),
+                        "live Player lease rejects host Stop before consuming its stop task or changing any active resource");
+                    Save(Path.Combine(output, "host-live-session-stop-fence.json"), new { hostRejected, stopReturnedTask,
+                        player_session_count = s.Registry.PlayerSessionCount, s.Host.IsStarted, s.Host.IsStopped,
+                        worker_process_id = s.Host.Worker.ProcessId, worker_exited = s.Host.Worker.HasExited,
+                        capture = s.Host.CaptureSchedule.Summary, owner = s.First.Summary, exact_life = playerLife,
+                        later_Stop_after_original_Game_EOF_required = true });
+                }
             }
             else playerLife = await s.First.AdmitPlayerAsync(s.First.Ticket, player!).WaitAsync(TimeSpan.FromSeconds(5));
             Check(playerLife.Kind == GoActorKind.Player && playerLife.Assignment == birth.Life.Assignment,
@@ -1410,7 +1437,7 @@ static partial class Probe
             });
             foreach (var phase in new[] { "idle", "acquiring", "chasing", "attacking", "waiting_damage", "damage_observed", "clearing", "returning", "returned" })
                 Check(seenPhases.Contains(phase), "connected scene phase observed: " + phase);
-            schedule.Stop(); await schedule.DrainAsync(); await schedule.DisposeAsync();
+            if (s.Host == null) { schedule.Stop(); await schedule.DrainAsync(); await schedule.DisposeAsync(); }
             Save(Path.Combine(output, "scene-journey.json"), new { passed = true, birth.Life, playerLife, retired, returned, seenPhases,
                 world_sample_count = worldFrames.Count, observed_home_bits = Bits(observedHome), static_source_sha256 = SceneStaticSha,
                 no_Tool_movement_or_skill_commands = !playerInput, no_Tool_NPC_movement_or_skill_commands = true,
@@ -1420,7 +1447,26 @@ static partial class Probe
                 actual_owner_tickets = s.Owners.Select(o => o.Ticket).ToArray(),
                 periodic_capture = true, last_scene_skill = s.First.LastSceneSkill,
                 native_flag_parity = false, global_physics_parity = false, login_accepted = false, functional_RAM_saving = false });
-            await s.Worker.WaitForExit(0, 100);
+            if (s.Host != null)
+            {
+                Check(s.Registry.PlayerSessionCount == 0, "original Game EOF has joined every Player lease before host stop");
+                await s.Host.StopAsync();
+                Check(s.Host.IsStopped && !s.Host.IsStarted && s.Host.Worker.HasExited &&
+                    s.Host.Worker.ExitCode == 0 && s.Host.Worker.Completion.IsCompletedSuccessfully &&
+                    s.First.Summary.Closed && !s.Registry.IsRuntimeScopeFenced(179, 0) &&
+                    s.Host.CaptureSchedule.Summary.Disposed &&
+                    !ReferenceEquals(WorldIntegration.PreparePlayerBackendSession?.Target, s.Host),
+                    "normal host Stop joins capture/process/readers/owner, removes fences and restores its factory after Game EOF");
+                Save(Path.Combine(output, "host-stop.json"), new { s.Host.IsStarted, s.Host.IsStopped,
+                    worker_process_id = s.Host.Worker.ProcessId, s.Host.Worker.ExitCode,
+                    worker_completion_joined = s.Host.Worker.Completion.IsCompletedSuccessfully,
+                    capture = s.Host.CaptureSchedule.Summary, owner = s.First.Summary,
+                    player_session_count = s.Registry.PlayerSessionCount,
+                    player_factory_restored = !ReferenceEquals(WorldIntegration.PreparePlayerBackendSession?.Target, s.Host),
+                    stop_transport = "production GoZoneWorkerProcess SIGTERM/context; no control EOF or test-duration deadline",
+                    Tool_owns_only_raw_proxies_and_bounded_transcript = true });
+            }
+            await s.Worker.WaitForExit(0, s.Host == null ? 100 : 20);
             await Until(() => s.Owners.All(o => o.Summary.Revoking || o.Summary.Closed),
                 "scene EOF callbacks publish cleanup for every actual owner before Drain");
             foreach (var owner in s.Owners) await owner.DrainAsync();
@@ -1454,7 +1500,7 @@ static partial class Probe
                     Program_executed = false, native_TCP_server_executed = false, primary_error = primary?.ToString() });
             try
             {
-                if (primary != null)
+                if (primary != null && s.Host == null)
                 {
                     foreach (var owner in s.Owners) owner.Revoke("failed scene fixture cleanup");
                     foreach (var owner in s.Owners) await owner.DrainAsync();
@@ -1498,7 +1544,6 @@ static partial class Probe
                     if (primary != null) throw new AggregateException("scene primary failure and original GameNetwork stop failure", primary, stopFailure);
                     throw;
                 }
-                finally { WorldIntegration.PreparePlayerBackendSession = previousBackendPreparation; }
                 if (routing is { } fixture)
                 {
                     try { Check(ZoneSession.Instance.RemoveExact(fixture.Native), "remove exact simulated Native9 sink from the original normal registry"); }
@@ -1508,6 +1553,38 @@ static partial class Probe
                         routing = null;
                     }
                 }
+            }
+        }
+        }
+        catch (Exception error)
+        {
+            scenePrimary = error;
+            if (sceneStage != "Journey")
+            {
+                try { Save(Path.Combine(output, "scene-progress.json"), new { stage = sceneStage,
+                    primary_error = error.ToString(), checks, seenPhases = Array.Empty<string>() }); }
+                catch (Exception diagnostic)
+                {
+                    scenePrimary = new AggregateException("scene primary and progress diagnostic failures", error, diagnostic);
+                    throw scenePrimary;
+                }
+            }
+            throw;
+        }
+        finally
+        {
+            try { await s.DisposeAsync(); }
+            catch (Exception cleanup)
+            {
+                try { Save(Path.Combine(output, "scene-cleanup-failure.json"), new { stage = sceneStage,
+                    primary_error = scenePrimary?.ToString(), cleanup_error = cleanup.ToString() }); }
+                catch (Exception diagnostic)
+                {
+                    throw new AggregateException("scene failure, disposal and diagnostic failures",
+                        scenePrimary == null ? new Exception[] { cleanup, diagnostic } : new Exception[] { scenePrimary, cleanup, diagnostic });
+                }
+                if (scenePrimary != null) throw new AggregateException("scene primary and disposal failures", scenePrimary, cleanup);
+                throw;
             }
         }
     }

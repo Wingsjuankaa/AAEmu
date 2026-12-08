@@ -961,3 +961,104 @@ dispuso World; la retención de count posterior es inferencia, no una lectura nu
 CSNotify/Leave/ServiceStop están cableados y revisados, pero no se ejecutan completos.
 No se acepta login/auth, logout de una sesión nativa completa, Program/Main,
 GameServices globales, anticheat, otros writers, paridad física/flags/timing ni RAM.
+## Incremento78: composición del host Go productivo en Main0
+
+El mismo `guard-main-world` completa `run-20261208T120843021624Z`, PASS1337,
+exit0/132,612s. El probe de frontend existente completa por separado11596 checks;
+no se suman entre sí ni a Go240. El primer build tiene157 warnings/0 errores,
+sin cinco avisos null nuevos; el segundo reutiliza salida y termina0 warnings/
+0 errores en18,61s. Go240+vet/CLI sí se compiló de nuevo sobre base77 porque cambió
+la vida del runtime: ELF `a29e5288…a50b8a`,349 inputs. El SDK usa ese ELF exacto y
+no repite su suite ni lo reconstruye.
+
+Main0 sustituye su composición de prueba por `GoZoneBackendHost` productivo:
+Registry, Directory, reservas, listeners, Bind/activate/bootstrap, worker,
+fábrica Player y captura periódica tienen un único propietario. El Tool conserva
+sólo proxies raw, observaciones acotadas y estímulos de escena. No crea otro
+proceso/binder/timer para aparentar integración. Se mantiene un World0 y owner179
+reales, mappings normal/runtime/transform/route0, NPC256/token1 y Player1698/token2.
+La vista de transcript limita16.384 eventos/16MiB; stderr es únicamente el tail
+productivo16KiB, no un historial ilimitado ni una medida de heap/RSS.
+
+Los controles previos a los actores ocurren en ese Main0 original. Un SHA de
+worker incorrecto rechaza antes de crear Registry/proceso/listeners o instalar
+fábrica. Otro Start real llega a PID273 y HelloH6 retenido por la proxy exacta;
+se cancela antes de Bind/Ready. Su terminal espera proceso y lectores, sale0 y
+restaura fábricas, sin listeners, fences, peers ni actores. No se llama Kill ni
+se fabrica un EOF de control desde el Tool. El host positivo arranca después y
+su worker PID281 continúa sin duración de prueba (`--run-seconds=0`) ni deadline
+de inactividad (`read_timeout_ms=0` explícito). Los plazos de handshake, escritura,
+Birth, action/ACK y demás perfiles siguen acotados, corroborados por Go240.
+
+Una lease Player viva/count1 rechaza Stop síncronamente con el mensaje exacto,
+antes de devolver/consumir stopTask o cambiar IsStarted/captura/owner/fence.
+La misma escena continúa con GameTCP original,53 inputs36B dentro de frames44B
+fragmentados3/41, parser y actividad originales, tick1s y exclusión World real.
+Player sigue preautenticado por fixture: no es login. Captura, NPC pursuit/Basic2,
+daño, EOF Game, retiro exacto previo a logout/Delete/Save y retorno usan los mismos
+caminos originales; no hay órdenes Tool de Move/Skill NPC. Se conservan200
+muestras World. Root comprobó490 propuestas trasladadas contra580 registros/
+1024 AABB originales y celda, con separación mínima0,265625m. El home retornado
+queda≈1,98m (1,9772139407m restaurando Single a f32), sin targets, battle ni aggro
+canónico/relaciones facts; NPC owner/source viven hasta cleanup.
+
+Tras EOF Game/count0 y retorno, Stop productivo envía SIGTERM/context, une el
+worker/lectores con exit0 y restaura su fábrica exacta. No espera un plazo90s ni
+cierra stdin para fabricar éxito. El runtime_closed positivo no tiene error y
+stderr está vacío. El productor termina503/503 pumps,30 señales coalescidas,
+0 timeouts, cerrado/disposed; no se atribuye cadencia productiva exacta. Owner
+cerrado con Births/Live/Pending0 y leases0 permite World.Dispose, units0 y
+TaskStop0. WorldManager conserva el índice0. El guard que retiene World si falla
+el join permanece; no se declara una nueva ejecución de su reparación/fallo.
+El snapshot Game final Character=null no demuestra por sí solo los dos índices:
+esa ausencia está en las aserciones ejecutadas y el disconnect exacto publicado.
+
+SQL MySQL10DDL aislado conserva una cuenta efímera y el guardado original tras
+Delete: REPLACE characters1/abilities29/item_containers7, DELETE collections1 y
+active_buffs1, INSERT zone_scores1 y UPDATE accounts1 (sin contar Prepare).
+last_login UTC12:10:34, HP0/MP578,29 abilities y7 containers. Se mantienen inventario
+y timer originales; XYZ SQL redondeados no equivalen a pose World raw exacta.
+Los containers pueden retener Owner/ParentUnit, sin aceptación WeakRef/RAM.
+
+El control TX usa el probe TCP de frontend existente, separado de Scene y sin
+otro Go ni Game Unit. Lee/valida/ACK el mismo body fixture original:1.114.386 bytes
+persistentes en1954 reemplazos, cola drenada0 y asignación viva. El modo default
+rechaza en1.048.166 bytes/1838 reemplazos por su límite acumulativo1MiB histórico.
+Un peer TCP real que no lee, con buffers pequeños, alcanza
+`Session.SendAsync returned false`:1119 tareas pendientes fallan y quedan sin
+peers/Live/waiters. Las muestras pending524050/sending470 son getters separados,
+no una suma atómica. La cota lógica1MiB procede del límite interno512KiB en cada
+buffer main/flush; excluye kernel/socket/RSS y no admite paridad del peer C# con Go.
+Los seams históricos continúan explícitos; el constructor interno se accede por
+reflexión exacta, sin ampliar visibilidad de producción ni duplicar sus fuentes.
+
+Las proxies conservan2834 frames (2788actor/46normal), incluyendo la conexión
+cancelada de startup, y el worker positivo1670 eventos. Native reconstruyó637
+pares H4/ACK,503 mobility144 y495 request/ACK H6 exactos. Move491=308Applied
+(307 traslaciones+Stop) y183Rejected; Target/Clear un Applied cada uno, Basic un
+Rejected/un Applied. Las308 poses ACK aparecen bitexactas en H4 posterior; el
+máximo ratio XYZ/(speed×50ms) es≈0,999731. Se verifican también las rotaciones
+World posteriores:116 ACK fueron canonicalizados por MathUtil original, no
+ecos del input. Los53 CS conservan Position11→World
+exacto y ratio3D/(speed×elapsed)≈0,600775. La nueva Playerrev125/ACKglobal919
+precede Move126/global924 con NPCrev128; Basic129/global963 usa NPCrev134 y
+Playerrev132, y HP0 aparece en H4rev133/global970. Esto no convierte Move en
+portador de baseline Player ni instrumenta un evento explícito de replanteo.
+
+Se conserva íntegro el primer intento120325: compila y pasa frontend11591 y los
+controles de startup, pero el birth falla antes del catch antiguo y Dispose
+oculta su excepción primaria exacta, que no se reconstruye retrospectivamente.
+La causa source confirmada fue confundir Go birth_committed/ACK enviado con la
+publicación posterior C# RegisterActor/RegisterSource/Live. El host corregido
+espera esa publicación acotada y conserva todos los guards de vida/SHA/refWorld;
+no se rebaja validación ni se acepta un sleep como prueba. El Tool amplía el
+boundary de captura para conservar primary y cleanup juntos. Ese diagnóstico
+negativo nuevo está source-reviewed; el PASS no fabrica otro fallo para probarlo.
+
+Runtime mantiene8ERROR/37WARN: baseline6ERROR/35WARN, controles parciales/duplicado
+2ERROR y stale1WARN, más tick802ms1WARN. Frontend focal no registra ERROR/WARN.
+Persisten el death-drop atrapado por DoodadManager ausente y las limitaciones de
+catálogos, loot/quests y Native. Program/GameService y su opt-in compilan y se
+revisan, pero no se ejecuta su arranque completo: ésa sigue siendo la frontera.
+No se acepta auth/login, startup global, otros writers, cadencia productiva,
+paridad física/flags/timing, readiness global ni ahorro RAM.

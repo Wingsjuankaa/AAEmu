@@ -1,6 +1,6 @@
 # Continuidad ZoneGo
 
-Actualización: 2026-12-07. Objetivo autónomo activo por indicación explícita del usuario.
+Actualización: 2026-12-08. Objetivo autónomo activo por indicación explícita del usuario.
 
 ## Entregado en el primer incremento
 
@@ -2903,3 +2903,40 @@ la excepción de retirada y recuperación parcial de spawners;
 completar navegación/collision, aggro y simulación autoritativa por capacidades;
 comparar con el nativo sólo con contenido/carga equivalentes. La arquitectura se
 puede rediseñar, preservando fronteras de autoridad y cambios de gameplay explícitos.
+
+## Incremento78 — host persistente y cierre integrado
+
+El host productivo GoZoneBackendHost compone el proceso Linux con SHA exacto,
+los dos listeners privados, Registry/owner, factory de sesiones y captura
+periódica. El worker combinado admite duración0 y lectura inactiva0 explícitas;
+se cierra por contexto/SIGTERM, conservando deadlines de handshake, acciones,
+ACK, nacimientos y escritura. El modo Go es opt-in y exclusivo para la cohorte
+Main0/179; Native habitual queda por defecto. Program/GameService enlazan los
+hooks, pero su arranque completo sólo se compiló y revisó, no se ejecutó.
+
+El mismo recorrido Docker run-20261208T120843021624Z pasó1337 comprobaciones:
+bad SHA antes de recursos, cancelación de un proceso real con H6 retenido,
+rechazo de Stop con lease1 sin consumir el cierre, NPC original,53 entradas CS
+por TCP Game, daño World/Game, EOF/logout/SQL y regreso. Root confirmó490
+propuestas trasladadas contra1024 AABBs originales y regreso a1,97721394m.
+SQL ejecutó el guardado original del Character,29 abilities,7 contenedores y
+la actualización UTC de la cuenta fixture. Lease1→0; Stop hizo SIGTERM/exit0,
+join del worker y503/503 pumps sin timeout, restauró la factory y dejó World0
+vacío/dispuesto y tareas0. El índice World[0] permanece; no acredita respawn.
+
+El probe TCP existente pasó11596 comprobaciones:1114386 bytes recibidos y
+drenados sin cerrar el modo persistente, límite acumulativo legacy intacto,
+y cierre real ante un lector detenido. Sólo el host activa cola persistente:
+512KiB por buffer interno, hasta1MiB de payload lógico entre main/flush. Los
+getters son snapshots no atómicos y esto no limita buffers del kernel ni RSS.
+Go240 tests/vet/build y349 inputs exactos respaldan el ELF nuevo. SDK:157
+warnings previos/0 errores; segundo proyecto reutilizó salida,0 warnings/errores.
+El primer pase120325 falló tras birth_committed y retuvo World por fallo de
+cleanup; la primaria fue enmascarada por el Tool y no se inventa. Se corrigió
+la espera de publicación World posterior al ACK, sin relajar vida/SHA/referencias,
+y se conserva la primaria junto al cleanup en el Tool. Ver el dossier conectado.
+
+Siguen pendientes la ejecución completa Program/GameService/login, admisión
+Native previa al índice para un modo mixto, otros productores/handoff y RAM
+funcional equivalente. No se operaron Zones de jugadores. Los20 estados del
+backlog y el objetivo global permanecen abiertos; no se declara readiness.
