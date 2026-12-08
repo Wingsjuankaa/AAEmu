@@ -1470,3 +1470,74 @@ la fuente no copia sus552MiB a una DB en memoria. Modelos y diccionarios globale
 sí permanecen en managers, y hay consultas SQLite durante runtime; no se borran
 catálogos ni se atribuye un tamaño de heap sin medirlo. El objetivo global, sus
 20estados y los límites de cohorte/login/otras mecánicas/escala siguen abiertos.
+
+## Incremento84 — memoria administrada y vida de transforms AES
+
+El mismo App añade observaciones GC acotadas al timeline existente: lectura sin
+colección solicitada, contadores antes/después y UTC que encierra todas las APIs.
+GetTotalMemory(false) estima heap sin fragmentación, puede incluir basura todavía
+no recogida; GetTotalAllocatedBytes(false) es acumulado aproximado, no retenido.
+GCMemoryInfo informa su últimoGC por Index/generación; no censa objetos vivos.
+CommittedBytes del heap no equivale a PSS/commit Windows ni reservado virtual.
+CountsChanged=false tampoco garantiza atomicidad o ausencia de GC de fondo.
+No se calculan bytes nativos restando estas contabilidades. Los pequeños DTOs y
+la captura del Tool permanecen incluidos; no se cambia configuración del GC.
+
+Se observa primero el productor83 y luego sólo se corrige el ownership de los
+transforms de EncryptAES/EncryptAESUsingIV: using ICryptoTransform dispone el
+transform al terminar TransformFinalBlock o al fallar, antes de disponer Aes.
+Firma, clave, IV, CBC/None, buffers, layouts y catch LastAESError→null se conservan.
+Los helpers CryptoStream y la doble lectura del constructor no se modifican.
+La revisión focal del código [.NET10.0.0](https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Security.Cryptography/src/System/Security/Cryptography/AesImplementation.cs)
+se usa como comparador de ownership, no como prueba del binario10.0.14 medido.
+El contrato IDisposable y los resultados ejecutados cierran el cambio de código.
+
+Los dos pases161433/162724 terminanPASS0, con mismo Tool3153f7…/Go/inputs/método y
+la única diferencia compilada en AAPak79fcb5…→2eb47c…. El runner/sampler no cambian.
+Los datos GC se interpretan desde la referencia XML del SDK10.0.403 fijado:
+Microsoft.NETCore.App.Ref10.0.14/System.Runtime.xml; extracto privado9c8437f7….
+La ruta bootstrap retorna antes de Scenarios/PlayerScene y no llama los collectors
+manuales de DoodadSave ni ZoneGoLabInstances. No se fuerza GC en estos pases.
+
+| Observación | Antes | Cierre explícito |
+|---|---:|---:|
+| Startup s |108,706|109,173|
+| PSS activo Game/World MiB |2090,580|2143,402|
+| Estimación managed al ApplicationStarted MiB |1448,226|1396,217|
+| Committed managed informado MiB |1912,848|1960,934|
+| Asignado acumulado al ApplicationStarted GiB |13,217|13,213|
+| GCIndex/generación informada |638/0|646/0|
+| Colecciones gen2 observadas |17|17|
+
+**No hay ahorro residente demostrado ni benchmark de rendimiento aceptado:** es
+una observación por variante, con la variación conocida del83. No se repiten dos
+pases extra para buscar una cifra favorable. El contador pending612→610 no está
+tipado por clase y no se atribuye a AES. Las cifras apuntan a una componente
+administrada importante, sin atribuir a clases/catálogos concretos ni separar
+basura de objetos vivos. El GC informa2304MiB disponibles bajo límite SDK3GiB;
+modo Workstation/Interactive observado. La asignación acumulada≈13GiB es volumen
+de trabajo desde proceso, no RAM simultánea. El host compartido sigue≈2GiB PSS.
+
+Los16tests existentes pasan con el nuevo productor (12PAKA/B/F+4SubStream), build
+Linux6GiB separado del App3GiB. Ejercitan el helper de IV por defecto; no se
+atribuye cobertura dinámica específica al helper de IV personalizado, cuyo cambio
+de lifetime se revisa estáticamente. El PAK real conserva FAT0/0,523291entradas,
+3deleted y2assetsSHA originales. En ambos pases el Character original completa
+entrada/CS/persecución/daño/EOF SQL y el mismo NPC regresa≤2m, con vidas/autoridad
+intactas, Main/worker0, capturas unidas, leases0/hooks restaurados e índice World[].
+Permanecen12housing en la referencia dispuesta. No se amplía aceptación de loot,
+login, AI/física global ni otras mecánicas. Go240/349inputs se reutilizan.
+
+Se descartan dos hipótesis para guiar el siguiente trabajo: SQLite abre filesystem
+RO, no copia los552MiB enteros a memoria; la cuadrícula560×608 tiene340480Region
+y locks, con arrays de objetos/vecinos y heightmaps ya lazy. Su conteo de cuerpos
+base apunta a decenasMiB, no demuestra1GiB. Volver sparse toda la cuadrícula sin
+respetar identidad/AOI/actividad rompería consumidores; no se hace ese rediseño.
+
+Autor privado habitual: `artifacts/zonego/world-capture-schedule-probe/validation-main0-managed-memory-author.json`;
+dossier/autor83 preservados en `history/pre-managed-memory-lifetime-update`.
+Se acepta telemetría fiel y cierre correcto de recursos con bytes/API/escena
+conservados. Sigue medir coste marginal y comportamiento con más NPCs compartiendo
+World/datos: el worker actual sólo demostró un controlador. Se necesita estado por
+vida y correlación por slot; un segundo NPC pasivo no sustituye la aceptación de
+varios controladores activos sobre geometría real. Se conserva todo el objetivo.

@@ -98,6 +98,11 @@ El83 acota la lectura RO del PAK: elimina el buffer raw retenido256MiB y usa
 No demuestra ahorro residente total: PSS activo .NET mediano2085,489MiB frente
 2032,683 del82, con rangos solapados. Sigue atribuir heap/reservas/memoria nativa
 frente a PSS sin forzar GC; no se elimina contenido ni se extrapolan Zones.
+El84 añade esa observación no forzada y corrige el cierre de dos transforms AES.
+Mantiene bytes/API/recorrido; no demuestra ahorro PSS (comparación individual
+2090,580→2143,402MiB). La estimación administrada≈1,4GiB orienta el análisis sin
+atribuir objetos vivos ni nativo. Sigue ampliar el controlador único a varias
+vidas activas compartiendo datos/workspace, con fuentes y geometría originales.
 El objetivo global permanece activo.
 
 La elección de Go está tomada. El ahorro todavía es una hipótesis: vendrá de compartir datos, reducir duplicaciones y representar/simular el estado con menos coste. Docker aporta distribución y límites de recursos; no reduce por sí solo la memoria de una simulación.

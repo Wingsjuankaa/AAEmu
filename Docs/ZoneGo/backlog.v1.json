@@ -232,6 +232,24 @@
           "Native_equivalence": false,
           "full_goal_complete": false,
           "next_blocker": "Observe managed heap/committed reserves/native versus PSS by phase without forced GC; SQLite opens filesystem RO and has no entire552MiB memory-copy in project source; preserve runtime catalogs/queries."
+        },
+        "managed_memory_AES_lifetime_increment84": {
+          "baseline_run": "run-20261208T161433266633Z",
+          "corrected_run": "run-20261208T162724995474Z",
+          "passed": true,
+          "accepted_scope": "non-forcing GC observations and deterministic byte-array AES transform ownership; original API/assets/integrated behavior preserved",
+          "unit_tests_passed": 16,
+          "observations_per_variant": 1,
+          "baseline_active_host_PSS_MiB": 2090.580078125,
+          "corrected_active_host_PSS_MiB": 2143.40234375,
+          "resident_saving_demonstrated": false,
+          "performance_benchmark_accepted": false,
+          "functional_RAM_saving_measured": false,
+          "current_live_set_attributed": false,
+          "native_bytes_attributed": false,
+          "custom_IV_dynamic_coverage_claimed": false,
+          "full_goal_complete": false,
+          "next_blocker": "Expand single controller to per-fullLife states and correlated birth slots with shared data/workspace; admit original geometry for second active guard, no fabricated duplicate spawn or passive-only substitute."
         }
       }
     },
@@ -688,7 +706,7 @@
   "updated": "2026-12-08",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 83,
+    "accepted_increment": 84,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -1578,6 +1596,24 @@
       "Native_equivalence": false,
       "full_goal_complete": false,
       "next_blocker": "Observe managed heap/committed reserves/native versus PSS by phase without forced GC; SQLite opens filesystem RO and has no entire552MiB memory-copy in project source; preserve runtime catalogs/queries."
+    },
+    "managed_memory_AES_lifetime_increment84": {
+      "baseline_run": "run-20261208T161433266633Z",
+      "corrected_run": "run-20261208T162724995474Z",
+      "passed": true,
+      "accepted_scope": "non-forcing GC observations and deterministic byte-array AES transform ownership; original API/assets/integrated behavior preserved",
+      "unit_tests_passed": 16,
+      "observations_per_variant": 1,
+      "baseline_active_host_PSS_MiB": 2090.580078125,
+      "corrected_active_host_PSS_MiB": 2143.40234375,
+      "resident_saving_demonstrated": false,
+      "performance_benchmark_accepted": false,
+      "functional_RAM_saving_measured": false,
+      "current_live_set_attributed": false,
+      "native_bytes_attributed": false,
+      "custom_IV_dynamic_coverage_claimed": false,
+      "full_goal_complete": false,
+      "next_blocker": "Expand single controller to per-fullLife states and correlated birth slots with shared data/workspace; admit original geometry for second active guard, no fabricated duplicate spawn or passive-only substitute."
     }
   }
 }

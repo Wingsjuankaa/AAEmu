@@ -130,13 +130,7 @@ public class AAPakFileHeader
             aes.Mode = CipherMode.CBC;
             aes.Padding = PaddingMode.None;
 
-            ICryptoTransform cipher;
-
-            if (doEncryption)
-                cipher = aes.CreateEncryptor();
-            else
-                cipher = aes.CreateDecryptor();
-
+            using ICryptoTransform cipher = doEncryption ? aes.CreateEncryptor() : aes.CreateDecryptor();
             return cipher.TransformFinalBlock(message, 0, message.Length);
         }
         catch (Exception x)
@@ -234,13 +228,7 @@ public class AAPakFileHeader
             aes.Mode = CipherMode.CBC;
             aes.Padding = PaddingMode.None;
 
-            ICryptoTransform cipher;
-
-            if (doEncryption == true)
-                cipher = aes.CreateEncryptor();
-            else
-                cipher = aes.CreateDecryptor();
-
+            using ICryptoTransform cipher = doEncryption ? aes.CreateEncryptor() : aes.CreateDecryptor();
             return cipher.TransformFinalBlock(message, 0, message.Length);
         }
         catch (Exception x)

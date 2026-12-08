@@ -3067,3 +3067,23 @@ se miden aparte; startup mediano109,262s. El sampler/estímulo permanece igual,
 sin GC forzado. Sigue atribuir el coste de heap/reservas/nativo frente a PSS en
 el mismo App antes de la siguiente optimización. SQLite no duplica la DB entera
 en memoria por su fuente actual. No se cierran las20tareas ni la migración global.
+
+## Incremento84 — memoria administrada y vida de transforms AES
+
+El mismo recorrido aporta diez observaciones GC sin forzar colección por pase.
+Al ApplicationStarted hay≈1,4GiB de estimación administrada y≈1,9GiB comprometidos
+por GC; no son un censo de objetos vivos ni permiten deducir memoria nativa por
+resta. El contador acumulado≈13GiB expresa asignaciones, no RAM simultánea.
+
+Se cierran determinísticamente los dos transforms AES que devuelven byte[],
+sin tocar claves/IV/modo/padding/layouts/errores ni los helpers de stream. Pasan
+los16tests existentes y el recorrido completo con PAK/index/assets originales.
+La comparación individual PSS2090,580→2143,402MiB no demuestra ahorro; no se afirma
+rendimiento ni se repiten pases para buscar un positivo. Se conservan los límites
+de cohorte, la independencia de revisión y la procedencia de la referencia SDK.
+
+El siguiente bloqueo es pasar del controlador único a varias vidas NPC activas,
+compartiendo datos y workspace. Deben correlacionarse births y conservarse FSM
+por vida sin reinicio al alternar observaciones; hace falta geometría original
+admitida para otro guard, sin clonar spawns ni llamar dos-AI a un segundo pasivo.
+Los20estados y el objetivo completo permanecen activos.

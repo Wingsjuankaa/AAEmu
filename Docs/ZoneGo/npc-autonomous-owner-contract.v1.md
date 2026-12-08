@@ -525,3 +525,18 @@ Native/global aceptado ni atribución causal de esa diferencia. Se mantiene el
 coste completo de host/worker/SQL e instrumentación. El siguiente dato necesario
 es heap administrado/reservas/nativo frente a PSS por fase, sin GC forzado; no se
 borra ningún catálogo requerido por Skill/Buff/Inventory/localización. Ver dossier83.
+
+## Incremento84 — memoria administrada y vida de transforms AES
+
+El App timeline incorpora metadatos del último GC, estimación managed y asignación
+acumulada, con ventana/identidad y contadores antes/después, sin colección forzada.
+No acredita live set ni bytes nativos por resta de PSS. En dos ejecuciones con
+mismos inputs se preserva el recorrido original y sus joins; la única diferencia
+productiva es disponer los dos transforms AES byte[] en éxito y excepción.
+
+Pasaron16tests/PAK real y assets exactos; el IV personalizado sólo tiene revisión
+estática específica. No se acepta ahorro residente/performance por una observación
+por variante. Las cifras/~2GiB de host y las exclusiones siguen en el dossier84.
+El siguiente consumer debe mantener FSM por fullLife y receipts por slot para
+varios NPCs, compartiendo datos/workspace; ninguna variante pasiva reemplaza la
+aceptación futura de controladores activos y geometría original. Objetivo global abierto.

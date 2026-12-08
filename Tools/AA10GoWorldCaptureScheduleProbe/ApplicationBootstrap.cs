@@ -74,7 +74,8 @@ static class ApplicationBootstrap
             var seconds = watch.Elapsed.TotalSeconds; var utc = DateTime.UtcNow;
             facts["phase"] = phase; facts["seconds"] = seconds;
             if (timeline.Count < timelineLimit)
-                timeline.Add(new { phase, seconds, utc, process_id = processId, process_start_utc = processStartUtc });
+                timeline.Add(new { phase, seconds, utc, process_id = processId, process_start_utc = processStartUtc,
+                    managed_memory = ObserveManagedMemory() });
             else ++timelineDropped;
             facts["timeline"] = timeline; facts["timeline_limit"] = timelineLimit; facts["timeline_dropped"] = timelineDropped;
             facts["primary_error"] = primary?.ToString();
@@ -282,6 +283,45 @@ static class ApplicationBootstrap
         }
         if (primary != null || cleanup.Count != 0)
             throw new AggregateException("Actual application bootstrap/cleanup failed", (primary == null ? cleanup : cleanup.Prepend(primary)));
+    }
+
+    static object ObserveManagedMemory()
+    {
+        var utcBegin = DateTime.UtcNow;
+        var maxGeneration = GC.MaxGeneration;
+        var countsBefore = Enumerable.Range(0, maxGeneration + 1).Select(GC.CollectionCount).ToArray();
+        var info = GC.GetGCMemoryInfo();
+        var estimatedBytes = GC.GetTotalMemory(forceFullCollection: false);
+        var allocatedBytes = GC.GetTotalAllocatedBytes(precise: false);
+        var slots = new object[info.GenerationInfo.Length];
+        for (var index = 0; index < slots.Length; ++index)
+        {
+            var slot = info.GenerationInfo[index];
+            slots[index] = new { slot_index = index, slot.SizeBeforeBytes, slot.SizeAfterBytes,
+                slot.FragmentationBeforeBytes, slot.FragmentationAfterBytes };
+        }
+        var isServer = System.Runtime.GCSettings.IsServerGC;
+        var latency = System.Runtime.GCSettings.LatencyMode.ToString();
+        var pauseSeconds = GC.GetTotalPauseDuration().TotalSeconds;
+        var countsAfter = Enumerable.Range(0, maxGeneration + 1).Select(GC.CollectionCount).ToArray();
+        var utcEnd = DateTime.UtcNow;
+        // These APIs do not request collection. Estimated bytes can include
+        // uncollected garbage; last-GC metadata is not an instantaneous live set
+        // or OS resident accounting. Keep the collection identity and read window.
+        return new { utc_begin = utcBegin, utc_end = utcEnd,
+            forcing_collection = false, atomic_snapshot = false,
+            estimated_managed_bytes_excluding_fragmentation = estimatedBytes,
+            cumulative_allocated_bytes_approx = allocatedBytes,
+            collection_counts_before = countsBefore, collection_counts_after = countsAfter,
+            collections_changed_during_read = !countsBefore.SequenceEqual(countsAfter),
+            MaxGeneration = maxGeneration, is_server_gc = isServer, latency_mode = latency,
+            total_gc_pause_seconds = pauseSeconds,
+            last_completed_collection = new { available = info.Index > 0,
+                info.Index, info.Generation, info.Concurrent, info.Compacted,
+                info.HeapSizeBytes, info.FragmentedBytes, info.TotalCommittedBytes,
+                info.PromotedBytes, info.PinnedObjectsCount, info.FinalizationPendingCount,
+                info.MemoryLoadBytes, info.TotalAvailableMemoryBytes, info.HighMemoryLoadThresholdBytes,
+                generation_slots = slots } };
     }
 
     static object ObserveClientAsset(string relativePath, string expectedSha256, Action<bool, string> check)
