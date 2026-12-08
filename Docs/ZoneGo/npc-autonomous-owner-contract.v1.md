@@ -511,3 +511,17 @@ pico continuo, capacidad multizone ni coste por NPC. El host es el coste dominan
 medido y su retención/carga global es el siguiente bloqueo; ninguna optimización
 puede saltar autoridad única, fullLife, geometría, EOF/persistencia o joins. Ver
 el dossier82 para dispersión, cgroup separado, entorno y errores conservados.
+
+## Incremento83 — tabla del PAK en lectura con memoria acotada
+
+La misma aplicación/escena pasa tres veces con tabla PAK RO por SubStream y
+buffer temporal128KiB. Se comprueba FATLength/Capacity0, índice/2assets idénticos,
+vida/daño/EOF/retorno y joins. La API raw explícita y RW/reapertura están cubiertas
+por16pruebas focales; no se modifica ningún PAK de cliente ni se amplía autoridad.
+
+Retirar la referencia raw256MiB no prueba reducción PSS: la mediana activa .NET
+es2085,489MiB frente2032,683 del82 con rangos solapados. No hay ahorro funcional
+Native/global aceptado ni atribución causal de esa diferencia. Se mantiene el
+coste completo de host/worker/SQL e instrumentación. El siguiente dato necesario
+es heap administrado/reservas/nativo frente a PSS por fase, sin GC forzado; no se
+borra ningún catálogo requerido por Skill/Buff/Inventory/localización. Ver dossier83.

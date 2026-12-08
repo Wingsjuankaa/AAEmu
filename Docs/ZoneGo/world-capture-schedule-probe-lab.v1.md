@@ -1388,3 +1388,85 @@ El siguiente bloqueo medido es el coste dominante de Game/World: identificar su
 retención/carga global y probar una reducción conservando este recorrido y sus
 controles de autoridad/identidad/persistencia. No basta aligerar el worker y mover
 costes al host. El objetivo global y los20estados del backlog siguen abiertos.
+
+## Incremento83 — tabla del PAK en lectura con memoria acotada
+
+El lector global de Game/World conservaba la tabla cifrada completa después de
+construir su índice. El App original152701 observó FATLength175827456B y
+Capacity268435456B:256MiB reservados por ese array, no256MiB de PSS demostrados.
+Ahora las aperturas RO leen registros originales336B mediante SubStream acotado
+y un buffer temporal128KiB; FAT quedaLength/Capacity0. Conservan523291entradas,
+3deleted y ambos hashes originales de world.xml/heightmap. Es una copia global
+por lector de Game/World, no una copia por cada ZoneGo.
+
+El algoritmo de offset/alineación y los layouts A/B/F permanecen iguales.
+ReadExactly exige el registro completo; no cambia campos, claves ni índices.
+LoadRawFAT explícito y la ruta writable conservan su almacenamiento original.
+ReadFileTable público puede releer on-demand con archivo RO abierto y FAT vacío;
+si se cargó raw explícitamente, procesa ese buffer como antes. ReadHeaderRO
+libera también un buffer previo al reabrir el mismo objeto RW→RO. El finally
+cubre el parser; un footer corto puede fallar antes de él, sin nueva garantía de
+limpieza de todos los errores de apertura. No se cambia la doble lectura del
+constructor ni se añade concurrencia segura. BufferedStream dispone SubStream;
+SubStream no cierra el FileStream propietario. Export busca por índice/offset.
+
+Las16pruebas focales pasan:12casos de apertura/index/MD5/times/exports/missing,
+rechazo de escrituras RO, raw explícito, on-demand, RW Save/Replace/Add/Delete,
+reapertura y archivos vacíos para A/B/F, más4SubStream. Sólo escriben paquetes
+sintéticos pequeños en /tmp; ningún cliente/PAK real se modifica. Se compila el
+proyecto UnitTests completo desde HEAD inmutable y dos overlays propios, luego
+se filtra ese namespace. El primer build3GiB agotó memoria en el analizador
+Roslyn, antes de ejecutar tests. El build focal final6GiB pasa16/16; las
+aplicaciones medidas mantienen3GiB. Este límite de compilación no es RAM runtime.
+
+Tres pases finales Docker:154928/155341/155737, todosPASS0/medición válida. El
+Character original entra, mueve, recibe daño World/Game, sale por EOF/SQL y
+el mismo NPC regresa≤2m. Conserva LoggedOn20s, vidas, autoridad y cierre. Las
+fuentes/configs/inputs son idénticas entre pases y sólo AAPak difiere del
+baseline inmediato152701; el Tool ya contiene la observación O(1) de FAT en ambos.
+El samplerfd4606… no cambia; el runner sólo admite ese archivo Commons concreto
+como overlay en la aplicación Main0. Se reutilizan Go240/349inputs/ELF, sin
+atribuir nueva ejecución a esos controles anteriores.
+
+PSS activo: mediana de las tres medianas por pase, con rango entre esas medianas.
+
+| Proceso | Incremento82 MiB | Incremento83 MiB | Rango83 MiB |
+|---|---:|---:|---:|
+| Game/World |2032,683|2085,489|1903,802–2197,046|
+| Go |45,203|43,174|43,100–45,152|
+| MySQL aislado |168,850|171,121|170,386–171,596|
+
+**No se demuestra ahorro residente total:** Game/World sube52,806MiB en esta
+mediana y los rangos se solapan; no se atribuye causalmente la variación al
+lector ni a GC. La reducción demostrada es del buffer raw retenido, no de los
+≈2GiB completos. CPU propia activa mediana6,667% .NET/0,833% Go de un núcleo,
+con resolución de ticks; SQL mediana0 no equivale a coste continuo nulo.
+Cgroup SDK activo2330,781MiB y SQL317,051MiB se mantienen separados del PSS.
+Startup109,213/109,986/109,262s (mediana109,262;82mediana109,572), sin promesa de
+aceleración. Se mantienen el muestreo1s+exec, las ventanas5s, Tool/capturas activos,
+cache SO sin vaciar y límites/entorno del82. No hay benchmark Native equivalente.
+
+El prototipo sin buffer153906 pasó la escena/FAT0 pero tardó132,222s en startup;
+las lecturas agrupadas corrigen ese coste observado. El segundo pase encolado
+154328 se canceló137 sólo en su SDK propio, antes de la aceptación final, y el
+runner retiró ambos contenedores. No se suma a los tres pases finales ni al
+resultado. Se conserva su evidencia y el fuente59KiB del prototipo, sin copias
+completas. Las tres versiones de Unit y el fallo3GiB quedan diferenciados.
+
+Cada final une Main/worker0, captura sin timeout, leases0/hooks restaurados e
+índice World[]; conserva12housing en la referencia dispuesta. Las auditorías
+independientes revisan fuente/ownership y después fuentes/inputs/identidades,
+metadatos retail, coberturas y agregados de los tres. Los16asserts nuevos tienen
+revisión Root; su autor no se presenta como revisor independiente de sí mismo.
+
+Autor: `artifacts/zonego/world-capture-schedule-probe/validation-main0-pak-FAT-streaming-author.json`;
+agregado `canonical-pak-FAT-functional-cost.v1.json`. Dossier/autor82 se preservan
+en `history/pre-pak-FAT-streaming-update`. ContextoSHAcba28a8428bfdd4a5de0e14e306e99217496c8851c542fcf3e7c1297e140fe6b;
+AAPak79fcb5f9b7d63b3bd9b3fd761c468eb6b8ba739f4a429f1bb0a1baf820d0d59b.
+
+Siguiente bloqueo medido: atribuir memoria administrada/nativa y reservas frente
+a PSS, con observación sin forzar GC en el mismo App. SQLite abre el archivo RO;
+la fuente no copia sus552MiB a una DB en memoria. Modelos y diccionarios globales
+sí permanecen en managers, y hay consultas SQLite durante runtime; no se borran
+catálogos ni se atribuye un tamaño de heap sin medirlo. El objetivo global, sus
+20estados y los límites de cohorte/login/otras mecánicas/escala siguen abiertos.

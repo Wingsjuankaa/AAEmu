@@ -293,6 +293,9 @@ static class ApplicationBootstrap
         check(digest == expectedSha256, "actual application ClientData asset matches the accepted original: " + relativePath);
         return new { path = relativePath, source_path = source.PathName, source_type = source.SourceType.ToString(),
             sha256 = digest, expected_sha256 = expectedSha256, bytes = stream.CanSeek ? stream.Length : (long?)null,
+            pak_read_only = source.GamePak?.readOnly,
+            pak_index_entries = source.GamePak?.pakFiles.Count, pak_deleted_entries = source.GamePak?.extraFiles.Count,
+            pak_FAT_length = source.GamePak?._header.FAT.Length, pak_FAT_capacity = source.GamePak?._header.FAT.Capacity,
             whole_package_hashed = false, probe_wrote_extracted_file = false };
     }
 

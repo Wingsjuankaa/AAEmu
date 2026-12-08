@@ -210,6 +210,28 @@
           "auth_login_accepted": false,
           "full_goal_complete": false,
           "next_blocker": "Dominant Game/World absolute memory: identify retained/global-loaded data and prove a reduction without losing the integrated journey/authority/identity/persistence/cleanup."
+        },
+        "pak_FAT_streaming_increment83": {
+          "runs": [
+            "run-20261208T154928538055Z",
+            "run-20261208T155341278716Z",
+            "run-20261208T155737250846Z"
+          ],
+          "passed": true,
+          "accepted_scope": "bounded read-only PAK table scratch and preserved API/integrated behavior, with measured absolute costs; no total resident saving accepted",
+          "retained_raw_FAT_capacity_before": 268435456,
+          "retained_raw_FAT_capacity_after": 0,
+          "RO_streaming_buffer_bytes": 131072,
+          "index_entries": 523291,
+          "deleted_entries": 3,
+          "readonly_and_writable_unit_tests_passed": 16,
+          "active_host_PSS_MiB": 2085.48876953125,
+          "active_host_PSS_delta_vs82_MiB": 52.8056640625,
+          "resident_saving_demonstrated": false,
+          "functional_RAM_saving_measured": false,
+          "Native_equivalence": false,
+          "full_goal_complete": false,
+          "next_blocker": "Observe managed heap/committed reserves/native versus PSS by phase without forced GC; SQLite opens filesystem RO and has no entire552MiB memory-copy in project source; preserve runtime catalogs/queries."
         }
       }
     },
@@ -666,7 +688,7 @@
   "updated": "2026-12-08",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 82,
+    "accepted_increment": 83,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -1534,6 +1556,28 @@
       "auth_login_accepted": false,
       "full_goal_complete": false,
       "next_blocker": "Dominant Game/World absolute memory: identify retained/global-loaded data and prove a reduction without losing the integrated journey/authority/identity/persistence/cleanup."
+    },
+    "pak_FAT_streaming_increment83": {
+      "runs": [
+        "run-20261208T154928538055Z",
+        "run-20261208T155341278716Z",
+        "run-20261208T155737250846Z"
+      ],
+      "passed": true,
+      "accepted_scope": "bounded read-only PAK table scratch and preserved API/integrated behavior, with measured absolute costs; no total resident saving accepted",
+      "retained_raw_FAT_capacity_before": 268435456,
+      "retained_raw_FAT_capacity_after": 0,
+      "RO_streaming_buffer_bytes": 131072,
+      "index_entries": 523291,
+      "deleted_entries": 3,
+      "readonly_and_writable_unit_tests_passed": 16,
+      "active_host_PSS_MiB": 2085.48876953125,
+      "active_host_PSS_delta_vs82_MiB": 52.8056640625,
+      "resident_saving_demonstrated": false,
+      "functional_RAM_saving_measured": false,
+      "Native_equivalence": false,
+      "full_goal_complete": false,
+      "next_blocker": "Observe managed heap/committed reserves/native versus PSS by phase without forced GC; SQLite opens filesystem RO and has no entire552MiB memory-copy in project source; preserve runtime catalogs/queries."
     }
   }
 }

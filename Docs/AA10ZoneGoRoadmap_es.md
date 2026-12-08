@@ -93,6 +93,11 @@ medianas; MySQL168,850MiB separado. Es coste absoluto con instrumentación, sin
 baseline Native equivalente ni proyección multizone. El host concentra el coste
 medido; sigue identificar retención/carga global y reducirla preservando la escena.
 La medición reutiliza el runner y no añade infraestructura ni fase previa.
+El83 acota la lectura RO del PAK: elimina el buffer raw retenido256MiB y usa
+128KiB temporales, conservando índice/assets/API y tres recorridos completos.
+No demuestra ahorro residente total: PSS activo .NET mediano2085,489MiB frente
+2032,683 del82, con rangos solapados. Sigue atribuir heap/reservas/memoria nativa
+frente a PSS sin forzar GC; no se elimina contenido ni se extrapolan Zones.
 El objetivo global permanece activo.
 
 La elección de Go está tomada. El ahorro todavía es una hipótesis: vendrá de compartir datos, reducir duplicaciones y representar/simular el estado con menos coste. Docker aporta distribución y límites de recursos; no reduce por sí solo la memoria de una simulación.

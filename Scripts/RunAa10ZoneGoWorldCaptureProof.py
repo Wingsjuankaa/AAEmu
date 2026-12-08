@@ -628,7 +628,10 @@ def main():
             assert path not in declared_dependencies or declared_dependencies[path] == digest
             declared_dependencies[path] = digest
     assert 1 <= len(overlays) <= 32 and FOREIGN_HANDLER not in overlays
-    assert all(p.startswith(('AAEmu.Game/', 'AAEmu.WorldServer/', 'Tools/AA10GoWorldCaptureScheduleProbe/')) or (args.mode == 'guard-world-mutations' and p == WORLD_GATE_LINK) for p in overlays)
+    assert all(p.startswith(('AAEmu.Game/', 'AAEmu.WorldServer/', 'Tools/AA10GoWorldCaptureScheduleProbe/')) or
+        (args.mode == 'guard-world-mutations' and p == WORLD_GATE_LINK) or
+        (args.mode == 'guard-main-world' and args.application_bootstrap and p == 'AAEmu.Commons/Utils/AAPak/AAPak.cs')
+        for p in overlays)
     assert all(H(repo_path(p).read_bytes()) == h for p, h in overlays.items())
     assert all(H(repo_path(p).read_bytes()) == h for p, h in declared_dependencies.items())
     tool_directory = REPO / 'Tools/AA10GoWorldCaptureScheduleProbe'

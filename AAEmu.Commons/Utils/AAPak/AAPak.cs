@@ -259,6 +259,14 @@ public class AAPakFileHeader
         // Read all File Table Data into Memory
         FAT.SetLength(0);
 
+        using var table = OpenRawFileTable();
+        table.CopyTo(FAT);
+        return true;
+    }
+
+    private SubStream OpenRawFileTable()
+    {
+
         long TotalFileInfoSize = (fileCount + extraFileCount) * fileInfoSize;
         _owner._gpFileStream.Seek(0, SeekOrigin.End);
         FirstFileInfoOffset = _owner._gpFileStream.Position;
@@ -272,10 +280,7 @@ public class AAPakFileHeader
 
         _owner._gpFileStream.Position = FirstFileInfoOffset;
 
-        using SubStream _fat = new SubStream(_owner._gpFileStream, FirstFileInfoOffset, _owner._gpFileStream.Length - FirstFileInfoOffset);
-        _fat.CopyTo(FAT);
-
-        return true;
+        return new SubStream(_owner._gpFileStream, FirstFileInfoOffset, _owner._gpFileStream.Length - FirstFileInfoOffset);
     }
 
     /// <summary>
@@ -463,8 +468,26 @@ public class AAPakFileHeader
     /// </summary>
     public void ReadFileTable()
     {
+        // An explicitly loaded raw FAT remains available to callers. Ordinary
+        // read-only opens retain only the parsed index and can reload on demand.
+        if (_owner.readOnly && FAT.Length == 0)
+            ReadFileTableFromPak();
+        else
+            ReadFileTable(FAT);
+    }
+
+    internal void ReadFileTableFromPak()
+    {
+        using var table = OpenRawFileTable();
+        // Batch small encrypted records without materializing the whole FAT.
+        using var buffered = new BufferedStream(table, 128 * 1024);
+        ReadFileTable(buffered);
+    }
+
+    private void ReadFileTable(Stream table)
+    {
         // Check aa.bms QuickBMS file for reference
-        FAT.Position = 0;
+        table.Position = 0;
 
         int bufSize = 0x150; // Marshal.SizeOf(typeof(AAPakFileInfo));
         MemoryStream ms = new MemoryStream(bufSize); // Could probably do without the intermediate memorystream, but it's easier to process
@@ -482,7 +505,7 @@ public class AAPakFileHeader
         {
             // Read and decrypt a fileinfo block
             byte[] rawFileData = new byte[bufSize]; // decrypted header data
-            FAT.Read(rawFileData, 0, bufSize);
+            table.ReadExactly(rawFileData, 0, bufSize);
             byte[] decryptedFileData = EncryptAES(rawFileData, key, false);
 
             // Read decrypted data into a AAPakFileInfo
@@ -1078,16 +1101,32 @@ public class AAPak
 
         _header.DecryptHeaderData();
 
-        if (_header.isValid)
+        try
         {
-            // Only allow editing for TypeA
-            // if (PakType != PakFileType.PakTypeA) readOnly = true;
-            _header.LoadRawFAT();
-            _header.ReadFileTable();
+            if (_header.isValid)
+            {
+                if (readOnly)
+                    _header.ReadFileTableFromPak();
+                else
+                {
+                    _header.LoadRawFAT();
+                    _header.ReadFileTable();
+                }
+            }
+            else
+            {
+                _header.FAT.SetLength(0);
+            }
         }
-        else
+        finally
         {
-            _header.FAT.SetLength(0);
+            if (readOnly)
+            {
+                // Also release storage from an earlier writable/explicit raw
+                // load when this same archive object is reopened read-only.
+                _header.FAT.SetLength(0);
+                _header.FAT.Capacity = 0;
+            }
         }
 
         return _header.isValid;

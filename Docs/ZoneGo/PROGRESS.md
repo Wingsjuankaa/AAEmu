@@ -3050,3 +3050,20 @@ comparación Native equivalente ni proyección a todo el mundo. El bloqueo medid
 es ahora la memoria de Game/World; sigue identificar su retención/carga global y
 probar una reducción sin perder el recorrido. Los20estados y el objetivo global
 continúan activos; no se operan Zones de jugadores ni se declara ahorro global.
+
+## Incremento83 — tabla del PAK en lectura con memoria acotada
+
+Se elimina la copia cifrada de la tabla del PAK retenida por el lector global:
+Length175827456B/Capacity256MiB pasa a0/0 con lectura temporal128KiB. Se conservan
+índice523291/deleted3, assets originales, API raw explícita, escritura y reapertura.
+Las16pruebas focales y tres recorridos completos con la aplicación original pasan.
+El prototipo de lecturas pequeñas, su cancelación y el build Roslyn3GiB fallido
+quedan separados de los finales válidos; el dossier documenta alcance y límites.
+
+No hay ahorro residente total demostrado: PSS .NET activo mediano2085,489MiB
+frente2032,683 del82, con rangos solapados. Se acepta retención raw acotada y
+compatibilidad, sin atribución causal de esa variación. Go43,174MiB y SQL171,121MiB
+se miden aparte; startup mediano109,262s. El sampler/estímulo permanece igual,
+sin GC forzado. Sigue atribuir el coste de heap/reservas/nativo frente a PSS en
+el mismo App antes de la siguiente optimización. SQLite no duplica la DB entera
+en memoria por su fuente actual. No se cierran las20tareas ni la migración global.
