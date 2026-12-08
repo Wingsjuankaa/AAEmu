@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Collections.Concurrent;
 using System.Numerics;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using AAEmu.Commons.Network;
@@ -8,6 +9,7 @@ using AAEmu.Game;
 using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Managers.World;
 using AAEmu.Game.Core.Network.Connections;
+using AAEmu.Game.Core.Network.Game;
 using AAEmu.Game.Core.Packets.C2G;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.Skills;
@@ -28,6 +30,130 @@ static partial class Probe
     const string SceneStaticSha = "ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b";
     const string PlayerInputRouteSha = "e82f208668867db2dd5f491943f8d003b93c3c8501c884bd687848923a9c1bca";
     readonly record struct PlayerInputWitness(Vector2 Destination, Vector2 OriginalGoal);
+    readonly record struct MutationHeldSnapshot(uint PlayerId, uint NpcId, int[] PlayerPose, int[] NpcPose,
+        int PlayerHp, int PlayerMp, uint Breath, bool IsUnderWater, DateTime LastPacketActivityTime,
+        int ThreadId, long TimestampTicks, bool OwnsExactGate);
+    readonly record struct MutationThreadProbe(bool AnyGate, bool FirstGate, bool SecondGate, int ThreadId);
+    sealed class MutationActionHold(Func<MutationHeldSnapshot> captureSnapshot, WorldInstance otherWorld) : IDisposable
+    {
+        Func<MutationHeldSnapshot>? capture = captureSnapshot;
+        readonly ManualResetEventSlim inspect = new(false), release = new(false);
+        internal readonly TaskCompletionSource<MutationHeldSnapshot> Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource<MutationHeldSnapshot> Inspected = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource<object> Completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal Task<MutationThreadProbe>? ChildProbe;
+        internal void RequestInspection() => inspect.Set();
+        internal void Release() { inspect.Set(); release.Set(); }
+        internal void Run(WorldInstance world, Action originalGoAction, string originalGoMethod)
+        {
+            try
+            {
+                var gate = world.MutationGate ?? throw new InvalidOperationException("missing constructed World gate");
+                Check(gate.IsEnteredByCurrentThread, "real Go action wrapper owns the exact productive World gate");
+                var nested = false;
+                WorldMutationGate.Run(world, () => nested = gate.IsEnteredByCurrentThread);
+                Check(nested, "same-thread same-World reentrancy remains inside the gate");
+                ChildProbe = Task.Run(() => new MutationThreadProbe(WorldMutationGate.IsAnyEnteredByCurrentThread,
+                    gate.IsEnteredByCurrentThread, otherWorld.MutationGate!.IsEnteredByCurrentThread, Environment.CurrentManagedThreadId));
+                Reject<InvalidOperationException>(() => WorldMutationGate.Run(otherWorld, () => { }),
+                    "same-thread nesting another World must be rejected");
+                var before = capture!();
+                Entered.TrySetResult(before);
+                if (!inspect.Wait(TimeSpan.FromSeconds(3))) throw new TimeoutException("mutation hold inspection admission");
+                var during = capture!();
+                Check(before.OwnsExactGate && during.OwnsExactGate && before.PlayerPose.SequenceEqual(during.PlayerPose) &&
+                    before.NpcPose.SequenceEqual(during.NpcPose) && before.PlayerHp == during.PlayerHp,
+                    "both Transforms and HP stay bit-exact while the real CS contender waits at the productive gate");
+                Inspected.TrySetResult(during);
+                if (!release.Wait(TimeSpan.FromSeconds(3))) throw new TimeoutException("mutation hold release");
+                // This is the original Go closure, not a replacement handler.
+                // The Tool snapshot precedes the closure; it is not a hook after its digest read.
+                originalGoAction();
+                var after = capture!();
+                Check(after.OwnsExactGate && before.PlayerPose.SequenceEqual(after.PlayerPose),
+                    "the original Go validation/commit completes under one critical section before CS changes Player pose");
+                Completed.TrySetResult(new { before, during, after, action_method = originalGoAction.Method.Name,
+                    action_declaring_type = originalGoAction.Method.DeclaringType?.FullName,
+                    original_Go_method = originalGoMethod,
+                    hold_before_entire_Go_closure = true, hold_after_actual_Go_digest_claimed = false });
+            }
+            catch (Exception error)
+            {
+                Entered.TrySetException(error); Inspected.TrySetException(error); Completed.TrySetException(error);
+                _ = Entered.Task.Exception; _ = Inspected.Task.Exception; _ = Completed.Task.Exception;
+                throw;
+            }
+            finally { capture = null; }
+        }
+        public void Dispose() { Release(); inspect.Dispose(); release.Dispose(); capture = null; }
+    }
+    readonly record struct CsDecodeReport(int ThreadId, int LeftBytes, bool OutsideGateBeforeDecode,
+        bool OutsideGateAfterDecode);
+    sealed class DedicatedCsInput : IDisposable
+    {
+        GameConnection? connection;
+        byte[]? body;
+        internal readonly Thread Thread;
+        internal readonly ManualResetEventSlim Started = new(false);
+        internal readonly TaskCompletionSource<CsDecodeReport> Completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal DedicatedCsInput(GameConnection connection, byte[] body, int index)
+        {
+            this.connection = connection; this.body = body;
+            Thread = new Thread(Run) { IsBackground = true, Name = "actual-CS-input-" + index };
+            Thread.Start();
+        }
+        void Run()
+        {
+            CsDecodeReport report = default; Exception? failure = null;
+            var outsideBefore = !WorldMutationGate.IsAnyEnteredByCurrentThread;
+            Started.Set();
+            try
+            {
+                var input = new PacketStream(body!) { StrictReads = true };
+                new CSMoveUnitPacket { Connection = connection! }.Decode(input);
+                report = new(Environment.CurrentManagedThreadId, input.LeftBytes, outsideBefore,
+                    !WorldMutationGate.IsAnyEnteredByCurrentThread);
+            }
+            catch (Exception error) { failure = error; }
+            finally { connection = null; body = null; }
+            if (failure == null) Completion.TrySetResult(report); else Completion.TrySetException(failure);
+        }
+        public void Dispose()
+        {
+            if (!Thread.Join(TimeSpan.FromSeconds(5))) throw new TimeoutException("dedicated CS thread did not join");
+            Started.Dispose(); connection = null; body = null;
+        }
+    }
+    sealed class DedicatedWorldTick : IDisposable
+    {
+        Action<TimeSpan>? callback;
+        internal readonly Thread Thread;
+        internal readonly ManualResetEventSlim Started = new(false);
+        internal readonly TaskCompletionSource<int> Completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal DedicatedWorldTick(Action<TimeSpan> callback)
+        {
+            this.callback = callback;
+            Thread = new Thread(Run) { IsBackground = true, Name = "original-ActiveRegionTick-contender" };
+            Thread.Start();
+        }
+        void Run()
+        {
+            Exception? failure = null; var threadId = Environment.CurrentManagedThreadId;
+            Started.Set();
+            try { callback!(TimeSpan.FromSeconds(1)); }
+            catch (Exception error) { failure = error; }
+            finally { callback = null; }
+            if (failure == null) Completion.TrySetResult(threadId); else Completion.TrySetException(failure);
+        }
+        public void Dispose()
+        {
+            if (!Thread.Join(TimeSpan.FromSeconds(5))) throw new TimeoutException("original ActiveRegionTick contender did not join");
+            Started.Dispose(); callback = null;
+        }
+    }
+    static object MutationMethodEvidence(MethodInfo method) => new { type = method.DeclaringType!.FullName,
+        method = method.ToString(), token = method.MetadataToken, mvid = method.Module.ModuleVersionId,
+        il_sha256 = Convert.ToHexString(SHA256.HashData(method.GetMethodBody()!.GetILAsByteArray()!)) };
     sealed class PlayerCsInputAttempt(string bodyHex, object input)
     {
         public string BodyHex { get; set; } = bodyHex;
@@ -95,11 +221,202 @@ static partial class Probe
         return false;
     }
 
+    static async Task<CsDecodeReport> DecodeConcurrentCs(Scene s, Character player, Birth birth, byte[] body, int index)
+    {
+        if (index != 0)
+        {
+            using var input = new DedicatedCsInput(player.Connection, body, index);
+            var report = await input.Completion.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Check(report.OutsideGateBeforeDecode && report.OutsideGateAfterDecode && report.LeftBytes == 0,
+                "dedicated CS input enters the productive Decode without a fixture or inherited gate");
+            return report;
+        }
+
+        var hold = new MutationActionHold(() => {
+            Check(s.First.TryGetNpc(birth.Id, out var npc, out var life) && life == birth.Life &&
+                ReferenceEquals(s.Data.First.GetUnit(player.ObjId), player), "held Go closure keeps the exact original lives");
+            Check(!player.IsUnderWater && player.Breath > 0 && player.Hp > 0 &&
+                DateTime.UtcNow - player.LastPacketActivityTime < TimeSpan.FromMinutes(2),
+                "original tick contender uses a live dry Character with actual recent activity; no inactivity bypass");
+            return new(player.ObjId, npc.ObjId, Bits(player.Transform.World.Position), Bits(npc.Transform.World.Position),
+                player.Hp, player.Mp, player.Breath, player.IsUnderWater, player.LastPacketActivityTime,
+                Environment.CurrentManagedThreadId, Stopwatch.GetTimestamp(), s.Data.First.MutationGate!.IsEnteredByCurrentThread);
+        }, s.Data.Second);
+        Check(Interlocked.CompareExchange(ref s.PendingMutationHold, hold, null) == null, "one real Go closure hold at a time");
+        DedicatedCsInput? contender = null; DedicatedWorldTick? tick = null; Task? queuedCapture = null;
+        Exception? primaryFailure = null;
+        try
+        {
+            var before = await hold.Entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            var inherited = await hold.ChildProbe!.WaitAsync(TimeSpan.FromSeconds(2));
+            Check(!inherited.AnyGate && !inherited.FirstGate && !inherited.SecondGate && inherited.ThreadId != before.ThreadId,
+                "Task.Run created inside the held gate does not inherit its physical permit");
+            var otherWorldThread = await Task.Run(() => {
+                var threadId = Environment.CurrentManagedThreadId;
+                WorldMutationGate.Run(s.Data.Second, () => Check(s.Data.Second.MutationGate!.IsEnteredByCurrentThread &&
+                    !s.Data.First.MutationGate!.IsEnteredByCurrentThread, "other constructed World remains independent while Go holds World7"));
+                return threadId;
+            }).WaitAsync(TimeSpan.FromSeconds(2));
+            contender = new(player.Connection, body, index);
+            Check(contender.Started.Wait(TimeSpan.FromSeconds(1)), "dedicated CS thread started before contention observation");
+            var tickMethod = typeof(WorldManager).GetMethod("ActiveRegionTick", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            var callback = tickMethod.CreateDelegate<Action<TimeSpan>>(WorldManager.Instance);
+            tick = new(callback); callback = null!;
+            Check(tick.Started.Wait(TimeSpan.FromSeconds(1)), "original ActiveRegionTick contender started");
+            await Until(() => s.Data.First.MutationGate!.WaitingWriters >= 2 &&
+                (contender.Thread.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0 && !contender.Completion.Task.IsCompleted &&
+                (tick.Thread.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0 && !tick.Completion.Task.IsCompleted,
+                "started dedicated CS and original tick threads wait physically at the exact World gate");
+            var contention = new { waiting_writers = s.Data.First.MutationGate!.WaitingWriters,
+                contender_thread_id = contender.Thread.ManagedThreadId, contender_thread_state = contender.Thread.ThreadState.ToString(),
+                contender_started = contender.Started.IsSet, contender_completed = contender.Completion.Task.IsCompleted,
+                tick_thread_id = tick.Thread.ManagedThreadId, tick_thread_state = tick.Thread.ThreadState.ToString(),
+                tick_started = tick.Started.IsSet, tick_completed = tick.Completion.Task.IsCompleted,
+                owner_thread_id = before.ThreadId, other_World_thread_id = otherWorldThread, timestamp_ticks = Stopwatch.GetTimestamp() };
+            queuedCapture = Task.Run(() => s.First.PumpWorldAsync(2));
+            var capturePendingAtProbe = !queuedCapture.IsCompleted; // Diagnostic only; coalescing may return an older completed pump.
+            hold.RequestInspection();
+            var during = await hold.Inspected.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            Check(!contender.Completion.Task.IsCompleted, "CS cannot commit after the owner-thread intact-pose inspection and before release");
+            hold.Release();
+            var goCommit = await hold.Completed.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            var result = await contender.Completion.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            var tickThread = await tick.Completion.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Check(result.LeftBytes == 0 && result.OutsideGateBeforeDecode && result.OutsideGateAfterDecode && result.ThreadId != before.ThreadId,
+                "actual original Decode completes from a distinct thread only after productive exclusion releases");
+            await queuedCapture.WaitAsync(TimeSpan.FromSeconds(5));
+            var resourcesAfterTick = await s.World.Read(() => new { player.Hp, player.Mp, player.MaxHp, player.MaxMp,
+                player.HpRegen, player.MpRegen, player.PersistentHpRegen, player.PersistentMpRegen, player.Breath, player.IsUnderWater,
+                player.LastPacketActivityTime, world_indexed_exact = ReferenceEquals(s.Data.First.GetUnit(player.ObjId), player) });
+            Save(Path.Combine(s.Output, "world-mutation-exclusion.json"), new { before, during, contention, goCommit,
+                CS = result, TaskRun_created_under_held_gate = inherited, capture_pending_at_probe = capturePendingAtProbe,
+                capture_pending_is_mutex_evidence = false, concurrent_capture_joined = queuedCapture.IsCompletedSuccessfully,
+                original_ActiveRegionTick = new { thread = tickThread, delta_seconds = 1,
+                    explicit_controlled_invocation = true, productive_cadence_claimed = false,
+                    resourcesAfterTick, methods = new[] { MutationMethodEvidence(tickMethod),
+                        MutationMethodEvidence(typeof(Character).GetMethod("OnActiveRegionTick")!),
+                        MutationMethodEvidence(typeof(Unit).GetMethod("OnActiveRegionTick")!),
+                        MutationMethodEvidence(typeof(Character).GetMethod("RegenTick", BindingFlags.NonPublic | BindingFlags.Instance)!),
+                        MutationMethodEvidence(typeof(Unit).GetMethod("RegenTick", BindingFlags.NonPublic | BindingFlags.Instance)!),
+                        MutationMethodEvidence(typeof(Character).GetMethod("BreathTick", BindingFlags.NonPublic | BindingFlags.Instance)!) } },
+                ingress_methods = new[] { MutationMethodEvidence(typeof(GamePacket).GetMethod("Decode")!),
+                    MutationMethodEvidence(typeof(CSMoveUnitPacket).GetMethod("Read")!),
+                    MutationMethodEvidence(typeof(CSMoveUnitPacket).GetMethod("Execute")!),
+                    MutationMethodEvidence(typeof(WorldMutationGate).GetMethod("Run", new[] { typeof(WorldInstance), typeof(Action) })!) },
+                fixture_thread_or_queue_created = false, productive_gate = true,
+                actual_Go_digest_read_intercepted = false, no_manual_NPC_actions = true });
+            return result;
+        }
+        catch (Exception error) { primaryFailure = error; throw; }
+        finally
+        {
+            var withdrewBeforeSelection = ReferenceEquals(Interlocked.CompareExchange(ref s.PendingMutationHold, null, hold), hold);
+            hold.Release();
+            // Never join a competitor or an owner continuation while holding a World gate.
+            var cleanup = new List<Exception>();
+            if (!withdrewBeforeSelection)
+                try { await hold.Completed.Task.WaitAsync(TimeSpan.FromSeconds(4)); }
+                catch (Exception error) { _ = hold.Completed.Task.Exception; cleanup.Add(error); }
+            try { contender?.Dispose(); } catch (Exception error) { cleanup.Add(error); }
+            try { tick?.Dispose(); } catch (Exception error) { cleanup.Add(error); }
+            // If a selected callback did not terminate, do not dispose the events
+            // or its capture underneath it. This is a bounded failed run, never continuation/acceptance.
+            if (withdrewBeforeSelection || hold.Completed.Task.IsCompleted) hold.Dispose();
+            if (cleanup.Count != 0)
+            {
+                if (primaryFailure != null) cleanup.Insert(0, primaryFailure);
+                throw new AggregateException("mutation exclusion primary/cleanup failures", cleanup);
+            }
+        }
+    }
+
+    static async Task<Vector3> MoveScenePlayerInputWithMutationGate(Scene s, Character player, Birth birth,
+        PlayerInputWitness witness, List<object> steps)
+    {
+        var prior = await s.World.Read(() => player.Transform.World.Position);
+        Check(new Vector2(prior.X, prior.Y) == witness.OriginalGoal, "concurrent CS input starts at the real witness endpoint");
+        var segment = witness.Destination - witness.OriginalGoal;
+        var progress = 0f; var previousTick = Stopwatch.GetTimestamp();
+        for (var index = 0; index < 128 && progress < 1; index++)
+        {
+            await Task.Delay(100);
+            PlayerCsInputAttempt? attempt = null;
+            var prepared = await s.World.Read(() => {
+                Check(s.Data.First.MutationGate!.IsEnteredByCurrentThread, "CS preparation uses the productive World gate, no fixture thread");
+                var now = Stopwatch.GetTimestamp(); var elapsed = (double)(now - previousTick) / Stopwatch.Frequency;
+                attempt = new("", new { index, world_before = Bits(prior), elapsed_seconds = elapsed, timestamp_ticks = now });
+                steps.Add(attempt);
+                try
+                {
+                Check(!InputHasBasic(s) && player.Hp > 0 && player.IsVisible && !player.DisabledSetPosition &&
+                    player.Transform.Parent == null && player.Transform.StickyParent == null && player.Bonding == null &&
+                    ReferenceEquals(player.Connection.ActiveChar, player) && ReferenceEquals(s.Data.First.GetUnit(player.ObjId), player),
+                    "concurrent CS input keeps the exact live unparented Player before any Basic");
+                Check(s.First.TryGetNpc(birth.Id, out var npc, out var npcLife) && npcLife == birth.Life, "concurrent input preserves NPC life");
+                Check(WorldIntegration.RelayMoveToZone == null, "this private CS cohort uses the original local branch, never a fake relay");
+                var baseSpeed = player.BaseMoveSpeed; var multiplier = player.MoveSpeedMul; var speed = baseSpeed * multiplier;
+                Check(float.IsFinite(baseSpeed) && baseSpeed > 0 && float.IsFinite(multiplier) && multiplier > 0 &&
+                    float.IsFinite(speed) && speed > 0, "actual Player speed getters are finite and positive without fallback");
+                var nextProgress = MathF.Min(1, progress + MathF.Min(.075f, speed * .06f) / segment.Length());
+                var xy = Vector2.Lerp(witness.OriginalGoal, witness.Destination, nextProgress);
+                var z = s.Data.First.Template.GetHeight(xy.X, xy.Y);
+                Check(float.IsFinite(z) && z != 0, "concurrent input uses the original bilinear World surface");
+                var velocity = Vector2.Normalize(segment) * MathF.Min(.5f, speed * .5f);
+                var movement = new UnitMoveType { Type = MoveTypeEnum.Unit, Time = unchecked((uint)Environment.TickCount64),
+                    Flags = MoveTypeFlags.Moving, X = xy.X, Y = xy.Y, Z = z,
+                    VelX = (short)MathF.Round(velocity.X * 1000), VelY = (short)MathF.Round(velocity.Y * 1000), VelZ = 0,
+                    DeltaMovement = [0, 0, 0], Stance = (AAEmu.Game.Models.Game.Models.GameStanceType)0, Alertness = 0, ActorFlags = 4 };
+                var stream = new PacketStream(); stream.WriteBc(player.ObjId); stream.Write((byte)MoveTypeEnum.Unit); stream.Write(movement);
+                var raw = stream.GetBytes(); attempt.BodyHex = Convert.ToHexString(raw);
+                var reader = new PacketStream(raw) { StrictReads = true };
+                Check(reader.ReadBc() == player.ObjId && reader.ReadByte() == (byte)MoveTypeEnum.Unit, "concurrent CS body addresses the exact Player");
+                var canonical = new UnitMoveType(); canonical.Read(reader);
+                var expected = new Vector3(canonical.X, canonical.Y, canonical.Z); attempt.QuantizedWorld = Bits(expected);
+                Check(reader.LeftBytes == 0 && Vector3.Distance(prior, expected) <= speed * elapsed, "unchanged strict XYZ speed bound holds before the concurrent CS decode");
+                attempt.Input = new { index, timestamp_ticks = now, elapsed_seconds = elapsed, base_speed = baseSpeed,
+                    multiplier, effective_speed = speed,
+                    world_before = Bits(prior), npc_before = Bits(npc.Transform.World.Position), expected_world = Bits(expected),
+                    productive_gate_preparation = true, actual_handler_branch = "original CS Decode on a dedicated thread; no relay delegate installed",
+                    fixture_speed_bound_only = true, original_bilinear_height = z };
+                    return (raw, expected, nextProgress, now);
+                }
+                catch (Exception error) { attempt.Failure = error.ToString(); throw; }
+                finally { attempt.WorldAfter = Bits(player.Transform.World.Position); }
+            });
+            try
+            {
+                var decoded = await DecodeConcurrentCs(s, player, birth, prepared.raw, index);
+                await s.World.Dispatch(() => {
+                    Check(decoded.LeftBytes == 0 && player.Transform.World.Position == prepared.expected,
+                        "productive-gated CS Decode commits the exact original quantized Player pose");
+                    attempt!.Completed = true; attempt.WorldAfter = Bits(player.Transform.World.Position);
+                });
+                prior = prepared.expected; progress = prepared.nextProgress; previousTick = prepared.now;
+            }
+            catch (Exception error) { attempt!.Failure = error.ToString(); throw; }
+        }
+        Check(progress == 1 && steps.Count <= 128, "concurrent Player input reaches the same admitted segment endpoint");
+        var stopRaw = await s.World.Read(() => {
+            var stop = new UnitMoveType { Type = MoveTypeEnum.Unit, Time = unchecked((uint)Environment.TickCount64),
+                Flags = MoveTypeFlags.Stopping, X = prior.X, Y = prior.Y, Z = prior.Z, DeltaMovement = [0, 0, 0], ActorFlags = 4 };
+            var stream = new PacketStream(); stream.WriteBc(player.ObjId); stream.Write((byte)MoveTypeEnum.Unit); stream.Write(stop);
+            return stream.GetBytes();
+        });
+        var stopped = await DecodeConcurrentCs(s, player, birth, stopRaw, 128);
+        await s.World.Dispatch(() => {
+            Check(stopped.LeftBytes == 0 && player.Transform.World.Position == prior && player.Hp > 0, "dedicated CS Stop preserves final live Player pose before Basic");
+            steps.Add(new PlayerCsInputAttempt(Convert.ToHexString(stopRaw), new { stopping = true, dedicated_thread = stopped.ThreadId }) {
+                Completed = true, WorldAfter = Bits(prior) });
+        });
+        return prior;
+    }
+
     // A bounded sequence of real CS packet bodies, not a second movement handler.
     // The fixture budget uses actual getters; the published handler itself has no speed bound.
     static async Task<Vector3> MoveScenePlayerInput(Scene s, Character player, Birth birth,
         PlayerInputWitness witness, List<object> steps)
     {
+        if (s.WorldMutations) return await MoveScenePlayerInputWithMutationGate(s, player, birth, witness, steps);
         var prior = await s.World.Read(() => player.Transform.World.Position);
         Check(new Vector2(prior.X, prior.Y) == witness.OriginalGoal, "Player still starts at the witness endpoint before CS input");
         var segment = witness.Destination - witness.OriginalGoal;
@@ -412,15 +729,15 @@ static partial class Probe
     }
 
     static async Task RunGuardScene(string binary, string output, string contentRoot, string extractedRoot,
-        bool routingChecks = false, bool playerInput = false, string? routePath = null)
+        bool routingChecks = false, bool playerInput = false, string? routePath = null, bool worldMutations = false)
     {
         var inputWitness = playerInput ? ReadPlayerInputWitness(routePath ?? throw new ArgumentNullException(nameof(routePath))) : default;
-        var provision = OriginalGuardData.Initialize(contentRoot, extractedRoot);
+        var provision = OriginalGuardData.Initialize(contentRoot, extractedRoot, serializeMutations: worldMutations);
         if (playerInput) OriginalGuardData.InitializePlayerMovementAnalysis(provision.WorldData.Worlds);
         Check(WorldIntegration.RelayUnitDamagedToZone == null, "private scene has no legacy UnitDamaged delegate");
         Check(WorldIntegration.RelayUnitPointsToZone == null, "private scene has no legacy UnitPoints delegate");
         Check(WorldIntegration.RelayCastingStoppedToZone == null, "private scene has no legacy CastingStopped delegate");
-        await using var s = new Scene(output, provision, wholeJourney: true);
+        await using var s = new Scene(output, provision, wholeJourney: true, worldMutations: worldMutations);
         await s.Open(binary, 90, expectedNpcSlots: 1);
         var routingEvidence = new List<object>();
         RoutingFixture? routing = null;
@@ -483,6 +800,7 @@ static partial class Probe
         var inputSteps = new List<object>();
         GoActorObservation changedPlayerObservation = default;
         ActionsTcpProxy.CapturedFrame? changedPlayerAck = null;
+        var beforeDamageHp = 1000;
         Exception? primary = null;
         try
         {
@@ -561,7 +879,7 @@ static partial class Probe
                 await Until(() => InputMoveConfirmedBeforeStimulus(s, birth), "at least one NPC Move is applied and confirmed in H4 before Player input");
                 Check(!InputHasBasic(s), "input starts before any Basic request");
                 var start = await s.World.Read(() => {
-                    Check(player!.Hp == 1000, "chasing input starts with Player HP1000");
+                    Check(worldMutations ? player!.Hp > 0 : player!.Hp == 1000, "chasing input starts with a live Player and no fixture HP rewrite");
                     Check(s.First.TryGetNpc(birth.Id, out var npc, out var life) && life == birth.Life,
                         "chasing input starts with both original lives and Player HP1000");
                     var npcPosition = npc.Transform.World.Position;
@@ -581,8 +899,9 @@ static partial class Probe
                         { changedPlayerObservation = sample.Value; changedPlayerAck = ack; return true; }
                     return false;
                 }, "actual final Player pose reaches H4 and its matching exact-life ACK");
-                Check(!InputHasBasic(s) && changedPlayerObservation.Value.Hp == 1000,
+                Check(!InputHasBasic(s) && (worldMutations ? changedPlayerObservation.Value.Hp > 0 : changedPlayerObservation.Value.Hp == 1000),
                     "changed Player H4 is confirmed while chasing and before any Basic request");
+                beforeDamageHp = changedPlayerObservation.Value.Hp;
                 if (routing is { } inputRouting)
                     routingEvidence.Add(await s.World.Read(() => CheckRouting(s, inputRouting, player!, birth.Id, "after-real-CS-Player-input")));
                 Save(Path.Combine(output, "player-input-confirmed.json"), new { changedPlayerObservation, changedPlayerAck,
@@ -596,14 +915,32 @@ static partial class Probe
                     changedPlayerObservation, changedPlayerAck ?? throw new InvalidOperationException("missing Player input ACK")));
             var beforeRetire = await s.World.Read(() => {
                 Check(s.First.TryGetNpc(birth.Id, out var npc, out _), "current NPC after actual World damage");
-                Check(player!.Hp < 1000, "original World skill lowers the actual Character HP");
+                Check(player!.Hp < beforeDamageHp, "original World skill lowers HP below its actual pre-damage observation");
                 return new { NPC = OriginalGuardData.Describe(npc), Player = PlayerState(player!),
                     target_is_exact = ReferenceEquals(npc.CurrentAggroTarget, player), damage };
             });
             Save(Path.Combine(output, "scene-damage-before-retire.json"), beforeRetire);
             // After optional real Player CS input, retire only the counterpart
             // replica. The Tool never moves the NPC or invokes its skill/HP mechanics.
-            var retired = await s.First.RetirePlayerAsync(s.First.Ticket, player!, playerLife).WaitAsync(TimeSpan.FromSeconds(10));
+            Task? concurrentCapture = worldMutations ? Task.Run(() => s.First.PumpWorldAsync(2)) : null;
+            var retirement = worldMutations ? Task.Run(() => s.First.RetirePlayerAsync(s.First.Ticket, player!, playerLife)) :
+                s.First.RetirePlayerAsync(s.First.Ticket, player!, playerLife);
+            var concurrentBefore = worldMutations ? new { capture_pending = !concurrentCapture!.IsCompleted,
+                retirement_pending = !retirement.IsCompleted, exact_life = playerLife, timestamp_ticks = Stopwatch.GetTimestamp() } : null;
+            var retired = await retirement.WaitAsync(TimeSpan.FromSeconds(10));
+            if (concurrentCapture != null)
+            {
+                await concurrentCapture.WaitAsync(TimeSpan.FromSeconds(10));
+                var current = await s.World.Read(() => {
+                    Check(ReferenceEquals(s.Data.First.GetUnit(player!.ObjId), player), "concurrent capture/ReplicaOnly preserve canonical Character");
+                    Check(s.First.TryGetNpc(birth.Id, out var npc, out var exactLife) && exactLife == birth.Life &&
+                        npc.GameAggroFacts is { } facts && facts.Summary.AuthorityAttached, "concurrent retirement preserves NPC life and canonical authority");
+                    return new { Player = PlayerState(player), NPC = birth.Life, source = npc.GameAggroFacts!.Summary };
+                });
+                Save(Path.Combine(output, "world-mutation-capture-retire.json"), new { before = concurrentBefore,
+                    capture_joined = concurrentCapture.IsCompletedSuccessfully, retired, current,
+                    network_waits_inside_World_gate = false, single_atomic_async_retirement_claimed = false });
+            }
             Check(retired.Retired && retired.Mode == GoActorBridgeRetireMode.ReplicaOnly, "counterpart replica retirement is exact-life ReplicaOnly");
             if (routing is { } afterRetire)
                 routingEvidence.Add(await s.World.Read(() => CheckRouting(s, afterRetire, player!, birth.Id, "after-Player-ReplicaOnly")));
@@ -624,7 +961,8 @@ static partial class Probe
             Save(Path.Combine(output, "scene-journey.json"), new { passed = true, birth.Life, playerLife, retired, returned, seenPhases,
                 world_sample_count = worldFrames.Count, observed_home_bits = Bits(observedHome), static_source_sha256 = SceneStaticSha,
                 no_Tool_movement_or_skill_commands = !playerInput, no_Tool_NPC_movement_or_skill_commands = true,
-                real_Player_CS_input = playerInput, periodic_capture = true, last_scene_skill = s.First.LastSceneSkill,
+                real_Player_CS_input = playerInput, productive_World_gate = worldMutations,
+                periodic_capture = true, last_scene_skill = s.First.LastSceneSkill,
                 native_flag_parity = false, global_physics_parity = false, login_accepted = false, functional_RAM_saving = false });
             await s.Worker.WaitForExit(0, 100);
             await Until(() => (s.First.Summary.Revoking || s.First.Summary.Closed) &&
@@ -636,8 +974,8 @@ static partial class Probe
                 player!.Hide(); ChatManager.Instance.GetZoneChat(179).LeaveChannel(player);
                 if (playerInput) SusManager.Instance.ResetAnalyzePlayerDeltaMovement(player.Id);
                 RemoveFixturePlayer(player); player = null;
-                Check(!s.Data.First.GetAllUnits().Any() && !s.Data.Second.GetAllUnits().Any(), "scene cleanup releases indexed NPC and fixture Character");
             });
+            await s.AssertWorldsEmpty();
             Check(s.Controls.All(c => JsonSerializer.SerializeToElement(c).GetProperty("command").GetString() is "activate" or "request_birth"),
                 "controller sends no per-step NPC action");
         }

@@ -46,7 +46,11 @@ public sealed class GoZoneBackendReservation
         Func<Action, Task> dispatchWorld, GoZoneBackendOptions options)
     {
         Registry = registry; Key = key; World = world; Mapping = mapping;
-        Generation = generation; ControlSerial = controlSerial; DispatchWorld = dispatchWorld; Options = options;
+        Generation = generation; ControlSerial = controlSerial; Options = options;
+        // The injected dispatcher may choose a thread, but it is not itself
+        // exclusion against Game/network writers. Enter inside its Action;
+        // transport and lifecycle waits remain outside the synchronous gate.
+        DispatchWorld = action => dispatchWorld(() => WorldMutationGate.Run(world, action));
     }
     internal GoZoneBackendRegistry Registry { get; }
     internal WorldInstance World { get; }

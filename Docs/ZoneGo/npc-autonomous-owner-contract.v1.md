@@ -260,3 +260,40 @@ regreso y limpieza. La rama CS ejecutada es local, con RelayMoveToZone=null y
 conexión de fixture. No acredita socket Game, login, anticheat, Main ni exclusión
 productiva de escritores. El bloqueo siguiente es aportar esa autoridad real
 para captura y commit Go frente a red/Game, reutilizando la escena existente.
+
+### Exclusión productiva optativa verificada en el incremento72
+
+WorldInstance conserva su constructor público de cuatro argumentos; el de cinco
+selecciona serializeMutations antes de publicar la instancia. MutationGate es
+readonly y se conserva hasta que el World deje de estar referenciado; no hay
+hot-attach, desactivación ni sustitución durante cierre de un backend. Alias y
+Zones que referencien el mismo World comparten ese único gate. No añade estado
+por Unit ni una cola de simulación. Es exclusión síncrona, no un hilo World.
+
+WorldMutationGate usa Monitor y ThreadStatic físico. Una entrada del mismo hilo
+al mismo gate es reentrante; otra World o destino desconocido anidado se rechaza
+antes del fastpath. Task.Run no recibe permiso. Los callers no deben esperar
+transporte, receipts, cancelación ni drain dentro de Run. La reserva entra en el
+gate dentro del Action enviado al dispatcher; la vida de leases y cleanup puede
+seguir requiriéndolo después de Revoke. El gate no se retira al cerrar el owner.
+
+GamePacket.Decode abarca Read y Execute, con revalidación exacta de Connection,
+ActiveChar y ParentWorld después de esperar. Esto no es autenticación por fullLife
+ni anticheat. El callback de región de WorldManager entra antes del virtual
+completo de Character/mate/slave y revalida su World cuando está seleccionado.
+No se añaden locks World dentro de Buffs ni TaskManager: allí se invertiría el
+orden existente. El perfil actual no agenda ticks de sus tres buffs y Basic2 es
+inline; otros productores deben incorporarse antes de aceptar perfiles ampliados.
+
+El mismo Tool ejecuta la escena sin su hilo/cola de fixture y demuestra CS y
+ActiveRegionTick reales bloqueados por un closure Go completo, recursos intactos
+antes de liberar, luego regeneración original y el recorrido entero. El SDK
+PASS868 `run-20261208T001105347032Z` conserva cuerpos, vidas y limpieza. La entrada
+de tick es explícita de1s; no acredita cadencia real. El hold está antes de todo
+el closure, no después de leer un digest Go. La captura y el retiro concurrentes
+se reúnen fuera del gate y no convierten todo RetireAsync en una transacción.
+
+No acepta arranque productivo, socket/login/Main, otros writers, handoff,
+revocación con un writer retenido ni latencia/allocaciones/RAM funcional. La
+verificación siguiente cierra esa interacción de teardown con el mismo componente
+y Tool; la migración global sigue en progreso.

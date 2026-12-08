@@ -172,19 +172,32 @@ public class WorldManager(
         var sw = new Stopwatch();
         sw.Start();
 
+        void TickWorldUnit(Unit unit)
+        {
+            var capturedWorld = unit.ParentWorld;
+            WorldMutationGate.Run(capturedWorld, () =>
+            {
+                // A moved object must not run its complete virtual tick under
+                // the previous World's gate. Legacy Worlds retain their path.
+                if (capturedWorld?.MutationGate != null && !ReferenceEquals(unit.ParentWorld, capturedWorld))
+                    return;
+                unit.OnActiveRegionTick(delta);
+            });
+        }
+
         // Players
         foreach (var character in GetAllCharacters())
-            character.OnActiveRegionTick(delta);
+            TickWorldUnit(character);
 
         foreach (var world in _worlds.Values)
         {
             // Pets
             foreach (var mate in world.GetAllMates())
-                mate.OnActiveRegionTick(delta);
+                TickWorldUnit(mate);
 
             // Vehicles
             foreach (var slave in world.GetAllSlaves())
-                slave.OnActiveRegionTick(delta);
+                TickWorldUnit(slave);
         }
 
         sw.Stop();

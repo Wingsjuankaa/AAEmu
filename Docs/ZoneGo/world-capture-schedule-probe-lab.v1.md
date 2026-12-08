@@ -499,3 +499,89 @@ CancelAndDrain de Basic2 diferido, paridad de timing/flags/AI/física nativa,
 autorización general por IDs, login ni ahorro RAM funcional. Se acredita este
 consumidor CS original y la persecución privada que consume su nueva observación;
 el objetivo completo permanece abierto.
+
+
+## Exclusión World productiva y consumidores concurrentes, base 71
+
+El modo `guard-world-mutations` del mismo Tool terminó con868 checks, exit0 y
+153,68683s en `run-20261208T001105347032Z`. Compiló con cero errores y154 warnings
+(sin warnings propios del Tool). No se suman836/404 ni los235 tests Go históricos.
+Se reutiliza el ELF V15 con sus349 inputs exactamente iguales a Git base71 y
+al árbol actual, sin reconstrucción ni campaña Go nueva. Fuentes, método,
+inputs y58 archivos ajenos permanecieron idénticos antes y después del pase.
+
+Cinco fuentes productivas conectan el componente: WorldMutationGate,
+WorldInstance, GamePacket, GoZoneBackendReservation y WorldManager. El gate es
+optativo al construir el World, get-only y estable para esa instancia; se
+conserva el constructor público de cuatro argumentos que delega al caso sin
+exclusión. La cohorte nueva construye los Worlds7/8 con esa opción. El executor
+opcional de FixtureWorldDispatcher ejecuta directamente con el componente
+productivo, sin crear su hilo ni su cola privados. DispatchProvisioned selecciona
+el World exacto7 u8 y las lecturas multicuenta se hacen con sus gates por separado.
+Los modos anteriores conservan el executor legacy por defecto; no se afirma que
+este pase los haya repetido.
+
+El primer CS compite con una acción Go real. El selector observa sólo la
+identidad metadata del callback original capturado en el wrapper productivo
+de la reservation; ejecuta el wrapper entero, sin reemplazar handler ni invocar
+el inner por fuera. El hold ocurre bajo el gate antes del closure Go completo,
+no después de su lectura de digest. En thread10, el holder captura Player/NPC
+pose y recursos, luego observa desde ese mismo thread que siguen intactos.
+El CS original entra por thread15 y ActiveRegionTick original por thread16:
+ambos Started, ambos WaitSleepJoin, ninguno completo y WaitingWriters=2.
+Estas señales y la inspección del holder acreditan contención; un Task pendiente
+por sí solo no se usa como prueba del mutex. Tras release, validación/commit Go
+terminan en la misma sección crítica y sólo después el CS modifica al Player.
+La preparación y comprobación de los53 cuerpos CS de36B (52 Move/1 Stop) usan el
+gate, pero cada Decode entra desde su propio hilo dedicado sin permiso heredado,
+fuera del executor fixture. Los joins de competidores se hacen fuera del gate.
+
+Se comprueba reentrancia física del mismo World y rechazo de nesting de otro
+World. Un Task.Run creado dentro del scope retenido se ejecuta en otro thread
+sin heredar permiso; un trabajo en World8 puede completar mientras World7 sigue
+retenido. El gate no es un scheduler, una identidad de actor ni una autorización
+para mutar otra instancia. No se prueba hotattach, handoff o el teardown mientras
+el gate sigue retenido, ni se extiende la aceptación a otros writers arbitrarios.
+
+ActiveRegionTick se liga al método privado original de WorldManager y se invoca
+una vez con delta1s desde un competidor explícito. Se ejecuta el callback virtual
+completo Character/Unit, incluidos regen, breath e inactivity, sin sustituir
+getters, restaurar HP o desactivar regen. El Character está vivo/seco, Breath60000
+y actividad real reciente. HP1000→1070 y MP500→578 coinciden con HpRegen70/MpRegen78;
+los máximos frescos son10246/7180. Se guardan MVID, token y SHA CIL de los seis
+cuerpos tick relacionados, además de GamePacket Decode, CS Read/Execute y Run.
+Esto no acepta cadencia productiva ni inicialización completa de WorldManager.
+
+La persecución consume luego el Player H4rev106/sequence212, HP1070/MP578, con ACK
+GOS784. El siguiente Move fresco usa sólo el baseline NPCrev107, sequence107 y
+GOS789. Basic2 sequence142 contiene el target exacto token2/rev151 y pair digest
+reconstruido con ambas observaciones actuales. La aplicación original reduce
+HP1070→0; después se solicitan Capture y RetirePlayerAsync como Tasks concurrentes,
+se reúnen fuera del gate y ReplicaOnly conserva el Character World y la autoridad
+del NPC. No se presenta toda la operación async de retiro como una sola transacción
+atómica. El NPC retorna a menos de2m del home observado; targets/aggro vacíos,
+battle=false, source Capturing/sin Unsynced/Pending0. El cierre y cleanup existentes
+vacían los Worlds y owners, con el Character retirado de las raíces fixture.
+
+Se conservan204 muestras World,2888 frames (2691actor/197normal) y1621 eventos Go;
+631 pares H4/ACK,477 mobility facts y5 pares H3/ACK. De465 requests/ACK H6,459 son
+Move (312 Applied/147 RejectedBeforeCommit), un Target y un Clear Applied; Basic2
+presenta un Applied y tres RejectedBeforeCommit. Los458 segmentos propuestos no
+son458 commits World ni prueba de física global. La relación entre el nuevo XY y
+el replanteo sigue siendo la inferencia de código ya acotada, sin evento replan ni
+comparación de direcciones contrafactuales. No hay controles Tool de NPC por paso.
+
+SDK1 `run-20261208T000820364125Z` queda fallido: dos CS1503 del nuevo snapshot
+(uint[] declarado frente a Bits(Vector3) int[]) y154 warnings, antes de cualquier
+World runtime. La corrección cambia únicamente esas dos declaraciones a int[],
+sin convertir bits ni alterar los cinco cuerpos productivos. El segundo pase es
+la única ejecución runtime aceptada de esta unidad.
+
+Persisten34WARN/4ERROR del entorno anterior, incluido el death-drop atrapado por
+DoodadManager DI ausente. Hay dos eventos Go runtime_closed, uno con read timeout;
+no se infiere un EOF limpio a partir de la ausencia de error en el otro. Main,
+login, servidor Native real, anticheat/full-life de ingreso, loot/quests/recompensas,
+paridad de altura/flags/AI/física/timing nativos, alloc nativo, readiness global y
+ahorro RAM funcional siguen fuera de esta aceptación. Se acredita el componente
+productivo usado por estos consumidores reales en la cohorte configurada; no un
+scheduler general ni el objetivo completo.

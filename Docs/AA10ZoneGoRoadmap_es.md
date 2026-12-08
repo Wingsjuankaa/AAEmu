@@ -29,8 +29,11 @@ actual aplica inline en World/Game; no acredita cancelación de efectos diferido
 Siguen abiertos la ejecución de relays productivos, el ingreso y la medición
 funcional equivalente de RAM. El incremento71 comprueba movimiento del Player por su paquete original,
 nueva observación en Go, persecución actualizada, ataque y regreso. La rama CS
-es local en el laboratorio; el próximo bloqueo es la exclusión real de escritores
-World/Game frente a captura y commits Go. El objetivo global permanece activo.
+es local en el laboratorio. El72 conecta un gate real desde construcción de World
+a Decode, tick completo y acciones Go, y repite el recorrido con contención y
+regeneración originales. Quedan por probar cierre con writers retenidos, otros
+productores, handoff e integración de arranque/ingreso; no es readiness global.
+El objetivo global permanece activo.
 
 La elección de Go está tomada. El ahorro todavía es una hipótesis: vendrá de compartir datos, reducir duplicaciones y representar/simular el estado con menos coste. Docker aporta distribución y límites de recursos; no reduce por sí solo la memoria de una simulación.
 

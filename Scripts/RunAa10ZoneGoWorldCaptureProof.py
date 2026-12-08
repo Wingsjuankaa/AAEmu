@@ -31,6 +31,7 @@ SCENE_LINK_OVERLAYS = frozenset({
     'Tools/AA10GoZoneActionsProbe/ActionsTcpProxy.cs',
     'Tools/AA10GoZoneRuntimeProbe/RuntimeWorkerProcess.cs',
 })
+WORLD_GATE_LINK = 'Tools/AA10GoZoneRuntimeProbe/FixtureWorldDispatcher.cs'
 H = lambda b: hashlib.sha256(b).hexdigest()
 
 
@@ -59,7 +60,7 @@ def main():
     parser.add_argument('--base-commit', default=DEFAULT_BASE)
     parser.add_argument('--go-published-snapshot', action='store_true')
     parser.add_argument('--supplement', action='store_true')
-    parser.add_argument('--mode', choices=('eligibility', 'stop-drain', 'player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move'))
+    parser.add_argument('--mode', choices=('eligibility', 'stop-drain', 'player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations'))
     parser.add_argument('--eligibility-slice', type=Path)
     parser.add_argument('--guard-db', type=Path)
     parser.add_argument('--extracted-assets', type=Path)
@@ -72,9 +73,9 @@ def main():
     BASE = args.base_commit
     assert len(BASE) == 40 and all(c in '0123456789abcdef' for c in BASE)
     assert subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO).decode().strip() == BASE
-    assert not args.supplement or args.mode not in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move')
+    assert not args.supplement or args.mode not in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations')
     private_inputs = {}
-    assert not args.mode or args.supplement or args.mode in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move'), '--mode requires --supplement or a focused scene mode'
+    assert not args.mode or args.supplement or args.mode in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations'), '--mode requires --supplement or a focused scene mode'
     if args.supplement:
         assert args.eligibility_slice
         p = args.eligibility_slice
@@ -84,7 +85,7 @@ def main():
     catalog_path = REPO / 'AAEmu.ZoneGo/internal/entity/testdata/content.zgpack'
     catalog_expected = CATALOG_SHA
     guard_mounts = []
-    if args.mode in ('guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move'):
+    if args.mode in ('guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations'):
         assert args.guard_db and args.extracted_assets and args.guard_catalog and args.movement_catalog and args.route_witness and args.combat_sync
         assets = args.extracted_assets.resolve()
         assert assets.is_relative_to(ROOT / 'artifacts/zonego') and assets.is_dir()
@@ -98,9 +99,9 @@ def main():
             args.combat_sync.resolve(): '9467bfbc2dc0d18af45fe33c891f691685238af18a506859f618bf0100a301f4',
             args.guard_catalog.resolve(): '3eec314ea7ada8265fc44b37a0c2d7e662b7ff28cd8857195174305bb00147b7',
             args.movement_catalog.resolve(): 'ad8e9c4483a7817c51452b6e4b5a83a91451aa4a42845cc66de61418b5f61d61',
-            args.route_witness.resolve(): ('e82f208668867db2dd5f491943f8d003b93c3c8501c884bd687848923a9c1bca' if args.mode == 'guard-player-move' else '7264f91dcd49ae71cb9bb76170a656ff3c057c904a7950c25daf5d22c2bf0c1c'),
+            args.route_witness.resolve(): ('e82f208668867db2dd5f491943f8d003b93c3c8501c884bd687848923a9c1bca' if args.mode in ('guard-player-move', 'guard-world-mutations') else '7264f91dcd49ae71cb9bb76170a656ff3c057c904a7950c25daf5d22c2bf0c1c'),
         }
-        if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move'):
+        if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations'):
             assert args.scene_static
             static_path = (ROOT / 'artifacts/zonego/npc-autonomous-owner-frontier/cell-015014-lot2/route-static-enclosure-admission.v1.json').resolve()
             assert args.scene_static.resolve() == static_path
@@ -123,14 +124,14 @@ def main():
             '--mount', f'type=bind,source={args.route_witness.resolve()},target=/guard-route.json,readonly',
             '--mount', f'type=bind,source={args.movement_catalog.resolve()},target=/movement.zgpack,readonly',
         ]
-    if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move'):
+    if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations'):
         guard_mounts += ['--mount', f'type=bind,source={args.scene_static.resolve()},target=/guard-static.json,readonly']
     go_proof = args.go_proof.resolve()
     assert go_proof.is_relative_to(ROOT / 'artifacts/zonego')
     go_proof_bytes = go_proof.read_bytes()
     worker = json.loads(go_proof_bytes.decode('utf-8-sig'))
     assert worker['succeeded'] and worker['exit_code'] == 0
-    if args.mode in ('guard-routing', 'guard-player-move'):
+    if args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations'):
         assert args.go_published_snapshot, 'scene routing/input reuse requires BASE blobs and all current accepted Go inputs'
     if not args.go_published_snapshot:
         assert worker['source_base_commit'] == BASE
@@ -158,7 +159,7 @@ def main():
         return cursor == len(raw)
     assert verify_go_snapshot()
     go_current_differences_before = [p for p, s in go_sources.items() if H(repo_path(p).read_bytes()) != s]
-    if args.mode in ('guard-routing', 'guard-player-move'):
+    if args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations'):
         assert not go_current_differences_before, 'routing proof excludes divergent current Go WIP'
 
     assert H(catalog_path.read_bytes()) == catalog_expected
@@ -182,7 +183,7 @@ def main():
             assert path not in declared_dependencies or declared_dependencies[path] == digest
             declared_dependencies[path] = digest
     assert 1 <= len(overlays) <= 32 and FOREIGN_HANDLER not in overlays
-    assert all(p.startswith(('AAEmu.Game/', 'AAEmu.WorldServer/', 'Tools/AA10GoWorldCaptureScheduleProbe/')) for p in overlays)
+    assert all(p.startswith(('AAEmu.Game/', 'AAEmu.WorldServer/', 'Tools/AA10GoWorldCaptureScheduleProbe/')) or (args.mode == 'guard-world-mutations' and p == WORLD_GATE_LINK) for p in overlays)
     assert all(H(repo_path(p).read_bytes()) == h for p, h in overlays.items())
     assert all(H(repo_path(p).read_bytes()) == h for p, h in declared_dependencies.items())
     tool_directory = REPO / 'Tools/AA10GoWorldCaptureScheduleProbe'
@@ -196,6 +197,13 @@ def main():
     for link in LINKS:
         linked_base = subprocess.check_output(['git', 'show', BASE + ':' + link], cwd=REPO)
         linked_base_hashes[link] = H(linked_base)
+        if args.mode == 'guard-world-mutations' and link == WORLD_GATE_LINK:
+            # One named Tool adapter consumes the real synchronous World gate.
+            # Its explicit overlay hash is required by the same source freeze.
+            assert link in overlays and H(repo_path(link).read_bytes()) == overlays[link]
+            linked_overlays[link] = overlays[link]
+            linked_compiled[link] = overlays[link]
+            continue
         if args.mode == 'guard-scene' and link in SCENE_LINK_OVERLAYS:
             # Two named, reviewed Tool-only changes: H6 Hello observation and
             # explicit scene count budgets. No generic WIP link acceptance.
@@ -278,18 +286,19 @@ def main():
         default_object_id_hold_60000ms_acceptance=False,
         compiled_foreign_handler_base_sha256=handler_base_sha,
         foreign_handler_current_sha256=H(repo_path(FOREIGN_HANDLER).read_bytes()))
-    manifest['Go_source_authority'] = ('published_BASE_blobs_and_exact_current_working_inputs' if args.mode in ('guard-routing', 'guard-player-move') else ('published_git_snapshot' if args.go_published_snapshot else 'current_working_inputs'))
+    manifest['Go_source_authority'] = ('published_BASE_blobs_and_exact_current_working_inputs' if args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations') else ('published_git_snapshot' if args.go_published_snapshot else 'current_working_inputs'))
     manifest['Go_proof_source_base_commit'] = worker['source_base_commit']
     manifest['Go_current_differing_inputs_before'] = go_current_differences_before
     manifest['declared_dependency_source_hashes'] = declared_dependencies
     manifest['declared_dependency_compiled_hashes'] = dependency_compiled
     manifest['declared_dependency_EOL_only_differences'] = dependency_eol_only
     manifest['private_input_sha256'] = private_inputs
-    manifest['scene_transcript_budgets'] = {'frames_per_channel': 16384, 'bytes_per_channel': 4 * 1024 * 1024, 'worker_events': 16384, 'worker_bytes': 16 * 1024 * 1024} if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move') else None
-    manifest['mode_group'] = args.mode if args.mode in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move') else ('supplement' if args.supplement else 'producer')
+    manifest['scene_transcript_budgets'] = {'frames_per_channel': 16384, 'bytes_per_channel': 4 * 1024 * 1024, 'worker_events': 16384, 'worker_bytes': 16 * 1024 * 1024} if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations') else None
+    manifest['mode_group'] = args.mode if args.mode in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations') else ('supplement' if args.supplement else 'producer')
     manifest['additional_csharp_freeze_sha256'] = {str(p): H(b) for p, b in freeze_inputs[1:]}
     manifest['catalog_input_sha256'] = catalog_expected
-    manifest['movement_catalog_consumed_by_setup'] = args.mode in ('guard-scene', 'guard-routing', 'guard-player-move') # Only the explicit H6 journey consumes the shared planner inputs.
+    manifest['movement_catalog_consumed_by_setup'] = args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations') # Only the explicit H6 journey consumes the shared planner inputs.
+    manifest['World_mutation_exclusion'] = ('cold_construction_exact_World_gate_shared_by_Decode_region_tick_and_Go_dispatch_no_hotattach_or_global_writer_claim' if args.mode == 'guard-world-mutations' else None)
     manifest['selected_mode'] = args.mode
     manifest['method_source_path'] = str(Path(__file__).resolve())
     save(run / 'source-manifest.json', manifest)
@@ -314,7 +323,7 @@ done
         shell = shell.replace('MODE_LIST', modes)
     if args.mode == 'player-scene':
         shell = shell.replace('for mode in healthy clock-phase slow-dispatch timeout peer-loss;', 'for mode in player-scene;')
-    if args.mode in ('guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move'):
+    if args.mode in ('guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations'):
         shell = shell[:shell.index('for mode in healthy')] + f'test ! -e /src/Data\nln -s /src/AAEmu.Game/Data /src/Data\nmkdir -p /out/{args.mode}\ndotnet /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll /zoneworker /out/{args.mode} {args.mode} /guard-content /guard-assets /guard-route.json\n'
     (run / 'run.sh').write_text(shell, encoding='utf-8', newline='\n')
     command = ['docker', 'run', '--rm', '-i', '--pull', 'never', '--network', 'none', '--read-only',
@@ -340,7 +349,7 @@ done
     go_stable = (verify_go_snapshot() and H(binary.read_bytes()) == worker['CLI_ELF_SHA256'] and
                  go_proof.read_bytes() == go_proof_bytes)
     go_current_differences_after = [p for p, s in go_sources.items() if H(repo_path(p).read_bytes()) != s]
-    if args.mode in ('guard-routing', 'guard-player-move'):
+    if args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations'):
         go_stable = go_stable and not go_current_differences_after
     foreign_stable = all(H(repo_path(p).read_bytes()) == s for p, s in foreign_before.items())
     same_tool_set = own == sorted(p.relative_to(REPO).as_posix() for p in tool_directory.iterdir()
@@ -353,13 +362,14 @@ done
         Go_proof_sha256=H(go_proof_bytes), source_manifest_sha256=H((run / 'source-manifest.json').read_bytes()),
         csharp_freeze_inputs_before_after_equal=freeze_stable, additional_csharp_freeze_sha256=manifest['additional_csharp_freeze_sha256'], catalog_input_sha256=catalog_expected,
         method_sha256=method_before, method_before_after_equal=method_stable, method_source_path=str(Path(__file__).resolve()),
-        mode_group=args.mode if args.mode in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move') else ('supplement' if args.supplement else 'producer'),
-        Go_source_authority=manifest['Go_source_authority'], Go_current_working_tree_asserted_equal=(not args.go_published_snapshot or args.mode in ('guard-routing', 'guard-player-move')),
+        mode_group=args.mode if args.mode in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations') else ('supplement' if args.supplement else 'producer'),
+        Go_source_authority=manifest['Go_source_authority'], Go_current_working_tree_asserted_equal=(not args.go_published_snapshot or args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations')),
         Go_current_differing_inputs_before=go_current_differences_before, Go_current_differing_inputs_after=go_current_differences_after, selected_mode=args.mode, private_input_sha256=private_inputs, private_inputs_before_after_equal=private_stable, Go_rebuilt=False,
         test_environment={'AAEMU_ZONE_OBJID_HOLD_MS': '0'}, default_object_id_hold_60000ms_acceptance=False,
-        player_input_scope=('Original CSMoveUnitPacket.Decode on fixture World dispatcher; Player XY movement, H4 and autonomous NPC replan only; no real login/network ingress, velocity/fullLife guard or production scheduler acceptance.' if args.mode == 'guard-player-move' else None),
-        routing_scope=('Real PlayerEnterService routing APIs and registry alias/population fences, simulated Loaded Native0/9 sinks only; Program not executed and native TCP/gameplay not proven.' if args.mode in ('guard-routing', 'guard-player-move') else None),
-        scope=('Integrated original NPC8172/visible Character/World179 through one H6 owner: Go autonomous target/chase, original World basic skill, counterpart replica retirement and return; configured static source only, no native flag/global physics/login/functional RAM parity.' if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move') else ('Original NPC8172/World179 provision, equipment/passive/getters and Player presence in same H5 owner; side-effect-free original heading primitives only; no movement/AI/attack/clearance.' if args.mode == 'guard-setup' else ('Player prerequisite: original Character admission, observations and ReplicaOnly lifecycle in the same existing H5 owner as a factory NPC; no detection/chase/attack/navigation claim.' if args.mode == 'player-scene' else (('Eligibility-only: eight direct World owner policy calls, real H4 baselines; no H5 request TCP/Go planner or navigation clearance.' if args.mode == 'eligibility' else 'Supplement: Stop+Drain without Dispose and eight direct World eligibility API calls, real H4 baselines but no H5 request TCP/Go planner or navigation clearance.') if args.supplement else 'Producer-only periodic capture through real TCP/World, DATA129 copies7/8; no autonomous movement.')))))
+        player_input_scope=('Original CSMoveUnitPacket.Decode, Player XY movement, H4 and autonomous NPC replan. Dispatcher/gate and concurrent-writer acceptance is mode-specific; no socket/login/velocity/fullLife guard acceptance.' if args.mode in ('guard-player-move', 'guard-world-mutations') else None),
+        World_mutation_exclusion=manifest['World_mutation_exclusion'],
+        routing_scope=('Real PlayerEnterService routing APIs and registry alias/population fences, simulated Loaded Native0/9 sinks only; Program not executed and native TCP/gameplay not proven.' if args.mode in ('guard-routing', 'guard-player-move', 'guard-world-mutations') else None),
+        scope=('Integrated original NPC8172/visible Character/World179 through one H6 owner: Go autonomous target/chase, original World basic skill, counterpart replica retirement and return; configured static source only, no native flag/global physics/login/functional RAM parity.' if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations') else ('Original NPC8172/World179 provision, equipment/passive/getters and Player presence in same H5 owner; side-effect-free original heading primitives only; no movement/AI/attack/clearance.' if args.mode == 'guard-setup' else ('Player prerequisite: original Character admission, observations and ReplicaOnly lifecycle in the same existing H5 owner as a factory NPC; no detection/chase/attack/navigation claim.' if args.mode == 'player-scene' else (('Eligibility-only: eight direct World owner policy calls, real H4 baselines; no H5 request TCP/Go planner or navigation clearance.' if args.mode == 'eligibility' else 'Supplement: Stop+Drain without Dispose and eight direct World eligibility API calls, real H4 baselines but no H5 request TCP/Go planner or navigation clearance.') if args.supplement else 'Producer-only periodic capture through real TCP/World, DATA129 copies7/8; no autonomous movement.')))))
     save(run / 'proof.json', proof)
     if proof['passed']:
         save(OUT / ((args.mode + '-proof-latest.json') if args.mode else ('supplement-proof-latest.json' if args.supplement else 'proof-latest.json')), proof)

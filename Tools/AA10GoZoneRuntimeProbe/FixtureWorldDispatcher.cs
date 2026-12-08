@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 
-// Explicit private quiescent fixture scheduler. It executes ORIGINAL Game work
-// on one thread; it is not a claim that the productive World has this scheduler.
+// The legacy default is the private single-thread quiescent fixture scheduler.
+// An explicit executor uses its productive exclusion instead, with no fixture queue/thread.
 sealed class FixtureWorldDispatcher : IDisposable
 {
     sealed class Work(Action action)
@@ -9,22 +9,28 @@ sealed class FixtureWorldDispatcher : IDisposable
         internal Action? Action = action;
         internal readonly TaskCompletionSource<bool> Done = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
-    readonly BlockingCollection<Work> queue = new(64);
-    readonly Thread thread;
+    readonly BlockingCollection<Work>? queue;
+    readonly Thread? thread;
+    readonly Action<Action>? execute;
     bool closed;
-    internal FixtureWorldDispatcher()
+    internal FixtureWorldDispatcher(Action<Action>? execute = null)
     {
+        this.execute = execute;
+        if (execute != null) return; // Productive exclusion owns this cohort; no fixture queue/thread.
+        queue = new(64);
         thread = new Thread(Run) { IsBackground = true, Name = "private-original-World-fixture" };
         thread.Start();
     }
     internal Task Dispatch(Action action)
     {
         ArgumentNullException.ThrowIfNull(action);
+        if (closed) throw new ObjectDisposedException(nameof(FixtureWorldDispatcher));
+        if (execute != null) { execute(action); return Task.CompletedTask; }
         if (Thread.CurrentThread == thread) { action(); return Task.CompletedTask; }
         var work = new Work(action);
         try
         {
-            if (!queue.TryAdd(work)) throw new InvalidOperationException("fixture World queue full");
+            if (!queue!.TryAdd(work)) throw new InvalidOperationException("fixture World queue full");
         }
         catch { work.Action = null; throw; }
         return work.Done.Task;
@@ -37,7 +43,7 @@ sealed class FixtureWorldDispatcher : IDisposable
     }
     void Run()
     {
-        foreach (var work in queue.GetConsumingEnumerable())
+        foreach (var work in queue!.GetConsumingEnumerable())
         {
             Exception? error = null;
             try { work.Action!(); }
@@ -49,8 +55,10 @@ sealed class FixtureWorldDispatcher : IDisposable
     public void Dispose()
     {
         if (closed) return;
-        closed = true; queue.CompleteAdding();
-        if (!thread.Join(TimeSpan.FromSeconds(5))) throw new TimeoutException("fixture World dispatcher failed to quiesce");
+        closed = true;
+        if (execute != null) return;
+        queue!.CompleteAdding();
+        if (!thread!.Join(TimeSpan.FromSeconds(5))) throw new TimeoutException("fixture World dispatcher failed to quiesce");
         queue.Dispose();
     }
 }

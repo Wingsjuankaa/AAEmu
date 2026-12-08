@@ -1,6 +1,7 @@
 using AAEmu.Commons.Cryptography;
 using AAEmu.Commons.Network;
 using AAEmu.Game.Core.Network.Connections;
+using AAEmu.Game.Models.Game.World;
 
 namespace AAEmu.Game.Core.Network.Game;
 
@@ -118,6 +119,30 @@ public abstract class GamePacket(ushort typeId, byte level) : PacketBase<GameCon
 
     public override PacketBase<GameConnection> Decode(PacketStream ps)
     {
+        var connection = Connection;
+        var character = connection?.ActiveChar;
+        var world = character?.ParentWorld;
+        if (world?.MutationGate == null && !WorldMutationGate.IsAnyEnteredByCurrentThread)
+        {
+            DecodeBody(ps); // Native path: no gate or per-packet wrapper allocation.
+            return this;
+        }
+        WorldMutationGate.Run(world, () =>
+        {
+            // Selection by reference is not a full-life or anti-cheat grant.
+            // A queued packet must not execute against a different Character
+            // or World after waiting for this exact mutation gate.
+            if (world?.MutationGate != null &&
+                (!ReferenceEquals(Connection, connection) || !ReferenceEquals(connection.ActiveChar, character) ||
+                 !ReferenceEquals(character.ParentWorld, world)))
+                throw new InvalidOperationException("Game packet Character or World changed before mutation admission");
+            DecodeBody(ps); // Read can mutate too; protect the entire Decode.
+        });
+        return this;
+    }
+
+    private void DecodeBody(PacketStream ps)
+    {
         try
         {
             Read(ps);
@@ -165,6 +190,5 @@ public abstract class GamePacket(ushort typeId, byte level) : PacketBase<GameCon
             throw;
         }
 
-        return this;
     }
 }

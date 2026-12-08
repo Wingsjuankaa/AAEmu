@@ -19,8 +19,12 @@ namespace AAEmu.Game.Models.Game.World;
 /// <summary>
 /// Instance of a World
 /// </summary>
-public partial class WorldInstance(WorldTemplate template, uint channelId, bool dontFreeInstanceId, uint instanceId) : IDisposable
+public partial class WorldInstance(WorldTemplate template, uint channelId, bool dontFreeInstanceId, uint instanceId, bool serializeMutations) : IDisposable
 {
+    // Keep the original public constructor signature for existing consumers.
+    public WorldInstance(WorldTemplate template, uint channelId, bool dontFreeInstanceId, uint instanceId)
+        : this(template, channelId, dontFreeInstanceId, instanceId, false) { }
+
     // ReSharper disable once FieldCanBeMadeReadOnly.Local
     // ReSharper disable once InconsistentNaming
     private static Logger Logger = LogManager.GetCurrentClassLogger();
@@ -35,6 +39,12 @@ public partial class WorldInstance(WorldTemplate template, uint channelId, bool 
     /// Instance Id for this world
     /// </summary>
     public uint Id { get; init; } = instanceId;
+
+    /// <summary>
+    /// Selected only at cold construction. Null preserves the native path;
+    /// once present this exact gate remains for the entire World lifetime.
+    /// </summary>
+    public WorldMutationGate MutationGate { get; } = serializeMutations ? new WorldMutationGate() : null;
 
     public TemporaryEziAreaManager TemporaryEziAreas { get; } = new();
 

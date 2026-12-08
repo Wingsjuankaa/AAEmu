@@ -14,16 +14,16 @@ static partial class Probe
 {
     static int checks;
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
-    static void Check(bool ok, string why) { if (!ok) throw new Exception(why); checks++; }
+    static void Check(bool ok, string why) { if (!ok) throw new Exception(why); Interlocked.Increment(ref checks); }
     static void Save(string path, object value) => File.WriteAllText(path, JsonSerializer.Serialize(value, Json));
     static async Task Until(Func<bool> predicate, string why)
     {
         var timer = Stopwatch.StartNew();
         while (!predicate()) { if (timer.Elapsed > TimeSpan.FromSeconds(6)) throw new TimeoutException(why); await Task.Delay(5); }
-        checks++;
+        Interlocked.Increment(ref checks);
     }
     static void Reject<T>(Action action, string why) where T : Exception
-    { try { action(); } catch (T) { checks++; return; } throw new Exception(why); }
+    { try { action(); } catch (T) { Interlocked.Increment(ref checks); return; } throw new Exception(why); }
     static GoActorEndpoint Endpoint(uint instance) => new(129, instance);
     static GoZoneBackendMapping Mapping(uint instance) => new(129, instance, instance, instance, 129, instance);
     static readonly GoZoneWorldCaptureOptions Options = new(TimeSpan.FromMilliseconds(80), 1, TimeSpan.FromSeconds(3));
@@ -35,7 +35,9 @@ static partial class Probe
         internal readonly OriginalGuardData.Provision? Original;
         internal readonly uint SpatialZoneId;
         internal readonly bool WholeJourney;
-        internal readonly FixtureWorldDispatcher World = new();
+        internal readonly bool WorldMutations;
+        internal readonly FixtureWorldDispatcher World;
+        internal MutationActionHold? PendingMutationHold;
         internal readonly GoPrivateActorDirectory Directory;
         internal readonly Dictionary<GoZoneBackendKey, GoZoneBackendReservation> Reservations = [];
         internal readonly List<GoZoneWorldCaptureSchedule> Schedules = [];
@@ -57,14 +59,25 @@ static partial class Probe
         bool originalSchedulerStarted;
         internal GoZoneBackendOwner First = null!, Second = null!;
 
-        internal Scene(string output, OriginalGuardData.Provision? original = null, bool wholeJourney = false)
+        internal Scene(string output, OriginalGuardData.Provision? original = null, bool wholeJourney = false, bool worldMutations = false)
         {
             Output = output; System.IO.Directory.CreateDirectory(output);
             Original = original;
             WholeJourney = wholeJourney;
+            WorldMutations = worldMutations;
             // Choosing original DATA must precede any synthetic initializer:
             // FormulaManager has process-wide loaded state.
             Data = original?.WorldData ?? RuntimeGameFixtures.Initialize();
+            if (worldMutations)
+            {
+                Check(Data.First.MutationGate != null && Data.Second.MutationGate != null,
+                    "mutation exclusion is selected at construction for both exact Worlds");
+                Check(typeof(WorldInstance).GetConstructor(new[] { typeof(WorldTemplate), typeof(uint), typeof(bool), typeof(uint) }) != null &&
+                    typeof(WorldInstance).GetProperty(nameof(WorldInstance.MutationGate))!.SetMethod == null,
+                    "legacy constructor remains public and the constructed gate has no hot-attach setter");
+                World = new(action => WorldMutationGate.Run(Data.First, action));
+            }
+            else World = new();
             SpatialZoneId = original?.SpatialZoneId ?? 129;
             Directory = new([SceneEndpoint(7), SceneEndpoint(8)], 68000,
                 wholeJourney ? GoActorProfile.SceneV6 : GoActorProfile.WorldActionsV5);
@@ -145,8 +158,33 @@ static partial class Probe
             First = await Bind(7); Second = await Bind(8);
         }
         internal Task Control(object value) { Controls.Add(value); return Worker.Control(value); }
+        static string? OriginalGoClosureMethod(Action provisioned)
+        {
+            // The productive reservation wraps the original closure in its own
+            // World gate. Inspect identity only; always invoke that WHOLE wrapper.
+            if (provisioned.Method.DeclaringType?.DeclaringType != typeof(GoZoneBackendReservation) || provisioned.Target == null)
+                return null;
+            var field = provisioned.Target.GetType().GetField("action",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+            if (field?.GetValue(provisioned.Target) is not Action inner ||
+                inner.Method.DeclaringType?.DeclaringType != typeof(GoZoneBackendOwner) ||
+                !inner.Method.Name.StartsWith("<ExecuteActionAsync>", StringComparison.Ordinal)) return null;
+            return inner.Method.DeclaringType.FullName + "." + inner.Method.Name;
+        }
         async Task DispatchProvisioned(uint runtime, Action action)
         {
+            if (WorldMutations)
+            {
+                var world = runtime == Data.First.Id ? Data.First : runtime == Data.Second.Id ? Data.Second :
+                    throw new InvalidOperationException("unprovisioned mutation World");
+                var originalGoMethod = runtime == Data.First.Id ? OriginalGoClosureMethod(action) : null;
+                var hold = originalGoMethod != null
+                    ? Interlocked.Exchange(ref PendingMutationHold, null) : null;
+                await WorldMutationGate.Dispatch(world, () => {
+                    if (hold == null) action(); else hold.Run(world, action, originalGoMethod!);
+                });
+                return;
+            }
             var block = runtime == DispatchTarget ? Interlocked.Exchange(ref DispatchBlock, null) : null;
             if (block != null) { DispatchEntered!.TrySetResult(true); await block.Task; }
             await World.Dispatch(action);
@@ -171,19 +209,40 @@ static partial class Probe
             f.Direction == "world_to_go" && f.ObservedInstanceId == instance);
         internal async Task Record(string phase)
         {
-            var units = await World.Read(() => new[] { Data.First, Data.Second }.Select(w => new { runtime = w.Id,
+            object[] units;
+            if (WorldMutations)
+            {
+                var snapshots = new List<object>();
+                foreach (var w in new[] { Data.First, Data.Second })
+                    WorldMutationGate.Run(w, () => snapshots.Add(new { runtime = w.Id,
+                        units = w.GetAllUnits().OfType<Npc>().Select(n => new { n.ObjId, n.Hp, n.Mp,
+                            x = n.Transform.World.Position.X, y = n.Transform.World.Position.Y, z = n.Transform.World.Position.Z,
+                            n.GameActorLifeEnded }).ToArray() }));
+                units = snapshots.ToArray();
+            }
+            else units = await World.Read(() => new[] { Data.First, Data.Second }.Select(w => (object)new { runtime = w.Id,
                 units = w.GetAllUnits().OfType<Npc>().Select(n => new { n.ObjId, n.Hp, n.Mp,
                     x = n.Transform.World.Position.X, y = n.Transform.World.Position.Y, z = n.Transform.World.Position.Z,
                     n.GameActorLifeEnded }).ToArray() }).ToArray());
             Observations.Add(new { phase, timestamp_ticks = Stopwatch.GetTimestamp(), timestamp_frequency = Stopwatch.Frequency, units,
                 first = First.Summary, second = Second.Summary, schedules = Schedules.Select(s => s.Summary).ToArray() });
         }
+        internal async Task AssertWorldsEmpty()
+        {
+            if (!WorldMutations)
+            {
+                await World.Dispatch(() => Check(!Data.First.GetAllUnits().Any() && !Data.Second.GetAllUnits().Any(), "original cleanup removes all indexed Units"));
+                return;
+            }
+            foreach (var world in new[] { Data.First, Data.Second })
+                WorldMutationGate.Run(world, () => Check(!world.GetAllUnits().Any(), "exact World gate observes empty cleanup"));
+        }
         internal async Task Finish(int exit)
         {
             await Worker.WaitForExit(exit, 20);
             await Until(() => First.Summary.Closed && Second.Summary.Closed, "both owners terminal after current peer close");
             await First.DrainAsync(); await Second.DrainAsync();
-            await World.Dispatch(() => Check(!Data.First.GetAllUnits().Any() && !Data.Second.GetAllUnits().Any(), "original cleanup removes all indexed NPCs"));
+            await AssertWorldsEmpty();
         }
         public async ValueTask DisposeAsync()
         {
@@ -216,22 +275,23 @@ static partial class Probe
     static async Task<int> Main(string[] args)
     {
         if (args.Length is not (3 or 4 or 6)) throw new ArgumentException("production Go ELF, output directory, mode, optional selected DATA roots required");
-        if ((args[2] is "guard-setup" or "guard-scene" or "guard-routing" or "guard-player-move") && args.Length != 6) throw new ArgumentException("guard modes require content, extracted assets and route paths");
+        if ((args[2] is "guard-setup" or "guard-scene" or "guard-routing" or "guard-player-move" or "guard-world-mutations") && args.Length != 6) throw new ArgumentException("guard modes require content, extracted assets and route paths");
         if (Environment.GetEnvironmentVariable("AAEMU_ZONE_OBJID_HOLD_MS") != "0") throw new Exception("lab hold0 explicit; default60s not accepted");
         System.IO.Directory.CreateDirectory(args[1]);
-        if (args[2] is "guard-scene" or "guard-routing" or "guard-player-move")
-            await RunGuardScene(args[0], args[1], args[3], args[4], routingChecks: args[2] is "guard-routing" or "guard-player-move",
-                playerInput: args[2] == "guard-player-move", routePath: args[2] == "guard-player-move" ? args[5] : null);
+        if (args[2] is "guard-scene" or "guard-routing" or "guard-player-move" or "guard-world-mutations")
+            await RunGuardScene(args[0], args[1], args[3], args[4], routingChecks: args[2] is "guard-routing" or "guard-player-move" or "guard-world-mutations",
+                playerInput: args[2] is "guard-player-move" or "guard-world-mutations", routePath: args[2] is "guard-player-move" or "guard-world-mutations" ? args[5] : null,
+                worldMutations: args[2] == "guard-world-mutations");
         else if (args[2] == "guard-setup") await RunOriginalGuardSetup(args[0], args[1], args[3], args[4], args[5]);
         else if (args[2] == "player-scene") await RunPlayerScene(args[0], args[1]);
         else if (args[2] is "eligibility" or "stop-drain") await RunSupplement(args[0], args[1], args[2], args.Length == 4 ? args[3] : "");
         else await Run(args[0], args[1], args[2]);
         Save(Path.Combine(args[1], "result.json"), new { passed = true, mode = args[2], checks,
-            geometry_positive = args[2] is "guard-scene" or "guard-routing" or "guard-player-move" ? "ConfiguredStaticSourceOnly" : "BlockedGeometry",
-            autonomous_movement = args[2] is "guard-scene" or "guard-routing" or "guard-player-move", synthetic_DATA129 = args[2] is not ("guard-setup" or "guard-scene" or "guard-routing" or "guard-player-move"),
-            routing_APIs_tested = args[2] is "guard-routing" or "guard-player-move", Native_TCP_server_tested = false, Program_executed = false,
-            real_Player_CS_input = args[2] == "guard-player-move", gameplay_ready = false,
-            no_manual_movement_control = args[2] != "guard-player-move", no_manual_NPC_movement_control = true });
+            geometry_positive = args[2] is "guard-scene" or "guard-routing" or "guard-player-move" or "guard-world-mutations" ? "ConfiguredStaticSourceOnly" : "BlockedGeometry",
+            autonomous_movement = args[2] is "guard-scene" or "guard-routing" or "guard-player-move" or "guard-world-mutations", synthetic_DATA129 = args[2] is not ("guard-setup" or "guard-scene" or "guard-routing" or "guard-player-move" or "guard-world-mutations"),
+            routing_APIs_tested = args[2] is "guard-routing" or "guard-player-move" or "guard-world-mutations", Native_TCP_server_tested = false, Program_executed = false,
+            real_Player_CS_input = args[2] is "guard-player-move" or "guard-world-mutations", productive_World_exclusion_tested = args[2] == "guard-world-mutations", gameplay_ready = false,
+            no_manual_movement_control = args[2] is not ("guard-player-move" or "guard-world-mutations"), no_manual_NPC_movement_control = true });
         Console.WriteLine("PASS World capture producer " + args[2] + ": " + checks); return 0;
     }
 }

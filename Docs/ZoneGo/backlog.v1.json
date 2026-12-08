@@ -24,7 +24,7 @@
         "run": "world-capture-schedule-probe/run-20261207T221535834018Z",
         "behavior": "Original NPC detect/chase through configured real static source, original World Basic2, observed HP1000 to0, exact Player replica retirement, return within2m and cleanup.",
         "limits": "Configured original static source only; no complete native AI/global physics, production relays, death loot/quest gates or equivalent functional RAM acceptance.",
-        "next_essential_risk": "Identify and integrate real World dispatch exclusion between network/Game writers, Go capture and commits; reuse existing scene and actual production component, no synthetic scheduler claim.",
+        "next_essential_risk": "Revoke/dispose and quarantine while exact World gate holds a writer; join actual work before World release, no teardown waits under scope; same existing component/Tool.",
         "routing_increment70": {
           "run": "world-capture-schedule-probe/run-20261207T230839348756Z",
           "SDK_checks": 404,
@@ -36,6 +36,12 @@
           "SDK_checks": 836,
           "behavior": "53 original CS bodies -> same-life Player H4 -> fresh NPC Move before Basic -> original World damage -> exact retirement/return/cleanup.",
           "scope": "Original local CS branch with fixture dispatcher/connection; source-inferred replan, not distinct-path event; no production ingress/serialization/anticheat acceptance."
+        },
+        "World_mutation_increment72": {
+          "run": "world-capture-schedule-probe/run-20261208T001105347032Z",
+          "SDK_checks": 868,
+          "behavior": "Cold exact-World gate shared by original CS Decode, whole original region tick and Go action. Real contention, resources unchanged while held, real regen then movement/World damage/return/cleanup; no fixture World thread/queue.",
+          "scope": "Known cohort writers only; explicit one-second tick, source-inferred replan. No productive boot/ingress/Main, hotattach, crossWorld/handoff, retained-writer teardown, other writers, latency/allocation or functional RAM acceptance."
         }
       }
     },
@@ -287,7 +293,7 @@
         "Sin atravesar obstáculos ni contaminar otra instancia",
         "Divergencias intencionales documentadas"
       ],
-      "notes": "Increment69 verifies the bounded original guard/Player/static obstacle/World Basic2/return scene. Increment70 preserves it and fences known-scope legacy routing. Basic2 is inline in current World/Game; no deferred-cancellation acceptance. Next: original Player movement packet and NPC replan. Full AI/skills, ingress, production serialization and other mechanics remain open. See PROGRESS.md. Increment71 adds original Player CS movement, same-life H4, source-inferred replan and Basic pair baseline at changed destination, with original damage/return. Production dispatcher exclusion against network/Game writers remains unaccepted."
+      "notes": "Increment69 verifies the bounded original guard/Player/static obstacle/World Basic2/return scene. Increment70 preserves it and fences known-scope legacy routing. Basic2 is inline in current World/Game; no deferred-cancellation acceptance. Next: original Player movement packet and NPC replan. Full AI/skills, ingress, production serialization and other mechanics remain open. See PROGRESS.md. Increment71 adds original Player CS movement, same-life H4, source-inferred replan and Basic pair baseline at changed destination, with original damage/return. Production dispatcher exclusion against network/Game writers remains unaccepted. Increment72 adds opt-in cold-World exclusion for Decode/whole region tick/Go dispatch and proves actual contention plus original regen and scene. Retained-writer teardown, other producer coverage, crossWorld and productive startup/ingress remain open."
     },
     {
       "id": "ZG-011",
@@ -306,7 +312,7 @@
         "Repetición/desconexión no duplica efectos",
         "Casos de jugador y NPC cubiertos"
       ],
-      "notes": "Increment69 verifies the bounded original guard/Player/static obstacle/World Basic2/return scene. Increment70 preserves it and fences known-scope legacy routing. Basic2 is inline in current World/Game; no deferred-cancellation acceptance. Next: original Player movement packet and NPC replan. Full AI/skills, ingress, production serialization and other mechanics remain open. See PROGRESS.md. Increment71 adds original Player CS movement, same-life H4, source-inferred replan and Basic pair baseline at changed destination, with original damage/return. Production dispatcher exclusion against network/Game writers remains unaccepted."
+      "notes": "Increment69 verifies the bounded original guard/Player/static obstacle/World Basic2/return scene. Increment70 preserves it and fences known-scope legacy routing. Basic2 is inline in current World/Game; no deferred-cancellation acceptance. Next: original Player movement packet and NPC replan. Full AI/skills, ingress, production serialization and other mechanics remain open. See PROGRESS.md. Increment71 adds original Player CS movement, same-life H4, source-inferred replan and Basic pair baseline at changed destination, with original damage/return. Production dispatcher exclusion against network/Game writers remains unaccepted. Increment72 adds opt-in cold-World exclusion for Decode/whole region tick/Go dispatch and proves actual contention plus original regen and scene. Retained-writer teardown, other producer coverage, crossWorld and productive startup/ingress remain open."
     },
     {
       "id": "ZG-012",
@@ -384,7 +390,7 @@
       "source_refs": [
         "../../AAEmu.WorldServer/AAEmu.World/Core/Zone/ZoneConnectionRegistry.cs"
       ],
-      "notes": "Increment70 proves known runtime-scope/Join0 routing fences and native-alias controls using existing Registry and capture sinks; Closed stays fenced until Dispose. Not full production readiness, mixed gameplay, ID-only fullLife or handoff acceptance."
+      "notes": "Increment70 proves known runtime-scope/Join0 routing fences and native-alias controls using existing Registry and capture sinks; Closed stays fenced until Dispose. Not full production readiness, mixed gameplay, ID-only fullLife or handoff acceptance. Increment72 adds opt-in cold-World exclusion for Decode/whole region tick/Go dispatch and proves actual contention plus original regen and scene. Retained-writer teardown, other producer coverage, crossWorld and productive startup/ingress remain open."
     },
     {
       "id": "ZG-016",
@@ -492,7 +498,7 @@
   "updated": "2026-12-07",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 71,
+    "accepted_increment": 72,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",

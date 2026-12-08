@@ -58,7 +58,7 @@ static class OriginalGuardData
 
     // contentRoot/Data/compact.sqlite3 is the bounded derived original closure;
     // extractedRoot contains pinned extracted World XML/terrain and combat-sync data.
-    internal static Provision Initialize(string contentRoot, string extractedRoot)
+    internal static Provision Initialize(string contentRoot, string extractedRoot, bool serializeMutations = false)
     {
         var db = Path.Combine(contentRoot, "Data", "compact.sqlite3");
         if (!File.Exists(db) || new FileInfo(db).Length > 16 * 1024 * 1024 || Hash(db) != CompactSHA)
@@ -149,7 +149,7 @@ static class OriginalGuardData
         Field(typeof(WorldManager), worlds, "_zoneKeysByWorldId", new Dictionary<uint, List<uint>> { [0] = worldTemplate.ZoneKeys });
         Field(typeof(WorldManager), null, "DefaultWorldTemplateId", 0u);
         WorldManager.DefaultInstanceId = 7;
-        WorldInstance Make(uint id) => new(worldTemplate, 0, true, id) {
+        WorldInstance Make(uint id) => new(worldTemplate, 0, true, id, serializeMutations) {
             Regions = new Region[worldTemplate.ZoneKeyByRegions.GetLength(0), worldTemplate.ZoneKeyByRegions.GetLength(1)] };
         var first = Make(7); var second = Make(8);
         var copies = (ConcurrentDictionary<uint, WorldInstance>)typeof(WorldManager)
@@ -173,7 +173,7 @@ static class OriginalGuardData
                 appearance_candidates = "all original model10 TotalCharacterCustoms and body parts",
                 merchant_purchase_runtime_cache_loaded = false, persistent_user_inventory_cache_loaded = false,
                 original_subzone_manager_constructed = true, housing_subzone_catalog_loaded = false,
-                productive_scheduler = false, geometry_clearance_accepted = false });
+                productive_scheduler = false, serialize_mutations_at_construction = serializeMutations, geometry_clearance_accepted = false });
     }
 
     // Invoke ONLY on the provisioned World dispatcher, before any movement.

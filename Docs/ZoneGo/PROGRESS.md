@@ -2599,6 +2599,60 @@ Se reutiliza la escena para probar el componente real que resulte necesario.
 Las58 fuentes ajenas siguen intactas y el CI remoto permanece deshabilitado.
 El objetivo global y el alcance completo de las20 tareas siguen en progreso.
 
+## Incremento72: exclusión real entre red, tick y acciones Go
+
+Una instancia World puede construirse con un gate síncrono propio, antes de
+publicarse o admitir escritores. Se conserva el constructor público anterior;
+el gate es readonly, vive con ese World exacto y no se activa, sustituye ni
+libera durante Revoke/Dispose del backend. No es otro scheduler ni almacén de
+actores. Monitor permite reentrancia física del mismo hilo; el permiso no se
+hereda a Task.Run y se rechazan scopes anidados de otro World, incluido el bypass
+sin gate. Los Worlds no seleccionados conservan su ruta histórica.
+
+GamePacket protege Read y Execute y revalida referencias de conexión, Character
+y World tras esperar. WorldManager protege el tick virtual completo de Character,
+mate y slave. La reserva Go entra dentro del Action del dispatcher, conservando
+fuera las esperas de transporte, recibos, cancelación y drain. La selección es
+por World desde construcción; no acepta hot-attach ni handoff concurrente.
+
+El SDK Linux `run-20261208T001105347032Z` pasa868 comprobaciones, cero errores y
+154 warnings en153,687s. La cohorte optativa usa el componente productivo, sin
+crear hilo ni cola de la fixture. Una acción Go original mantiene el gate mientras
+un CS Decode y el ActiveRegionTick original llegan desde hilos distintos:
+Started, WaitSleepJoin y WaitingWriters2, con posiciones, HP y MP intactos vistos
+por el holder. Tras liberar, ejecutan sus cuerpos completos; el tick produce
+HP1000→1070 y MP500→578 con getters y fórmulas originales. Es una invocación
+controlada de1s, no prueba de cadencia productiva. El hold precede al closure Go
+completo, no intercepta su lectura interna del digest.
+
+Se confirma reentrancia, ausencia de permiso heredado en Task.Run y progreso de
+World8 independiente de World7. El Player recorre el mismo tramo con53 cuerpos
+CS36B y H4rev106/ACK784; sigue Move NPC107/global789 antes de Basic. Basic142 usa
+la misma vida Player/rev151 y causa HP1070→0. Las465 peticiones/ACK conservan
+ticket, vida, SHA y baselines reconstruidos;312 poses Move Applied aparecen en
+H4 y los458 segmentos propuestos pasan las1024 partes originales y su cota3D
+con movilidad fresca. Los147 Move y3 Basic rechazados conservan sus guards.
+Hay captura y retiro ReplicaOnly concurrentes, regreso a1,976m y limpieza:
+ambos owners Go vacíos y aserción ejecutada de ambos Worlds vacíos bajo sus gates
+tras Drain. Un cierre Go conserva timeout; no se afirma EOF limpio general.
+
+El primer SDK se conserva fallido: el DTO de evidencia declaraba uint[] y el
+helper original devolvía int[]. No ejecutó el recorrido. Sólo se corrigieron esos
+dos tipos antes del pase vigente, sin modificar el producto. Go no cambia: se
+reutilizan235 pruebas, vet y CLI con349 inputs idénticos; no se suman al868.
+El [dossier](world-capture-schedule-probe-lab.v1.md) distingue fuentes, ejecuciones
+y límites. Persisten4 ERROR/34 WARN de dependencias de la fixture incompletas.
+
+Esta aceptación cierra la exclusión de los escritores probados en el recorrido,
+no una autoridad global ya desplegada. Faltan retirada/revocación con un writer
+retenido, transferencias entre Worlds, otros skills/procs/buffs y escritores
+nativos, cadencia prolongada e ingreso por socket/login/Main. No hay prueba de
+ahorro RAM funcional ni de asignación real de gates desde el arranque productivo.
+Siguiente: verificar cierre y cuarentena mientras el gate mantiene un writer,
+sin liberar su World ni esperar teardown dentro del scope; reutilizar este Tool.
+El objetivo y las20 tareas completas siguen abiertos. Se preservan las58 fuentes
+ajenas, el documento ajeno adicional y el CI remoto deshabilitado.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se
