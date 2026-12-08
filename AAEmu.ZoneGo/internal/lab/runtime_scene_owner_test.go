@@ -63,7 +63,7 @@ func TestSceneControllerACKRoutesFrozenLifeAndRejectsABA(t *testing.T) {
 	ref := first.npc
 	ack := wire.ZoneActionAck{Ticket: wire.ZoneActionTicket{ZoneID: 179, ActorEpoch: 77}, Kind: wire.SceneActionSetTarget,
 		Life: wire.WorldThreatLife{ID: ref.ID, Kind: ref.Kind, Token: ref.WorldToken, SnapshotSHA256: first.snapshotSHA}, Status: wire.ZoneActionApplied}
-	event := s.acknowledge(ref, ack, time.Second)
+	event := s.acknowledge(ref, ack, observations[0].Observation, time.Second)
 	if event == nil || event.NPC != ref || first.phase != "chasing" || second.phase != "acquiring" {
 		t.Fatal("ACK affected the last visited actor rather than frozen full life")
 	}
@@ -73,11 +73,30 @@ func TestSceneControllerACKRoutesFrozenLifeAndRejectsABA(t *testing.T) {
 	actors[0].Context.SnapshotSHA256[0]++
 	observations[0].Ref = actors[0].Ref
 	newLife, err := s.bindObservation(observations[0], actors[0])
-	if err != nil || newLife.phase != "idle" || s.acknowledge(ref, ack, 2*time.Second) != nil || newLife.phase != "idle" || second.phase != "acquiring" || len(s.states) != 2 {
+	if err != nil || newLife.phase != "idle" || s.acknowledge(ref, ack, observations[0].Observation, 2*time.Second) != nil || newLife.phase != "idle" || second.phase != "acquiring" || len(s.states) != 2 {
 		t.Fatal("old ACK revived a retired controller or affected remaining life", err)
 	}
 	s.close()
 	if len(s.states) != 0 || s.slots[0] != (entity.GoActorRef{}) || s.slots[1] != (entity.GoActorRef{}) || s.planner != nil || s.environment != nil {
 		t.Fatal("controller close retained routes/lives/workspace")
+	}
+}
+
+func TestSceneControllerStopACKRequiresNewerThanAlreadyConsumedH4(t *testing.T) {
+	s, observations, actors := sceneControllerFixture(t)
+	state, err := s.bindObservation(observations[0], actors[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.phase, state.issuedRevision = "stopping_home", 10
+	current := observations[0].Observation
+	current.WorldStateRevision = 20
+	ref := state.npc
+	ack := wire.ZoneActionAck{Ticket: wire.ZoneActionTicket{ZoneID: ref.ZoneID, ActorEpoch: ref.Epoch}, Kind: wire.ZoneActionMove,
+		Life:   wire.WorldThreatLife{ID: ref.ID, Token: ref.WorldToken, Kind: ref.Kind, SnapshotSHA256: state.snapshotSHA},
+		Status: wire.ZoneActionApplied, Effects: wire.ZoneActionWorldPoseCommitted, BaselineRevision: 10}
+	s.acknowledge(ref, ack, current, time.Second)
+	if state.phase != "confirming_return" || state.stopObservationFloor != 20 || state.home != observations[0].Observation.State.WorldPosition {
+		t.Fatal("Stop ACK used an earlier H4 baseline or replaced the life anchor")
 	}
 }

@@ -19,6 +19,7 @@ using AAEmu.Game.Models;
 using AAEmu.Game.IO;
 using AAEmu.Game.Models.Game.World;
 using AAEmu.Game.Models.Game.Char;
+using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.World.Core.Relay.GoActors;
 using Microsoft.Extensions.Hosting;
 
@@ -34,6 +35,8 @@ static class ApplicationBootstrap
     {
         Directory.CreateDirectory(output);
         var multiGuard = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_MULTI_GUARD") == "1";
+        var repeatGuard = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REPEAT_GUARD") == "1";
+        if (multiGuard && repeatGuard) throw new ArgumentException("Repeated encounters and simultaneous two-guard cohorts are distinct bounded consumers");
         var path = Path.Combine(output, "application-bootstrap.json");
         var watch = Stopwatch.StartNew();
         const int timelineLimit = 32;
@@ -52,7 +55,7 @@ static class ApplicationBootstrap
         }
         var facts = new Dictionary<string, object?> {
             ["scope"] = "actual World.Program -> Game.Program -> GameService, Linux isolated bootstrap",
-            ["ApplicationStarted"] = false, ["passed"] = false, ["multi_guard"] = multiGuard,
+            ["ApplicationStarted"] = false, ["passed"] = false, ["multi_guard"] = multiGuard, ["repeat_guard"] = repeatGuard,
             ["login_accepted"] = false, ["Character_provisioned"] = false,
             ["global_gameplay_readiness"] = false, ["functional_RAM_saving"] = false };
         Exception? primary = null;
@@ -134,8 +137,9 @@ static class ApplicationBootstrap
             // original data load already consumed116s in the combat run; using
             // its180s startup token also cut off a progressing original return.
             // Keep the75s per-phase journey guards and the unchanged host joins.
-            using var consumer = new CancellationTokenSource(TimeSpan.FromSeconds(90));
-            facts["canonical_consumer_timeout_seconds_after_ApplicationStarted"] = 90;
+            var consumerSeconds = repeatGuard ? 180 : 90;
+            using var consumer = new CancellationTokenSource(TimeSpan.FromSeconds(consumerSeconds));
+            facts["canonical_consumer_timeout_seconds_after_ApplicationStarted"] = consumerSeconds;
             facts["startup_seconds"] = watch.Elapsed.TotalSeconds;
             Save("ApplicationStarted");
             facts["Client_original_assets"] = new[] {
@@ -241,7 +245,11 @@ static class ApplicationBootstrap
             Save("metrics-idle-before-Character");
             await Task.Delay(TimeSpan.FromSeconds(5), consumer.Token).ConfigureAwait(false);
             Save("metrics-Character-start");
-            var canonical = multiGuard
+            var repeatProgress = new Dictionary<string, object?> { ["passed"] = false, ["completed_sessions"] = 0 };
+            if (repeatGuard) facts["repeated_guard_lifecycle_progress"] = repeatProgress;
+            var canonical = repeatGuard
+                ? await RunRepeatedGuardCharactersAsync(output, game, backend, mainWorld!, birth, workerView, consumer.Token, check, repeatProgress).ConfigureAwait(false)
+                : multiGuard
                 ? await RunMultiGuardCharactersAsync(output, game, backend, mainWorld!, births.ToArray(), workerView, consumer.Token, check).ConfigureAwait(false)
                 : await CanonicalCharacterSession.RunAsync(output, game, backend, mainWorld!, birth, consumer.Token, check,
                     workerView, "/guard-route.json").ConfigureAwait(false);
@@ -332,6 +340,180 @@ static class ApplicationBootstrap
             throw new AggregateException("Actual application bootstrap/cleanup failed", (primary == null ? cleanup : cleanup.Prepend(primary)));
     }
 
+    // Same productive App/World/owner/NPC life, with two original canonical
+    // Characters in sequence. Only Player stimuli and lifecycle APIs are used;
+    // neither home, NPC pose/HP nor gameplay timing is rewritten by the Tool.
+    static async Task<Dictionary<string, object?>> RunRepeatedGuardCharactersAsync(string output, Server game,
+        GoZoneBackendHost backend, WorldInstance world, GoZoneBackendHostBirth birth, HostedWorkerView view,
+        CancellationToken ct, Action<bool, string> check, Dictionary<string, object?> progress)
+    {
+        var owner = backend.Owner; var worldId = world.Id; var workerPid = backend.Worker.ProcessId;
+        var sessions = new List<Dictionary<string, object?>>(); var idleReceipts = new List<JsonElement>();
+        var watermarks = new List<int>(); int[]? originalHomeBits = null;
+        async Task<JsonElement> WaitEvent(Func<JsonElement, bool> predicate, int start, string description)
+        {
+            var clock = Stopwatch.StartNew();
+            while (clock.Elapsed < TimeSpan.FromSeconds(10))
+            {
+                ct.ThrowIfCancellationRequested();
+                var found = view.Events.Skip(start).FirstOrDefault(predicate);
+                if (found.ValueKind == JsonValueKind.Object) return found.Clone();
+                if (backend.Worker.HasExited) throw new IOException("Backend exited awaiting " + description + ": " + backend.Worker.StderrTail);
+                await Task.Delay(10, ct).ConfigureAwait(false);
+            }
+            throw new TimeoutException(description);
+        }
+        bool SameNpcScene(JsonElement e, out JsonElement scene)
+        {
+            scene = default;
+            return e.TryGetProperty("scene", out scene) && scene.ValueKind == JsonValueKind.Object &&
+                scene.TryGetProperty("NPC", out var r) && Probe.SameCanonicalGoRef(r, birth.ActorRef);
+        }
+        bool ExactLife(JsonElement value, GoWorldDirectLifeHandle expected) =>
+            value.GetProperty("Token").GetUInt64() == expected.Token && value.GetProperty("ID").GetUInt32() == expected.ObjId &&
+            value.GetProperty("Kind").GetByte() == (byte)expected.Kind &&
+            GoActorDigest.Read(value.GetProperty("SnapshotSHA256").EnumerateArray().Select(x => x.GetByte()).ToArray()) == expected.SnapshotSha256;
+        for (var index = 0; index < 2; index++)
+        {
+            var encounter = (ulong)index + 1;
+            var watermark = view.Events.Length; watermarks.Add(watermark);
+            var spec = new CanonicalCharacterSession.Cohort(0, 0, 0x7f000001u + (uint)index,
+                index == 0 ? "Probehero" : "Probeagain", new Vector2(15723.26171875f, 15086.3916015625f),
+                "e82f208668867db2dd5f491943f8d003b93c3c8501c884bd687848923a9c1bca",
+                "ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b", true,
+                (_, _) => Task.CompletedTask, () => Task.CompletedTask, () => Task.CompletedTask, 0)
+                { EventStart = watermark, ExpectedEncounter = encounter };
+            var session = await CanonicalCharacterSession.RunAsync(Path.Combine(output, "encounter-" + encounter), game,
+                backend, world, birth, ct, check, view, "/guard-route.json", spec).ConfigureAwait(false);
+            check(session["passed"] is true, "each sequential canonical encounter joins its own original EOF and Character cleanup");
+            sessions.Add(session); progress["completed_sessions"] = sessions.Count;
+            var combat = (Dictionary<string, object?>)session["combat_journey"]!;
+            var returned = JsonSerializer.SerializeToElement(combat["returned"]);
+            var home = returned.GetProperty("home").EnumerateArray().Select(x => x.GetInt32()).ToArray();
+            if (originalHomeBits == null) originalHomeBits = home;
+            else check(home.SequenceEqual(originalHomeBits), "second encounter preserves the first H4 home anchor of the same full NPC life");
+            var idle = await WaitEvent(e => SameNpcScene(e, out var scene) && scene.GetProperty("phase").GetString() == "idle" &&
+                scene.GetProperty("encounter").GetUInt64() == encounter && scene.GetProperty("completed_encounters").GetUInt64() == encounter,
+                watermark, "completed encounter -> known-empty idle").ConfigureAwait(false);
+            idleReceipts.Add(idle); progress["last_completed_idle"] = idle;
+            WorldMutationGate.Run(world, () => {
+                check(ReferenceEquals(backend.Owner, owner) && ReferenceEquals(WorldManager.Instance.GetWorld(worldId), world) &&
+                    !world.IsDisposed && backend.Worker.ProcessId == workerPid && backend.Registry.PlayerSessionCount == 0 &&
+                    owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life &&
+                    ReferenceEquals(world.GetBaseUnit(birth.ObjId), npc) && npc.CurrentTarget == null && npc.CurrentAggroTarget == null &&
+                    !npc.IsInBattle && npc.AggroTable.IsEmpty && npc.GameAggroFacts is { } source && !source.Summary.Unsynced,
+                    "same World/worker/owner/NPC life is healthy, Player-free and canonically empty between encounters");
+            });
+        }
+        var firstEntry = JsonSerializer.SerializeToElement(sessions[0]["canonical_entry"]);
+        var secondEntry = JsonSerializer.SerializeToElement(sessions[1]["canonical_entry"]);
+        check(firstEntry.GetProperty("character").GetProperty("Id").GetUInt32() != secondEntry.GetProperty("character").GetProperty("Id").GetUInt32(),
+            "the second encounter uses a different original persistent Character, not a reused dead Avatar");
+        Npc retiredNpc = null!;
+        WorldMutationGate.Run(world, () => {
+            check(owner.TryGetNpc(birth.ObjId, out retiredNpc, out var life) && life == birth.Life,
+                "explicit NPC retirement borrows the exact same productive Unit/life after both idle receipts");
+        });
+        Vector3 livePosition = default, liveRotation = default; int liveHp = 0, liveMp = 0; object? liveSource = null;
+        WorldMutationGate.Run(world, () => {
+            livePosition = retiredNpc.Transform.World.Position; liveRotation = retiredNpc.Transform.World.Rotation;
+            liveHp = retiredNpc.Hp; liveMp = retiredNpc.Mp; liveSource = retiredNpc.GameAggroFacts;
+        });
+        int BirthEvents(string kind) => view.Events.Count(e => e.TryGetProperty("kind", out var k) && k.GetString() == kind);
+        var committedBeforePreflight = BirthEvents("birth_committed");
+        var requestedBeforePreflight = BirthEvents("birth_requested");
+        string? liveRecreationRejection = null;
+        try { await backend.RecreateNpcAsync(0, birth, ct).ConfigureAwait(false); }
+        catch (InvalidOperationException error) when (error.Message == "Rebirth requires completed exact World/Directory/normal retirement")
+        { liveRecreationRejection = error.Message; }
+        check(liveRecreationRejection != null, "host rejects recreation while the exact original NPC life remains live");
+        var restoredInitial = await backend.RequestInitialNpcAsync(0, ct).ConfigureAwait(false);
+        WorldMutationGate.Run(world, () => {
+            var present = owner.TryGetNpc(birth.ObjId, out var npc, out var life);
+            var unchanged = restoredInitial == birth && present && ReferenceEquals(npc, retiredNpc) && life == birth.Life &&
+                ReferenceEquals(world.GetBaseUnit(birth.ObjId), retiredNpc) && ReferenceEquals(retiredNpc.GameAggroFacts, liveSource) &&
+                retiredNpc.Transform.World.Position == livePosition && retiredNpc.Transform.World.Rotation == liveRotation &&
+                retiredNpc.Hp == liveHp && retiredNpc.Mp == liveMp && !retiredNpc.GameActorLifeEnded &&
+                owner.Summary is { Births: 1, Live: 1, Closed: false, Revoking: false } && backend.Registry.PlayerSessionCount == 0;
+            var committedAfterPreflight = BirthEvents("birth_committed");
+            var requestedAfterPreflight = BirthEvents("birth_requested");
+            progress["live_recreation_preflight"] = new { rejection = liveRecreationRejection,
+                initial_receipt_restored = restoredInitial == birth, same_Unit_life_source_pose_HP_MP = unchanged,
+                committedBeforePreflight, committedAfterPreflight, requestedBeforePreflight, requestedAfterPreflight,
+                no_control_send_is_source_preflight_guard_not_a_timing_inference = true };
+            check(unchanged && committedAfterPreflight == committedBeforePreflight && requestedAfterPreflight == requestedBeforePreflight,
+                "failed host recreation restores the cached receipt without a new birth/control or any live NPC mutation");
+        });
+        var retireWatermark = view.Events.Length;
+        await owner.RetireNpcAsync(owner.Ticket, retiredNpc, birth.Life).WaitAsync(ct).ConfigureAwait(false);
+        var retirement = await WaitEvent(e => e.TryGetProperty("actor", out var actor) &&
+            actor.TryGetProperty("HasReceipt", out var has) && has.GetBoolean() && actor.GetProperty("Receipt") is var receipt &&
+            receipt.GetProperty("Operation").GetUInt16() == 4 && receipt.GetProperty("Status").GetUInt16() == 1 &&
+            receipt.GetProperty("Epoch").GetUInt64() == birth.Life.Assignment.Epoch && ExactLife(receipt, birth.Life),
+            retireWatermark, "original exact NPC RETIRE ACK").ConfigureAwait(false);
+        progress["NPC_A_RETIRE_ACK"] = retirement;
+        WorldMutationGate.Run(world, () => {
+            check(!owner.TryGetNpc(birth.ObjId, out _, out _) && world.GetBaseUnit(birth.ObjId) == null &&
+                !backend.Directory.TryGetLive(birth.Life.Assignment.Endpoint, birth.ObjId, out _) &&
+                owner.Summary is { Births: 0, Live: 0, Closed: false },
+                "NPC retirement joins before recreation, releasing the exact actor/source/World binding while owner remains healthy");
+        });
+        progress["NPC_A_retirement_joined"] = true;
+        var replacement = await backend.RecreateNpcAsync(0, birth, ct).ConfigureAwait(false);
+        progress["NPC_B"] = replacement;
+        check(replacement.Life != birth.Life && replacement.Life.Assignment == birth.Life.Assignment &&
+            replacement.Life.Token != birth.Life.Token && replacement.ActorRef.GetProperty("Generation").GetUInt64() != birth.ActorRef.GetProperty("Generation").GetUInt64() &&
+            replacement.ActorRef.GetProperty("LocalSession").GetUInt64() == birth.ActorRef.GetProperty("LocalSession").GetUInt64(),
+            "original recreation publishes a distinct full life/generation in the same live actor session");
+        check(await backend.RequestInitialNpcAsync(0, ct).ConfigureAwait(false) == replacement,
+            "host's idempotent slot now returns the recreated life, not the previous cached receipt");
+        var freshH4 = await WaitEvent(e => e.TryGetProperty("actor", out var a) && a.TryGetProperty("HasObservation", out var has) && has.GetBoolean() &&
+            Probe.SameCanonicalGoRef(a.GetProperty("Actor").GetProperty("Ref"), replacement.ActorRef) &&
+            a.GetProperty("ObservationAck").GetProperty("Epoch").GetUInt64() == replacement.Life.Assignment.Epoch &&
+            a.GetProperty("ObservationAck").GetProperty("RuntimeWorldID").GetUInt32() == world.Id &&
+            a.GetProperty("ObservationAck").GetProperty("WorldStateRevision").GetUInt64() > 0 &&
+            ExactLife(a.GetProperty("ObservationAck").GetProperty("Actor"), replacement.Life), retireWatermark, "recreated exact-life H4 ACK").ConfigureAwait(false);
+        progress["NPC_B_H4_ACK"] = freshH4;
+        Npc beforeStaleNpc = null!; object? beforeStaleSource = null;
+        Vector3 beforeStalePosition = default, beforeStaleRotation = default; int beforeStaleHp = 0, beforeStaleMp = 0;
+        WorldMutationGate.Run(world, () => {
+            check(owner.TryGetNpc(replacement.ObjId, out beforeStaleNpc, out var life) && life == replacement.Life,
+                "stale-retire control starts from the confirmed recreated exact Unit/life");
+            beforeStaleSource = beforeStaleNpc.GameAggroFacts;
+            beforeStalePosition = beforeStaleNpc.Transform.World.Position; beforeStaleRotation = beforeStaleNpc.Transform.World.Rotation;
+            beforeStaleHp = beforeStaleNpc.Hp; beforeStaleMp = beforeStaleNpc.Mp;
+        });
+        string? staleRejection = null;
+        try { await owner.RetireNpcAsync(owner.Ticket, retiredNpc, birth.Life).WaitAsync(ct).ConfigureAwait(false); }
+        catch (InvalidOperationException error) when (error.Message == "NPC retirement requires exact owner ticket/Unit/life") { staleRejection = error.Message; }
+        check(staleRejection != null, "old Unit/life retirement is rejected before it can affect the recreated binding");
+        object replacementState = null!;
+        WorldMutationGate.Run(world, () => {
+            check(owner.TryGetNpc(replacement.ObjId, out var npc, out var life) && life == replacement.Life &&
+                !ReferenceEquals(npc, retiredNpc) && ReferenceEquals(npc, beforeStaleNpc) && ReferenceEquals(npc.GameAggroFacts, beforeStaleSource) &&
+                npc.Transform.World.Position == beforeStalePosition && npc.Transform.World.Rotation == beforeStaleRotation &&
+                npc.Hp == beforeStaleHp && npc.Mp == beforeStaleMp && !npc.GameActorLifeEnded &&
+                ReferenceEquals(world.GetBaseUnit(replacement.ObjId), npc) &&
+                backend.Directory.TryGetLive(replacement.Life.Assignment.Endpoint, replacement.ObjId, out var live) &&
+                GoWorldDirectLifeHandle.From(live) == replacement.Life && owner.Summary is { Births: 1, Live: 1, Closed: false, Revoking: false } &&
+                backend.Registry.PlayerSessionCount == 0,
+                "stale retirement leaves the recreated exact Unit/source/life and productive owner intact");
+            replacementState = new { replacement.ObjId, replacement.Life, replacement.ActorRef, NPC = OriginalGuardData.Describe(npc),
+                same_object_id_observed = replacement.ObjId == birth.ObjId, distinct_Unit = !ReferenceEquals(npc, retiredNpc),
+                pose_HP_MP_and_source_unchanged_by_stale_retire = true, no_allocator_pose_or_HP_override = true };
+        });
+        progress["passed"] = true; progress["stale_NPC_A_retire_rejection"] = staleRejection;
+        progress["same_object_id_ABA_exercised"] = replacement.ObjId == birth.ObjId;
+        return new() { ["passed"] = true, ["repeat_guard"] = true, ["character_sessions"] = sessions,
+            ["encounter_watermarks"] = watermarks, ["completed_idle_events"] = idleReceipts, ["original_home_bits"] = originalHomeBits,
+            ["NPC_A"] = birth, ["NPC_A_RETIRE_ACK"] = retirement, ["NPC_B"] = replacementState, ["NPC_B_H4_ACK"] = freshH4,
+            ["stale_NPC_A_retire_rejection"] = staleRejection, ["same_object_id_ABA_exercised"] = replacement.ObjId == birth.ObjId,
+            ["no_same_ID_ABA_claim_if_allocator_chooses_other_ID"] = true, ["no_third_combat_encounter_on_B"] = true,
+            ["same_worker_pid"] = workerPid, ["same_World_id"] = worldId,
+            ["combat_journey"] = new { passed = true, encounters = sessions.Select(s => s["combat_journey"]).ToArray() },
+            ["manual_NPC_movement_HP_or_target"] = false, ["login_accepted"] = false };
+    }
+
     // Two original canonical sessions share the existing Application/host/World.
     // These barriers order only external Player EOF; they never stop NPC capture,
     // movement, skills, immunity or the production scheduler.
@@ -393,15 +575,21 @@ static class ApplicationBootstrap
                         scene.TryGetProperty("NPC", out var r) && Probe.SameCanonicalGoRef(r, births[1].ActorRef)).ToArray();
                     var hadChase = phases.Any(e => e.GetProperty("scene").GetProperty("phase").GetString() == "chasing");
                     var lastPhase = phases.Length == 0 ? null : phases[^1].GetProperty("scene").GetProperty("phase").GetString();
+                    var completedEncounters = phases.Length != 0 && phases[^1].GetProperty("scene").TryGetProperty("completed_encounters", out var completed)
+                        ? completed.GetUInt64() : 0;
+                    var emptyCanonicalRelationships = npcPresent && npc.CurrentTarget == null && npc.CurrentAggroTarget == null &&
+                        !npc.IsInBattle && npc.AggroTable.IsEmpty && npc.GameAggroFacts is { } source && !source.Summary.Unsynced;
+                    var retainedPhase = hadChase && lastPhase != null && (lastPhase != "idle" || completedEncounters >= 1 && emptyCanonicalRelationships);
                     var retainedPair = sessionLeases == 1 && worldPlayerExact && globalPlayerExact && directoryPresent &&
                         directoryLifeExact && npcPresent && npcLifeExact && npcIndexExact;
-                    independence = new { after_first_pair_return = true, passed = retainedPair && hadChase && lastPhase != null && lastPhase != "idle",
+                    independence = new { after_first_pair_return = true, passed = retainedPair && retainedPhase,
                         player.Id, player.ObjId, player.Hp, expected_Player_life = expected, actual_Player_life = actualPlayerLife,
                         remaining_session_leases = sessionLeases, World_Player_index_exact = worldPlayerExact,
                         global_Player_index_exact = globalPlayerExact, Directory_present = directoryPresent, Directory_life_exact = directoryLifeExact,
                         NPC_present = npcPresent, expected_NPC_life = births[1].Life, actual_NPC_life = npcLife,
                         NPC_life_exact = npcLifeExact, NPC_World_index_exact = npcIndexExact,
-                        prior_chasing = hadChase, last_phase = lastPhase, matching_scene_events = phases.Length,
+                        prior_chasing = hadChase, last_phase = lastPhase, completed_encounters = completedEncounters,
+                        empty_canonical_relationships = emptyCanonicalRelationships, matching_scene_events = phases.Length,
                         last_scene = phases.Length == 0 ? (JsonElement?)null : phases[^1],
                         positive_HP_or_still_chasing_not_claimed = true };
                     // Persist every conjunct before either unchanged acceptance
@@ -409,8 +597,8 @@ static class ApplicationBootstrap
                     // boolean after an assertion that may not have completed.
                     File.WriteAllText(Path.Combine(output, "canonical-pair-independence.json"), JsonSerializer.Serialize(independence, Json));
                     check(retainedPair, "first Player EOF/guard return does not retire or replace the other canonical pair");
-                    check(hadChase && lastPhase != null && lastPhase != "idle",
-                        "second full-life FSM retains its own prior chase and non-default phase through first-pair retirement");
+                    check(retainedPhase,
+                        "second full-life FSM retains prior chase and its phase, or completed/known-empty idle, through first-pair retirement");
                 });
                 firstReturned.TrySetResult();
             }

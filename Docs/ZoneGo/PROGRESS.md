@@ -3141,3 +3141,21 @@ renacimiento de NPC por vida, ampliar mecánicas/población y medir escala.
 No hay aceptación de Login/RSA, loot/quests, AI/física global, operación larga
 ni despliegue sobre Zones de jugadores. Siguiente trabajo reutiliza estos
 componentes para cerrar el ciclo repetido y su identidad; no abre otro harness.
+
+
+## Incremento86: encuentros repetidos y vida recreada (2026-12-08)
+
+El App privado `run-20261208T180903156815Z` completa dos encuentros con el mismo
+NPC original, vida y home: dos Characters canónicos, daño World/Game, retorno≤2m
+y rearme con facts conocidos vacíos, Clear exacto y H4/mobility posterior al Stop.
+La recreación con A todavía viva se rechaza sin consumir caché; tras retiro exacto
+la fábrica reutiliza ID268 con token/generación4, frente a1 de A. El retiro antiguo
+no modifica B; su controlador empieza idle con contador0. Todo termina unido.
+
+Autor y límites: `artifacts/zonego/world-capture-schedule-probe/validation-main0-repeated-encounter-author.json`.
+Go261+vet, 609tramos ACKWorld auditados y regresiones H5 pasan. No es respawn
+automático ni AI/física completa. Falta cerrar una ventana de retiro en caliente:
+un ACKMove puede salir antes de RETIRE y una propuesta Go posterior aún de la
+vida vieja puede cerrar el owner. Siguiente: retener ese callback en el mismo
+control existente, reproducir y corregir rechazo/barrera sin afectar al otro NPC.
+El objetivo completo sigue activo y se conservan los20estados del backlog.

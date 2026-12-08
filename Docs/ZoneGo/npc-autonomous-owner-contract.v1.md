@@ -594,3 +594,37 @@ renacimiento de NPC por vida, ampliar mecánicas/población y medir escala.
 No hay aceptación de Login/RSA, loot/quests, AI/física global, operación larga
 ni despliegue sobre Zones de jugadores. Siguiente trabajo reutiliza estos
 componentes para cerrar el ciclo repetido y su identidad; no abre otro harness.
+
+
+## Incremento86: rearme y sustitución explícita de vida
+
+`returned` deja de ser terminal. El rearme conserva fullRef/home/homeRotation,
+spawner, revisión de acción y último reloj de intento. Sólo limpia ruta, target
+y presupuestos/resultados locales del encuentro. Los ordinales son correlación
+Lab; un SetTarget rechazado por World no consume el siguiente encuentro.
+`WorldThreatFactsOwnerStateLab` lee escalares bajo el lock existente, sin clonar
+filas: ausente, terminal, revisión vieja o poda por RETIRE no equivalen a vacío
+canónico. Stop debe tener ACK exacto y otro H4 posterior a todos los ya consumidos
+al recibirlo, movilidad coincidente sin battle/returning y home≤2m. No se añade
+cooldown nativo; Lua demuestra salida de return y reactivación de aggro, no cierra
+el constructor run_command_set.
+
+Owner reserva admisión y Work bajo una sola gate, arrancando el consumidor
+fuera. RetireRequested cierra admisión; Retiring empieza en cabeza FIFO. Move/
+Target/Basic ya admitidos conservan la Birth exacta; Remove<=0 reserva retiro
+también, incluido-1 del contrato original. El control H5 prueba Move retenido,
+retiro posterior, reuso y ACK viejo sin tocar al otro slot; no ejecuta carrera
+SceneTarget/delayedBasic ni cubre nuevas propuestas tras solicitar retiro.
+
+`RecreateNpcAsync(slot, retiredReceipt)` requiere retiro previo por Owner con
+Unit/life exactas. Une Finished anterior, verifica ausencia World/Directory/normal
+y exige token/generación superiores, misma sesión Go y descriptor/ticket exactos.
+El ring viejo no puede resolver la nueva vida. Antes de enviar, un fallo restaura
+la caché sólo después de soltar recursos y publicar Completion/Finished bajo la
+misma gate que usa Stop; no queda cadena de requests por vida. App prueba rechazo
+prematuro/restauración, retiro, reuso268 y rechazo del retiro de A sobre B.
+
+Sigue abierta la ventana ACKMove→RETIRE: una propuesta Go nueva puede llegar
+con vida vieja aún visible y causar error de protocolo/cierre de owner. Se
+reproducirá con otro hold en el mismo admitted-retire; no se declara hot-replace
+completo, respawn automático, operación larga ni readiness global.

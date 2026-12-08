@@ -525,7 +525,8 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			if step.HasActionAck {
 				actionAck = &step.ActionAck
 				if sceneRun != nil && !step.ActionReplayed {
-					sceneDetail = sceneRun.acknowledge(step.ActionActorRef, step.ActionAck, time.Since(started))
+					current, _ := owner.SceneObservation(step.ActionActorRef)
+					sceneDetail = sceneRun.acknowledge(step.ActionActorRef, step.ActionAck, current, time.Since(started))
 				}
 			}
 			var birth *runtimeowner.BirthCommitReceipt

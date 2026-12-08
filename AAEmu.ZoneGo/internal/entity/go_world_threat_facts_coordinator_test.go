@@ -65,6 +65,67 @@ func factsSnapshot(n, p wire.GoActorContext) wire.WorldThreatSnapshot {
 		}}
 }
 
+func TestGoWorldThreatFactsScalarStateRequiresExactCurrentNPC(t *testing.T) {
+	c, n, p := factsCoordinator(t)
+	npc, _ := c.actors.Lookup(n.ID)
+	player, _ := c.actors.Lookup(p.ID)
+	if _, err := c.ThreatState(npc.Ref); err == nil {
+		t.Fatal("facts absence became empty")
+	}
+	input := factsSnapshot(n, p)
+	if _, _, err := c.ApplyWorldSnapshot(input); err != nil {
+		t.Fatal(err)
+	}
+	state, err := c.ThreatState(npc.Ref)
+	if err != nil || state.WorldRevision != 19 || state.RowCount != 1 || state.Owner != worldThreatFactsKey(npc.Ref) {
+		t.Fatal(state, err)
+	}
+	for _, change := range []func(*GoActorRef){func(r *GoActorRef) { r.Generation++ }, func(r *GoActorRef) { r.WorldToken++ }, func(r *GoActorRef) { r.Epoch++ }, func(r *GoActorRef) { r.LocalSession++ }, func(r *GoActorRef) { r.InstanceID++ }} {
+		wrong := npc.Ref
+		change(&wrong)
+		if _, err := c.ThreatState(wrong); err == nil {
+			t.Fatal("stale/fullRef mismatch accepted", wrong)
+		}
+	}
+	if _, err := c.ThreatState(player.Ref); err == nil {
+		t.Fatal("Character treated as NPC owner")
+	}
+	if allocations := testing.AllocsPerRun(1000, func() {
+		if _, err := c.ThreatState(npc.Ref); err != nil {
+			panic(err)
+		}
+	}); allocations != 0 {
+		t.Fatal("coordinator scalar lookup allocated", allocations)
+	}
+	retire := p
+	retire.Operation, retire.Revision, retire.Stats = wire.GoActorRetire, 2, wire.GoActorStatContext{}
+	if _, ack, err := c.ApplyContext(retire); err != nil || !ack {
+		t.Fatal(ack, err)
+	}
+	if state, err := c.ThreatState(npc.Ref); err != nil || state.RowCount != 0 || state.WorldRevision != 19 || !state.OperationallyPruned {
+		t.Fatal("retired source masked as empty", state, err)
+	}
+	input.Sequence, input.PreviousRevision, input.WorldRevision, input.Baseline, input.Rows = 2, 19, 20, false, nil
+	if _, _, err := c.ApplyWorldSnapshot(input); err != nil {
+		t.Fatal(err)
+	}
+	if state, err := c.ThreatState(npc.Ref); err != nil || state.RowCount != 0 || state.WorldRevision != 20 || state.OperationallyPruned || state.OwnerDead {
+		t.Fatal("canonical empty unavailable", state, err)
+	}
+	retire = n
+	retire.Operation, retire.Revision, retire.Stats = wire.GoActorRetire, 2, wire.GoActorStatContext{}
+	if _, ack, err := c.ApplyContext(retire); err != nil || !ack {
+		t.Fatal(ack, err)
+	}
+	if _, err := c.ThreatState(npc.Ref); err == nil {
+		t.Fatal("retired NPC reference accepted")
+	}
+	c.Close()
+	if _, err := c.ThreatState(npc.Ref); err == nil {
+		t.Fatal("closed coordinator accepted")
+	}
+}
+
 func TestGoWorldThreatFactsAbsoluteBaselineGapsAndDetachedState(t *testing.T) {
 	c, n, p := factsCoordinator(t)
 	input := factsSnapshot(n, p)

@@ -29,12 +29,15 @@ static partial class Probe
         var witness = cohort is { PlayerInput: false } ? ReadBoundCombatWitness(routePath, cohort, check) : ReadPlayerInputWitness(routePath);
         var routeSha = cohort?.RouteSha256 ?? PlayerInputRouteSha;
         var staticSha = cohort?.StaticSha256 ?? SceneStaticSha;
+        var eventStart = cohort?.EventStart ?? 0;
+        check(eventStart >= 0 && eventStart <= view.Events.Length, "encounter event watermark belongs to the existing bounded observer");
         var npcWire = InputWireLife(birth.Life); var playerWire = InputWireLife(playerLife);
         var samples = new List<object>(); var inputs = new List<object>(); var phases = new HashSet<string>();
         var loggedOnBuff = new List<object>();
         var owner = backend.Owner; var ticket = owner.Ticket; var clock = Stopwatch.StartNew();
         Dictionary<string, object?> result = new() { ["passed"] = false, ["NPC_life"] = birth.Life,
-            ["Player_life"] = playerLife, ["World_samples"] = samples, ["Player_CS_input"] = inputs,
+            ["Player_life"] = playerLife, ["event_start"] = eventStart, ["expected_encounter"] = cohort?.ExpectedEncounter,
+            ["World_samples"] = samples, ["Player_CS_input"] = inputs,
             ["LoggedOn_buff_observations"] = loggedOnBuff, ["static_source_sha256"] = staticSha,
             ["route_witness_sha256"] = routeSha };
         T Read<T>(Func<T> action)
@@ -97,7 +100,7 @@ static partial class Probe
         IEnumerable<(int Order, JsonElement Event, JsonElement Ack)> Acks()
         {
             var events = Events();
-            for (var i = 0; i < events.Length; i++)
+            for (var i = eventStart; i < events.Length; i++)
                 if (events[i].TryGetProperty("action_ack", out var ack) && ack.ValueKind == JsonValueKind.Object)
                 {
                     if (cohort != null && CombatJsonLife(ack.GetProperty("Life")) != npcWire) continue;
@@ -156,6 +159,7 @@ static partial class Probe
             if (!e.TryGetProperty("scene", out scene) || scene.ValueKind != JsonValueKind.Object) return false;
             if (cohort == null) return true; // Historical single-guard event schema remains accepted.
             if (!scene.TryGetProperty("NPC", out var npcRef) || !SameCanonicalGoRef(npcRef, birth.ActorRef)) return false;
+            if (cohort.ExpectedEncounter != 0 && scene.GetProperty("encounter").GetUInt64() != cohort.ExpectedEncounter) return false;
             var target = scene.GetProperty("Target");
             if (target.GetProperty("ID").GetUInt32() != 0)
             {
@@ -171,7 +175,7 @@ static partial class Probe
         {
             var events = Events();
             return !Acks().Any(x => x.Ack.GetProperty("Kind").GetUInt16() == (ushort)GoZoneActionKind.UseBasicSkill) &&
-                !events.Any(e => SceneForThisNpc(e, out var s) && s.GetProperty("skill_attempts").GetInt32() != 0);
+                !events.Skip(eventStart).Any(e => SceneForThisNpc(e, out var s) && s.GetProperty("skill_attempts").GetInt32() != 0);
         }
         async Task Wait(Func<bool> condition, string description, bool playerPresent = true, int milliseconds = 75000, int pollMilliseconds = 100)
         {
@@ -190,7 +194,7 @@ static partial class Probe
         }
         JsonElement Phase(string phase)
         {
-            foreach (var e in Events())
+            foreach (var e in Events().Skip(eventStart))
                 if (SceneForThisNpc(e, out var s) && e.GetProperty("normal_instance_id").GetUInt32() == ticket.Key.JoinInstanceId)
                 {
                     var name = s.GetProperty("phase").GetString()!; phases.Add(name);
@@ -299,7 +303,7 @@ static partial class Probe
             return freshMove.Event.ValueKind == JsonValueKind.Object; }, "fresh-NPC-Move-after-Player-H4").ConfigureAwait(false);
         check(!Acks().Any(a => a.Order <= freshMove.Order && a.Ack.GetProperty("Kind").GetUInt16() == 5),
             "no typed Basic ACK precedes the first fresh Move after Player input");
-        check(!Events().Take(freshMove.Order + 1).Any(e => SceneForThisNpc(e, out var scene) && scene.GetProperty("skill_attempts").GetInt32() != 0),
+        check(!Events().Take(freshMove.Order + 1).Skip(eventStart).Any(e => SceneForThisNpc(e, out var scene) && scene.GetProperty("skill_attempts").GetInt32() != 0),
             "source-emitted scene attempts prove no Basic request-phase precedes the first fresh Move ACK");
         }
         CaptureLoggedOn("before-original-damage-wait");
@@ -345,7 +349,8 @@ static partial class Probe
         Capture("returned-after-original-EOF", playerPresent: false);
         if (cohort != null) await cohort.AfterReturn().ConfigureAwait(false);
         result = new() { ["passed"] = true, ["seconds"] = clock.Elapsed.TotalSeconds, ["NPC_life"] = birth.Life,
-            ["Player_life"] = playerLife, ["static_source_sha256"] = staticSha, ["route_witness_sha256"] = routeSha,
+            ["Player_life"] = playerLife, ["event_start"] = eventStart, ["expected_encounter"] = cohort?.ExpectedEncounter,
+            ["static_source_sha256"] = staticSha, ["route_witness_sha256"] = routeSha,
             ["World_samples"] = samples, ["Player_CS_input"] = inputs,
             ["changed_Player_H4_ACK"] = cohort?.PlayerInput == false ? null : changed.Event,
             ["initial_Player_H4_ACK_without_input_stimulus"] = cohort?.PlayerInput == false ? changed.Event : null,

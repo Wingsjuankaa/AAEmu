@@ -1595,3 +1595,48 @@ renacimiento de NPC por vida, ampliar mecánicas/población y medir escala.
 No hay aceptación de Login/RSA, loot/quests, AI/física global, operación larga
 ni despliegue sobre Zones de jugadores. Siguiente trabajo reutiliza estos
 componentes para cerrar el ciclo repetido y su identidad; no abre otro harness.
+
+
+## Incremento86: encuentros repetidos y vida recreada (2026-12-08)
+
+El App privado `run-20261208T180903156815Z` completa dos encuentros con el mismo
+NPC original, vida y home: dos Characters canónicos, daño World/Game, retorno≤2m
+y rearme con facts conocidos vacíos, Clear exacto y H4/mobility posterior al Stop.
+La recreación con A todavía viva se rechaza sin consumir caché; tras retiro exacto
+la fábrica reutiliza ID268 con token/generación4, frente a1 de A. El retiro antiguo
+no modifica B; su controlador empieza idle con contador0. Todo termina unido.
+
+Autor y límites: `artifacts/zonego/world-capture-schedule-probe/validation-main0-repeated-encounter-author.json`.
+Go261+vet, 609tramos ACKWorld auditados y regresiones H5 pasan. No es respawn
+automático ni AI/física completa. Falta cerrar una ventana de retiro en caliente:
+un ACKMove puede salir antes de RETIRE y una propuesta Go posterior aún de la
+vida vieja puede cerrar el owner. Siguiente: retener ese callback en el mismo
+control existente, reproducir y corregir rechazo/barrera sin afectar al otro NPC.
+El objetivo completo sigue activo y se conservan los20estados del backlog.
+
+Mismo Program/World0/worker/owner179 durante ambos encuentros. Duran65,655s y
+48,004s; retornos1,977214m/1,974533m; 2+2Ping/Pong originales. El consumidor
+repeat tiene180s explícitos, frente a90s de85; startup180s y esperas75s originales
+siguen iguales. La primera adquisición puede ser rechazada y reintentada dentro
+del mismo ordinal. La fuente Lua es return_state268432f6…/almighty0112202a…;
+no se ejecutó Lua ni una Zone PE para la prueba.
+
+App compila y termina0 con SIGTERM, callbacks restaurados, leases0, captura
+2251/2251 unida con318coalescencias/0timeouts. World dispuesto retiene12housing
+y no está indexado; no es demostración de liberaciónGC. B nace con0encuentros,
+Target0 y sin fases posteriores de A después de su RETIRE ACK. La auditoría del
+verificador existente usa H4 inicial real y609ACK Move únicos de A (incluidas
+paradas y ambos encuentros), todos separados del conjunto estático, sin Z del
+descriptor ni línea recta alternativa. Los22tramos fuente y sus inversos pasan.
+
+H5 `zone-actions-probe/run-20261208T180208097486Z` repite positivo, diez negativos
+y el control nuevo25checks. Sus tres fuentes Owner son idénticas a las del App;
+el Host recibió después una corrección de finally/cache no ejecutada por H5,
+y queda compilado/ejercitado en el App final. Se conservan ambas procedencias;
+no se afirma que ambos DLL World sean el mismo binario.
+
+Mediana PSS activa (98muestras): Go51,828MiB, host2031,730MiB y MySQL206,290MiB
+separados; CPU mediana Go0,840% y host7,746% de un núcleo. Es un único recorrido
+más largo con instrumentación, no pendiente por NPC, mejora sobre85, memoria
+Native equivalente ni proyección para todas las Zones. No hay copias completas
+de checkout/cliente/DB; contexto/assemblies de build siguen en RAM.

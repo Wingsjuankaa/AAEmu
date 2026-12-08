@@ -506,6 +506,7 @@ def main():
     parser.add_argument('--movement-catalog', type=Path)
     parser.add_argument('--route-witness', type=Path)
     parser.add_argument('--multi-guard', action='store_true')
+    parser.add_argument('--repeat-guard', action='store_true')
     parser.add_argument('--second-route-witness', type=Path)
     parser.add_argument('--second-route-sha256')
     parser.add_argument('--second-nav-root', type=Path)
@@ -518,6 +519,8 @@ def main():
     parser.add_argument('--application-bootstrap-only', action='store_true')
     args = parser.parse_args()
     assert not args.application_bootstrap or args.mode == 'guard-main-world'
+    assert not (args.multi_guard and args.repeat_guard)
+    assert not args.repeat_guard or (args.application_bootstrap_only and args.application_bootstrap and args.mode == 'guard-main-world')
     assert not args.multi_guard or (args.application_bootstrap_only and args.application_bootstrap and args.mode == 'guard-main-world')
     assert not args.go_current_frozen_source or (args.application_bootstrap_only and args.application_bootstrap and args.mode == 'guard-main-world')
     assert not (args.go_current_frozen_source and args.go_published_snapshot)
@@ -949,29 +952,30 @@ def main():
             # old UTC sentinel distinguishes the real UpdateLoginTime write.
             seed = (b"SET SESSION time_zone = '+00:00';\n"
                     b"INSERT INTO accounts (account_id, last_login) VALUES (2130706433, '2000-01-01 00:00:00');\n")
-            if args.multi_guard:
+            if args.multi_guard or args.repeat_guard:
                 seed += b"INSERT INTO accounts (account_id, last_login) VALUES (2130706434, '2000-01-01 00:00:00');\n"
         schema = (b'CREATE DATABASE zonego_factory;\nUSE zonego_factory;\n' + b'\n'.join(ddl) +
             b'\n' + seed + b"SET GLOBAL log_output='TABLE';\nSET GLOBAL general_log='ON';\n")
         assert len(schema) < (16384 if args.mode == 'guard-main-world' else 8192) and b'CREATE USER' not in schema
-        assert schema.count(b'INSERT INTO ') == ((2 if args.multi_guard else 1) if args.mode == 'guard-main-world' else 0)
+        assert schema.count(b'INSERT INTO ') == ((2 if args.multi_guard or args.repeat_guard else 1) if args.mode == 'guard-main-world' else 0)
         schema_path = run / ('main-world-fixture-schema.sql' if args.mode == 'guard-main-world' else 'factory-empty-schema.sql')
         schema_path.write_bytes(schema)
         private_inputs[str(repo_path(sql_name))] = H(sql_current)
         private_inputs[str(schema_path)] = H(schema)
         factory_mysql = dict(image='mysql@sha256:a532724022429812ec797c285c1b540a644c15e248579c6bfdf12a8fbaab4964',
             source=sql_name, published_source_sha256=H(sql_base), schema_sha256=H(schema), tables=list(tables),
-            seeded_rows=((2 if args.multi_guard else 1) if args.mode == 'guard-main-world' else 0), data_in_tmpfs=True, network='none; SDK shares only this namespace via container:id',
+            seeded_rows=((2 if args.multi_guard or args.repeat_guard else 1) if args.mode == 'guard-main-world' else 0), data_in_tmpfs=True, network='none; SDK shares only this namespace via container:id',
             exposed_host_ports=[], accessed_existing_services=False)
         if args.mode == 'guard-main-world':
             factory_mysql.update(cohort='main0_original_logout_save_game_account_fixture',
-                seeded_rows_by_table={table: ((2 if args.multi_guard else 1) if table == 'accounts' else 0) for table in tables},
+                seeded_rows_by_table={table: ((2 if args.multi_guard or args.repeat_guard else 1) if table == 'accounts' else 0) for table in tables},
                 published_table_DDL_sha256={table: H(statement) for table, statement in zip(tables, ddl)},
                 seed_sql_sha256=H(seed), seed_session_time_zone='+00:00',
                 game_account_seed=dict(account_id=2130706433, account_id_hex='0x7f000001',
                     last_login_utc='2000-01-01T00:00:00Z', access_level_default=0,
                     login_auth_account_created=False, real_credentials_used=False),
                 multi_guard_fixture_account_ids=([2130706433, 2130706434] if args.multi_guard else None),
+                repeat_guard_fixture_account_ids=([2130706433, 2130706434] if args.repeat_guard else None),
                 character_rows_seeded=0, character_save_expected_after_delete=True,
                 original_update_login_time_uses_UTC=True)
     manifest = dict(base=BASE, source_hashes={p: H(b) for p, b in sorted(files.items())},
@@ -1011,6 +1015,7 @@ def main():
         manifest['Go_current_frozen_source_requested'] = args.go_current_frozen_source
         manifest['Go_frozen_proof_own_overlays'] = worker['own_overlays'] if args.go_current_frozen_source else None
         manifest['multi_guard'] = args.multi_guard
+        manifest['repeat_guard'] = args.repeat_guard
         manifest['World_mutation_exclusion'] = 'Actual cold factory MainWorld0 shared by CS Decode, original region tick and Go dispatch; one real World/owner, no new crossWorld claim.'
         manifest['actual_factory_Main0_scene'] = True
         manifest['planned_World_count'] = 1
@@ -1074,6 +1079,9 @@ mkdir -p /out/application-bootstrap
 AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 dotnet /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll /zoneworker /out/application-bootstrap guard-main-world /guard-content /guard-assets /guard-route.json > /out/application-bootstrap/run.log 2>&1
 cat /out/application-bootstrap/run.log
 '''
+        if args.repeat_guard:
+            bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 dotnet',
+                'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_REPEAT_GUARD=1 dotnet')
         if args.multi_guard:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 dotnet',
                 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_MULTI_GUARD=1 '
@@ -1333,16 +1341,20 @@ cat /out/application-bootstrap/run.log
                 canonical = (app.get('canonical_character') if app else None) or (read(canonical_path) if canonical_path.is_file() else {})
                 if args.multi_guard:
                     proof['scope'] = 'Actual application, one Main0/owner179, two distinct original guard8172 slots and two canonical preauthenticated Characters; per-life chase/Basic/damage, independent EOF/return and shared navigation resources. No login/global physics/scale or memory saving claim.'
+                if args.repeat_guard:
+                    proof['scope'] = 'Actual application, one Main0/owner/NPC life, two sequential canonical preauthenticated Characters and original obstacle/Basic/damage/EOF/return encounters; then exact-life NPC retirement/recreation and stale-retire isolation. Same-ID ABA only if observed from the original allocator. No login/global physics/RAM claim.'
+                    proof['same_object_id_ABA_exercised'] = canonical.get('same_object_id_ABA_exercised')
+                    proof['recreated_NPC_H4_ACK'] = canonical.get('NPC_B_H4_ACK')
                 proof['canonical_combat_journey'] = canonical.get('combat_journey')
                 proof['canonical_combat_journey_executed'] = bool(canonical.get('combat_journey'))
                 proof['canonical_CharacterSelect_leave80_reexecuted'] = False
                 log_path = run / 'application-bootstrap/run.log'
                 log = log_path.read_text(encoding='utf-8', errors='replace') if log_path.is_file() else ''
-                canonical_sessions = canonical.get('character_sessions', []) if args.multi_guard else [canonical]
+                canonical_sessions = canonical.get('character_sessions', []) if args.multi_guard or args.repeat_guard else [canonical]
                 # A failed application can stop before publishing the aggregate.
                 # Preserve that terminal/primary and missing evidence in proof,
                 # rather than raising an unrelated post-run count assertion.
-                canonical_session_count_valid = len(canonical_sessions) == (2 if args.multi_guard else 1)
+                canonical_session_count_valid = len(canonical_sessions) == (2 if args.multi_guard or args.repeat_guard else 1)
                 proof['canonical_session_count_valid'] = canonical_session_count_valid
                 proof['canonical_application_primary_error'] = app.get('primary_error') if app else None
                 tail_logs = []
@@ -1370,9 +1382,10 @@ cat /out/application-bootstrap/run.log
                     tail_log['passed'] = (tail_log['ordered'] and not dispatch_errors and not entry_errors and
                         bool(tail_log['Notify_tail_sequence']) and bool(tail_log['Completed_CraftOrder_tail_sequence']))
                     tail_logs.append(tail_log)
-                proof['canonical_handler_tail_log_validation'] = tail_logs if args.multi_guard else tail_logs[0]
+                proof['canonical_handler_tail_log_validation'] = tail_logs if args.multi_guard or args.repeat_guard else tail_logs[0]
                 proof['multi_guard'] = args.multi_guard
-                proof['canonical_character_sessions'] = canonical_sessions if args.multi_guard else None
+                proof['repeat_guard'] = args.repeat_guard
+                proof['canonical_character_sessions'] = canonical_sessions if args.multi_guard or args.repeat_guard else None
                 proof['passed'] = (proof['passed'] and bool(canonical.get('passed')) and canonical_session_count_valid and bool(tail_logs) and
                     all(t['passed'] for t in tail_logs) and all(bool(s.get('passed')) and bool(s.get('combat_journey', {}).get('passed')) for s in canonical_sessions))
     save(run / 'proof.json', proof)

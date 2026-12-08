@@ -63,6 +63,16 @@ type WorldThreatFactsOwnerSnapshotLab struct {
 	OwnerDead, OperationallyPruned bool
 	Rows                           []WorldThreatFactsRowLab
 }
+
+// WorldThreatFactsOwnerStateLab is a detached scalar view of an existing owner.
+// Successful lookup distinguishes known empty from absent. Pruned operational
+// rows and terminal lives remain explicit; this view grants no AI permission.
+type WorldThreatFactsOwnerStateLab struct {
+	Owner                          WorldThreatFactsLifeKey
+	WorldRevision                  uint64
+	RowCount                       int
+	OwnerDead, OperationallyPruned bool
+}
 type WorldThreatFactsRemovalLab struct {
 	Life                            WorldThreatFactsLifeKey
 	AffectedOwners                  []WorldThreatFactsLifeKey
@@ -384,6 +394,23 @@ func (t *WorldThreatFactsLab) RemoveLife(k WorldThreatFactsLifeKey) (WorldThreat
 	}
 	return out, nil
 }
+func (t *WorldThreatFactsLab) State(k WorldThreatFactsLifeKey) (WorldThreatFactsOwnerStateLab, error) {
+	var out WorldThreatFactsOwnerStateLab
+	if t == nil || !worldThreatLifeValidLab(k) {
+		return out, ErrWorldThreatFactsLifeLab
+	}
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	if t.closed {
+		return out, ErrWorldThreatFactsLab
+	}
+	o := t.owners[k.Token]
+	if o == nil || o.key != k {
+		return out, ErrWorldThreatFactsLifeLab
+	}
+	return WorldThreatFactsOwnerStateLab{Owner: o.key, WorldRevision: o.revision, RowCount: len(o.rows), OwnerDead: o.terminal, OperationallyPruned: o.pruned}, nil
+}
+
 func (t *WorldThreatFactsLab) Snapshot(k WorldThreatFactsLifeKey) (WorldThreatFactsOwnerSnapshotLab, error) {
 	var out WorldThreatFactsOwnerSnapshotLab
 	if t == nil || !worldThreatLifeValidLab(k) {

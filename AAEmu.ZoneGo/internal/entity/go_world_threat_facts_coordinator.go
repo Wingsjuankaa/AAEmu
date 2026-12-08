@@ -121,6 +121,19 @@ func (c *GoWorldThreatFactsCoordinator) resolveLife(life wire.WorldThreatLife) (
 	return a, nil
 }
 
+// ThreatState resolves the complete current NPC reference before consulting the
+// one existing facts table. It neither clones rows nor caches an empty verdict.
+func (c *GoWorldThreatFactsCoordinator) ThreatState(owner GoActorRef) (aggro.WorldThreatFactsOwnerStateLab, error) {
+	if !c.live() {
+		return aggro.WorldThreatFactsOwnerStateLab{}, worldThreatFactsError("closed coordinator")
+	}
+	live, ok := c.actors.Resolve(owner)
+	if !ok || live.Ref.Kind != wire.GoActorNPC {
+		return aggro.WorldThreatFactsOwnerStateLab{}, worldThreatFactsError("owner life is not a live NPC")
+	}
+	return c.table.State(worldThreatFactsKey(live.Ref))
+}
+
 func (c *GoWorldThreatFactsCoordinator) ThreatSnapshot(owner GoActorRef) (aggro.WorldThreatFactsOwnerSnapshotLab, error) {
 	if !c.live() {
 		return aggro.WorldThreatFactsOwnerSnapshotLab{}, worldThreatFactsError("closed coordinator")

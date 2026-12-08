@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/aggro"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 )
@@ -20,6 +21,13 @@ func (o *Owner) NearestObservedScenePlayerLab(position [3]float32, parameters en
 		return entity.GoActorRef{}, entity.GoActorObservationView{}, false, nil
 	}
 	return o.engine.NearestObservedScenePlayerLab(position, parameters)
+}
+
+func (o *Owner) SceneThreatState(ref entity.GoActorRef) (aggro.WorldThreatFactsOwnerStateLab, error) {
+	if o == nil || o.closed || len(o.sceneSlots) == 0 {
+		return aggro.WorldThreatFactsOwnerStateLab{}, ErrOwner
+	}
+	return o.engine.ThreatState(ref)
 }
 
 func (o *Owner) SceneObservation(ref entity.GoActorRef) (entity.GoActorObservationView, bool) {

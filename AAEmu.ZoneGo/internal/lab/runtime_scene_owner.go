@@ -57,7 +57,7 @@ func (s *runtimeSceneOwner) forget(ref entity.GoActorRef) {
 	}
 }
 
-func (s *runtimeSceneOwner) acknowledge(ref entity.GoActorRef, ack wire.ZoneActionAck, now time.Duration) *RuntimeSceneEvent {
+func (s *runtimeSceneOwner) acknowledge(ref entity.GoActorRef, ack wire.ZoneActionAck, current entity.GoActorObservationView, now time.Duration) *RuntimeSceneEvent {
 	if s == nil {
 		return nil
 	}
@@ -69,7 +69,14 @@ func (s *runtimeSceneOwner) acknowledge(ref entity.GoActorRef, ack wire.ZoneActi
 	}
 	// ref is frozen when Owner issues the request. ACK lacks Go's local session
 	// and generation, so reconstructing ref from an ID after ABA is forbidden.
+	wasStopping := state.phase == "stopping_home"
 	state.acknowledge(ack, now)
+	if wasStopping && state.phase == "confirming_return" {
+		// Require a capture newer than ALL H4 already consumed at Stop ACK.
+		// World increments observation revisions for every capture, including
+		// unchanged state. A pre-commit capture arriving before ACK cannot rearm.
+		state.stopObservationFloor = max(state.stopObservationFloor, current.WorldStateRevision)
+	}
 	return state.event(ack.BaselineRevision)
 }
 

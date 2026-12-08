@@ -21,7 +21,7 @@ public sealed partial class GoZoneBackendOwner
     // This FIFO item ends after the original synchronous Use. Its application
     // completion is joined OUTSIDE the FIFO, allowing capture/RETIRE/close to
     // proceed while the original scheduler owns the delayed application.
-    private async Task BeginSceneBasicActionAsync(GoZoneActionRequest request, GoActorDigest hash, TaskCompletionSource<GoZoneActionAck> pending)
+    private async Task BeginSceneBasicActionAsync(Birth birth, GoZoneActionRequest request, GoActorDigest hash, TaskCompletionSource<GoZoneActionAck> pending)
     {
         GoSceneBasicSkillLease? lease = null;
         Birth? admittedBirth = null;
@@ -30,7 +30,7 @@ public sealed partial class GoZoneBackendOwner
         {
             await _reservation.DispatchWorld(() =>
             {
-                Birth birth; lock (_gate) birth = ExactBirthLocked(request);
+                lock (_gate) ValidateAdmittedActionBirthLocked(birth, request);
                 var npc = birth.Npc!; ValidateActionUnit(birth, npc);
                 if (!TryPrepareBasicPair(birth, npc, request, out var player, out var playerLife, out var template)) return;
                 lock (_gate) if (birth.SceneSkill != null) return;

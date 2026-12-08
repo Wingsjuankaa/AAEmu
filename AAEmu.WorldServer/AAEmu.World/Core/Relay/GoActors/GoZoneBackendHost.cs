@@ -23,6 +23,8 @@ public sealed class GoZoneBackendHost : IAsyncDisposable
     {
         internal readonly TaskCompletionSource<GoZoneBackendHostBirth> Completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource Finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal GoZoneBackendHostBirth? Published, Predecessor;
+        internal BirthRequest? PreviousOperation;
     }
     private readonly object _gate = new();
     private readonly GoZoneBackendHostConfig _config;
@@ -209,13 +211,44 @@ public sealed class GoZoneBackendHost : IAsyncDisposable
         return request.Completion.Task;
     }
 
+    // Explicit retirement is owned by Owner.RetireNpcAsync(ticket, exact Unit,
+    // exact life). This method never discovers a Unit by ID in order to kill it.
+    public Task<GoZoneBackendHostBirth> RecreateNpcAsync(int slot, GoZoneBackendHostBirth retired, CancellationToken ct = default)
+    {
+        if (WorldMutationGate.IsAnyEnteredByCurrentThread) throw new InvalidOperationException("Backend rebirth control must run outside World mutation gates");
+        ct.ThrowIfCancellationRequested();
+        BirthRequest request;
+        lock (_gate)
+        {
+            if (!_started || _stopping || _stopped || _workerFailure != null) throw new GoPrivateActorClosedException("Backend host is not active");
+            if (slot < 0 || slot >= Plan.InitialNpcSlots || !_birthTasks.TryGetValue(slot, out var previous))
+                throw new ArgumentOutOfRangeException(nameof(slot));
+            if (previous.Predecessor is { } replaced && replaced == retired) return previous.Completion.Task;
+            if (previous.Published is not { } published || published != retired || retired.ObjId != retired.Life.ObjId ||
+                retired.Life.Assignment != Owner.Ticket.ActorAssignment)
+                throw new InvalidOperationException("Rebirth requires the exact last published slot/life receipt");
+            // Stop sees the new operation before it can wait or send anything.
+            // Joining it also joins its predecessor's actual Finished boundary.
+            request = new() { Predecessor = retired, PreviousOperation = previous };
+            _birthTasks[slot] = request;
+        }
+        _ = BirthAndCompleteAsync(slot, ct, request);
+        return request.Completion.Task;
+    }
+
     private async Task BirthAndCompleteAsync(int slot, CancellationToken ct, BirthRequest request)
     {
         var completion = request.Completion;
         var entered = false;
         var sendAttempted = false;
+        Exception? terminalFailure = null;
+        var previous = request.PreviousOperation;
+        request.PreviousOperation = null; // No chain of prior operation objects is retained per slot.
         try
         {
+            // A successful public result can precede its finally by one turn.
+            // Finish is unconditional; joining it makes replacement/Stop exact.
+            if (previous != null) await previous.Finished.Task.ConfigureAwait(false);
             // Queueing is bounded by the configured slot count and the same
             // request deadline. One control birth runs through World Live
             // publication before another slot may consume its single pending.
@@ -226,6 +259,22 @@ public sealed class GoZoneBackendHost : IAsyncDisposable
                 if (!_started || _stopping || _stopped || _workerFailure != null)
                     throw new GoPrivateActorClosedException("Backend stopped before queued birth control");
             if (Owner.Summary is { Revoking: true } or { Closed: true }) throw new GoPrivateActorClosedException("Backend owner no longer admits births");
+            if (request.Predecessor is { } retired)
+            {
+                await Reservation.DispatchWorld(() =>
+                {
+                    lock (_gate)
+                        if (!_started || _stopping || _stopped || _workerFailure != null)
+                            throw new GoPrivateActorClosedException("Backend stopped before rebirth preflight");
+                    var normal = Reservation.Normal;
+                    if (Owner.Summary is { Revoking: true } or { Closed: true } ||
+                        Owner.TryGetNpc(retired.ObjId, out _, out _) || _world!.GetBaseUnit(retired.ObjId) != null ||
+                        Directory.TryGetLive(retired.Life.Assignment.Endpoint, retired.ObjId, out _) ||
+                        normal == null || !Registry.IsCurrent(Reservation, normal) || normal.Units.TryGet(retired.ObjId, out _))
+                        throw new InvalidOperationException("Rebirth requires completed exact World/Directory/normal retirement");
+                }).ConfigureAwait(false);
+                timeout.Token.ThrowIfCancellationRequested();
+            }
             var expected = Plan.InitialNpcSpawns[slot];
             var descriptorHash = expected.RequestSha256();
             var command = JsonSerializer.SerializeToElement(Owner.Ticket.Activation).EnumerateObject()
@@ -234,7 +283,7 @@ public sealed class GoZoneBackendHost : IAsyncDisposable
             sendAttempted = true;
             await SendControlAsync(command, timeout.Token).ConfigureAwait(false);
             var receipt = await Worker.WaitForEventAsync("birth_committed", Plan.Key.JoinInstanceId, timeout.Token,
-                value => MatchesBirthReceipt(value, slot, expected, descriptorHash)).ConfigureAwait(false);
+                value => MatchesBirthReceipt(value, slot, expected, descriptorHash, request.Predecessor)).ConfigureAwait(false);
             var actor = receipt.GetProperty("actor").GetProperty("Actor");
             var actorRef = actor.GetProperty("Ref").Clone();
             var context = actor.GetProperty("Context");
@@ -288,8 +337,9 @@ public sealed class GoZoneBackendHost : IAsyncDisposable
             lock (_gate)
             {
                 if (!_started || _stopping || _workerFailure != null) throw new GoPrivateActorClosedException("Backend stopped before birth result publication");
-                if (_birthTasks.Any(item => item.Key != slot && item.Value.Completion.Task.IsCompletedSuccessfully && item.Value.Completion.Task.Result.Life == birth.Value.Life))
+                if (_birthTasks.Any(item => item.Key != slot && item.Value.Published is { } other && other.Life == birth.Value.Life))
                     throw new GoActorProtocolException("One World NPC life cannot satisfy two configured slots");
+                request.Published = birth.Value;
                 completion.TrySetResult(birth.Value);
             }
         }
@@ -299,16 +349,29 @@ public sealed class GoZoneBackendHost : IAsyncDisposable
             if (sendAttempted)
                 try { Owner.Revoke("Initial backend birth failed"); }
                 catch (Exception cleanupFailure) { failure = new AggregateException("Initial backend birth and revocation failed", failure, cleanupFailure); }
-            completion.TrySetException(failure);
+            terminalFailure = failure;
         }
         finally
         {
             try { if (entered) _birthSerial.Release(); }
-            finally { request.Finished.TrySetResult(); }
+            finally
+            {
+                lock (_gate)
+                {
+                    if (terminalFailure != null) completion.TrySetException(terminalFailure);
+                    request.Finished.TrySetResult();
+                    // Restore only after BOTH terminal boundaries/resources.
+                    // Stop snapshots under the same gate and cannot miss a
+                    // still-running failed preflight operation after replacement.
+                    if (terminalFailure != null && !sendAttempted && previous != null && !_stopping && !_stopped &&
+                        _birthTasks.TryGetValue(slot, out var current) && ReferenceEquals(current, request))
+                        _birthTasks[slot] = previous;
+                }
+            }
         }
     }
 
-    private bool MatchesBirthReceipt(JsonElement value, int slot, GoZoneBackendHostSpawn expected, GoActorDigest descriptorHash)
+    private bool MatchesBirthReceipt(JsonElement value, int slot, GoZoneBackendHostSpawn expected, GoActorDigest descriptorHash, GoZoneBackendHostBirth? predecessor)
     {
         var ticket = Owner.Ticket;
         if (!value.TryGetProperty("ticket", out var t) ||
@@ -324,6 +387,16 @@ public sealed class GoZoneBackendHost : IAsyncDisposable
             t.GetProperty("actor_epoch").GetUInt64() != ticket.ActorAssignment.Epoch) return false;
         var birth = value.GetProperty("birth");
         if (birth.GetProperty("slot").GetInt32() != slot) return false;
+        if (predecessor is { } old)
+        {
+            // The bounded ring can still contain the same slot/descriptor's
+            // old birth, even when the allocator reuses both ID and raw body.
+            var current = value.GetProperty("actor").GetProperty("Actor").GetProperty("Ref");
+            if (current.GetProperty("WorldToken").GetUInt64() <= old.Life.Token ||
+                current.GetProperty("Generation").GetUInt64() <= old.ActorRef.GetProperty("Generation").GetUInt64()) return false;
+            if (current.GetProperty("LocalSession").GetUInt64() != old.ActorRef.GetProperty("LocalSession").GetUInt64())
+                throw new GoActorProtocolException("Rebirth changed its original Go local session");
+        }
         if (!expected.Matches(GoZoneBackendHostSpawn.Read(birth.GetProperty("descriptor"))) ||
             ReadBirthDigest(birth.GetProperty("request_sha256")) != descriptorHash)
             throw new GoActorProtocolException("Committed birth slot has a different configured descriptor");

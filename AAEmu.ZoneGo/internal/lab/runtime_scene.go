@@ -5,6 +5,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/aggro"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/geometry"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/runtimeowner"
@@ -92,6 +93,8 @@ func prepareRuntimeScene(c *RuntimeConfig, content *entity.Content) error {
 
 type RuntimeSceneEvent struct {
 	Phase                    string `json:"phase"`
+	Encounter                uint64 `json:"encounter"`
+	CompletedEncounters      uint64 `json:"completed_encounters"`
 	NPC, Target              entity.GoActorRef
 	NPCRevision              uint64 `json:"npc_revision"`
 	SkillAttempts            int    `json:"skill_attempts"`
@@ -101,24 +104,27 @@ type RuntimeSceneEvent struct {
 }
 
 type runtimeSceneRun struct {
-	env                                 *runtimeSceneEnvironment
-	planner                             *entity.GroundRoutePlannerLab
-	spawn                               entity.Spawn
-	slot                                int
-	snapshotSHA                         [32]byte
-	npc, target                         entity.GoActorRef
-	home, homeRotation                  [3]float32 // Immutable observed spawn anchor, never predicted pose.
-	route                               *entity.GroundRouteCandidateLab
-	routeScale                          float32
-	next                                int
-	phase, lastEmitted                  string
-	issuedRevision, skillTargetRevision uint64
-	beforeHP                            int32
-	lastSkillAttempt                    time.Duration
-	skillReceiptAt                      time.Duration
-	attempts, segments                  int
-	acceptedSkills                      int
-	damage, skillAck                    bool
+	env                                   *runtimeSceneEnvironment
+	planner                               *entity.GroundRoutePlannerLab
+	spawn                                 entity.Spawn
+	slot                                  int
+	snapshotSHA                           [32]byte
+	npc, target                           entity.GoActorRef
+	home, homeRotation                    [3]float32 // Immutable observed spawn anchor, never predicted pose.
+	route                                 *entity.GroundRouteCandidateLab
+	routeScale                            float32
+	next                                  int
+	phase, lastEmitted                    string
+	issuedRevision, skillTargetRevision   uint64
+	beforeHP                              int32
+	lastSkillAttempt                      time.Duration
+	skillReceiptAt                        time.Duration
+	attempts, segments                    int
+	acceptedSkills                        int
+	damage, skillAck                      bool
+	encounter, completedEncounters        uint64 // Local correlation, not a native AI state ID.
+	clearConfirmed                        bool
+	clearFactsFloor, stopObservationFloor uint64
 }
 
 func sceneAliveVisible(s wire.ActorObservationState) bool {
@@ -133,7 +139,7 @@ func (s *runtimeSceneRun) event(revision uint64) *RuntimeSceneEvent {
 		return nil
 	}
 	s.lastEmitted = s.phase
-	return &RuntimeSceneEvent{Phase: s.phase, NPC: s.npc, Target: s.target, NPCRevision: revision, SkillAttempts: s.attempts, DamageObserved: s.damage, ConfiguredStaticSegments: s.segments}
+	return &RuntimeSceneEvent{Phase: s.phase, Encounter: s.encounter, CompletedEncounters: s.completedEncounters, NPC: s.npc, Target: s.target, NPCRevision: revision, SkillAttempts: s.attempts, DamageObserved: s.damage, ConfiguredStaticSegments: s.segments}
 }
 func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 	if s == nil {
@@ -153,6 +159,7 @@ func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 		}
 	case wire.SceneActionClearTarget:
 		if ok {
+			s.clearConfirmed = true
 			s.phase = "returning"
 			s.route = nil
 		}
@@ -167,9 +174,33 @@ func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 		}
 	case wire.ZoneActionMove:
 		if s.phase == "stopping_home" && ok {
+			s.stopObservationFloor = a.BaselineRevision
 			s.phase = "confirming_return"
 		}
 	}
+}
+
+// Return Lua re-enables aggro and leaves its return behavior; it does not make
+// this life terminal. These are explicit lab admission gates for the same
+// World-owned life, not an implementation of native run_command_set internals.
+func (s *runtimeSceneRun) readyAfterReturn(obs entity.GoActorObservationView, m wire.NPCMobility, facts aggro.WorldThreatFactsOwnerStateLab, known, hasTarget bool) bool {
+	return s != nil && s.clearConfirmed && !hasTarget && known && facts.WorldRevision > 0 && facts.WorldRevision >= s.clearFactsFloor &&
+		facts.Owner.ID == s.npc.ID && facts.Owner.Token == s.npc.WorldToken && facts.Owner.Generation == s.npc.Generation && facts.Owner.Kind == uint8(s.npc.Kind) &&
+		facts.RowCount == 0 && !facts.OwnerDead && !facts.OperationallyPruned &&
+		obs.WorldStateRevision > s.stopObservationFloor && obs.WorldStateRevision > s.issuedRevision &&
+		m.ObservationRevision == obs.WorldStateRevision && m.Flags&wire.NPCMobilityInBattle == 0 &&
+		sceneAliveVisible(obs.State) && obs.State.Flags&wire.ActorObservationReturning == 0 && sceneDistance(obs.State.WorldPosition, s.home) <= 2
+}
+
+func (s *runtimeSceneRun) resetEncounter() {
+	// Preserve full life, immutable home/rotation/spawn, global observation
+	// revision and last attempt clock. No reset creates World HP, pose or time.
+	s.target, s.route, s.routeScale, s.next = entity.GoActorRef{}, nil, 0, 0
+	s.skillTargetRevision, s.beforeHP, s.skillReceiptAt = 0, 0, 0
+	s.attempts, s.acceptedSkills, s.segments = 0, 0, 0
+	s.damage, s.skillAck, s.clearConfirmed = false, false, false
+	s.clearFactsFloor, s.stopObservationFloor = 0, 0
+	s.phase = "idle"
 }
 
 // Completion of the original World application precedes SkillAccepted, but a
@@ -252,7 +283,7 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 	}
 	obs := v.Observation
 	event := s.event(obs.WorldStateRevision)
-	if _, pending := o.ActionDeadline(); pending || obs.WorldStateRevision <= s.issuedRevision || s.phase == "returned" {
+	if _, pending := o.ActionDeadline(); pending || obs.WorldStateRevision <= s.issuedRevision {
 		return wire.Frame{}, false, event, nil
 	}
 	m, present := o.Mobility(s.npc)
@@ -261,6 +292,15 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 	}
 	a, ok := o.Lookup(s.npc.ID)
 	if !ok || a.Ref != s.npc {
+		return wire.Frame{}, false, event, nil
+	}
+	if s.phase == "returned" {
+		facts, err := o.SceneThreatState(s.npc)
+		_, hasTarget := o.SceneTarget(s.npc)
+		if s.readyAfterReturn(obs, m, facts, err == nil, hasTarget) {
+			s.resetEncounter()
+			return wire.Frame{}, false, s.event(obs.WorldStateRevision), nil
+		}
 		return wire.Frame{}, false, event, nil
 	}
 	issue := func(f wire.Frame, e error, phase string) (wire.Frame, bool, *RuntimeSceneEvent, error) {
@@ -283,11 +323,19 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 		if !found {
 			return wire.Frame{}, false, event, nil
 		}
+		if s.completedEncounters >= wire.GoActorMaxCounter {
+			return wire.Frame{}, false, event, fmt.Errorf("scene encounter correlation exhausted")
+		}
 		if e = s.plan(a, obs, m, target.State.WorldPosition); e != nil {
 			return wire.Frame{}, false, event, e
 		}
 		s.target = ref
 		f, e := o.RequestSceneTarget(t, s.npc, ref, now)
+		if e == nil {
+			// A World-rejected acquisition can be retried within this encounter.
+			// Only a completed return advances the ordinal for the next one.
+			s.encounter = s.completedEncounters + 1
+		}
 		return issue(f, e, "acquiring")
 	}
 	current, hasTarget := o.SceneTarget(s.npc)
@@ -305,6 +353,10 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 			}
 		}
 		if current != s.target || !live || !sceneAliveVisible(target.State) {
+			facts, factsErr := o.SceneThreatState(s.npc)
+			if factsErr == nil {
+				s.clearFactsFloor = facts.WorldRevision
+			}
 			f, e := o.RequestSceneClearTarget(t, s.npc, current, now)
 			return issue(f, e, "clearing")
 		}
@@ -371,6 +423,14 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 		}
 		if sceneDistance(obs.State.WorldPosition, s.home) <= 2 {
 			if s.phase == "confirming_return" {
+				facts, err := o.SceneThreatState(s.npc)
+				if !s.readyAfterReturn(obs, m, facts, err == nil, false) {
+					return wire.Frame{}, false, event, nil
+				}
+				if s.completedEncounters >= wire.GoActorMaxCounter || s.encounter != s.completedEncounters+1 {
+					return wire.Frame{}, false, event, fmt.Errorf("scene completed encounter counter exhausted")
+				}
+				s.completedEncounters++
 				s.phase = "returned"
 				return wire.Frame{}, false, s.event(obs.WorldStateRevision), nil
 			}

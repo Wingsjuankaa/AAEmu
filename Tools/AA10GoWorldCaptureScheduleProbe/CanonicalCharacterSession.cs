@@ -34,7 +34,13 @@ static class CanonicalCharacterSession
     internal sealed record Cohort(int Slot, int EntryOrder, uint AccountId, string CharacterName, Vector2 Goal,
         string RouteSha256, string StaticSha256, bool PlayerInput,
         Func<Character, GoWorldDirectLifeHandle, Task> AfterEntry, Func<Task> BeforeEOF,
-        Func<Task> AfterReturn, int ExpectedRemainingSessionLeases);
+        Func<Task> AfterReturn, int ExpectedRemainingSessionLeases)
+    {
+        // Positions in the existing bounded observer, not another event store.
+        // Repeated encounters keep one NPC life but require fresh action phases.
+        internal int EventStart { get; init; }
+        internal ulong ExpectedEncounter { get; init; }
+    }
 
     internal static async Task<Dictionary<string, object?>> RunAsync(string output, Server server, GoZoneBackendHost backend,
         WorldInstance world, GoZoneBackendHostBirth birth, CancellationToken ct, Action<bool, string> check,
@@ -309,6 +315,8 @@ static class CanonicalCharacterSession
             }).ConfigureAwait(false);
             facts["Player_H4_ACK_event"] = observation.Clone();
             facts["cohort_slot"] = cohort?.Slot;
+            facts["expected_encounter"] = cohort?.ExpectedEncounter;
+            facts["event_start"] = cohort?.EventStart;
             facts["character_name"] = characterName;
             if (cohort != null) await cohort.AfterEntry(selected, playerLife).ConfigureAwait(false);
             DateTime loginBeforeEOF = default, eofUtc = default;
@@ -319,7 +327,7 @@ static class CanonicalCharacterSession
                 if (eofJoined) return;
                 await StopKeepAlive().ConfigureAwait(false);
                 check(cohort == null || keepAliveEvidence.Count > 0,
-                    "each multi-guard canonical connection has an observed original Ping/Pong before its intentional EOF");
+                    "each configured canonical connection has an observed original Ping/Pong before its intentional EOF");
                 loginBeforeEOF = ReadAccountLoginUtc(accountId); eofUtc = DateTime.UtcNow;
                 intentionalEOF = true; client.Close();
                 await disconnect!.WaitAsync(ct).ConfigureAwait(false);

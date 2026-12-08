@@ -41,6 +41,7 @@ public sealed partial class GoZoneBackendOwner
         request = scene ? GoSceneActionProtocolWire.DecodeRequest(encoded) : GoZoneActionProtocolWire.DecodeRequest(encoded); // A direct caller obeys exactly the same quantized wire contract.
         var hash = GoActorDigest.Hash(encoded);
         TaskCompletionSource<GoZoneActionAck> pending;
+        bool start;
         lock (_gate)
         {
             if (_revoking || _closed) throw new GoPrivateActorClosedException("action backend revoked");
@@ -56,60 +57,67 @@ public sealed partial class GoZoneBackendOwner
             }
             if (_lastActionSequence == GoActorProtocolWire.MaxSequence || request.Sequence != _lastActionSequence + 1)
                 throw new GoActorProtocolException("action sequence must be exact next");
-            ExactBirthLocked(request);
+            var birth = ExactBirthLocked(request);
             pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            // Reserve the FIFO position before publishing admission/retirement
+            // intent. Queue rejection leaves neither flag nor pending action.
+            Func<Task> action = scene && request.Kind == GoZoneActionKind.UseBasicSkill
+                ? () => BeginSceneBasicActionAsync(birth, request, hash, pending)
+                : () => RunAdmittedActionAsync(birth, request, hash, pending);
+            _ = QueueWorkLocked(action, false, out start);
+            if (request.Kind == GoZoneActionKind.Remove && request.RemoveDelayMs <= 0)
+                birth.RetireRequested = true;
             _actionCompletion = pending; _pendingActionSequence = request.Sequence; _pendingActionHash = hash;
         }
+        if (start) _ = RunQueueAsync();
+        return pending.Task;
+    }
+    private async Task RunAdmittedActionAsync(Birth birth, GoZoneActionRequest request, GoActorDigest hash,
+        TaskCompletionSource<GoZoneActionAck> pending)
+    {
         try
         {
-            if (scene && request.Kind == GoZoneActionKind.UseBasicSkill)
+            var result = await ExecuteActionAsync(birth, request, hash).ConfigureAwait(false);
+            lock (_gate)
             {
-                _ = Enqueue(() => BeginSceneBasicActionAsync(request, hash, pending));
-                return pending.Task;
+                if (_revoking || _closed) throw new GoPrivateActorClosedException("action backend lost before result");
+                CacheActionLocked(request, hash, result);
+                if (ReferenceEquals(_actionCompletion, pending)) { _actionCompletion = null; _pendingActionHash = default; _pendingActionSequence = 0; }
+                pending.TrySetResult(result);
             }
-            _ = Enqueue(async () =>
-            {
-                try
-                {
-                    var result = await ExecuteActionAsync(request, hash).ConfigureAwait(false);
-                    lock (_gate)
-                    {
-                        if (_revoking || _closed) throw new GoPrivateActorClosedException("action backend lost before result");
-                        CacheActionLocked(request, hash, result);
-                        if (ReferenceEquals(_actionCompletion, pending)) { _actionCompletion = null; _pendingActionHash = default; _pendingActionSequence = 0; }
-                        pending.TrySetResult(result);
-                    }
-                }
-                catch (Exception e)
-                {
-                    lock (_gate)
-                    {
-                        if (ReferenceEquals(_actionCompletion, pending)) { _actionCompletion = null; _pendingActionHash = default; _pendingActionSequence = 0; }
-                        pending.TrySetException(e);
-                    }
-                    _ = pending.Task.Exception; throw;
-                }
-                finally
-                {
-                    lock (_gate)
-                        if (ReferenceEquals(_actionCompletion, pending)) { _actionCompletion = null; _pendingActionHash = default; _pendingActionSequence = 0; }
-                }
-            });
         }
         catch (Exception e)
         {
-            lock (_gate) if (ReferenceEquals(_actionCompletion, pending)) _actionCompletion = null;
-            pending.TrySetException(e); _ = pending.Task.Exception; Revoke("action enqueue failed");
+            lock (_gate)
+            {
+                if (ReferenceEquals(_actionCompletion, pending)) { _actionCompletion = null; _pendingActionHash = default; _pendingActionSequence = 0; }
+                pending.TrySetException(e);
+            }
+            _ = pending.Task.Exception; throw;
         }
-        return pending.Task;
+        finally
+        {
+            lock (_gate)
+                if (ReferenceEquals(_actionCompletion, pending)) { _actionCompletion = null; _pendingActionHash = default; _pendingActionSequence = 0; }
+        }
     }
     private Birth ExactBirthLocked(GoZoneActionRequest request)
     {
-        if (!_births.TryGetValue(request.Life.ObjId, out var birth) || !birth.Live || birth.Retiring || birth.Npc == null ||
+        if (!_births.TryGetValue(request.Life.ObjId, out var birth) || !birth.Live || birth.RetireRequested || birth.Retiring || birth.Npc == null ||
             birth.Life.Token != request.Life.Token || birth.Life.Kind != request.Life.Kind || birth.Life.SnapshotSha256 != request.Life.SnapshotSha256 ||
             birth.Life.Assignment != Ticket.ActorAssignment)
             throw new GoActorProtocolException("action exact life no longer owned");
         return birth;
+    }
+    private void ValidateAdmittedActionBirthLocked(Birth birth, GoZoneActionRequest request)
+    {
+        // Only the Work reserved during admission holds this exact Birth. A
+        // later retirement request cannot overtake it or authorize a new action.
+        if (!_births.TryGetValue(request.Life.ObjId, out var current) || !ReferenceEquals(current, birth) ||
+            !birth.Live || birth.Retiring || birth.Npc == null || birth.Life.Token != request.Life.Token ||
+            birth.Life.Kind != request.Life.Kind || birth.Life.SnapshotSha256 != request.Life.SnapshotSha256 ||
+            birth.Life.Assignment != Ticket.ActorAssignment)
+            throw new GoActorProtocolException("admitted action exact life no longer owned");
     }
     private void ValidateActionUnit(Birth birth, Npc npc)
     {
@@ -155,9 +163,9 @@ public sealed partial class GoZoneBackendOwner
     private void CacheActionLocked(GoZoneActionRequest request, GoActorDigest hash, GoZoneActionAck ack)
     { _lastActionSequence = request.Sequence; _lastActionHash = hash; _lastActionAck = ack; }
 
-    private async Task<GoZoneActionAck> ExecuteActionAsync(GoZoneActionRequest request, GoActorDigest hash)
+    private async Task<GoZoneActionAck> ExecuteActionAsync(Birth birth, GoZoneActionRequest request, GoActorDigest hash)
     {
-        Birth birth; lock (_gate) birth = ExactBirthLocked(request);
+        lock (_gate) ValidateAdmittedActionBirthLocked(birth, request);
         if (Ticket.ActorAssignment.Profile == GoActorProfile.SceneV6 && request.Kind == GoZoneActionKind.ClearTarget)
             await CancelSceneSkillAsync(birth).ConfigureAwait(false);
         var npc = birth.Npc!; GoZoneActionAck result = default; var retire = false;
@@ -170,7 +178,6 @@ public sealed partial class GoZoneBackendOwner
                 if (request.Kind == GoZoneActionKind.Remove)
                 {
                     if (request.RemoveDelayMs > 0) { result = ActionAck(request, hash, GoZoneActionStatus.RejectedBeforeCommit); return; }
-                    lock (_gate) birth.Retiring = true;
                     retire = true; return;
                 }
                 if (Ticket.ActorAssignment.Profile == GoActorProfile.SceneV6 && request.Kind is GoZoneActionKind.SetTarget or GoZoneActionKind.ClearTarget or GoZoneActionKind.UseBasicSkill)

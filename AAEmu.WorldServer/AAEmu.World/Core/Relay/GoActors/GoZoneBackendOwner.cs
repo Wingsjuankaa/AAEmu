@@ -20,7 +20,7 @@ public sealed partial class GoZoneBackendOwner
         internal GameAggroFactsSource? Source;
         internal ulong Stream;
         internal GoWorldDirectLifeHandle Life;
-        internal bool Live, Retiring, Bound, Released, PendingDescriptor = true;
+        internal bool Live, RetireRequested, Retiring, Bound, Released, PendingDescriptor = true;
         internal bool HasSceneTranslation;
         internal long LastSceneTranslation;
         internal GoWorldThreatLife SceneTarget;
@@ -67,7 +67,7 @@ public sealed partial class GoZoneBackendOwner
         }
     }
     public GoZoneBackendSummary Summary
-    { get { lock (_gate) return new(_births.Count, _births.Values.Count(b => b.Live && !b.Retiring), _queue.Count + (_processing ? 1 : 0), _revoking, _closed, _error); } }
+    { get { lock (_gate) return new(_births.Count, _births.Values.Count(b => b.Live && !b.RetireRequested && !b.Retiring), _queue.Count + (_processing ? 1 : 0), _revoking, _closed, _error); } }
     private void RequireCurrent()
     {
         _stop.Token.ThrowIfCancellationRequested();
@@ -77,17 +77,21 @@ public sealed partial class GoZoneBackendOwner
     }
     private Task Enqueue(Func<Task> action, bool cleanup = false)
     {
-        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        bool start;
-        lock (_gate)
-        {
-            if ((!cleanup && (_revoking || _closed)) || (!cleanup && _queue.Count >= _reservation.Options.QueueCapacity))
-                throw new InvalidOperationException("Backend owner closed or bounded queue full");
-            _queue.Enqueue(new(action, completion, cleanup));
-            start = !_processing;
-            if (start) { _processing = true; _drained = new(TaskCreationOptions.RunContinuationsAsynchronously); }
-        }
+        bool start; Task result;
+        lock (_gate) result = QueueWorkLocked(action, cleanup, out start);
         if (start) _ = RunQueueAsync();
+        return result;
+    }
+    // Admission and its FIFO position share this lock. This method never runs
+    // the delegate; its caller starts the consumer only after releasing _gate.
+    private Task QueueWorkLocked(Func<Task> action, bool cleanup, out bool start)
+    {
+        if ((!cleanup && (_revoking || _closed)) || (!cleanup && _queue.Count >= _reservation.Options.QueueCapacity))
+            throw new InvalidOperationException("Backend owner closed or bounded queue full");
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _queue.Enqueue(new(action, completion, cleanup));
+        start = !_processing;
+        if (start) { _processing = true; _drained = new(TaskCreationOptions.RunContinuationsAsynchronously); }
         return completion.Task;
     }
     private async Task RunQueueAsync()
@@ -234,7 +238,7 @@ public sealed partial class GoZoneBackendOwner
     {
         lock (_gate)
         {
-            if (!_revoking && _births.TryGetValue(id, out var b) && b.Live && !b.Retiring && b.Npc != null)
+            if (!_revoking && _births.TryGetValue(id, out var b) && b.Live && !b.RetireRequested && !b.Retiring && b.Npc != null)
             { npc = b.Npc; life = b.Life; return true; }
         }
         npc = null!; life = default; return false;
@@ -242,19 +246,29 @@ public sealed partial class GoZoneBackendOwner
     public Task RetireNpcAsync(GoZoneBackendTicket expectedTicket, Npc exactNpc, GoWorldDirectLifeHandle expectedLife)
     {
         ArgumentNullException.ThrowIfNull(exactNpc); RequireCurrent();
-        Birth birth;
+        bool start; Task result;
         lock (_gate)
         {
-            if (expectedTicket != Ticket || !_births.TryGetValue(exactNpc.ObjId, out birth!) ||
-                !ReferenceEquals(birth.Npc, exactNpc) || birth.Life != expectedLife || !birth.Live || birth.Retiring)
+            if (expectedTicket != Ticket || !_births.TryGetValue(exactNpc.ObjId, out var birth) ||
+                !ReferenceEquals(birth.Npc, exactNpc) || birth.Life != expectedLife || !birth.Live || birth.RetireRequested || birth.Retiring)
                 throw new InvalidOperationException("NPC retirement requires exact owner ticket/Unit/life");
-            birth.Retiring = true;
+            result = QueueWorkLocked(() => RetireAsync(birth), false, out start);
+            birth.RetireRequested = true;
         }
-        try { return Enqueue(() => RetireAsync(birth)); }
-        catch { lock (_gate) birth.Retiring = false; throw; }
+        if (start) _ = RunQueueAsync();
+        return result;
     }
     private async Task RetireAsync(Birth birth)
     {
+        // Every action admitted before the retirement reservation has already
+        // left the FIFO. Long Basic callbacks are joined below before life end.
+        lock (_gate)
+        {
+            if (!_births.TryGetValue(birth.Id, out var current) || !ReferenceEquals(current, birth) || !birth.Live || birth.Retiring)
+                throw new GoActorProtocolException("NPC retirement lost its exact queued life");
+            birth.RetireRequested = true;
+            birth.Retiring = true;
+        }
         await CancelSceneSkillAsync(birth).ConfigureAwait(false);
         Task? retirement = null;
         await _reservation.DispatchWorld(() =>

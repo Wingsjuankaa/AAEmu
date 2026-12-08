@@ -79,6 +79,13 @@ func (x *Engine) Lookup(id uint32) (entity.GoActorView, bool) {
 	return x.owner.Lookup(id)
 }
 
+func (x *Engine) ThreatState(owner entity.GoActorRef) (aggro.WorldThreatFactsOwnerStateLab, error) {
+	if x == nil || x.facts == nil {
+		return aggro.WorldThreatFactsOwnerStateLab{}, aggro.ErrWorldThreatFactsLab
+	}
+	return x.facts.ThreatState(owner)
+}
+
 func (x *Engine) OnlyObservedScenePlayerLab() (entity.GoActorRef, entity.GoActorObservationView, bool) {
 	if x == nil {
 		return entity.GoActorRef{}, entity.GoActorObservationView{}, false

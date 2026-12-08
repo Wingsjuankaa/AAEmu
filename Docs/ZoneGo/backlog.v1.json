@@ -273,6 +273,28 @@
           "author_SHA256": "7ec2a2329ed8ba9811e0a4943fbb85a6dbb8c15afa08aa104e148c3b8f9271fb",
           "full_goal_complete": false,
           "next": "Reuse these components to close repeated encounter and full-life NPC retirement/rebirth before scaling population; measure worker/sharedGame costs together."
+        },
+        "repeated_encounter_increment86": {
+          "accepted": true,
+          "run": "run-20261208T180903156815Z",
+          "behavior": "Same original NPC/life/home completes two canonical Player encounters, originalWorld Basic damage and return then known-empty idle; live recreation rejected withoutmutation/cacheconsumption; exact retirement and original factory reuse numericID268 for distinct token/generation4; stale retirementA rejected; Bcontrolleridle0; joinedProgram0.",
+          "Go_tests": 261,
+          "real_World_Move_segments_separated": 609,
+          "same_ID_ABA": true,
+          "active_PSS_MiB": {
+            "application": 2031.73046875,
+            "go_worker": 51.828125,
+            "mysql": 206.2900390625
+          },
+          "author": "artifacts/zonego/world-capture-schedule-probe/validation-main0-repeated-encounter-author.json",
+          "author_SHA256": "68c24bd3d9f7f5397671539c030bd400f4cb3062c8ae397950a38f5d34d89b50",
+          "next_essential_open_gap": {
+            "status": "open_source_confirmed_not_accepted",
+            "trigger": "A preadmitted Move ACK may precede a held RETIRE World callback; same Go actor can issue MoveN+1 before receiving RETIRE, and current admission throws protocol closing owner/other NPC.",
+            "next_control": "Extend existing admitted-retire case with a second dispatcher hold for RETIRE before releasing Move1; after ACK1 submit Move2 from same Go worker. Then implement safe canonical rejection or life-exit barrier, preserve sibling and exact retirement.",
+            "current_scope": "No hot-replacement-complete claim; repeat App retires A only after idle/empty/player EOF."
+          },
+          "full_goal_complete": false
         }
       }
     },
@@ -729,7 +751,7 @@
   "updated": "2026-12-08",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 85,
+    "accepted_increment": 86,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -1660,6 +1682,28 @@
       "author_SHA256": "7ec2a2329ed8ba9811e0a4943fbb85a6dbb8c15afa08aa104e148c3b8f9271fb",
       "full_goal_complete": false,
       "next": "Reuse these components to close repeated encounter and full-life NPC retirement/rebirth before scaling population; measure worker/sharedGame costs together."
+    },
+    "repeated_encounter_increment86": {
+      "accepted": true,
+      "run": "run-20261208T180903156815Z",
+      "behavior": "Same original NPC/life/home completes two canonical Player encounters, originalWorld Basic damage and return then known-empty idle; live recreation rejected withoutmutation/cacheconsumption; exact retirement and original factory reuse numericID268 for distinct token/generation4; stale retirementA rejected; Bcontrolleridle0; joinedProgram0.",
+      "Go_tests": 261,
+      "real_World_Move_segments_separated": 609,
+      "same_ID_ABA": true,
+      "active_PSS_MiB": {
+        "application": 2031.73046875,
+        "go_worker": 51.828125,
+        "mysql": 206.2900390625
+      },
+      "author": "artifacts/zonego/world-capture-schedule-probe/validation-main0-repeated-encounter-author.json",
+      "author_SHA256": "68c24bd3d9f7f5397671539c030bd400f4cb3062c8ae397950a38f5d34d89b50",
+      "next_essential_open_gap": {
+        "status": "open_source_confirmed_not_accepted",
+        "trigger": "A preadmitted Move ACK may precede a held RETIRE World callback; same Go actor can issue MoveN+1 before receiving RETIRE, and current admission throws protocol closing owner/other NPC.",
+        "next_control": "Extend existing admitted-retire case with a second dispatcher hold for RETIRE before releasing Move1; after ACK1 submit Move2 from same Go worker. Then implement safe canonical rejection or life-exit barrier, preserve sibling and exact retirement.",
+        "current_scope": "No hot-replacement-complete claim; repeat App retires A only after idle/empty/player EOF."
+      },
+      "full_goal_complete": false
     }
   }
 }

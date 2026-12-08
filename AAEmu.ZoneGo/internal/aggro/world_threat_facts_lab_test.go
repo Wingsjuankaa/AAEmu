@@ -36,6 +36,84 @@ func factsApply(t testing.TB, v *WorldThreatFactsLab, s WorldThreatFactsSnapshot
 	}
 	return a
 }
+
+func TestWorldThreatFactsOwnerStateDistinguishesUnknownPrunedAndEmpty(t *testing.T) {
+	v := factsTable(t, 2, 2, 4)
+	o, source := factsKey(100, 1), factsKey(10, 0)
+	if state, err := v.State(o); !errors.Is(err, ErrWorldThreatFactsLifeLab) || state != (WorldThreatFactsOwnerStateLab{}) {
+		t.Fatal("absent is not known empty", state, err)
+	}
+	factsApply(t, v, factsSnapshot(o, 1, 10, 0, WorldThreatFactsRowLab{Source: source, Direct: 1}))
+	state, err := v.State(o)
+	if err != nil || state.Owner != o || state.WorldRevision != 10 || state.RowCount != 1 || state.OwnerDead || state.OperationallyPruned {
+		t.Fatal(state, err)
+	}
+	for _, wrong := range []WorldThreatFactsLifeKey{{Token: o.Token, Generation: o.Generation + 1, ID: o.ID, Kind: o.Kind}, {Token: o.Token, Generation: o.Generation, ID: o.ID + 1, Kind: o.Kind}, {Token: o.Token + 1, Generation: o.Generation, ID: o.ID, Kind: o.Kind}} {
+		if _, err := v.State(wrong); !errors.Is(err, ErrWorldThreatFactsLifeLab) {
+			t.Fatal("nonexact owner", err)
+		}
+	}
+	if allocations := testing.AllocsPerRun(1000, func() {
+		if _, err := v.State(o); err != nil {
+			panic(err)
+		}
+	}); allocations != 0 {
+		t.Fatal("scalar state allocated", allocations)
+	}
+	if _, err := v.RemoveLife(source); err != nil {
+		t.Fatal(err)
+	}
+	pruned, err := v.State(o)
+	if err != nil || pruned.RowCount != 0 || pruned.WorldRevision != 10 || !pruned.OperationallyPruned || pruned.OwnerDead {
+		t.Fatal("retire purge is not canonical empty", pruned, err)
+	}
+	bad := factsSnapshot(o, 2, 20, 9)
+	if _, _, err := v.ApplySnapshot(bad, [32]byte{}); err == nil {
+		t.Fatal("bad revision accepted")
+	}
+	if after, err := v.State(o); err != nil || after != pruned {
+		t.Fatal("failed commit changed scalar state", after, err)
+	}
+	empty := factsSnapshot(o, 2, 20, 10)
+	factsApply(t, v, empty)
+	state, err = v.State(o)
+	if err != nil || state.RowCount != 0 || state.WorldRevision != 20 || state.OperationallyPruned || state.OwnerDead {
+		t.Fatal("fresh canonical empty", state, err)
+	}
+	if _, replay, err := v.ApplySnapshot(empty, worldThreatResolvedDigestLab(empty)); err != nil || !replay {
+		t.Fatal("exact empty replay", replay, err)
+	}
+	if after, err := v.State(o); err != nil || after != state {
+		t.Fatal("replay changed state", after, err)
+	}
+	dead := factsSnapshot(o, 3, 30, 20)
+	dead.OwnerDead = true
+	factsApply(t, v, dead)
+	if state, err := v.State(o); err != nil || !state.OwnerDead || state.RowCount != 0 {
+		t.Fatal("terminal empty not marked", state, err)
+	}
+	if _, err := v.RemoveLife(o); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.State(o); !errors.Is(err, ErrWorldThreatFactsLifeLab) {
+		t.Fatal("retired owner still known", err)
+	}
+	next := o
+	next.Token++
+	next.Generation++
+	factsApply(t, v, factsSnapshot(next, 4, 2, 0))
+	if _, err := v.State(o); !errors.Is(err, ErrWorldThreatFactsLifeLab) {
+		t.Fatal("old owner aliases new life", err)
+	}
+	if state, err := v.State(next); err != nil || state.Owner != next || state.WorldRevision != 2 || state.OwnerDead {
+		t.Fatal("new life state", state, err)
+	}
+	v.Close()
+	if _, err := v.State(next); !errors.Is(err, ErrWorldThreatFactsLab) {
+		t.Fatal("closed state", err)
+	}
+}
+
 func TestWorldThreatFactsAbsoluteRevisionsAndReplay(t *testing.T) {
 	v := factsTable(t, 4, 4, 8)
 	o := factsKey(100, 1)
