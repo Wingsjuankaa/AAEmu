@@ -552,7 +552,21 @@ public class GameNetwork : Singleton<GameNetwork>
         var config = AppConfiguration.Instance.Network;
         _handler.ResumeAcceptingConnections();
         _server = new Server(config.Host.Equals("*") ? IPAddress.Any : IPAddress.Parse(config.Host), config.Port, _handler);
-        _server.Start();
+        try
+        {
+            if (!_server.Start())
+                throw new IOException("Game listener did not bind " + config.Host + ":" + config.Port);
+        }
+        catch (Exception startupFailure)
+        {
+            _handler.BeginStopConnections();
+            var failed = _server;
+            _server = null;
+            try { failed.Dispose(); }
+            catch (Exception cleanupFailure)
+            { throw new AggregateException("Game listener startup and cleanup failed", startupFailure, cleanupFailure); }
+            throw new IOException("Game listener did not bind " + config.Host + ":" + config.Port, startupFailure);
+        }
 
         Logger.Info("Network started");
     }

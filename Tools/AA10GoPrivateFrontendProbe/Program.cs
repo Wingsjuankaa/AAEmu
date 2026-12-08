@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text.Json;
 using System.Diagnostics;
@@ -7,6 +8,10 @@ using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using AAEmu.Commons.Network.Core;
+using AAEmu.Game.Core.Network.Connections;
+using AAEmu.Game.Core.Network.Game;
+using AAEmu.Game.Core.Network.Stream;
+using AAEmu.Game.Models;
 using AAEmu.World.Core.Network;
 using AAEmu.World.Core.Relay.GoActors;
 
@@ -16,6 +21,7 @@ static class Probe
     static readonly GoActorEndpoint E = new(129, 7), E2 = new(129, 8);
     static byte[] Body = [];
     static readonly List<object> SendQueueEvidence = [];
+    static readonly List<object> NativeBindEvidence = [];
     const uint Id = 1698;
     static void Check(bool yes, string why) { if (!yes) throw new Exception(why); Interlocked.Increment(ref checks); }
     static async Task Until(Func<bool> condition) { using var c = new CancellationTokenSource(3000); while (!condition()) await Task.Delay(5, c.Token); }
@@ -68,6 +74,71 @@ static class Probe
             if (matches.Length != 1) return false; actual = matches[0]; return true;
         });
         return actual!;
+    }
+    static async Task MinimumGameStreamBindControls()
+    {
+        var configuration = AppConfiguration.Instance;
+        var priorGame = configuration.Network; var priorStream = configuration.StreamNetwork;
+        var game = GameNetwork.Instance; var stream = StreamNetwork.Instance;
+        Check(GameConnectionTable.Instance.GetConnections().Count == 0, "bind controls start without any Game clients");
+        Exception? primary = null;
+        try
+        {
+            foreach (var isGame in new[] { true, false })
+            {
+                var label = isGame ? "Game" : "Stream";
+                var network = isGame ? (object)game : stream;
+                var serverField = network.GetType().GetField("_server", BindingFlags.Instance | BindingFlags.NonPublic)
+                    ?? throw new MissingFieldException(label, "_server");
+                var busy = new TcpListener(IPAddress.Loopback, 0);
+                try
+                {
+                    busy.Start(); var endpoint = (IPEndPoint)busy.LocalEndpoint; var port = checked((ushort)endpoint.Port);
+                    if (isGame) configuration.Network = new() { Host = "127.0.0.1", Port = port };
+                    else configuration.StreamNetwork = new() { Host = "127.0.0.1", Port = port };
+                    var expected = label + " listener did not bind 127.0.0.1:" + port;
+                    var rejected = false;
+                    try { if (isGame) game.Start(); else stream.Start(); }
+                    catch (IOException error) when (error.Message == expected) { rejected = true; }
+                    Check(rejected && serverField.GetValue(network) == null && busy.Server.IsBound &&
+                        ((IPEndPoint)busy.LocalEndpoint).Equals(endpoint) && GameConnectionTable.Instance.GetConnections().Count == 0,
+                        label + " original Start rejects the real bind collision without publishing a server or touching the owning listener");
+                    busy.Stop(); // Reuse precisely the released kernel port, without a new free-port race.
+                    if (isGame) game.Start(); else stream.Start();
+                    var actual = serverField.GetValue(network) as Server;
+                    Check(actual is { IsStarted: true } && actual.Endpoint.Equals(endpoint) &&
+                        IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(e => e.Equals(endpoint)) && actual.GetSessions().Count == 0 &&
+                        GameConnectionTable.Instance.GetConnections().Count == 0,
+                        label + " original retry really binds the same released loopback endpoint without accepting a Game client");
+                    if (isGame) await game.StopAsync(CancellationToken.None); else stream.Stop();
+                    Check(!actual!.IsStarted && GameConnectionTable.Instance.GetConnections().Count == 0,
+                        label + " original stop joins the empty Game session set and stops its listener");
+                    var rebound = new TcpListener(IPAddress.Loopback, port);
+                    try
+                    {
+                        rebound.Start();
+                        Check(rebound.Server.IsBound, label + " stopped listener releases its real kernel port");
+                    }
+                    finally { rebound.Stop(); }
+                    NativeBindEvidence.Add(new { control = label + "-bind-collision-retry-stop", port, expected_exception = expected,
+                        collision_rejected = rejected, server_null_after_failed_bind = true, busy_listener_preserved = true,
+                        retry_real_endpoint_bound = true, original_stop_completed = true, kernel_port_rebound = true,
+                        Game_clients_accepted = 0, SQL_World_or_login_called = false,
+                        logging_scope = "real occupied-port SocketError expected; no logger interception or Ready inference" });
+                }
+                finally { busy.Stop(); }
+            }
+        }
+        catch (Exception error) { primary = error; throw; }
+        finally
+        {
+            var failures = new List<Exception>();
+            try { await game.StopAsync(CancellationToken.None); } catch (Exception error) { failures.Add(error); }
+            try { stream.Stop(); } catch (Exception error) { failures.Add(error); }
+            configuration.Network = priorGame; configuration.StreamNetwork = priorStream;
+            if (failures.Count != 0)
+                throw new AggregateException("native bind control primary/cleanup failures", primary == null ? failures : failures.Prepend(primary));
+        }
     }
     static async Task SendLifetimeControl(bool persistent)
     {
@@ -298,8 +369,9 @@ static class Probe
     {
         var fixture = JsonDocument.Parse(File.ReadAllText(args[0])); Body = Convert.FromHexString(fixture.RootElement.GetProperty("fixtures")[0].GetProperty("body_hex").GetString()!);
         if (args.Length > 1) { await GoWorker(args[1], args[2], args[3]); return; }
+        await MinimumGameStreamBindControls();
         await ControlledTcp(); await DeadlinesAndCapacity(); await Seams(); await StopRaces();
         await SendLifetimeControl(true); await SendLifetimeControl(false); await SaturatedPersistentQueue();
-        Console.WriteLine(JsonSerializer.Serialize(new { scope = "Commons.Server/Session real; controlled C# peer and explicit seams; no Go peer claim", checks, passed = true, send_queue_controls = SendQueueEvidence }));
+        Console.WriteLine(JsonSerializer.Serialize(new { scope = "Commons.Server/Session real; controlled C# peer and explicit seams; no Go peer claim", checks, passed = true, send_queue_controls = SendQueueEvidence, native_bind_controls = NativeBindEvidence }));
     }
 }

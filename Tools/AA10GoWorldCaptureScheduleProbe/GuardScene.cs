@@ -675,18 +675,27 @@ static partial class Probe
         var progress = 0f; var previousTick = Stopwatch.GetTimestamp();
         for (var index = 0; index < 128 && progress < 1; index++)
         {
-            await Task.Delay(100);
+            // TCP work consumes this start-to-start interval; never accumulate missed deadlines.
+            var remainingSeconds = .1 - (double)(Stopwatch.GetTimestamp() - previousTick) / Stopwatch.Frequency;
+            if (remainingSeconds > 0)
+                await Task.Delay(TimeSpan.FromMilliseconds(Math.Ceiling(remainingSeconds * 1000)));
             PlayerCsInputAttempt? attempt = null;
             var prepared = await s.World.Read(() => {
                 Check(s.Data.First.MutationGate!.IsEnteredByCurrentThread, "CS preparation uses the productive World gate, no fixture thread");
                 var now = Stopwatch.GetTimestamp(); var elapsed = (double)(now - previousTick) / Stopwatch.Frequency;
-                attempt = new("", new { index, world_before = Bits(prior), elapsed_seconds = elapsed, timestamp_ticks = now });
+                var precheck = new {
+                    NoBasicRequest = !InputHasBasic(s), Hp = player.Hp, player.IsVisible, player.DisabledSetPosition,
+                    ParentIsNull = player.Transform.Parent == null, StickyParentIsNull = player.Transform.StickyParent == null,
+                    BondingIsNull = player.Bonding == null, ActiveCharExact = ReferenceEquals(player.Connection.ActiveChar, player),
+                    WorldIndexExact = ReferenceEquals(s.Data.First.GetUnit(player.ObjId), player)
+                };
+                attempt = new("", new { index, world_before = Bits(prior), elapsed_seconds = elapsed, timestamp_ticks = now, Precheck = precheck });
                 steps.Add(attempt);
                 try
                 {
-                Check(!InputHasBasic(s) && player.Hp > 0 && player.IsVisible && !player.DisabledSetPosition &&
-                    player.Transform.Parent == null && player.Transform.StickyParent == null && player.Bonding == null &&
-                    ReferenceEquals(player.Connection.ActiveChar, player) && ReferenceEquals(s.Data.First.GetUnit(player.ObjId), player),
+                Check(precheck.NoBasicRequest && precheck.Hp > 0 && precheck.IsVisible && !precheck.DisabledSetPosition &&
+                    precheck.ParentIsNull && precheck.StickyParentIsNull && precheck.BondingIsNull &&
+                    precheck.ActiveCharExact && precheck.WorldIndexExact,
                     "concurrent CS input keeps the exact live unparented Player before any Basic");
                 Check(s.First.TryGetNpc(birth.Id, out var npc, out var npcLife) && npcLife == birth.Life, "concurrent input preserves NPC life");
                 Check(WorldIntegration.RelayMoveToZone == null, "this private CS cohort uses the original local branch, never a fake relay");
@@ -712,7 +721,7 @@ static partial class Probe
                 attempt.Input = new { index, timestamp_ticks = now, elapsed_seconds = elapsed, base_speed = baseSpeed,
                     multiplier, effective_speed = speed,
                     world_before = Bits(prior), npc_before = Bits(npc.Transform.World.Position), expected_world = Bits(expected),
-                    productive_gate_preparation = true, actual_handler_branch = s.FactoryMainWorld ?
+                    Precheck = precheck, productive_gate_preparation = true, actual_handler_branch = s.FactoryMainWorld ?
                         "original GameNetwork socket OnReceive/Decode; server callback thread not measured; no relay delegate installed" :
                         "original CS Decode on a dedicated thread; no relay delegate installed",
                     fixture_speed_bound_only = true, original_bilinear_height = z };

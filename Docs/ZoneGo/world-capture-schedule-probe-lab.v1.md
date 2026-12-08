@@ -1062,3 +1062,81 @@ catálogos, loot/quests y Native. Program/GameService y su opt-in compilan y se
 revisan, pero no se ejecuta su arranque completo: ésa sigue siendo la frontera.
 No se acepta auth/login, startup global, otros writers, cadencia productiva,
 paridad física/flags/timing, readiness global ni ahorro RAM.
+
+## Incremento79: arranque original de Program/GameService y cierre unido
+
+El componente App de `run-20261208T124254991257Z` completa21 checks en una
+invocación .NET fresca de World.Program→Game.Program→GameService. Startup tarda
+113,6956868s y el componente completo114,0615694s; recibe SIGTERM y World.Main
+termina0. Ese run agregado sigue FALLIDO por Scene1037. Se reutiliza únicamente
+su App21 (resultado SHA `f3660f93…ca9b13`), con Game4, helper ApplicationBootstrap,
+Main, dependencias,349 inputs Go, SQL y configuraciones byteexactos. El único
+cambio posterior GuardScene está fuera de la rama App. El nuevo run
+`run-20261208T125413121296Z` pasa Scene1480 y frontend11600 en139,953s; no vuelve
+a ejecutar App ni Go240/vet/CLI, y no suma esos tres conteos. Compilación157
+warnings/0 errores, segundo build0/0 por reutilización de salida.
+
+App carga SQLite original completa (552.178.688 bytes, SHA `fb9273ae…bafdaf`)
+y abre game_pak RO, sin inicializadores de
+fixture ni bypass de loaders. Se verifican SHA de world.xml y heightmap.dat
+extraídos por FileManager/GamePak original; el paquete completo sólo tiene stat,
+no un hash integral afirmado. MySQL propio `zonego_full` contiene157 tablas y180
+marcadores updates: no se afirma ejecución de180 migraciones. Main0 real tiene
+gate, host/worker originales y NPC8172/Obj268/token1 observado por H4 y mobility;
+Game y Stream aceptan conexiones TCP reales sin enviar ni leer protocolo cliente.
+No se crea Character ni se acepta login/auth. El cierre une host/worker exit0,
+captura10/10, leases0 y restaura los hooks; desaparecen listeners e índice World.
+World.Dispose deja12 objetos originales housing/otros de los13 iniciales: no se
+presenta como Units0 ni liberación global. SQL conserva12 housings; accounts0→1
+proviene del arranque original, no de una cuenta Player sembrada por el Tool.
+
+Es una cohorte Main0 configurada: dungeon autocreate y cuatro dominios auxiliares
+de spawn están desactivados por configuración. App registra138ERROR/550WARN/
+0FATAL; no se ocultan faltantes de catálogos ni se convierte ApplicationStarted
+en readiness completa. Item Smelting continúa DEPRECADO/fuera de alcance. El
+frontend existente comprueba ahora los binds Game y Stream: puerto ocupado real
+rechaza con IOException y causa original, dispone el server fallido y conserva
+el listener competidor; liberar ese mismo puerto permite retry real y Stop,
+seguido de rebind del kernel. Sin cliente Game, SQL, World ni login en ese control.
+
+Los tres intentos previos se conservan:123653 falla compilación CS1061 sin App;
+123937 expone SocketException98 durante el control bind, antes de App;124254 pasa
+App21 pero falla antes de construir el input51 de Scene, después de50 movimientos.
+Basic119/global871 fue rechazado global874, sin efectos; Player H4 contiguo tenía
+HP1070. No se atribuye el fallo a daño ni al parser. El estímulo corregido espera
+un objetivo de100ms entre inicios descontando TCP, sin catch-up ni bursts; registra los
+conjuncts de Input.Precheck y conserva getters, distancias, elapsed real, límite
+XYZ, identidad, visibilidad y guard sin Basic previo. No modifica NPC, Go, skill,
+RNG ni scheduler.
+
+Las proxies conservan4203 frames (4146actor/57normal),923 pares H4/ACK,
+769 mobility y755 pares H6 exactos. Move749=313Applied (312 traslaciones+Stop)
+y436Rejected; Target/Clear un Applied cada uno, Basic tres Rejected/un Applied.
+Las313 poses ACK y sus rotaciones aparecen exactas en H4 posterior. Root verificó
+748 propuestas traslacionales contra580 registros/1024 AABB originales/celda,
+separación mínima0,265625m y343 muestras World; retorno≈1,98m (1,9775138699m
+restaurando f32). Los52 prechecks de movimiento pasan todos sus conjuncts; los
+intervalos medidos0,099845457..0,777339064s no prueban un mínimo estricto100ms.
+El ratio máximo Player XYZ/(speed×elapsed real) es≈0,625894. Playerrev109/ACK803
+precede Move110/global808 y Basic144/global1091, con baseline NPC154/Player152.
+El ACK Basic global1092/effects16 precede HP0 H4rev153/global1098; LastSkill144
+confirma UseInvoked/Accepted/BodyEntered, no Cancelled ni Error. El retiro conserva
+Player token2/rev2/global1111 y el SHA de nacimiento. Es inferencia de replanteo
+por source, no evento replan ni dirección contrafactual.
+
+La regresión nueva mantiene GameTCP preautenticado de fixture,53 inputs
+(52 Move y Stop),36B dentro de44B con fragmentos3/41; no ejecuta CSNotify/Leave
+completos ni autenticación. Tick original lleva HP1000→1070/MP578; Basic2 original
+produce el daño, EOF Game retira la lease antes de logout/Delete/Save, y NPC
+regresa sin target, battle ni aggro canónico/relaciones facts. Host Stop usa
+SIGTERM/context,769/769 pumps,35 coalescidas,0 timeouts y worker290 exit0;
+World0 queda disposed/Units0/tasks0/leases0, conservando índice[0] en esta Scene.
+No confundir este lifecycle con la eliminación del índice en App. SQL Scene ejecuta41 escrituras Query/Execute sin contar Prepare: REPLACE
+characters1/abilities29/containers7, DELETE collections1/active_buffs1, INSERT
+zone_scores1 y UPDATE accounts1. HP0/MP578 y last_login UTC12:56:00 quedan
+persistidos; no se afirma pose SQL bitexacta. Los límites de
+snapshot Character=null, persistencia SQL redondeada y retención por containers
+siguen vigentes. Scene registra8ERROR/36WARN y frontend0ERROR/0WARN. No se acepta
+readiness global, paridad Native completa, otros writers, replan instrumentado,
+WeakRef, ahorro RAM ni login. El siguiente consumidor sigue siendo la entrada
+canónica Character/CSNotify/Leave después del arranque real.

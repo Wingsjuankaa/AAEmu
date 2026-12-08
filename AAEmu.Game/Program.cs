@@ -526,24 +526,33 @@ public static class Program
                 services.AddSingleton<ManagerOrchestrator>();
             });
 
+        var applicationStarted = 0;
+        CancellationToken applicationStopping = default;
         try
         {
-            // Proven launch: ./AAEmu.World.exe > /tmp/aaemu_world.log 2>&1 &
-            // RunConsoleAsync ties lifetime to the console; with redirected stdin it cancels mid-startup
-            // (we die at "Loading user items" → Disposing). Use RunAsync when stdin is redirected.
+            // Make the same signal-driven lifetime explicit with interactive or
+            // redirected input. Stdin EOF is not a successful shutdown signal.
+            var host = builder.UseConsoleLifetime().Build(); // RunAsync owns Host disposal.
+            var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
+            applicationStopping = lifetime.ApplicationStopping;
+            using var startedRegistration = lifetime.ApplicationStarted.Register(
+                () => Interlocked.Exchange(ref applicationStarted, 1));
             if (Console.IsInputRedirected)
-            {
-                Logger.Warn("stdin redirected — hosting without ConsoleLifetime (stop via taskkill)");
-                await builder.Build().RunAsync();
-            }
-            else
-            {
-                await builder.RunConsoleAsync();
-            }
+                Logger.Info("stdin redirected — hosting with ConsoleLifetime; stop through the platform shutdown signal");
+            await host.RunAsync();
         }
         catch (OperationCanceledException ocex)
         {
-            Logger.Fatal(ocex, "Host cancelled");
+            if (Volatile.Read(ref applicationStarted) == 0)
+                Logger.Fatal(ocex, "Host startup cancelled before ApplicationStarted");
+            else if (applicationStopping.IsCancellationRequested)
+                Logger.Error(ocex, "Host shutdown cancelled before completing cleanup");
+            else
+                Logger.Error(ocex, "Host cancelled after ApplicationStarted without a requested shutdown");
+            // Normal ConsoleLifetime shutdown completes RunAsync without an
+            // escaping OCE. Neither cancelled startup nor incomplete teardown
+            // may be reported as a successful process exit.
+            return 1;
         }
         return 0;
     }

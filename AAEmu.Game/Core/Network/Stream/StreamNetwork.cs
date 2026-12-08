@@ -43,7 +43,20 @@ public class StreamNetwork : Singleton<StreamNetwork>
     {
         var config = AppConfiguration.Instance.StreamNetwork;
         _server = new Server(config.Host.Equals("*") ? IPAddress.Any : IPAddress.Parse(config.Host), config.Port, _handler);
-        _server.Start();
+        try
+        {
+            if (!_server.Start())
+                throw new IOException("Stream listener did not bind " + config.Host + ":" + config.Port);
+        }
+        catch (Exception startupFailure)
+        {
+            var failed = _server;
+            _server = null;
+            try { failed.Dispose(); }
+            catch (Exception cleanupFailure)
+            { throw new AggregateException("Stream listener startup and cleanup failed", startupFailure, cleanupFailure); }
+            throw new IOException("Stream listener did not bind " + config.Host + ":" + config.Port, startupFailure);
+        }
         Logger.Info("StreamNetwork started");
     }
 

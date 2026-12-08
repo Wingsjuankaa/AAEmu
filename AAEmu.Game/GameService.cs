@@ -54,8 +54,7 @@ public sealed class GameService : IHostedService, IDisposable
                     AppConfiguration.Instance.Connections.AutoApplyUpdates))
             {
                 Logger.Fatal("Failed to update database!");
-                Logger.Fatal("Press Ctrl+C to quit");
-                return;
+                throw new InvalidOperationException("Game database updates did not complete");
             }
         }
 
@@ -63,8 +62,7 @@ public sealed class GameService : IHostedService, IDisposable
         if (ClientFileManager.Sources.Count == 0)
         {
             Logger.Fatal($"Failed up load client files! ({string.Join(", ", AppConfiguration.Instance.ClientData.Sources)})");
-            Logger.Fatal("Press Ctrl+C to quit");
-            return;
+            throw new InvalidOperationException("No valid client data sources were loaded");
         }
 
         var stopWatch = new Stopwatch();
@@ -82,6 +80,7 @@ public sealed class GameService : IHostedService, IDisposable
         // --- Stage 2: Orchestrated parallel Load() ---
         // Managers implementing ILoadable are sorted by constructor dep graph and run in parallel batches.
         await _orchestrator.RunLoadAsync();
+        cancellationToken.ThrowIfCancellationRequested();
 
         // --- Stage 3: Post-load special steps ---
         GameDataManager.Instance.PostLoadGameData();
@@ -112,6 +111,7 @@ public sealed class GameService : IHostedService, IDisposable
 
         // --- Stage 4: Orchestrated parallel Initialize() ---
         await _orchestrator.RunInitializeAsync();
+        cancellationToken.ThrowIfCancellationRequested();
 
         // --- Stage 5: World creation + network ---
         // Start main_world and other static instances
@@ -207,9 +207,13 @@ public sealed class GameService : IHostedService, IDisposable
         }
 
         // SpawnManager.Instance.Stop(); Moved to World Instance
-        await GameNetwork.Instance.StopAsync(cancellationToken);
-        if (WorldIntegration.StopWorldBackendsAfterGameSessionsAsync is { } stopBackends)
-            await stopBackends(cancellationToken);
+        var stopBackends = WorldIntegration.StopWorldBackendsAfterGameSessionsAsync;
+        // Once teardown begins, a host shutdown timeout cannot abandon an
+        // admitted Game logout/Go retirement and then dispose its World.
+        var backendCleanupToken = stopBackends == null ? cancellationToken : CancellationToken.None;
+        await GameNetwork.Instance.StopAsync(backendCleanupToken);
+        if (stopBackends != null)
+            await stopBackends(backendCleanupToken);
         // Backend retirement/cleanup may need the live World dispatcher. Join
         // Game sessions before stopping its scheduler and World managers.
         await TaskManager.Instance.StopAsync(cancellationToken);

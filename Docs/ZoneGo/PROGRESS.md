@@ -2940,3 +2940,49 @@ Siguen pendientes la ejecución completa Program/GameService/login, admisión
 Native previa al índice para un modo mixto, otros productores/handoff y RAM
 funcional equivalente. No se operaron Zones de jugadores. Los20 estados del
 backlog y el objetivo global permanecen abiertos; no se declara readiness.
+
+## Incremento79 — consumer real de aplicación y SIGTERM
+
+World.Program→Game.Program→GameService se ejecutó en un proceso nuevo del Tool
+existente, sin instalar managers/World de fixture. El pase124254 importó el SQL
+original en zonego_full nuevo, abrió SQLite completa552178688B y game_pak RO,
+ejecutó los loaders y llegó a ApplicationStarted. Configura Main0 sin autocrear
+dungeons ni los cuatro dominios auxiliares de spawn; no es readiness global.
+XML y terrain consumidos desde el PAK coinciden con los hashes de la escena.
+El arranque tardó113,696s y el proceso completo114,062s; pasaron21 checks: NPC268, vida exacta,
+H4/movilidad, TCP Game/Stream y SIGTERM real al proceso, Main/worker exit0,
+captura10/10, owner/leases0 y cuatro hooks restaurados. No hubo Character/login.
+World pasó13→12Units: son12housing originales conservados; Dispose e índice[]
+no demuestran desaparición de referencias ni GC/RAM. SQL muestra157tablas y180
+marcadores de updates; no prueba180 migraciones ejecutadas. accounts0→1 durante
+la conexión TCP sin avatar es un efecto original observado, no autenticación.
+
+Se corrigieron dos Fatal+return que fingían éxito de startup; cancelación escapada
+ahora devuelve1 y ConsoleLifetime es explícito. Game/Stream limpian tanto bind
+false como SocketException y preservan el error; ambos controles reales prueban
+puerto ocupado, retry en el mismo puerto y Stop/rebind. Go teardown une sesiones
+y backend con token independiente antes de detener scheduler/World.
+
+El pase125413 terminó PASS0 en139,953s: Scene1480/frontend11600, reutilizando
+App21 del124254 con Game/World/helper/entrada/Go349/SQL/configs idénticos. No
+reejecutó Program/GameService; el primer conjunto124254 sigue registrado FAIL
+por la escena posterior. Sólo cambió el método del estímulo CS, cuya cadencia
+objetivo100ms ahora descuenta TCP, conserva elapsed real y todos los predicados.
+Un intento anterior sumaba TCP al Delay y encontró Basic119 rechazado
+antes del input50, con HP1070; no había daño. Los otros fallos conservados son
+CS1061 del observador de puertos y el bind SocketException real. No se suman sus
+comprobaciones a la aceptación. Go240/ELF y349inputs se reutilizan sin cambios.
+
+Root y auditor raw verificaron53CS,923H4/ACK,755H6 y313poses Applied bitexactas
+posteriores;748 propuestas trasladadas libres contra1024AABBs originales y
+regreso a1,97751387m. Basic144 aceptado, HP1070→0, RETIRE exacto y logout SQL
+original (29abilities/7contenedores/UTC12:56). El host une769/769pumps sin timeout,
+worker290/exit0 y deja la escena vacía/dispuesta, tareas/leases0; su índice[0]
+permanece, distinto del WorldManager.Stop real del App. El App contiene138ERROR,
+550WARN y0FATAL de catálogos/orphans/raíces de datos; se registran en el dossier,
+sin atribuir funcionamiento a los dominios excluidos. Smelting sigue deprecado.
+
+Siguiente bloqueo: Character.Load y la entrada/salida canónicas CS, con servicios
+y estado completos, preservando vida/autoridad/persistencia. Login real, otros
+writers/handoff, limpieza física de referencias y RAM equivalente siguen abiertos.
+El objetivo global y los20 estados del backlog permanecen activos/sin cerrar.

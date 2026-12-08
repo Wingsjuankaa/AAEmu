@@ -443,3 +443,21 @@ es de payload lógico1MiB, no de RSS. El modo histórico conserva su techo total
 Program/GameService están compilados y revisados; su ejecución completa, login,
 modo mixto, física global y ahorro funcional de RAM siguen pendientes. Evidencia:
 [prueba conectada](world-capture-schedule-probe-lab.v1.md), incremento78.
+
+## Consumer completo de startup — incremento79
+
+El Tool existente llama World.Program.Main en proceso nuevo; no crea managers ni
+World sintéticos. ApplicationStarted, host/vida NPC/H4/movilidad y TCP observados
+preceden SIGTERM al proceso real; RunAsync y ambos niveles Main terminan0 y el
+worker/captura/owner/leases quedan unidos con los hooks restaurados. Son21checks
+sobre full SQLite/PAK RO y SQL original nuevo; sin Character/autenticación.
+La configuración acota Main0 y desactiva spawns auxiliares/dungeon autocreate.
+
+Startup fatal y cancelado deja de informar éxito; fallos bind por bool o excepción
+limpian el server. Go Stop espera logout/retirada aunque venza el token del host.
+La misma escena pasa después con cadencia CS nominal100ms que usa elapsed real
+(99,845–777,339ms), límites originales y ningún crédito acumulativo. App21 se
+reutiliza con su procedencia exacta; no se reejecutó en el pase final de Scene.
+WorldManager.Stop del App limpia el índice, pero la referencia dispuesta conserva
+12housing originales. No acredita GC/RAM, ausencia de drops de catálogo, ingreso
+completo CSNotify/Leave ni login. Ver el dossier conectado79 y sus fallos previos.

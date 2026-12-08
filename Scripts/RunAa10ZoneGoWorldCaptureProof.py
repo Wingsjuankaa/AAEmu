@@ -70,7 +70,13 @@ def main():
     parser.add_argument('--route-witness', type=Path)
     parser.add_argument('--combat-sync', type=Path)
     parser.add_argument('--scene-static', type=Path)
+    parser.add_argument('--application-bootstrap', action='store_true')
+    parser.add_argument('--full-compact', type=Path)
+    parser.add_argument('--client-pak', type=Path)
+    parser.add_argument('--reuse-application-bootstrap-proof', type=Path)
     args = parser.parse_args()
+    assert not args.application_bootstrap or args.mode == 'guard-main-world'
+    assert not args.reuse_application_bootstrap_proof or args.application_bootstrap
     BASE = args.base_commit
     assert len(BASE) == 40 and all(c in '0123456789abcdef' for c in BASE)
     assert subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO).decode().strip() == BASE
@@ -231,7 +237,7 @@ def main():
     assert all(H(repo_path(p).read_bytes()) == s for p, s in foreign_before.items())
     archive = subprocess.check_output(['git', 'archive', '--format=tar', BASE,
         'Directory.Build.props', 'Directory.Packages.props', 'AAEmu.Commons',
-        'AAEmu.Game', 'AAEmu.WorldServer', *LINKS], cwd=REPO)
+        'AAEmu.Game', 'AAEmu.WorldServer', *LINKS, *(['SQL'] if args.application_bootstrap else [])], cwd=REPO)
     assert len(archive) <= 64 * 1024 * 1024
     files = {}
     with tarfile.open(fileobj=io.BytesIO(archive)) as source:
@@ -243,6 +249,14 @@ def main():
     assert all(H(files[p]) == s for p, s in linked_base_hashes.items())
     for p in [*own, *overlays, *linked_overlays]:
         files[p] = repo_path(p).read_bytes()
+    bootstrap_sources = {}
+    if args.application_bootstrap:
+        for path, compiled in files.items():
+            if path.startswith('SQL/'):
+                current = repo_path(path).read_bytes()
+                assert current.replace(b'\r\n', b'\n') == compiled.replace(b'\r\n', b'\n'), path
+                bootstrap_sources[path] = H(current)
+                frozen[path] = H(current)
     assert all(H(files[p]) == s for p, s in linked_compiled.items())
     dependency_compiled = {}
     dependency_eol_only = []
@@ -271,6 +285,108 @@ def main():
     assert len(context) <= 64 * 1024 * 1024
     run = OUT / dt.datetime.now(dt.timezone.utc).strftime('run-%Y%m%dT%H%M%S%fZ')
     run.mkdir()
+    application = None
+    reused_application_path = None
+    if args.application_bootstrap:
+        assert args.full_compact and args.client_pak
+        compact = args.full_compact.resolve()
+        pak = args.client_pak.resolve()
+        assert compact == (ROOT / 'data/sqlite/runtime/compact.sqlite3').resolve()
+        assert compact.is_file() and compact.stat().st_size == 552178688
+        compact_sha = H(compact.read_bytes())
+        assert compact_sha == 'fb9273ae82f69fafcf5ff94e2ff95d7bbcb29a3ad3f6502caf05713251bafdaf'
+        assert pak == (ROOT / 'client/ArcheAge-Returns-10.0.2.13-r575/game_pak').resolve()
+        assert pak.is_file() and pak.stat().st_size == 68963258880
+        pak_identity = (pak.stat().st_size, pak.stat().st_mtime_ns)
+        accepted_author = read(OUT / 'validation-main0-production-host-author.json')
+        assert accepted_author['accepted'] and not accepted_author['blockers']
+        runtime_source = OUT / 'run-20261208T120843021624Z/guard-main-world/runtime-capture.json'
+        runtime_ref = runtime_source.relative_to(ROOT).as_posix()
+        assert H(runtime_source.read_bytes()) == accepted_author['artifact_hashes'][runtime_ref]
+        runtime = read(runtime_source)
+        runtime['normal_endpoint'] = '127.0.0.1:38410'
+        runtime['actor_endpoint'] = '127.0.0.1:38412'
+        boot_inputs = run / 'application-inputs'
+        boot_inputs.mkdir()
+        save(boot_inputs / 'runtime.json', runtime)
+        world_config = dict(GameContentRoot='/src/AAEmu.Game',
+            GameBridge=dict(Enabled=False), ZoneHost=dict(Enabled=False),
+            ZoneNetwork=dict(Host='127.0.0.1', Port=38430),
+            PublicNetwork=dict(Host='127.0.0.1', Port=38419),
+            GoZones=dict(Enabled=True, WorkerExecutable='/zoneworker', WorkerSha256=worker['CLI_ELF_SHA256'],
+                RuntimeConfigPath='/out/application-inputs/runtime.json',
+                RuntimeConfigSha256=H((boot_inputs / 'runtime.json').read_bytes()),
+                NormalListenPort=38410, ActorListenPort=38412, ActorEpoch=68000,
+                StartupTimeoutMilliseconds=15000, StopTimeoutMilliseconds=20000,
+                CapturePeriodMilliseconds=50, MaxActorsPerPump=2, CaptureTimeoutMilliseconds=5000))
+        game_config = dict(Id=1, SecretKey='zonego-isolated-bootstrap-no-auth', DiscordToken='',
+            Network=dict(Host='127.0.0.1', Port=38419, NumConnections=8),
+            StreamNetwork=dict(Host='127.0.0.1', Port=38420),
+            WebApiNetwork=dict(Host='127.0.0.1', Port=38421),
+            LoginNetwork=dict(Host='127.0.0.1', Port=38429),
+            Connections=dict(AutoApplyUpdates=True, MySQLProvider=dict(Host='127.0.0.1', Port=3306,
+                User='root', Password='', Database='zonego_full', SslMode='Disabled')),
+            World=dict(GeoDataMode=False, PreLoadTerrain=False, PreLoadNavmesh=False,
+                SpawnDoodads=False, SpawnTransfers=False, SpawnGimmicks=False, SpawnSlaves=False),
+            Scripts=dict(LoadStrategy='Reflection'))
+        save(boot_inputs / 'world-local.json', world_config)
+        save(boot_inputs / 'game-local.json', game_config)
+        dungeons = read(REPO / 'AAEmu.Game/Configurations/Dungeons.json')
+        dungeons['Dungeons']['AutoCreate'] = []
+        save(boot_inputs / 'dungeons.json', dungeons)
+        save(boot_inputs / 'client-data.json', dict(ClientData=dict(Sources=['/original/game_pak'])))
+        private_inputs[str(compact)] = compact_sha
+        private_inputs[str(runtime_source)] = H(runtime_source.read_bytes())
+        private_inputs.update({str(p): H(p.read_bytes()) for p in boot_inputs.iterdir()})
+        application = dict(actual_entry='AAEmu.World.Program.Main -> AAEmu.Game.Program.Main -> GameService',
+            original_full_SQL_and_update_working_hashes=bootstrap_sources,
+            compact_read_only=dict(path=str(compact), bytes=compact.stat().st_size, SHA256=compact_sha),
+            package_read_only=dict(path=str(pak), bytes=pak_identity[0], mtime_ns=pak_identity[1], whole_file_SHA256_claimed=False),
+            isolated_new_database='zonego_full', login_server_or_authentication_claimed=False,
+            configured_cohort='Main0 only; original config disables dungeon autocreate and four auxiliary spawn domains',
+            source_load_bypasses=False, manual_World_or_manager_fixtures=False)
+        if args.reuse_application_bootstrap_proof:
+            prior_path = args.reuse_application_bootstrap_proof.resolve()
+            assert prior_path.is_relative_to(OUT) and prior_path.name == 'proof.json'
+            prior = read(prior_path)
+            prior_run = prior_path.parent
+            prior_manifest_path = prior_run / 'source-manifest.json'
+            prior_manifest = read(prior_manifest_path)
+            reused_application_path = prior_run / 'application-bootstrap/application-bootstrap.json'
+            accepted_app = read(reused_application_path)
+            assert accepted_app['passed'] and accepted_app['ApplicationStarted'] and accepted_app['ApplicationStopped']
+            assert accepted_app['signal_sent'] and accepted_app['WorldMain_exit'] == 0
+            assert prior['base'] == BASE and prior['Go_ELF_SHA256'] == worker['CLI_ELF_SHA256']
+            for key in ('source_before_after_equal', 'Go_source_before_after_equal', 'foreign58_before_after_equal',
+                        'method_before_after_equal', 'csharp_freeze_inputs_before_after_equal', 'private_inputs_before_after_equal'):
+                assert prior[key], key
+            # The real application branch does not invoke the Scene stimulus.
+            # Permit only its local cadence/precheck fix; all application code,
+            # entry dispatch, helper, dependencies and Go bytes must still match.
+            skipped = 'Tools/AA10GoWorldCaptureScheduleProbe/GuardScene.cs'
+            for path, digest in prior['source_hashes'].items():
+                if path != skipped:
+                    assert H(repo_path(path).read_bytes()) == digest, path
+            for field in ('dependency_hashes',):
+                for path, digest in prior[field].items():
+                    assert H(repo_path(path).read_bytes()) == digest, path
+            for path, digest in prior_manifest['declared_dependency_source_hashes'].items():
+                assert H(repo_path(path).read_bytes()) == digest, path
+            prior_application = prior['application_bootstrap']
+            for field in ('original_full_SQL_and_update_working_hashes', 'compact_read_only', 'package_read_only'):
+                assert prior_application[field] == application[field], field
+            for name in ('runtime.json', 'world-local.json', 'game-local.json', 'dungeons.json', 'client-data.json'):
+                assert (boot_inputs / name).read_bytes() == (prior_run / 'application-inputs' / name).read_bytes(), name
+            for path in (prior_path, prior_manifest_path, reused_application_path, prior_run / 'application-bootstrap/run.log'):
+                private_inputs[str(path)] = H(path.read_bytes())
+            application['execution'] = 'reuse successful application component from an overall failed prior run; not reexecuted here'
+            application['reused_proof'] = str(prior_path)
+            application['reused_result'] = str(reused_application_path)
+            application['reused_result_SHA256'] = H(reused_application_path.read_bytes())
+            application['unused_scene_source_delta_allowed'] = skipped
+            application['prior_overall_run_passed'] = prior['passed']
+        else:
+            application['execution'] = 'actual application entry executed in this run'
     (run / 'method-run-author.py').write_bytes(Path(__file__).read_bytes())
     (run / 'csharp-freeze-input.json').write_bytes(freeze_bytes)
     (run / 'go-proof-input.json').write_bytes(go_proof_bytes)
@@ -372,6 +488,7 @@ def main():
         manifest['planned_owner_count'] = 1
         manifest['planned_backend_composition'] = 'GoZoneBackendHost owns process, private listeners, registry, player factory and periodic capture; Program/GameService compile only'
     manifest['selected_mode'] = args.mode
+    manifest['application_bootstrap'] = application
     manifest['frontend_regression_source_hashes'] = {p: frozen[p] for p in frontend_inputs}
     manifest['method_source_path'] = str(Path(__file__).resolve())
     save(run / 'source-manifest.json', manifest)
@@ -416,6 +533,17 @@ dotnet /tmp/probe/AA10GoPrivateFrontendProbe.dll /src/AAEmu.ZoneGo/internal/wire
 cat /out/frontend-regression.log
 '''
         shell = shell.replace('test ! -e /src/Data\n', frontend + 'test ! -e /src/Data\n', 1)
+    if args.application_bootstrap and not reused_application_path:
+        bootstrap_shell = '''ln -sf /original/compact.sqlite3 /src/AAEmu.Game/Data/compact.sqlite3
+cp /out/application-inputs/world-local.json /tmp/probe/Config.Local.json
+cp /out/application-inputs/game-local.json /src/AAEmu.Game/Config.Local.json
+cp /out/application-inputs/dungeons.json /src/AAEmu.Game/Configurations/Dungeons.json
+cp /out/application-inputs/client-data.json /src/AAEmu.Game/Configurations/ClientData.json
+mkdir -p /out/application-bootstrap
+AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 dotnet /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll /zoneworker /out/application-bootstrap guard-main-world /guard-content /guard-assets /guard-route.json > /out/application-bootstrap/run.log 2>&1
+cat /out/application-bootstrap/run.log
+'''
+        shell = shell.replace('test ! -e /src/Data\n', bootstrap_shell + 'test ! -e /src/Data\n', 1)
     (run / 'run.sh').write_text(shell, encoding='utf-8', newline='\n')
     command = ['docker', 'run', '--rm', '-i', '--pull', 'never', '--network', 'none', '--read-only',
         '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--cpus', '2', '--memory', '3g', '--pids-limit', '256', '--ulimit', 'core=0',
@@ -430,6 +558,10 @@ cat /out/frontend-regression.log
         command[command.index('-e'):command.index('-e')] = ['--mount', f'type=bind,source={args.eligibility_slice.resolve()},target=/eligibility-slice.json,readonly']
     if guard_mounts:
         command[command.index('-e'):command.index('-e')] = guard_mounts
+    if args.application_bootstrap and not reused_application_path:
+        command[command.index('-e'):command.index('-e')] = [
+            '--mount', f'type=bind,source={compact},target=/original/compact.sqlite3,readonly',
+            '--mount', f'type=bind,source={pak},target=/original/game_pak,readonly']
     tick = time.monotonic()
     mysql_id = None
     db_name = 'zonego-factory-mysql-' + run.name.removeprefix('run-').lower()
@@ -485,7 +617,7 @@ cat /out/frontend-regression.log
             factory_mysql['final_TCP_server_general_log_verified'] = True
             command[command.index('--network') + 1] = 'container:' + mysql_id
         with (run / 'run.log').open('wb') as log:
-            result = subprocess.run(command, input=context, stdout=log, stderr=subprocess.STDOUT, timeout=360)
+            result = subprocess.run(command, input=context, stdout=log, stderr=subprocess.STDOUT, timeout=540 if args.application_bootstrap else 360)
     except BaseException as error:
         if factory_mysql is not None:
             factory_mysql['setup_or_execution_error'] = repr(error)
@@ -522,10 +654,17 @@ cat /out/frontend-regression.log
                             sql_log = subprocess.run(['docker', 'exec', name, 'mysql', '--protocol=tcp', '-h127.0.0.1',
                                 '-uroot', '--batch', '--raw', '-e',
                                 'SELECT event_time, thread_id, command_type, HEX(argument) FROM mysql.general_log '
-                                'ORDER BY event_time, thread_id LIMIT 1024'], capture_output=True, timeout=5)
+                                + ('ORDER BY event_time DESC, thread_id DESC LIMIT 1024' if args.application_bootstrap
+                                   else 'ORDER BY event_time, thread_id LIMIT 1024')], capture_output=True, timeout=5)
                             if sql_log.returncode != 0:
                                 raise RuntimeError('isolated SQL server log export failed: ' + sql_log.stderr.decode(errors='replace'))
-                            (run / 'factory-mysql-general-log.tsv').write_bytes(sql_log.stdout)
+                            sql_bytes = sql_log.stdout
+                            if args.application_bootstrap:
+                                # Preserve the scene's latest bounded SQL witness,
+                                # rather than losing it behind all bootstrap loads.
+                                rows = sql_bytes.splitlines(keepends=True)
+                                sql_bytes = rows[0] + b''.join(reversed(rows[1:]))
+                            (run / 'factory-mysql-general-log.tsv').write_bytes(sql_bytes)
                         except Exception as error:
                             cleanup_errors.append(dict(container=name, phase='retain-log', error=repr(error)))
                     removal = subprocess.run(['docker', 'rm', '--force', name], capture_output=True, timeout=10)
@@ -542,6 +681,8 @@ cat /out/frontend-regression.log
             save(run / 'factory-mysql-result.json', factory_mysql)
     private_stable = all(H(Path(p).read_bytes()) == s for p, s in private_inputs.items())
     method_stable = H(Path(__file__).read_bytes()) == method_before
+    application_inputs_stable = (not args.application_bootstrap or
+        (pak.stat().st_size, pak.stat().st_mtime_ns) == pak_identity)
     freeze_stable = all(path.read_bytes() == raw for path, raw in freeze_inputs)
     source_stable = all(H(repo_path(p).read_bytes()) == s for p, s in frozen.items())
     go_stable = (verify_go_snapshot() and H(binary.read_bytes()) == worker['CLI_ELF_SHA256'] and
@@ -552,7 +693,7 @@ cat /out/frontend-regression.log
     foreign_stable = all(H(repo_path(p).read_bytes()) == s for p, s in foreign_before.items())
     same_tool_set = own == sorted([*(p.relative_to(REPO).as_posix() for p in tool_directory.iterdir()
         if p.is_file() and p.suffix.lower() in ('.cs', '.csproj', '.config')), *frontend_inputs])
-    proof = dict(passed=result.returncode == 0 and source_stable and go_stable and foreign_stable and same_tool_set and private_stable and method_stable and freeze_stable,
+    proof = dict(passed=result.returncode == 0 and source_stable and go_stable and foreign_stable and same_tool_set and private_stable and method_stable and freeze_stable and application_inputs_stable,
         exit_code=result.returncode, seconds=time.monotonic() - tick, run_relative=run.name, base=BASE,
         source_hashes={p: frozen[p] for p in own}, dependency_hashes=overlays, explicit_linked_overlay_hashes=linked_overlays,
         source_before_after_equal=source_stable and same_tool_set, Go_source_before_after_equal=go_stable,
@@ -603,6 +744,17 @@ cat /out/frontend-regression.log
         proof['backend_host_stop_evidence_present'] = host_stop_path.is_file()
         proof['backend_host_started'] = bool(bootstrap and bootstrap.get('host_started'))
         proof['Program_GameService_startup_executed'] = False
+        if args.application_bootstrap:
+            app_path = reused_application_path or run / 'application-bootstrap/application-bootstrap.json'
+            app = read(app_path) if app_path.is_file() else None
+            proof['application_bootstrap'] = application
+            proof['application_bootstrap_result_present'] = app is not None
+            proof['Program_entry_witness_present'] = app is not None
+            proof['Program_ApplicationStarted_proven_in_source_run'] = bool(app and app.get('ApplicationStarted'))
+            proof['Program_GameService_startup_executed'] = bool(not reused_application_path and app and app.get('ApplicationStarted'))
+            proof['Go_executed_in_scene'] = proof['Go_executed']
+            proof['Go_execution_in_application'] = 'see the actual host/worker observations in application-bootstrap.json; absent means unproved'
+            proof['passed'] = proof['passed'] and bool(app and app.get('passed'))
     save(run / 'proof.json', proof)
     if proof['passed']:
         save(OUT / ((args.mode + '-proof-latest.json') if args.mode else ('supplement-proof-latest.json' if args.supplement else 'proof-latest.json')), proof)

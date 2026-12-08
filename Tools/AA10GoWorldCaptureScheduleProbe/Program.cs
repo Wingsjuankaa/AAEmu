@@ -552,6 +552,13 @@ static partial class Probe
     static async Task<int> Main(string[] args)
     {
         if (args.Length is not (3 or 4 or 6)) throw new ArgumentException("production Go ELF, output directory, mode, optional selected DATA roots required");
+        if (args[2] == "guard-main-world" && Environment.GetEnvironmentVariable("AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE") == "1")
+        {
+            await ApplicationBootstrap.RunAsync(args[1], Check);
+            Save(Path.Combine(args[1], "result.json"), new { passed = true, mode = args[2], checks,
+                actual_application_bootstrap = true, fixture_Scene_executed = false, login_accepted = false, gameplay_ready = false });
+            Console.WriteLine("PASS actual application bootstrap: " + checks); return 0;
+        }
         var factory = args[2] is "guard-world-factory-gated" or "guard-world-factory-legacy";
         var mainWorld = args[2] == "guard-main-world";
         var teardown = args[2] is "guard-world-revoke" or "guard-world-quarantine";

@@ -24,7 +24,7 @@
         "run": "world-capture-schedule-probe/run-20261207T221535834018Z",
         "behavior": "Original NPC detect/chase through configured real static source, original World Basic2, observed HP1000 to0, exact Player replica retirement, return within2m and cleanup.",
         "limits": "Configured original static source only; no complete native AI/global physics, production relays, death loot/quest gates or equivalent functional RAM acceptance.",
-        "next_essential_risk": "Execute complete opt-in Program/GameService bootstrap and full Character admission with existing Linux containers and components; no new harness. Preserve accepted exact life/authority/SQL/stop; mixed Native ingress pre-index fence and functional RAM parity remain unaccepted.",
+        "next_essential_risk": "Canonical Character.Load and CS spawn/notify/completed/leave after actual bootstrap, with full original services and exact lease/life/SQL; preserve explicit no-auth boundary. Retained housing references, unauthenticated TCP account mutation and functional RAM parity remain unaccepted. No new harness or player Zones.",
         "routing_increment70": {
           "run": "world-capture-schedule-probe/run-20261207T230839348756Z",
           "SDK_checks": 404,
@@ -90,6 +90,35 @@
           "Program_GameService_executed": false,
           "full_goal_complete": false,
           "functional_RAM_saving_measured": false
+        },
+        "application_bootstrap_increment79": {
+          "application_run": "world-capture-schedule-probe/run-20261208T124254991257Z",
+          "application_component_passed": true,
+          "application_checks": 21,
+          "original_application_overall_run_passed": false,
+          "final_run": "world-capture-schedule-probe/run-20261208T125413121296Z",
+          "final_run_passed": true,
+          "final_run_Scene_checks": 1480,
+          "final_run_frontend_checks": 11600,
+          "Program_GameService_reexecuted_in_final_run": false,
+          "reuse_authority": "identical Game/World/entry/helper/Go349/SQL/configs; local unused Scene method delta only, outside method bytes equal",
+          "behavior": "Actual original full application startup, Main0/NPC/H4/listeners and SIGTERM/exit0; failed bind cleanup/retry; same original Scene/SQL journey and joined EOF/return/stop.",
+          "application_World_units_before": 13,
+          "application_World_units_after_Dispose": 12,
+          "application_World_index_after_Stop": [],
+          "retained_units": "original housing; no reference/GC/RAM release claim",
+          "application_SQL_tables": 157,
+          "application_update_markers": 180,
+          "individual_migration_execution_proven": false,
+          "application_diagnostics": {
+            "ERROR": 138,
+            "WARN": 550,
+            "FATAL": 0
+          },
+          "Character_Load_CSNotify_Leave_accepted": false,
+          "auth_login_accepted": false,
+          "functional_RAM_saving_measured": false,
+          "full_goal_complete": false
         }
       }
     },
@@ -1294,6 +1323,35 @@
       "Program_GameService_executed": false,
       "full_goal_complete": false,
       "functional_RAM_saving_measured": false
+    },
+    "application_bootstrap_increment79": {
+      "application_run": "world-capture-schedule-probe/run-20261208T124254991257Z",
+      "application_component_passed": true,
+      "application_checks": 21,
+      "original_application_overall_run_passed": false,
+      "final_run": "world-capture-schedule-probe/run-20261208T125413121296Z",
+      "final_run_passed": true,
+      "final_run_Scene_checks": 1480,
+      "final_run_frontend_checks": 11600,
+      "Program_GameService_reexecuted_in_final_run": false,
+      "reuse_authority": "identical Game/World/entry/helper/Go349/SQL/configs; local unused Scene method delta only, outside method bytes equal",
+      "behavior": "Actual original full application startup, Main0/NPC/H4/listeners and SIGTERM/exit0; failed bind cleanup/retry; same original Scene/SQL journey and joined EOF/return/stop.",
+      "application_World_units_before": 13,
+      "application_World_units_after_Dispose": 12,
+      "application_World_index_after_Stop": [],
+      "retained_units": "original housing; no reference/GC/RAM release claim",
+      "application_SQL_tables": 157,
+      "application_update_markers": 180,
+      "individual_migration_execution_proven": false,
+      "application_diagnostics": {
+        "ERROR": 138,
+        "WARN": 550,
+        "FATAL": 0
+      },
+      "Character_Load_CSNotify_Leave_accepted": false,
+      "auth_login_accepted": false,
+      "functional_RAM_saving_measured": false,
+      "full_goal_complete": false
     }
   }
 }

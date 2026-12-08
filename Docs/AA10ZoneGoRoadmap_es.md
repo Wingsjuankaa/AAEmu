@@ -64,6 +64,15 @@ en vez de bytes históricos sólo en el modo persistente. Corrige la carrera ent
 el evento Go de nacimiento y su publicación World, conservando las guardas.
 Program/GameService sólo se compilaron y revisaron: su arranque completo y login,
 el modo mixto Native/Go y la comparación funcional de RAM siguen abiertos.
+El79 ejecuta World.Program/Game.Program/GameService con loaders originales,
+SQLite completa y PAK RO, SQL nuevo y configuración Main0 acotada. Comprueba
+ApplicationStarted, NPC/H4 y listeners, SIGTERM y cierre de host/worker/hooks.
+Reutiliza ese App21 al repetir la escena, sin atribuirlo a la nueva ejecución.
+Corrige falsos éxitos de startup y bind fallido; la cadencia del estímulo CS
+incluye el roundtrip TCP y conserva sus límites. Quedan12housing en el World
+dispuesto, dominios con exclusiones de datos y sin prueba de liberación RAM.
+Siguen pendientes Character.Load/entrada/salida completas, auth/login y la
+comparación funcional de memoria. No declara readiness ni opera Zones de jugadores.
 El objetivo global permanece activo.
 
 La elección de Go está tomada. El ahorro todavía es una hipótesis: vendrá de compartir datos, reducir duplicaciones y representar/simular el estado con menos coste. Docker aporta distribución y límites de recursos; no reduce por sí solo la memoria de una simulación.
