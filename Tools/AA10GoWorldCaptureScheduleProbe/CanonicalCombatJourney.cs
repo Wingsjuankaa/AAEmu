@@ -72,7 +72,7 @@ static partial class Probe
             {
                 check(owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life,
                     "World sample identifies the original NPC life");
-                return new { label, timestamp_ticks = Stopwatch.GetTimestamp(), timestamp_frequency = Stopwatch.Frequency,
+                return new { label, timestamp_ticks = Stopwatch.GetTimestamp(), timestamp_frequency = Stopwatch.Frequency, utc = DateTime.UtcNow,
                     NPC = OriginalGuardData.Describe(npc), Player = playerPresent ? PlayerState(player) : null,
                     target_id = npc.CurrentAggroTarget?.ObjId ?? 0,
                     aggro = npc.AggroTable.Select(x => new { id = x.Key, owner_id = x.Value.Owner.ObjId,

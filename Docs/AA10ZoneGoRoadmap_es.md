@@ -87,6 +87,12 @@ supuestos de integración (handoff antes de ObjId y OriginFaction opcional de
 arena), sin inventar facciones ni quitar inmunidad. La aceptación es de cohorte;
 continúan el coste funcional equivalente, escala, login, otros writers/handoff
 y capacidades restantes. No hay ahorro de RAM ni migración global aceptados.
+El82 repite tres veces la aplicación y el recorrido con métricas Linux ligadas a
+fase/identidad: PSS activo Game/World2032,683MiB y Go45,203MiB como mediana de tres
+medianas; MySQL168,850MiB separado. Es coste absoluto con instrumentación, sin
+baseline Native equivalente ni proyección multizone. El host concentra el coste
+medido; sigue identificar retención/carga global y reducirla preservando la escena.
+La medición reutiliza el runner y no añade infraestructura ni fase previa.
 El objetivo global permanece activo.
 
 La elección de Go está tomada. El ahorro todavía es una hipótesis: vendrá de compartir datos, reducir duplicaciones y representar/simular el estado con menos coste. Docker aporta distribución y límites de recursos; no reduce por sí solo la memoria de una simulación.

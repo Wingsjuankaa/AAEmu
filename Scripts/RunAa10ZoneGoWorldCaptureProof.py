@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tarfile
 import time
+import threading
 
 sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parents[1]
@@ -34,6 +35,440 @@ SCENE_LINK_OVERLAYS = frozenset({
 })
 WORLD_GATE_LINK = 'Tools/AA10GoZoneRuntimeProbe/FixtureWorldDispatcher.cs'
 H = lambda b: hashlib.sha256(b).hexdigest()
+
+# Read-only Linux accounting from the same two owned containers. No environment
+# variables, arbitrary process arguments or unrelated host processes are saved.
+PROC_METRICS_SH = r'''set -u
+metric_scope=$1
+metric_owner=$2
+metric_cgroup_mode=$3
+printf 'clock\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(cut -d' ' -f1 /proc/uptime)" "$(getconf CLK_TCK)" "$(getconf PAGESIZE)"
+printf 'namespace\t%s\t%s\n' "$(readlink /proc/self/ns/pid)" "$(readlink /proc/self/ns/cgroup)"
+printf 'platform\t%s\t%s\n' "$(uname -srvm)" "$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2-)"
+if [ -r /sys/fs/cgroup/cgroup.controllers ]; then
+  metric_cgroup_version=2
+  metric_self=$(awk -F: '$1 == "0" {print $3}' /proc/self/cgroup)
+  metric_mount_root=$(awk '$5 == "/sys/fs/cgroup" {print $4}' /proc/self/mountinfo)
+  if [ "$metric_self" = / ] && [ "$metric_mount_root" = / ] && [ "$metric_cgroup_mode" = private ]; then
+    metric_cgroup_base=/sys/fs/cgroup
+  elif [ "$metric_self" = "/docker/$metric_owner" ] && [ "$metric_mount_root" = "$metric_self" ]; then
+    metric_cgroup_base=/sys/fs/cgroup
+  elif [ "$metric_self" = "/docker/$metric_owner" ] && [ "$metric_mount_root" = / ]; then
+    metric_cgroup_base="/sys/fs/cgroup$metric_self"
+  else
+    printf 'cgroup_identity_error\tunsupported unified mount/membership\n'; exit 2
+  fi
+  printf 'cgroup_identity\tunified\t%s\t%s\t%s\n' "$metric_self" "$metric_mount_root" "$metric_cgroup_base"
+else
+  metric_cgroup_version=1
+  for metric_controller in memory cpu cpuacct pids; do
+    metric_self=$(awk -F: -v controller="$metric_controller" '$2 == controller {print $3}' /proc/self/cgroup)
+    metric_mount_root=$(awk -v mount="/sys/fs/cgroup/$metric_controller" '$5 == mount {print $4}' /proc/self/mountinfo)
+    if [ "$metric_self" != "/docker/$metric_owner" ] || [ "$metric_mount_root" != "$metric_self" ]; then
+      printf 'cgroup_identity_error\t%s mount not bound to expected container\n' "$metric_controller"; exit 2
+    fi
+    printf 'cgroup_identity\t%s\t%s\t%s\t%s\n' "$metric_controller" "$metric_self" "$metric_mount_root" "/sys/fs/cgroup/$metric_controller"
+  done
+fi
+printf 'cgroup_version\t%s\n' "$metric_cgroup_version"
+for metric_key in memory.current memory.peak memory.max memory.swap.current memory.swap.max memory.stat memory.events cpu.stat cpu.max pids.current pids.max; do
+  printf 'cgroup_begin\t%s\n' "$metric_key"
+  if [ "$metric_cgroup_version" = 2 ]; then
+    if [ -r "$metric_cgroup_base/$metric_key" ]; then cat "$metric_cgroup_base/$metric_key"; else printf 'UNAVAILABLE\n'; fi
+  else
+    metric_path=
+    case "$metric_key" in
+      memory.current) metric_path=/sys/fs/cgroup/memory/memory.usage_in_bytes ;;
+      memory.peak) metric_path=/sys/fs/cgroup/memory/memory.max_usage_in_bytes ;;
+      memory.max) metric_path=/sys/fs/cgroup/memory/memory.limit_in_bytes ;;
+      memory.stat) metric_path=/sys/fs/cgroup/memory/memory.stat ;;
+      memory.swap.current) awk '$1 == "total_swap" {print $2; found=1} END {if (!found) print "UNAVAILABLE"}' /sys/fs/cgroup/memory/memory.stat ;;
+      memory.swap.max) printf 'UNAVAILABLE\n' ;;
+      memory.events) cat /sys/fs/cgroup/memory/memory.oom_control; printf 'failcnt '; cat /sys/fs/cgroup/memory/memory.failcnt ;;
+      cpu.stat) cat /sys/fs/cgroup/cpu/cpu.stat; printf 'usage_usec '; awk '{printf "%.0f\n", $1/1000}' /sys/fs/cgroup/cpuacct/cpuacct.usage ;;
+      cpu.max) printf '%s %s\n' "$(cat /sys/fs/cgroup/cpu/cpu.cfs_quota_us)" "$(cat /sys/fs/cgroup/cpu/cpu.cfs_period_us)" ;;
+      pids.current) metric_path=/sys/fs/cgroup/pids/pids.current ;;
+      pids.max) metric_path=/sys/fs/cgroup/pids/pids.max ;;
+    esac
+    if [ -n "$metric_path" ]; then cat "$metric_path" 2>/dev/null || printf 'UNAVAILABLE\n'; fi
+  fi
+  printf '\ncgroup_end\n'
+done
+for metric_status in /proc/[0-9]*/status; do
+  metric_pid=${metric_status#/proc/}; metric_pid=${metric_pid%/status}
+  metric_exe=$(readlink "/proc/$metric_pid/exe" 2>/dev/null) || continue
+  metric_cmd=$(tr '\000' ' ' < "/proc/$metric_pid/cmdline" 2>/dev/null) || continue
+  metric_role=
+  if [ "$metric_scope" = sdk ]; then
+    case "$metric_exe:$metric_cmd" in
+      */dotnet:dotnet\ /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll\ *) metric_role=application ;;
+      /zoneworker:/zoneworker\ --lab-runtime-config\ /out/application-inputs/runtime.json\ --run-seconds\ 0*) metric_role=go_worker ;;
+      */dotnet:*) metric_role=dotnet_build_or_sdk ;;
+    esac
+  else
+    case "$metric_exe" in */mysqld) metric_role=mysql ;; esac
+  fi
+  [ -n "$metric_role" ] || continue
+  printf 'proc_begin\t%s\t%s\n' "$metric_pid" "$metric_role"
+  printf 'exe_before\t%s\n' "$metric_exe"
+  printf 'cmd_sha_before\t%s\n' "$(sha256sum "/proc/$metric_pid/cmdline" 2>/dev/null | cut -d' ' -f1)"
+  printf 'stat_before\t'; cat "/proc/$metric_pid/stat" 2>/dev/null || printf 'UNAVAILABLE'
+  printf '\nstatus_begin\n'; cat "/proc/$metric_pid/status" 2>/dev/null || printf 'UNAVAILABLE\n'
+  printf 'status_end\nsmaps_begin\n'; cat "/proc/$metric_pid/smaps_rollup" 2>/dev/null || printf 'UNAVAILABLE\n'
+  printf 'smaps_end\nstat_after\t'; cat "/proc/$metric_pid/stat" 2>/dev/null || printf 'UNAVAILABLE'
+  printf '\nexe_after\t%s\n' "$(readlink "/proc/$metric_pid/exe" 2>/dev/null)"
+  printf 'cmd_sha_after\t%s\n' "$(sha256sum "/proc/$metric_pid/cmdline" 2>/dev/null | cut -d' ' -f1)"
+  metric_cmd_after=$(tr '\000' ' ' < "/proc/$metric_pid/cmdline" 2>/dev/null) || metric_cmd_after=
+  if [ "$metric_cmd_after" = "$metric_cmd" ]; then printf 'same_cmdline\ttrue\n'; else printf 'same_cmdline\tfalse\n'; fi
+  printf 'proc_end\n'
+done
+printf 'clock_end\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(cut -d' ' -f1 /proc/uptime)"
+'''
+
+
+def parse_proc_metrics(raw):
+    result = dict(processes=[], cgroup={}, clock=None)
+    process = None
+    block = None
+    values = []
+
+    def parse_stat(value):
+        # comm can contain spaces and parentheses; fields after its LAST ') '.
+        _, tail = value.rsplit(') ', 1)
+        fields = tail.split()
+        return dict(state=fields[0], ppid=int(fields[1]), utime_ticks=int(fields[11]),
+            stime_ticks=int(fields[12]), starttime_ticks=int(fields[19]),
+            virtual_bytes=int(fields[20]), resident_pages=int(fields[21]))
+
+    def parse_kib(lines):
+        parsed = {}
+        for line in lines:
+            match = re.fullmatch(r'([^:]+):\s+(\d+)\s+kB', line)
+            if match:
+                parsed[match[1]] = int(match[2]) * 1024
+        return parsed
+
+    for line in raw.splitlines():
+        parts = line.split('\t')
+        tag = parts[0]
+        if block is not None:
+            if tag != block[0] + '_end':
+                values.append(line)
+                continue
+            text_value = '\n'.join(values).strip()
+            if block[0] == 'cgroup':
+                if text_value == 'UNAVAILABLE':
+                    result['cgroup'][block[1]] = None
+                elif re.fullmatch(r'\d+', text_value):
+                    result['cgroup'][block[1]] = int(text_value)
+                else:
+                    result['cgroup'][block[1]] = text_value
+            else:
+                process[block[0] + '_bytes'] = parse_kib(values)
+                process[block[0] + '_available'] = 'UNAVAILABLE' not in values
+            block, values = None, []
+            continue
+        if tag == 'clock':
+            result['clock'] = dict(utc=parts[1], uptime_seconds=float(parts[2]),
+                clock_ticks_per_second=int(parts[3]), page_size=int(parts[4]))
+        elif tag == 'clock_end':
+            result['clock_end'] = dict(utc=parts[1], uptime_seconds=float(parts[2]))
+        elif tag == 'namespace':
+            result['namespaces'] = dict(pid=parts[1], cgroup=parts[2])
+        elif tag == 'platform':
+            result['platform'] = dict(kernel_architecture='\t'.join(parts[1:2]), cpu_model='\t'.join(parts[2:]).strip())
+        elif tag == 'cgroup_version':
+            result['cgroup_version'] = int(parts[1])
+        elif tag == 'cgroup_identity':
+            result.setdefault('cgroup_identity', []).append(dict(controller=parts[1],
+                membership=parts[2], mount_root=parts[3], directory=parts[4]))
+        elif tag == 'cgroup_begin':
+            block = ('cgroup', parts[1])
+        elif tag == 'proc_begin':
+            process = dict(pid=int(parts[1]), role=parts[2])
+        elif tag in ('status_begin', 'smaps_begin'):
+            block = (tag.removesuffix('_begin'), None)
+        elif tag in ('stat_before', 'stat_after'):
+            try:
+                process[tag] = parse_stat('\t'.join(parts[1:]))
+            except (ValueError, IndexError):
+                process[tag] = None
+        elif tag in ('exe_before', 'exe_after', 'same_cmdline', 'cmd_sha_before', 'cmd_sha_after'):
+            process[tag] = '\t'.join(parts[1:])
+        elif tag == 'proc_end':
+            before, after = process.get('stat_before'), process.get('stat_after')
+            process['identity_valid'] = bool(before and after and
+                before['starttime_ticks'] == after['starttime_ticks'] and
+                process.get('exe_before') == process.get('exe_after') and process.get('same_cmdline') == 'true' and
+                re.fullmatch('[0-9a-f]{64}', process.get('cmd_sha_before', '')) and
+                process.get('cmd_sha_before') == process.get('cmd_sha_after'))
+            if process['identity_valid']:
+                # Partial cat output followed by UNAVAILABLE is not an accepted
+                # accounting value; retain raw fields but derive no memory.
+                smaps = process.get('smaps_bytes', {}) if process.get('smaps_available') else {}
+                required = ('Private_Clean', 'Private_Dirty')
+                process['private_resident_base_bytes'] = sum(smaps[k] for k in required) if all(k in smaps for k in required) else None
+                process['private_hugetlb_bytes'] = smaps.get('Private_Hugetlb')
+                # HugeTLB is separate; AnonHugePages is already accounted above.
+                process['PSS_bytes'] = smaps.get('Pss')
+                process['RSS_bytes'] = smaps.get('Rss')
+                process['swap_bytes'] = smaps.get('Swap')
+                process['swap_PSS_bytes'] = smaps.get('SwapPss')
+            result['processes'].append(process)
+            process = None
+    if block or process is not None or result['clock'] is None or 'clock_end' not in result:
+        raise ValueError('Incomplete read-only Linux accounting snapshot')
+    for clock in (result['clock'], result['clock_end']):
+        parsed = dt.datetime.fromisoformat(clock['utc'].replace('Z', '+00:00'))
+        if parsed.tzinfo is None:
+            raise ValueError('Linux clock must identify UTC explicitly')
+        clock['UTC_resolution_seconds'] = 1
+    if result.get('cgroup_version') not in (1, 2) or not result.get('cgroup_identity'):
+        raise ValueError('Container cgroup identity was not verified')
+    return result
+
+
+class OwnedRuntimeMetrics:
+    """Bounded observer of the existing run, not another application harness."""
+    def __init__(self, run, sdk_name, db_name):
+        self.run, self.names = run, {'sdk': sdk_name, 'mysql': db_name}
+        self.stop = threading.Event()
+        self.identities = {}
+        self.cgroup_modes = {}
+        self.rows = []
+        self.errors = []
+        self.previous = {}
+        self.thread = threading.Thread(target=self.observe, name='zonego-owned-runtime-metrics', daemon=True)
+        (run / 'proc-metrics-method.sh').write_text(PROC_METRICS_SH, encoding='utf-8', newline='\n')
+
+    def start(self):
+        self.thread.start()
+
+    def observe(self):
+        try:
+            with (self.run / 'runtime-metrics.jsonl').open('w', encoding='utf-8', newline='\n') as output:
+                for sequence in range(600):
+                    if self.stop.is_set():
+                        break
+                    for scope, name in self.names.items():
+                        before = time.monotonic()
+                        row = dict(sequence=sequence, scope=scope, name=name,
+                            host_utc=dt.datetime.now(dt.timezone.utc).isoformat(), host_monotonic_seconds=before)
+                        try:
+                            if scope not in self.identities:
+                                check = subprocess.run(['docker', 'inspect', '--format',
+                                    '{{.Id}}|{{ index .Config.Labels "aaemu.zonego.factory-run" }}|{{.State.Running}}|{{.HostConfig.CgroupnsMode}}', name],
+                                    capture_output=True, timeout=3)
+                                if check.returncode != 0:
+                                    row['state'] = 'not_present_yet_or_inspect_unavailable'
+                                    row['inspect_stderr'] = check.stderr.decode('utf-8', errors='replace')[:1024]
+                                else:
+                                    identity, label, running, cgroup_mode = check.stdout.decode().strip().split('|')
+                                    if label != self.run.name or not re.fullmatch('[0-9a-f]{64}', identity):
+                                        raise RuntimeError('Runtime metric container ownership mismatch')
+                                    if running == 'true':
+                                        self.identities[scope] = identity
+                                        self.cgroup_modes[scope] = cgroup_mode
+                            if scope in self.identities:
+                                row['container_id'] = self.identities[scope]
+                                snapshot = subprocess.run(['docker', 'exec', '-i', self.identities[scope], 'sh', '-s', '--', scope,
+                                    self.identities[scope], self.cgroup_modes[scope]],
+                                    input=PROC_METRICS_SH.encode(), capture_output=True, timeout=4)
+                                row['exec_returncode'] = snapshot.returncode
+                                if snapshot.returncode == 0:
+                                    row['snapshot'] = parse_proc_metrics(snapshot.stdout.decode('utf-8', errors='strict'))
+                                    row['state'] = 'sampled'
+                                    for process in row['snapshot']['processes']:
+                                        if not process['identity_valid']:
+                                            continue
+                                        stat = process['stat_after']
+                                        key = (row['container_id'], process['pid'], stat['starttime_ticks'], process['exe_after'], process['cmd_sha_after'], process['role'])
+                                        now = row['snapshot']['clock']['uptime_seconds']
+                                        end = row['snapshot']['clock_end']['uptime_seconds']
+                                        ticks = stat['utime_ticks'] + stat['stime_ticks']
+                                        previous = self.previous.get(key)
+                                        if previous and now > previous[0] and ticks >= previous[1]:
+                                            process['self_CPU_percent_one_core'] = 100 * (ticks - previous[1]) / row['snapshot']['clock']['clock_ticks_per_second'] / (now - previous[0])
+                                            process['self_CPU_interval_seconds_boottime'] = now - previous[0]
+                                            elapsed_min = now - previous[2]
+                                            elapsed_max = end - previous[0]
+                                            if elapsed_min > 0 and elapsed_max > 0:
+                                                elapsed_CPU = (ticks - previous[1]) / row['snapshot']['clock']['clock_ticks_per_second']
+                                                process['self_CPU_percent_one_core_lower_bound_read_window'] = 100 * elapsed_CPU / elapsed_max
+                                                process['self_CPU_percent_one_core_upper_bound_read_window'] = 100 * elapsed_CPU / elapsed_min
+                                        self.previous[key] = now, ticks, end
+                                else:
+                                    row['state'] = 'container_ended_or_exec_failed'
+                                    row['error'] = snapshot.stderr.decode('utf-8', errors='replace')[:1024]
+                        except Exception as error:
+                            row['state'], row['error'] = 'sampling_error', repr(error)
+                            self.errors.append(row)
+                        row['observer_roundtrip_seconds'] = time.monotonic() - before
+                        self.rows.append(row)
+                        output.write(json.dumps(row, ensure_ascii=True) + '\n')
+                        output.flush()
+                    if self.stop.wait(1):
+                        break
+        except Exception as error:
+            self.errors.append(dict(state='sampler_failure', error=repr(error)))
+
+    def close(self):
+        self.stop.set()
+        self.thread.join(timeout=12)
+        if self.thread.is_alive():
+            self.errors.append(dict(state='sampler_join_timeout'))
+            # Every CLI call is bounded and stop is already requested. Retain
+            # the missed deadline and join the actual collector before cleanup.
+            self.thread.join()
+        summary = dict(schema='owned-runtime-linux-metrics.v1', snapshots=len(self.rows),
+            sample_loop_sleep_seconds=1, max_iterations=600, collector_joined=not self.thread.is_alive(),
+            observed_container_ids=self.identities, errors=self.errors,
+            method_SHA256=H(PROC_METRICS_SH.encode()),
+            limitations=['One-Hz-plus-exec-cadence observed peaks, not continuous application peak',
+                'cgroup memory.peak includes SDK compilation and tmpfs; file includes shmem',
+                'RSS/PSS/private resident are Linux accounting, not Windows private commit',
+                'No subtraction of probe overhead; cgroup CPU includes docker-exec observer',
+                'Existing Game capture and bounded worker event recording remain enabled',
+                'No Native functional equivalence, RAM savings, multi-zone or scale extrapolation'])
+        save(self.run / 'runtime-metrics-summary.json', summary)
+        return summary
+
+
+def summarize_runtime_metrics(run, rows, summary, app):
+    """Absolute measured costs only. A functional Native baseline is absent."""
+    def stamp(value):
+        return dt.datetime.fromisoformat(value.replace('Z', '+00:00')).timestamp()
+
+    timeline = sorted(app.get('timeline', []), key=lambda item: stamp(item['utc']))
+    journey = app.get('canonical_character', {}).get('combat_journey', {})
+    world = sorted(journey.get('World_samples', []), key=lambda item: stamp(item['utc']))
+    groups = {}
+    cgroup_groups = {}
+    prior_cgroup = {}
+    prior_process_phase = {}
+    for row in rows:
+        snapshot = row.get('snapshot')
+        if not snapshot:
+            continue
+        now = stamp(snapshot['clock']['utc'])
+        # Portable BusyBox/GNU UTC uses seconds. Classify the WHOLE uncertainty
+        # window conservatively; never pretend printed zero fractions are ns.
+        end = stamp(snapshot['clock_end']['utc']) + snapshot['clock_end']['UTC_resolution_seconds']
+        def phase_at(instant):
+            phases = [item for item in timeline if stamp(item['utc']) <= instant]
+            return phases[-1]['phase'] if phases else 'SDK-build-before-application'
+        begin_phase, end_phase = phase_at(now), phase_at(end)
+        single_phase = begin_phase == end_phase
+        phase = begin_phase if single_phase else 'transition:' + begin_phase + '->' + end_phase
+        state = phase
+        if phase == 'metrics-Character-start':
+            states = [item for item in world if stamp(item['utc']) <= now]
+            if states:
+                state = states[-1]['label']
+        row['application_phase'] = phase
+        row['sample_window_single_application_phase'] = single_phase
+        row['sample_window_begin_phase'] = begin_phase
+        row['sample_window_end_phase'] = end_phase
+        row['World_state_label'] = state
+        cg = snapshot['cgroup']
+        cg_group = cgroup_groups.setdefault((row['scope'], phase), dict(scope=row['scope'], phase=phase,
+            memory_current_bytes=[], lifetime_memory_peak_including_build_bytes=[], swap_current_bytes=[],
+            SDK_application_and_worker_PSS_sum_bytes=[], CPU_percent_one_core=[], cpu_max=cg.get('cpu.max'),
+            memory_max=cg.get('memory.max'), swap_max=cg.get('memory.swap.max'),
+            memory_stat_last=cg.get('memory.stat'), memory_events_last=cg.get('memory.events')))
+        for key, field in [('memory.current', 'memory_current_bytes'), ('memory.peak', 'lifetime_memory_peak_including_build_bytes'),
+                           ('memory.swap.current', 'swap_current_bytes')]:
+            if isinstance(cg.get(key), int):
+                cg_group[field].append(cg[key])
+        cg_group['memory_stat_last'] = cg.get('memory.stat')
+        cg_group['memory_events_last'] = cg.get('memory.events')
+        cpu = dict(line.split() for line in (cg.get('cpu.stat') or '').splitlines())
+        if 'usage_usec' in cpu:
+            current = snapshot['clock']['uptime_seconds'], int(cpu['usage_usec'])
+            previous = prior_cgroup.get(row['container_id'])
+            if single_phase and previous and previous[2] == phase and current[0] > previous[0] and current[1] >= previous[1]:
+                cg_group['CPU_percent_one_core'].append(100 * (current[1] - previous[1]) / 1_000_000 / (current[0] - previous[0]))
+            prior_cgroup[row['container_id']] = (*current, phase if single_phase else None)
+        pair = [process for process in snapshot['processes'] if process['identity_valid'] and
+                process['role'] in ('application', 'go_worker') and process.get('PSS_bytes') is not None]
+        if row['scope'] == 'sdk' and sorted(process['role'] for process in pair) == ['application', 'go_worker']:
+            row['SDK_application_and_worker_PSS_sum_bytes'] = sum(process['PSS_bytes'] for process in pair)
+            cg_group['SDK_application_and_worker_PSS_sum_bytes'].append(row['SDK_application_and_worker_PSS_sum_bytes'])
+        for process in snapshot['processes']:
+            if not process['identity_valid']:
+                continue
+            key = (row['scope'], process['role'], phase)
+            group = groups.setdefault(key, dict(scope=key[0], role=key[1], phase=key[2], samples=0,
+                RSS_bytes=[], PSS_bytes=[], private_resident_base_bytes=[], private_hugetlb_bytes=[],
+                swap_bytes=[], swap_PSS_bytes=[],
+                self_CPU_percent_one_core=[], self_CPU_interval_seconds_boottime=[], identities=[]))
+            group['samples'] += 1
+            identity = dict(container_id=row['container_id'], pid=process['pid'],
+                starttime_ticks=process['stat_after']['starttime_ticks'], exe=process['exe_after'],
+                command_SHA256=process['cmd_sha_after'])
+            if identity not in group['identities']:
+                group['identities'].append(identity)
+            process_key = (row['container_id'], process['pid'], process['stat_after']['starttime_ticks'],
+                process['exe_after'], process['cmd_sha_after'])
+            same_phase_CPU = single_phase and prior_process_phase.get(process_key) == phase
+            process['CPU_interval_within_same_application_phase'] = same_phase_CPU
+            prior_process_phase[process_key] = phase if single_phase else None
+            for field in ('RSS_bytes', 'PSS_bytes', 'private_resident_base_bytes', 'private_hugetlb_bytes',
+                          'swap_bytes', 'swap_PSS_bytes',
+                          'self_CPU_percent_one_core', 'self_CPU_interval_seconds_boottime'):
+                value = process.get(field)
+                if value is not None and (not field.startswith('self_CPU') or same_phase_CPU):
+                    group[field].append(value)
+    def stats(values):
+        values = sorted(values)
+        n = len(values)
+        if not n:
+            return dict(samples=0, minimum=None, median=None, observed_peak=None)
+        return dict(samples=n, minimum=values[0], median=(values[(n - 1) // 2] + values[n // 2]) / 2,
+            observed_peak=values[-1])
+
+    result_groups = []
+    for group in groups.values():
+        for field, values in list(group.items()):
+            if field.endswith('_bytes') or field in ('self_CPU_percent_one_core', 'self_CPU_interval_seconds_boottime'):
+                group[field] = stats(values)
+        result_groups.append(group)
+    required_phases = ('before-World.Program.Main', 'metrics-idle-before-Character',
+        'metrics-Character-start', 'metrics-idle-after-return')
+    missing = []
+    for role in ('application', 'go_worker', 'mysql'):
+        for phase in required_phases:
+            if role == 'go_worker' and phase == 'before-World.Program.Main':
+                continue
+            matching = [g for g in result_groups if g['role'] == role and g['phase'] == phase]
+            if not matching or not any(g['PSS_bytes']['samples'] and g['private_resident_base_bytes']['samples'] for g in matching):
+                missing.append(dict(role=role, phase=phase, reason='no valid PSS/private resident sample'))
+            if not matching or not any(g['self_CPU_percent_one_core']['samples'] for g in matching):
+                missing.append(dict(role=role, phase=phase, reason='no valid self CPU interval within same phase and identity'))
+    for scope in ('sdk', 'mysql'):
+        for phase in required_phases:
+            matching = cgroup_groups.get((scope, phase))
+            if not matching or not matching['memory_current_bytes'] or not matching['CPU_percent_one_core']:
+                missing.append(dict(scope=scope, phase=phase, reason='no cgroup memory/current CPU interval sample'))
+    for group in cgroup_groups.values():
+        for field in ('memory_current_bytes', 'lifetime_memory_peak_including_build_bytes', 'swap_current_bytes',
+                      'SDK_application_and_worker_PSS_sum_bytes', 'CPU_percent_one_core'):
+            group[field] = stats(group[field])
+    valid_main_pids = {identity['pid'] for g in result_groups if g['role'] == 'application' for identity in g['identities']}
+    application_pid_agrees = bool(timeline) and {item['process_id'] for item in timeline} == valid_main_pids
+    summary.update(groups=result_groups, cgroup_groups=list(cgroup_groups.values()), missing_required_coverage=missing,
+        application_PID_agrees_with_original_timeline=application_pid_agrees,
+        timeline_dropped=app.get('timeline_dropped'),
+        max_observer_roundtrip_seconds=max((row.get('observer_roundtrip_seconds', 0) for row in rows), default=None),
+        sample_count=len(rows),
+        measurement_accepted=bool(summary.get('collector_joined') and not summary.get('errors') and
+            not missing and application_pid_agrees and app.get('timeline_dropped') == 0))
+    # Annotated per-sample phase data remains separate from the compact summary.
+    with (run / 'runtime-metrics-phases.jsonl').open('w', encoding='utf-8', newline='\n') as output:
+        for row in rows:
+            output.write(json.dumps(row, ensure_ascii=True) + '\n')
+    save(run / 'runtime-metrics-summary.json', summary)
+    return summary
 
 
 def read(path):
@@ -574,6 +1009,8 @@ cat /out/application-bootstrap/run.log
     mysql_id = None
     db_name = 'zonego-factory-mysql-' + run.name.removeprefix('run-').lower()
     sdk_name = 'zonego-factory-sdk-' + run.name.removeprefix('run-').lower()
+    metrics = None
+    metrics_summary = None
     try:
         if factory_mysql is not None:
             command[2:2] = ['--name', sdk_name, '--label', 'aaemu.zonego.factory-run=' + run.name]
@@ -624,6 +1061,10 @@ cat /out/application-bootstrap/run.log
                 raise RuntimeError('final isolated MySQL server logging was not enabled and verified')
             factory_mysql['final_TCP_server_general_log_verified'] = True
             command[command.index('--network') + 1] = 'container:' + mysql_id
+        if args.application_bootstrap and not reused_application_path:
+            assert factory_mysql is not None
+            metrics = OwnedRuntimeMetrics(run, sdk_name, db_name)
+            metrics.start()
         with (run / 'run.log').open('wb') as log:
             result = subprocess.run(command, input=context, stdout=log, stderr=subprocess.STDOUT, timeout=540 if args.application_bootstrap else 360)
     except BaseException as error:
@@ -631,6 +1072,13 @@ cat /out/application-bootstrap/run.log
             factory_mysql['setup_or_execution_error'] = repr(error)
         raise
     finally:
+        if metrics is not None:
+            try:
+                metrics_summary = metrics.close()
+            except Exception as error:
+                # Metric retention must never bypass owned container cleanup.
+                metrics_summary = dict(collector_joined=not metrics.thread.is_alive(),
+                    measurement_accepted=False, errors=[dict(error=repr(error))])
         if factory_mysql is not None:
             cleanup_errors = []
             def remove_own_container(name, log_name=None):
@@ -752,9 +1200,19 @@ cat /out/application-bootstrap/run.log
         proof['backend_host_stop_evidence_present'] = host_stop_path.is_file()
         proof['backend_host_started'] = bool(bootstrap and bootstrap.get('host_started'))
         proof['Program_GameService_startup_executed'] = False
+        proof['runtime_metrics'] = metrics_summary
         if args.application_bootstrap:
             app_path = reused_application_path or run / 'application-bootstrap/application-bootstrap.json'
             app = read(app_path) if app_path.is_file() else None
+            if metrics is not None and metrics_summary is not None and app is not None:
+                try:
+                    metrics_summary = summarize_runtime_metrics(run, metrics.rows, metrics_summary, app)
+                except Exception as error:
+                    metrics_summary['measurement_accepted'] = False
+                    metrics_summary.setdefault('errors', []).append(dict(phase='classify-final-metrics', error=repr(error)))
+                    save(run / 'runtime-metrics-summary.json', metrics_summary)
+                proof['runtime_metrics'] = metrics_summary
+                proof['passed'] = proof['passed'] and metrics_summary['measurement_accepted']
             proof['application_bootstrap'] = application
             proof['application_bootstrap_result_present'] = app is not None
             proof['Program_entry_witness_present'] = app is not None

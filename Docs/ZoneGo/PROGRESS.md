@@ -3030,3 +3030,23 @@ worker0/capturas1304/1304/owner-leases0/hooksrestaurados/Worldindex[], conservan
 quedan clasificados en el dossier. Loot, física/AI global y modo mixto no se
 aceptan por esta prueba. Sigue el objetivo completo: coste funcional de host+Go,
 escala y demás capacidades/20tareas; no hay ahorro de RAM ni migración terminada.
+
+## Incremento82 — coste funcional de la aplicación integrada
+
+Tres pases nuevos de la aplicación real repiten Character original, persecución
+con obstáculo, daño, EOF/SQL y regreso, con cierre completo. El runner existente
+mide procesos y cgroup por fase, con identidad exacta, sin GC forzado ni nuevos
+servicios. Go240 y sus349inputs se reutilizan; no se alteran las mecánicas.
+
+PSS activo, mediana de tres medianas: Game/World2032,683MiB (rango1703,005–2068,049),
+Go45,203MiB (43,268–45,254), MySQL168,850MiB aparte. CPU propia6,667%/0,833% de un
+núcleo para .NET/Go. La cadencia1s+exec sólo muestra picos muestreados. Cgroup SDK
+activo2268,227MiB incluye costes distintos y no se suma al PSS. La instrumentación
+permanece habilitada y las ventanas sin Character duran5s con servicios activos.
+
+El dossier habitual registra entorno/digests, variación, fallo inicial del sampler,
+cierre y auditoría independiente. Esto acepta coste absoluto de la cohorte, sin
+comparación Native equivalente ni proyección a todo el mundo. El bloqueo medido
+es ahora la memoria de Game/World; sigue identificar su retención/carga global y
+probar una reducción sin perder el recorrido. Los20estados y el objetivo global
+continúan activos; no se operan Zones de jugadores ni se declara ahorro global.

@@ -177,6 +177,39 @@
           "functional_RAM_saving_measured": false,
           "full_goal_complete": false,
           "next_blocker": "Measure equivalent functional cost of whole host plus Go and proceed toward multi-actor/zone capacity and missing mechanics; retain minimum scene and lifecycle evidence."
+        },
+        "functional_cost_increment82": {
+          "runs": [
+            "run-20261208T150121660979Z",
+            "run-20261208T150633854944Z",
+            "run-20261208T151042009201Z"
+          ],
+          "passed": true,
+          "absolute_functional_cost_accepted": true,
+          "measurement": "median of three per-run medians; exact same code/config/inputs, process and cgroup separately",
+          "active_process_PSS_MiB": {
+            "Game_World": 2032.68310546875,
+            "Go": 45.203125,
+            "MySQL_separate": 168.849609375
+          },
+          "active_Game_World_PSS_run_medians_MiB": [
+            1703.00537109375,
+            2068.04931640625,
+            2032.68310546875
+          ],
+          "active_Go_PSS_run_medians_MiB": [
+            43.267578125,
+            45.25390625,
+            45.203125
+          ],
+          "sampler": "owned readonly /proc and cgroupv1, identity/timeline bound, one-second sleep plus exec;5s windows with background services active",
+          "instrumentation_enabled": true,
+          "Native_functional_equivalence": false,
+          "functional_RAM_saving_measured": false,
+          "multi_zone_projection_accepted": false,
+          "auth_login_accepted": false,
+          "full_goal_complete": false,
+          "next_blocker": "Dominant Game/World absolute memory: identify retained/global-loaded data and prove a reduction without losing the integrated journey/authority/identity/persistence/cleanup."
         }
       }
     },
@@ -633,7 +666,7 @@
   "updated": "2026-12-08",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 81,
+    "accepted_increment": 82,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -1468,6 +1501,39 @@
       "functional_RAM_saving_measured": false,
       "full_goal_complete": false,
       "next_blocker": "Measure equivalent functional cost of whole host plus Go and proceed toward multi-actor/zone capacity and missing mechanics; retain minimum scene and lifecycle evidence."
+    },
+    "functional_cost_increment82": {
+      "runs": [
+        "run-20261208T150121660979Z",
+        "run-20261208T150633854944Z",
+        "run-20261208T151042009201Z"
+      ],
+      "passed": true,
+      "absolute_functional_cost_accepted": true,
+      "measurement": "median of three per-run medians; exact same code/config/inputs, process and cgroup separately",
+      "active_process_PSS_MiB": {
+        "Game_World": 2032.68310546875,
+        "Go": 45.203125,
+        "MySQL_separate": 168.849609375
+      },
+      "active_Game_World_PSS_run_medians_MiB": [
+        1703.00537109375,
+        2068.04931640625,
+        2032.68310546875
+      ],
+      "active_Go_PSS_run_medians_MiB": [
+        43.267578125,
+        45.25390625,
+        45.203125
+      ],
+      "sampler": "owned readonly /proc and cgroupv1, identity/timeline bound, one-second sleep plus exec;5s windows with background services active",
+      "instrumentation_enabled": true,
+      "Native_functional_equivalence": false,
+      "functional_RAM_saving_measured": false,
+      "multi_zone_projection_accepted": false,
+      "auth_login_accepted": false,
+      "full_goal_complete": false,
+      "next_blocker": "Dominant Game/World absolute memory: identify retained/global-loaded data and prove a reduction without losing the integrated journey/authority/identity/persistence/cleanup."
     }
   }
 }

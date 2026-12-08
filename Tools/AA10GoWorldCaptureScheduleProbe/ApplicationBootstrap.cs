@@ -33,6 +33,20 @@ static class ApplicationBootstrap
         Directory.CreateDirectory(output);
         var path = Path.Combine(output, "application-bootstrap.json");
         var watch = Stopwatch.StartNew();
+        const int timelineLimit = 32;
+        var timeline = new List<object>(timelineLimit);
+        var timelineDropped = 0;
+        var processId = Environment.ProcessId;
+        DateTime? processStartUtc = null;
+        try
+        {
+            using var process = Process.GetCurrentProcess();
+            processStartUtc = process.StartTime.ToUniversalTime();
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception or PlatformNotSupportedException)
+        {
+            // Optional identity metadata only; the external sampler owns process metrics.
+        }
         var facts = new Dictionary<string, object?> {
             ["scope"] = "actual World.Program -> Game.Program -> GameService, Linux isolated bootstrap",
             ["ApplicationStarted"] = false, ["passed"] = false,
@@ -57,7 +71,12 @@ static class ApplicationBootstrap
 
         void Save(string phase)
         {
-            facts["phase"] = phase; facts["seconds"] = watch.Elapsed.TotalSeconds;
+            var seconds = watch.Elapsed.TotalSeconds; var utc = DateTime.UtcNow;
+            facts["phase"] = phase; facts["seconds"] = seconds;
+            if (timeline.Count < timelineLimit)
+                timeline.Add(new { phase, seconds, utc, process_id = processId, process_start_utc = processStartUtc });
+            else ++timelineDropped;
+            facts["timeline"] = timeline; facts["timeline_limit"] = timelineLimit; facts["timeline_dropped"] = timelineDropped;
             facts["primary_error"] = primary?.ToString();
             facts["cleanup_errors"] = cleanup.Select(e => e.ToString()).ToArray();
             facts["WorldMain_completed"] = main?.IsCompleted;
@@ -171,11 +190,20 @@ static class ApplicationBootstrap
             facts["mobility_accepted_event"] = mobility.Clone();
             facts["mobility_has_separate_ACK_wire"] = false;
             Save("original-host-observed-before-canonical-Character");
+            facts["metrics_idle_window_seconds"] = 5;
+            // Observe five idle seconds before Create/4C, consuming no LoggedOn immunity.
+            Save("metrics-idle-before-Character");
+            await Task.Delay(TimeSpan.FromSeconds(5), consumer.Token).ConfigureAwait(false);
+            Save("metrics-Character-start");
             var canonical = await CanonicalCharacterSession.RunAsync(output, game, backend, mainWorld!, birth, consumer.Token, check,
                 workerView, "/guard-route.json").ConfigureAwait(false);
             check(canonical["passed"] is true, "canonical Character entry, configured combat journey and actual EOF completed through the original consumers");
             facts["canonical_character"] = canonical;
             facts["Character_provisioned"] = true;
+            // Observe five seconds with the real host/capture live after joined EOF/return.
+            Save("metrics-idle-after-return");
+            await Task.Delay(TimeSpan.FromSeconds(5), consumer.Token).ConfigureAwait(false);
+            Save("metrics-idle-after-return-finished");
             await workerView.StopReadOnlyRingAsync().ConfigureAwait(false);
             facts["worker_event_observer"] = new { read_only_original_ring = true, events = workerView.Events.Length,
                 no_ring_overrun = true, scope = "bounded observations through canonical combat/return; not raw private TCP or worker EOF" };

@@ -1317,3 +1317,74 @@ intento fallido se agrega al conteo aceptado. Login, paridad AI/Native global,
 otros writers/handoff, caches/WeakRef y RAM/CPU equivalentes siguen pendientes.
 La escena integrada en aplicación real queda aceptada sólo en esta cohorte;
 el objetivo global de20 tareas continúa activo.
+
+## Incremento82 — coste funcional de la aplicación integrada
+
+Tres procesos nuevos repiten la aplicación original y la misma cohorte: Character
+canónico, NPC8172, obstáculo real, daño World/Game, EOF/SQL y regreso. Los pases
+150121/150633/151042 terminan0; los recorridos duran41,948/45,590/41,883s y el
+mismo NPC vuelve a1,977m aproximadamente. Se reutilizan Go240/349inputs/ELF y
+los controles anteriores sin contarlos como reejecutados. No cambia producción.
+
+El runner existente observa `/proc` y cgroup de sus dos contenedores, ligados a
+CID y PID/start-time/exe/command-SHA. Clasifica ventanas completas por el timeline
+real y excluye CPU entre fases. Dos ventanas5s se sitúan antes de crear Character
+y después de su retiro/regreso, con servicios/NPC/captura todavía activos. La
+primera no consume la inmunidad LoggedOn20s. No hay GC forzado ni resta estimada
+del coste de instrumentación. La fase activa incluye creación/entrada y cierre,
+además del combate; las ventanas cortas no prueban reposo prolongado.
+
+PSS en MiB: **mediana de las tres medianas por ejecución**; el rango activo es
+entre esas medianas, y el pico es la mayor muestra activa observada.
+
+| Proceso | Antes de Character | Recorrido activo | Después del regreso | Rango activo | Pico activo observado |
+|---|---:|---:|---:|---:|---:|
+| Game/World .NET |2048,793|2032,683|2053,292|1703,005–2068,049|2130,795|
+| Worker Go |41,117|45,203|49,309|43,268–45,254|49,336|
+| MySQL aislado |166,300|168,850|168,979|167,218–204,709|204,745|
+
+CPU propia activa: medianas6,667% .NET y0,833% Go de **un núcleo**, con HZ100;
+MySQL0% como mediana, con hasta0,685% entre medianas. Cero por ticks no significa
+coste continuo nulo. Cgroup incluye procesos auxiliares y el observador: su
+memory.current activa mediana es2268,227MiB SDK y318,742MiB SQL, separadas del
+PSS y nunca sumadas a él. SDKapp+Go PSS sólo se suma dentro de una misma muestra:
+mediana de medianas2076,351MiB. La variación natural de GC no se atribuye a ahorro.
+
+Entorno: Docker Desktop/WSL2 Linux5.15.167.4 x86_64, i9-14900KF, cgroupv1,
+SDK10.0.403 fijado por digest con3GiB/2CPU y MySQL fijado con512MiB/1CPU;32CPU
+visibles y VM MemTotal33524871168B. Contexto idéntico60416000B/4581inputs,
+87dependencias C# y349Go, sin compilar WIP ajeno. Mismos catálogos/configs/SQL/PAK
+RO; cada DB es nueva, pero no se vacía page cache del SO. El sampler sólo usa
+contenedores propios; no se opera ninguna Zone de jugadores.
+
+Cadencia: pausa1s más docker-exec (~1,2s),378/392/372filas, todas las coberturas
+requeridas, PID coherente y ningún error del recolector. Hay3–4 muestras de PSS
+por ventana corta y2–3 intervalos CPU. UTC portable tiene resolución1s; el
+clasificador incorpora la incertidumbre, no inventa nanosegundos. El máximo
+PSS .NET de todos los pases es2210,789MiB. El pico cgroup SDK2351,898–2448,617MiB
+incluye compilación, tmpfs y cache: no es el pico exclusivo del servicio.
+Cgroupv1 memory.usage puede ser aproximado; swap.max no disponible queda null.
+
+El intento145031 conserva escena PASS pero medición inválida: el primer sampler
+suponía cgroupv2 y `%N` no existía en BusyBox. Se corrigieron ambos contratos y
+el cierre de errores antes de los tres perfiles válidos; ese intento no se suma.
+La auditoría independiente revisó contadores crudos del primer perfil y luego
+identidades, fuentes, inputs y agregados de los tres. El observer se une antes
+de eliminar los contenedores. Main/worker terminan0, leases0, hooks restaurados,
+World index[]; la referencia World dispuesta conserva12housing originales.
+
+Autor privado habitual: `artifacts/zonego/world-capture-schedule-probe/validation-main0-functional-cost-author.json`;
+agregado: `canonical-application-functional-cost.v1.json`. Se conservan el dossier
+y autor81 exactos en `history/pre-main0-functional-cost-update`, sin copias completas.
+El sampler tiene SHAfd4606eef037996bf4cedb4e0d2dec2e9578871308a5927f6b633e0b7ca80057;
+el runner medido,77e373c89cadefe05aaa94ad0a38abb4897e11e8ecf5626f9fef7d8190ba8fa7;
+el contexto,178ad2a8427471db0fe643da5d8f2ec333c730e932a23e990b543b39b84e6e47.
+
+Aceptamos **coste absoluto de esta cohorte**, con Tool/capturas habilitados.
+No hay baseline Native funcional equivalente ni ahorro porcentual, tamaño alpha,
+proyección94Zones, soak o capacidad multizone aceptados. PSS no es compromiso
+privado Windows. Tampoco separa heap vivo de basura recuperable/asignación nativa.
+El siguiente bloqueo medido es el coste dominante de Game/World: identificar su
+retención/carga global y probar una reducción conservando este recorrido y sus
+controles de autoridad/identidad/persistencia. No basta aligerar el worker y mover
+costes al host. El objetivo global y los20estados del backlog siguen abiertos.

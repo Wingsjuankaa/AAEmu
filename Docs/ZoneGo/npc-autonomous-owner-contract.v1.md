@@ -495,3 +495,19 @@ privado global. Geometría conservadora y309commits están auditados; paridad AI
 física global, loot, login, otros writers/handoff y memoria funcional permanecen
 fuera de aceptación. Bootstrap180s y consumidor90s son plazos de laboratorio,
 con phaseguards75s/joins originales. Evidencia, advertencias y fallos: dossier81.
+
+## Incremento82 — coste funcional de la aplicación integrada
+
+El recorrido81 pasa tres veces con el mismo código de mecánicas/Go y dos ventanas
+5s de observación, antes de crear Character y después de EOF/regreso. El sampler
+externo readonly del runner existente liga memoria/CPU a CID, PID/start-time,
+exe y SHA de argumentos, y excluye intervalos entre fases. Se une antes del
+cleanup de contenedores; fallos o cobertura insuficiente rechazan la medición.
+
+Se acepta coste absoluto acotado: PSS activo mediano por ejecución2032,683MiB
+Game/World y45,203MiB Go; SQL168,850MiB aparte. Son medianas de tres medianas,
+con captura/Tool habilitados. No equivalen a ahorro Native, vida útil del heap,
+pico continuo, capacidad multizone ni coste por NPC. El host es el coste dominante
+medido y su retención/carga global es el siguiente bloqueo; ninguna optimización
+puede saltar autoridad única, fullLife, geometría, EOF/persistencia o joins. Ver
+el dossier82 para dispersión, cgroup separado, entorno y errores conservados.
