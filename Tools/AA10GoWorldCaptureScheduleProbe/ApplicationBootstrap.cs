@@ -21,6 +21,7 @@ using AAEmu.Game.Models.Game.World;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.World.Core.Relay.GoActors;
+using AAEmu.World.Core.Zone;
 using Microsoft.Extensions.Hosting;
 
 // Test-only fresh-process entry into the ACTUAL application consumer. No Scene,
@@ -340,178 +341,188 @@ static class ApplicationBootstrap
             throw new AggregateException("Actual application bootstrap/cleanup failed", (primary == null ? cleanup : cleanup.Prepend(primary)));
     }
 
-    // Same productive App/World/owner/NPC life, with two original canonical
-    // Characters in sequence. Only Player stimuli and lifecycle APIs are used;
-    // neither home, NPC pose/HP nor gameplay timing is rewritten by the Tool.
+    // A encounter1 completes, then canonical session2 retires active A and
+    // completes against B with the same Player. No NPC pose/HP/target is assigned.
     static async Task<Dictionary<string, object?>> RunRepeatedGuardCharactersAsync(string output, Server game,
         GoZoneBackendHost backend, WorldInstance world, GoZoneBackendHostBirth birth, HostedWorkerView view,
         CancellationToken ct, Action<bool, string> check, Dictionary<string, object?> progress)
     {
         var owner = backend.Owner; var worldId = world.Id; var workerPid = backend.Worker.ProcessId;
-        var sessions = new List<Dictionary<string, object?>>(); var idleReceipts = new List<JsonElement>();
-        var watermarks = new List<int>(); int[]? originalHomeBits = null;
-        async Task<JsonElement> WaitEvent(Func<JsonElement, bool> predicate, int start, string description)
+        var currentBirth = birth;
+        var sessions = new List<Dictionary<string, object?>>(); var idleReceipts = new List<JsonElement>(); var watermarks = new List<int>();
+        var active = new Dictionary<string, object?> { ["passed"] = false, ["NPC_A"] = birth };
+        progress["active_NPC_retirement"] = active;
+        async Task<GoZoneBackendHostBirth> ReplaceActive(Character player, GoWorldDirectLifeHandle playerLife)
         {
-            var clock = Stopwatch.StartNew();
-            while (clock.Elapsed < TimeSpan.FromSeconds(10))
-            {
-                ct.ThrowIfCancellationRequested();
-                var found = view.Events.Skip(start).FirstOrDefault(predicate);
-                if (found.ValueKind == JsonValueKind.Object) return found.Clone();
-                if (backend.Worker.HasExited) throw new IOException("Backend exited awaiting " + description + ": " + backend.Worker.StderrTail);
-                await Task.Delay(10, ct).ConfigureAwait(false);
-            }
-            throw new TimeoutException(description);
+            currentBirth = await RetireActiveNpcAsync(backend, world, birth, player, playerLife, view, active, ct, check).ConfigureAwait(false);
+            return currentBirth;
         }
-        bool SameNpcScene(JsonElement e, out JsonElement scene)
-        {
-            scene = default;
-            return e.TryGetProperty("scene", out scene) && scene.ValueKind == JsonValueKind.Object &&
-                scene.TryGetProperty("NPC", out var r) && Probe.SameCanonicalGoRef(r, birth.ActorRef);
-        }
-        bool ExactLife(JsonElement value, GoWorldDirectLifeHandle expected) =>
-            value.GetProperty("Token").GetUInt64() == expected.Token && value.GetProperty("ID").GetUInt32() == expected.ObjId &&
-            value.GetProperty("Kind").GetByte() == (byte)expected.Kind &&
-            GoActorDigest.Read(value.GetProperty("SnapshotSHA256").EnumerateArray().Select(x => x.GetByte()).ToArray()) == expected.SnapshotSha256;
         for (var index = 0; index < 2; index++)
         {
-            var encounter = (ulong)index + 1;
             var watermark = view.Events.Length; watermarks.Add(watermark);
             var spec = new CanonicalCharacterSession.Cohort(0, 0, 0x7f000001u + (uint)index,
                 index == 0 ? "Probehero" : "Probeagain", new Vector2(15723.26171875f, 15086.3916015625f),
                 "e82f208668867db2dd5f491943f8d003b93c3c8501c884bd687848923a9c1bca",
                 "ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b", true,
                 (_, _) => Task.CompletedTask, () => Task.CompletedTask, () => Task.CompletedTask, 0)
-                { EventStart = watermark, ExpectedEncounter = encounter };
-            var session = await CanonicalCharacterSession.RunAsync(Path.Combine(output, "encounter-" + encounter), game,
+                { EventStart = watermark, ExpectedEncounter = (ulong)index + 1, AfterActiveTarget = index == 1 ? ReplaceActive : null };
+            var session = await CanonicalCharacterSession.RunAsync(Path.Combine(output, "encounter-" + (index + 1)), game,
                 backend, world, birth, ct, check, view, "/guard-route.json", spec).ConfigureAwait(false);
-            check(session["passed"] is true, "each sequential canonical encounter joins its own original EOF and Character cleanup");
+            check(session["passed"] is true, "each canonical session joins its original EOF after configured productive combat");
             sessions.Add(session); progress["completed_sessions"] = sessions.Count;
-            var combat = (Dictionary<string, object?>)session["combat_journey"]!;
-            var returned = JsonSerializer.SerializeToElement(combat["returned"]);
-            var home = returned.GetProperty("home").EnumerateArray().Select(x => x.GetInt32()).ToArray();
-            if (originalHomeBits == null) originalHomeBits = home;
-            else check(home.SequenceEqual(originalHomeBits), "second encounter preserves the first H4 home anchor of the same full NPC life");
-            var idle = await WaitEvent(e => SameNpcScene(e, out var scene) && scene.GetProperty("phase").GetString() == "idle" &&
-                scene.GetProperty("encounter").GetUInt64() == encounter && scene.GetProperty("completed_encounters").GetUInt64() == encounter,
-                watermark, "completed encounter -> known-empty idle").ConfigureAwait(false);
+            JsonElement idle = default;
+            var timer = Stopwatch.StartNew();
+            while (idle.ValueKind != JsonValueKind.Object && timer.Elapsed < TimeSpan.FromSeconds(10))
+            {
+                ct.ThrowIfCancellationRequested();
+                idle = view.Events.Skip(watermark).FirstOrDefault(e => e.TryGetProperty("scene", out var scene) &&
+                    Probe.SameCanonicalGoRef(scene.GetProperty("NPC"), currentBirth.ActorRef) && scene.GetProperty("phase").GetString() == "idle" &&
+                    scene.GetProperty("encounter").GetUInt64() == 1 && scene.GetProperty("completed_encounters").GetUInt64() == 1);
+                if (idle.ValueKind != JsonValueKind.Object) await Task.Delay(10, ct).ConfigureAwait(false);
+            }
+            check(idle.ValueKind == JsonValueKind.Object, "current full-life encounter1 reaches known-empty idle");
             idleReceipts.Add(idle); progress["last_completed_idle"] = idle;
             WorldMutationGate.Run(world, () => {
                 check(ReferenceEquals(backend.Owner, owner) && ReferenceEquals(WorldManager.Instance.GetWorld(worldId), world) &&
                     !world.IsDisposed && backend.Worker.ProcessId == workerPid && backend.Registry.PlayerSessionCount == 0 &&
-                    owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life &&
-                    ReferenceEquals(world.GetBaseUnit(birth.ObjId), npc) && npc.CurrentTarget == null && npc.CurrentAggroTarget == null &&
+                    owner.TryGetNpc(currentBirth.ObjId, out var npc, out var life) && life == currentBirth.Life &&
+                    ReferenceEquals(world.GetBaseUnit(currentBirth.ObjId), npc) && npc.CurrentTarget == null && npc.CurrentAggroTarget == null &&
                     !npc.IsInBattle && npc.AggroTable.IsEmpty && npc.GameAggroFacts is { } source && !source.Summary.Unsynced,
-                    "same World/worker/owner/NPC life is healthy, Player-free and canonically empty between encounters");
+                    "same World/worker/owner is healthy after each actual A or B full-life completed encounter");
             });
         }
         var firstEntry = JsonSerializer.SerializeToElement(sessions[0]["canonical_entry"]);
         var secondEntry = JsonSerializer.SerializeToElement(sessions[1]["canonical_entry"]);
         check(firstEntry.GetProperty("character").GetProperty("Id").GetUInt32() != secondEntry.GetProperty("character").GetProperty("Id").GetUInt32(),
-            "the second encounter uses a different original persistent Character, not a reused dead Avatar");
-        Npc retiredNpc = null!;
+            "both sessions use distinct original persistent Characters");
+        check(currentBirth.Life != birth.Life && active.ContainsKey("RETIRE_event_index"), "session2 exercised active A retirement and B recreation");
+        var oldSceneAfterRetire = view.Events.Skip((int)active["RETIRE_event_index"]! + 1).Count(e =>
+            e.TryGetProperty("scene", out var scene) && Probe.SameCanonicalGoRef(scene.GetProperty("NPC"), birth.ActorRef));
+        check(oldSceneAfterRetire == 0, "retired A generates no further Scene FSM phases after its exact RETIRE receipt");
+        active["old_A_Scene_events_after_RETIRE"] = oldSceneAfterRetire; active["passed"] = true; progress["passed"] = true;
+        return new() { ["passed"] = true, ["repeat_guard"] = true, ["character_sessions"] = sessions,
+            ["active_NPC_retirement"] = active, ["encounter_watermarks"] = watermarks, ["completed_idle_events"] = idleReceipts,
+            ["NPC_A"] = birth, ["NPC_A_RETIRE_ACK"] = active["NPC_A_RETIRE_ACK"], ["NPC_B"] = currentBirth, ["NPC_B_H4_ACK"] = active["NPC_B_H4_ACK"],
+            ["same_object_id_ABA_exercised"] = currentBirth.ObjId == birth.ObjId, ["same_worker_pid"] = workerPid, ["same_World_id"] = worldId,
+            ["combat_journey"] = new { passed = true, encounters = sessions.Select(x => x["combat_journey"]).ToArray() },
+            ["scope"] = "A encounter1 complete; session2 sees A active retirement then B encounter1 complete with the SAME live Player; two completed A encounters remain prior86/87 evidence",
+            ["manual_NPC_movement_HP_or_target"] = false, ["login_accepted"] = false };
+    }
+
+    static async Task<GoZoneBackendHostBirth> RetireActiveNpcAsync(GoZoneBackendHost backend, WorldInstance world,
+        GoZoneBackendHostBirth original, Character player, GoWorldDirectLifeHandle playerLife, HostedWorkerView view,
+        Dictionary<string, object?> facts, CancellationToken ct, Action<bool, string> check)
+    {
+        var owner = backend.Owner; var connection = player.Connection;
+        var normalTicket = owner.Ticket;
+        // Raw public enumeration is intentional: filtered Native routing APIs
+        // correctly exclude this Go connection and cannot identify this witness.
+        var normal = ZoneSession.Instance.All.Single(c => c.Id == normalTicket.NormalSessionId);
+        check(normal.ZoneId == normalTicket.Key.OwnerZoneId && normal.InstanceId == normalTicket.Key.JoinInstanceId,
+            "active retirement captures the actual public normal-session identity from the exact owner ticket");
+        var session = connection.BackendSession; var disconnect = connection.DisconnectCompletion;
+        Npc oldNpc = null!; AAEmu.Game.Models.Game.Units.GameAggroFactsSource? oldSource = null;
+        bool ExactLife(JsonElement value, GoWorldDirectLifeHandle expected) =>
+            value.GetProperty("Token").GetUInt64() == expected.Token && value.GetProperty("ID").GetUInt32() == expected.ObjId &&
+            value.GetProperty("Kind").GetByte() == (byte)expected.Kind &&
+            GoActorDigest.Read(value.GetProperty("SnapshotSHA256").EnumerateArray().Select(x => x.GetByte()).ToArray()) == expected.SnapshotSha256;
+        async Task<JsonElement> WaitEvent(Func<JsonElement, bool> predicate, int start, string description)
+        {
+            var clock = Stopwatch.StartNew();
+            while (clock.Elapsed < TimeSpan.FromSeconds(10))
+            {
+                ct.ThrowIfCancellationRequested(); var found = view.Events.Skip(start).FirstOrDefault(predicate);
+                if (found.ValueKind == JsonValueKind.Object) return found.Clone();
+                if (backend.Worker.HasExited) throw new IOException("Backend exited awaiting " + description + ": " + backend.Worker.StderrTail);
+                await Task.Delay(10, ct).ConfigureAwait(false);
+            }
+            throw new TimeoutException(description);
+        }
+        (DateTime LastLogin, int Hp, int Mp, uint Zone) ReadSql()
+        {
+            using var sql = AAEmu.Commons.Utils.DB.MySQL.CreateConnection(); using var command = sql.CreateCommand();
+            command.CommandText = "SELECT c.hp,c.mp,c.zone_id,a.last_login FROM characters c JOIN accounts a ON a.account_id=c.account_id WHERE c.id=@id AND c.account_id=@account";
+            command.Parameters.AddWithValue("@id", player.Id); command.Parameters.AddWithValue("@account", player.AccountId);
+            using var row = command.ExecuteReader(); check(row.Read(), "active retirement retains original canonical Character/account SQL rows");
+            return (DateTime.SpecifyKind(row.GetDateTime("last_login"), DateTimeKind.Utc), row.GetInt32("hp"), row.GetInt32("mp"), row.GetUInt32("zone_id"));
+        }
+        object PlayerSnapshot() => new { player.Id, player.ObjId, player.AccountId, player.Hp, player.Mp, player.IsVisible,
+            player.IsOnline, player.WorldEntryCompleted, player.IsInBattle, player.Transform.InstanceId, player.Transform.ZoneId,
+            exact_life = playerLife, exact_backend_session = ReferenceEquals(connection.BackendSession, session),
+            disconnect_pending = !disconnect.IsCompleted, closing = connection.IsClosing,
+            reverse = player.IsInAggroListOf.Select(pair => new { pair.Key, pair.Value.ObjId }).ToArray() };
         WorldMutationGate.Run(world, () => {
-            check(owner.TryGetNpc(birth.ObjId, out retiredNpc, out var life) && life == birth.Life,
-                "explicit NPC retirement borrows the exact same productive Unit/life after both idle receipts");
+            var playerLive = backend.Directory.TryGetLive(playerLife.Assignment.Endpoint, player.ObjId, out var live);
+            check(owner.TryGetNpc(original.ObjId, out oldNpc, out var life) && life == original.Life &&
+                ReferenceEquals(world.GetBaseUnit(oldNpc.ObjId), oldNpc) && player.Hp > 0 &&
+                ReferenceEquals(oldNpc.CurrentTarget, player) && ReferenceEquals(oldNpc.CurrentAggroTarget, player) && oldNpc.IsInBattle &&
+                oldNpc.AggroTable.TryGetValue(player.ObjId, out var row) && ReferenceEquals(row.Owner, player) && row.GetComponents().Direct > 0 &&
+                player.IsInAggroListOf.TryGetValue(oldNpc.ObjId, out var reverse) && ReferenceEquals(reverse, oldNpc) &&
+                session != null && ReferenceEquals(session.Character, player) && ReferenceEquals(connection.ActiveChar, player) &&
+                ReferenceEquals(world.GetUnit(player.ObjId), player) && !disconnect.IsCompleted && !connection.IsClosing &&
+                playerLive && GoWorldDirectLifeHandle.From(live) == playerLife && backend.Registry.PlayerSessionCount == 1,
+                "hot retirement starts at actual target/aggro/reverse/battle with exact live canonical Player and lease");
+            oldSource = oldNpc.GameAggroFacts; check(oldSource != null, "active A has its original facts authority");
+            facts["before_retire"] = new { NPC = OriginalGuardData.Describe(oldNpc), NPC_life = life, Player = PlayerSnapshot(),
+                direct = oldNpc.AggroTable[player.ObjId].GetComponents().Direct, source = oldSource!.Summary };
         });
-        Vector3 livePosition = default, liveRotation = default; int liveHp = 0, liveMp = 0; object? liveSource = null;
+        var sqlBefore = ReadSql(); facts["SQL_before_retire"] = new { sqlBefore.LastLogin, sqlBefore.Hp, sqlBefore.Mp, sqlBefore.Zone };
+        var retireStart = view.Events.Length;
+        await owner.RetireNpcAsync(owner.Ticket, oldNpc, original.Life).WaitAsync(ct).ConfigureAwait(false);
+        bool IsRetirement(JsonElement e) => e.TryGetProperty("actor", out var a) && a.TryGetProperty("HasReceipt", out var h) && h.GetBoolean() &&
+            a.GetProperty("Receipt") is var r && r.GetProperty("Operation").GetUInt16() == 4 && r.GetProperty("Status").GetUInt16() == 1 &&
+            r.GetProperty("Epoch").GetUInt64() == original.Life.Assignment.Epoch && ExactLife(r, original.Life);
+        var retirement = await WaitEvent(IsRetirement, retireStart, "active A exact RETIRE ACK").ConfigureAwait(false);
+        facts["NPC_A_RETIRE_ACK"] = retirement; facts["RETIRE_event_index"] = Array.FindIndex(view.Events, IsRetirement);
         WorldMutationGate.Run(world, () => {
-            livePosition = retiredNpc.Transform.World.Position; liveRotation = retiredNpc.Transform.World.Rotation;
-            liveHp = retiredNpc.Hp; liveMp = retiredNpc.Mp; liveSource = retiredNpc.GameAggroFacts;
+            var playerLive = backend.Directory.TryGetLive(playerLife.Assignment.Endpoint, player.ObjId, out var live);
+            check(oldNpc.GameActorLifeEnded && oldNpc.CurrentTarget == null && oldNpc.CurrentAggroTarget == null && !oldNpc.IsInBattle &&
+                oldNpc.AggroTable.IsEmpty && oldNpc.GameAggroFacts == null && oldSource is { Summary: { Capturing: false, AuthorityAttached: false } } &&
+                !owner.TryGetNpc(original.ObjId, out _, out _) && world.GetBaseUnit(original.ObjId) == null &&
+                !backend.Directory.TryGetLive(original.Life.Assignment.Endpoint, original.ObjId, out _) &&
+                ZoneSession.Instance.All.Any(c => ReferenceEquals(c, normal)) && normal.Id == normalTicket.NormalSessionId &&
+                normal.ZoneId == normalTicket.Key.OwnerZoneId && normal.InstanceId == normalTicket.Key.JoinInstanceId &&
+                owner.Ticket == normalTicket && !owner.Summary.Revoking && !owner.Summary.Closed && !normal.Units.TryGet(original.ObjId, out _) &&
+                player.IsInAggroListOf.Values.All(unit => !ReferenceEquals(unit, oldNpc)) && player.Hp > 0 &&
+                ReferenceEquals(world.GetUnit(player.ObjId), player) && ReferenceEquals(WorldManager.Instance.GetCharacterByObjId(player.ObjId), player) &&
+                ReferenceEquals(connection.ActiveChar, player) && ReferenceEquals(connection.BackendSession, session) &&
+                !connection.IsClosing && !disconnect.IsCompleted && backend.Registry.PlayerSessionCount == 1 &&
+                playerLive && GoWorldDirectLifeHandle.From(live) == playerLife,
+                "A retirement joins target/facts/reverse cleanup while the SAME Player stays alive, indexed and admitted without EOF");
+            facts["after_retire_before_recreate"] = new { original.Life, oldNpc.GameActorLifeEnded, old_targets_and_aggro_empty = true,
+                old_source = oldSource!.Summary, Player = PlayerSnapshot(), no_Player_RETIRE_or_EOF = true,
+                retained_normal_identity = new { normal.Id, normal.ZoneId, normal.InstanceId, ticket = normalTicket },
+                HP_unchanged_since_invocation_not_claimed = true };
         });
-        int BirthEvents(string kind) => view.Events.Count(e => e.TryGetProperty("kind", out var k) && k.GetString() == kind);
-        var committedBeforePreflight = BirthEvents("birth_committed");
-        var requestedBeforePreflight = BirthEvents("birth_requested");
-        string? liveRecreationRejection = null;
-        try { await backend.RecreateNpcAsync(0, birth, ct).ConfigureAwait(false); }
-        catch (InvalidOperationException error) when (error.Message == "Rebirth requires completed exact World/Directory/normal retirement")
-        { liveRecreationRejection = error.Message; }
-        check(liveRecreationRejection != null, "host rejects recreation while the exact original NPC life remains live");
-        var restoredInitial = await backend.RequestInitialNpcAsync(0, ct).ConfigureAwait(false);
-        WorldMutationGate.Run(world, () => {
-            var present = owner.TryGetNpc(birth.ObjId, out var npc, out var life);
-            var unchanged = restoredInitial == birth && present && ReferenceEquals(npc, retiredNpc) && life == birth.Life &&
-                ReferenceEquals(world.GetBaseUnit(birth.ObjId), retiredNpc) && ReferenceEquals(retiredNpc.GameAggroFacts, liveSource) &&
-                retiredNpc.Transform.World.Position == livePosition && retiredNpc.Transform.World.Rotation == liveRotation &&
-                retiredNpc.Hp == liveHp && retiredNpc.Mp == liveMp && !retiredNpc.GameActorLifeEnded &&
-                owner.Summary is { Births: 1, Live: 1, Closed: false, Revoking: false } && backend.Registry.PlayerSessionCount == 0;
-            var committedAfterPreflight = BirthEvents("birth_committed");
-            var requestedAfterPreflight = BirthEvents("birth_requested");
-            progress["live_recreation_preflight"] = new { rejection = liveRecreationRejection,
-                initial_receipt_restored = restoredInitial == birth, same_Unit_life_source_pose_HP_MP = unchanged,
-                committedBeforePreflight, committedAfterPreflight, requestedBeforePreflight, requestedAfterPreflight,
-                no_control_send_is_source_preflight_guard_not_a_timing_inference = true };
-            check(unchanged && committedAfterPreflight == committedBeforePreflight && requestedAfterPreflight == requestedBeforePreflight,
-                "failed host recreation restores the cached receipt without a new birth/control or any live NPC mutation");
-        });
-        var retireWatermark = view.Events.Length;
-        await owner.RetireNpcAsync(owner.Ticket, retiredNpc, birth.Life).WaitAsync(ct).ConfigureAwait(false);
-        var retirement = await WaitEvent(e => e.TryGetProperty("actor", out var actor) &&
-            actor.TryGetProperty("HasReceipt", out var has) && has.GetBoolean() && actor.GetProperty("Receipt") is var receipt &&
-            receipt.GetProperty("Operation").GetUInt16() == 4 && receipt.GetProperty("Status").GetUInt16() == 1 &&
-            receipt.GetProperty("Epoch").GetUInt64() == birth.Life.Assignment.Epoch && ExactLife(receipt, birth.Life),
-            retireWatermark, "original exact NPC RETIRE ACK").ConfigureAwait(false);
-        progress["NPC_A_RETIRE_ACK"] = retirement;
-        WorldMutationGate.Run(world, () => {
-            check(!owner.TryGetNpc(birth.ObjId, out _, out _) && world.GetBaseUnit(birth.ObjId) == null &&
-                !backend.Directory.TryGetLive(birth.Life.Assignment.Endpoint, birth.ObjId, out _) &&
-                owner.Summary is { Births: 0, Live: 0, Closed: false },
-                "NPC retirement joins before recreation, releasing the exact actor/source/World binding while owner remains healthy");
-        });
-        progress["NPC_A_retirement_joined"] = true;
-        var replacement = await backend.RecreateNpcAsync(0, birth, ct).ConfigureAwait(false);
-        progress["NPC_B"] = replacement;
-        check(replacement.Life != birth.Life && replacement.Life.Assignment == birth.Life.Assignment &&
-            replacement.Life.Token != birth.Life.Token && replacement.ActorRef.GetProperty("Generation").GetUInt64() != birth.ActorRef.GetProperty("Generation").GetUInt64() &&
-            replacement.ActorRef.GetProperty("LocalSession").GetUInt64() == birth.ActorRef.GetProperty("LocalSession").GetUInt64(),
-            "original recreation publishes a distinct full life/generation in the same live actor session");
-        check(await backend.RequestInitialNpcAsync(0, ct).ConfigureAwait(false) == replacement,
-            "host's idempotent slot now returns the recreated life, not the previous cached receipt");
-        var freshH4 = await WaitEvent(e => e.TryGetProperty("actor", out var a) && a.TryGetProperty("HasObservation", out var has) && has.GetBoolean() &&
+        var sqlAfter = ReadSql(); check(sqlAfter.LastLogin == sqlBefore.LastLogin, "active NPC retirement does not perform positive-account logout timestamp persistence");
+        facts["SQL_after_retire_before_recreate"] = new { sqlAfter.LastLogin, sqlAfter.Hp, sqlAfter.Mp, sqlAfter.Zone, row_still_present = true };
+        var replacement = await backend.RecreateNpcAsync(0, original, ct).ConfigureAwait(false);
+        check(replacement.Life != original.Life && replacement.Life.Assignment == playerLife.Assignment && replacement.Life.Token != original.Life.Token &&
+            replacement.ActorRef.GetProperty("Generation").GetUInt64() != original.ActorRef.GetProperty("Generation").GetUInt64(),
+            "B is a new full NPC life in the unchanged Player's productive assignment");
+        var firstH4 = await WaitEvent(e => e.TryGetProperty("actor", out var a) && a.TryGetProperty("HasObservation", out var h) && h.GetBoolean() &&
             Probe.SameCanonicalGoRef(a.GetProperty("Actor").GetProperty("Ref"), replacement.ActorRef) &&
             a.GetProperty("ObservationAck").GetProperty("Epoch").GetUInt64() == replacement.Life.Assignment.Epoch &&
             a.GetProperty("ObservationAck").GetProperty("RuntimeWorldID").GetUInt32() == world.Id &&
-            a.GetProperty("ObservationAck").GetProperty("WorldStateRevision").GetUInt64() > 0 &&
-            ExactLife(a.GetProperty("ObservationAck").GetProperty("Actor"), replacement.Life), retireWatermark, "recreated exact-life H4 ACK").ConfigureAwait(false);
-        progress["NPC_B_H4_ACK"] = freshH4;
-        Npc beforeStaleNpc = null!; object? beforeStaleSource = null;
-        Vector3 beforeStalePosition = default, beforeStaleRotation = default; int beforeStaleHp = 0, beforeStaleMp = 0;
+            ExactLife(a.GetProperty("ObservationAck").GetProperty("Actor"), replacement.Life), retireStart, "B first exact-life H4 ACK").ConfigureAwait(false);
+        facts["NPC_B"] = replacement; facts["NPC_B_H4_ACK"] = firstH4;
         WorldMutationGate.Run(world, () => {
-            check(owner.TryGetNpc(replacement.ObjId, out beforeStaleNpc, out var life) && life == replacement.Life,
-                "stale-retire control starts from the confirmed recreated exact Unit/life");
-            beforeStaleSource = beforeStaleNpc.GameAggroFacts;
-            beforeStalePosition = beforeStaleNpc.Transform.World.Position; beforeStaleRotation = beforeStaleNpc.Transform.World.Rotation;
-            beforeStaleHp = beforeStaleNpc.Hp; beforeStaleMp = beforeStaleNpc.Mp;
+            check(owner.TryGetNpc(replacement.ObjId, out var npc, out var life) && life == replacement.Life,
+                "stale-A control starts from the actual B binding");
+            var position = npc.Transform.World.Position; var rotation = npc.Transform.World.Rotation; var hp = npc.Hp; var mp = npc.Mp; var source = npc.GameAggroFacts;
+            var rejected = false;
+            try { _ = owner.RetireNpcAsync(owner.Ticket, oldNpc, original.Life); }
+            catch (InvalidOperationException error) when (error.Message == "NPC retirement requires exact owner ticket/Unit/life") { rejected = true; }
+            var present = owner.TryGetNpc(replacement.ObjId, out var after, out var afterLife);
+            check(rejected && present && ReferenceEquals(after, npc) && afterLife == replacement.Life && ReferenceEquals(after.GameAggroFacts, source) &&
+                after.Transform.World.Position == position && after.Transform.World.Rotation == rotation && after.Hp == hp && after.Mp == mp && !after.GameActorLifeEnded &&
+                ReferenceEquals(connection.BackendSession, session) && !disconnect.IsCompleted && backend.Registry.PlayerSessionCount == 1,
+                "synchronous stale A retirement cannot mutate B or the surviving canonical session");
+            facts["B_before_continued_combat"] = new { replacement.ObjId, replacement.Life, replacement.ActorRef,
+                NPC = OriginalGuardData.Describe(after), Player = PlayerSnapshot(), same_object_id_observed = replacement.ObjId == original.ObjId,
+                stale_A_retire_rejected = rejected, comparison_and_rejection_share_one_World_gate = true };
         });
-        string? staleRejection = null;
-        try { await owner.RetireNpcAsync(owner.Ticket, retiredNpc, birth.Life).WaitAsync(ct).ConfigureAwait(false); }
-        catch (InvalidOperationException error) when (error.Message == "NPC retirement requires exact owner ticket/Unit/life") { staleRejection = error.Message; }
-        check(staleRejection != null, "old Unit/life retirement is rejected before it can affect the recreated binding");
-        object replacementState = null!;
-        WorldMutationGate.Run(world, () => {
-            check(owner.TryGetNpc(replacement.ObjId, out var npc, out var life) && life == replacement.Life &&
-                !ReferenceEquals(npc, retiredNpc) && ReferenceEquals(npc, beforeStaleNpc) && ReferenceEquals(npc.GameAggroFacts, beforeStaleSource) &&
-                npc.Transform.World.Position == beforeStalePosition && npc.Transform.World.Rotation == beforeStaleRotation &&
-                npc.Hp == beforeStaleHp && npc.Mp == beforeStaleMp && !npc.GameActorLifeEnded &&
-                ReferenceEquals(world.GetBaseUnit(replacement.ObjId), npc) &&
-                backend.Directory.TryGetLive(replacement.Life.Assignment.Endpoint, replacement.ObjId, out var live) &&
-                GoWorldDirectLifeHandle.From(live) == replacement.Life && owner.Summary is { Births: 1, Live: 1, Closed: false, Revoking: false } &&
-                backend.Registry.PlayerSessionCount == 0,
-                "stale retirement leaves the recreated exact Unit/source/life and productive owner intact");
-            replacementState = new { replacement.ObjId, replacement.Life, replacement.ActorRef, NPC = OriginalGuardData.Describe(npc),
-                same_object_id_observed = replacement.ObjId == birth.ObjId, distinct_Unit = !ReferenceEquals(npc, retiredNpc),
-                pose_HP_MP_and_source_unchanged_by_stale_retire = true, no_allocator_pose_or_HP_override = true };
-        });
-        progress["passed"] = true; progress["stale_NPC_A_retire_rejection"] = staleRejection;
-        progress["same_object_id_ABA_exercised"] = replacement.ObjId == birth.ObjId;
-        return new() { ["passed"] = true, ["repeat_guard"] = true, ["character_sessions"] = sessions,
-            ["encounter_watermarks"] = watermarks, ["completed_idle_events"] = idleReceipts, ["original_home_bits"] = originalHomeBits,
-            ["NPC_A"] = birth, ["NPC_A_RETIRE_ACK"] = retirement, ["NPC_B"] = replacementState, ["NPC_B_H4_ACK"] = freshH4,
-            ["stale_NPC_A_retire_rejection"] = staleRejection, ["same_object_id_ABA_exercised"] = replacement.ObjId == birth.ObjId,
-            ["no_same_ID_ABA_claim_if_allocator_chooses_other_ID"] = true, ["no_third_combat_encounter_on_B"] = true,
-            ["same_worker_pid"] = workerPid, ["same_World_id"] = worldId,
-            ["combat_journey"] = new { passed = true, encounters = sessions.Select(s => s["combat_journey"]).ToArray() },
-            ["manual_NPC_movement_HP_or_target"] = false, ["login_accepted"] = false };
+        return replacement;
     }
 
     // Two original canonical sessions share the existing Application/host/World.

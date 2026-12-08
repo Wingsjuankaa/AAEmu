@@ -17,9 +17,10 @@ static partial class Probe
     readonly record struct CanonicalCombatObservation(int Order, JsonElement Event, GoActorObservationValue State,
         ulong Revision, ulong Sequence, GoWorldThreatLife Life);
 
-    // Same application, host, Character and productive capture pump. This helper
-    // only sends original Player CS input and reads detached evidence; it never
-    // commands NPC movement, target selection, skills, HP or retirement.
+    // Same application, host, Character and productive capture pump. The default
+    // journey sends Player input and reads evidence. Its explicit active-handoff
+    // callback uses existing Owner/Host lifecycle APIs outside the World gate;
+    // neither path assigns NPC movement, targets, skills or HP manually.
     internal static async Task<Dictionary<string, object?>> RunCanonicalCombatJourneyAsync(string output,
         GoZoneBackendHost backend, WorldInstance world, GoZoneBackendHostBirth birth, Character player,
         GoWorldDirectLifeHandle playerLife, HostedWorkerView view, string routePath,
@@ -31,13 +32,16 @@ static partial class Probe
         var staticSha = cohort?.StaticSha256 ?? SceneStaticSha;
         var eventStart = cohort?.EventStart ?? 0;
         check(eventStart >= 0 && eventStart <= view.Events.Length, "encounter event watermark belongs to the existing bounded observer");
+        var startingBirth = birth;
         var npcWire = InputWireLife(birth.Life); var playerWire = InputWireLife(playerLife);
+        var didActiveHandoff = false; Dictionary<string, object?>? activeHandoff = null;
         var samples = new List<object>(); var inputs = new List<object>(); var phases = new HashSet<string>();
         var loggedOnBuff = new List<object>();
         var owner = backend.Owner; var ticket = owner.Ticket; var clock = Stopwatch.StartNew();
         Dictionary<string, object?> result = new() { ["passed"] = false, ["NPC_life"] = birth.Life,
-            ["Player_life"] = playerLife, ["event_start"] = eventStart, ["expected_encounter"] = cohort?.ExpectedEncounter,
-            ["World_samples"] = samples, ["Player_CS_input"] = inputs,
+            ["Player_life"] = playerLife, ["starting_NPC"] = startingBirth,
+            ["event_start"] = eventStart, ["expected_encounter"] = cohort?.ExpectedEncounter,
+            ["World_samples"] = samples, ["Player_CS_input"] = inputs, ["active_target_handoff"] = activeHandoff,
             ["LoggedOn_buff_observations"] = loggedOnBuff, ["static_source_sha256"] = staticSha,
             ["route_witness_sha256"] = routeSha };
         T Read<T>(Func<T> action)
@@ -78,7 +82,7 @@ static partial class Probe
                 check(owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life,
                     "World sample identifies the original NPC life");
                 return new { label, timestamp_ticks = Stopwatch.GetTimestamp(), timestamp_frequency = Stopwatch.Frequency, utc = DateTime.UtcNow,
-                    NPC = OriginalGuardData.Describe(npc), Player = playerPresent ? PlayerState(player) : null,
+                    NPC_life = birth.Life, NPC_actor_ref = birth.ActorRef, NPC = OriginalGuardData.Describe(npc), Player = playerPresent ? PlayerState(player) : null,
                     target_id = npc.CurrentAggroTarget?.ObjId ?? 0,
                     aggro = npc.AggroTable.Select(x => new { id = x.Key, owner_id = x.Value.Owner.ObjId,
                         components = x.Value.GetComponents() }).ToArray(), source = npc.GameAggroFacts?.Summary,
@@ -212,7 +216,59 @@ static partial class Probe
             check(Vector2.Distance(new(player.Transform.World.Position.X, player.Transform.World.Position.Y), witness.OriginalGoal) <= .1f,
                 "persisted SQL-rounded Character starts within0.1m of the original route goal");
             return true; });
+        if (cohort?.AfterActiveTarget is { } activeTargetHook)
+        {
+            await Wait(() => Acks().Any(a => a.Ack.GetProperty("Kind").GetUInt16() == 3 &&
+                a.Ack.GetProperty("Status").GetUInt16() == 1 && a.Ack.GetProperty("Effects").GetUInt16() == 4) &&
+                Read(() => {
+                    ExactPair(); owner.TryGetNpc(birth.ObjId, out var npc, out _);
+                    return player.Hp > 0 && ReferenceEquals(npc.CurrentTarget, player) && ReferenceEquals(npc.CurrentAggroTarget, player) &&
+                        npc.IsInBattle && npc.AggroTable.TryGetValue(player.ObjId, out var row) && ReferenceEquals(row.Owner, player) &&
+                        row.GetComponents().Direct > 0 && player.IsInAggroListOf.TryGetValue(npc.ObjId, out var reverse) && ReferenceEquals(reverse, npc);
+                }), "real-active-A-target-before-lifecycle").ConfigureAwait(false);
+            var targetAck = Acks().First(a => a.Ack.GetProperty("Kind").GetUInt16() == 3 &&
+                a.Ack.GetProperty("Status").GetUInt16() == 1 && a.Ack.GetProperty("Effects").GetUInt16() == 4);
+            var npcTargetBaseline = Observations().First(o => o.Life == npcWire && o.Revision == targetAck.Ack.GetProperty("BaselineRevision").GetUInt64());
+            var npcTargetDigest = GoSceneActionProtocolWire.ActorBaselineDigest(ticket.ActorAssignment.Epoch, ticket.ActorAssignment.Endpoint,
+                npcWire, npcTargetBaseline.Revision, npcTargetBaseline.State);
+            var playerTargetBaseline = Observations().First(o => o.Life == playerWire && o.Order < targetAck.Order &&
+                CombatJsonDigest(targetAck.Ack.GetProperty("BaselineDigest")) == GoSceneActionProtocolWire.PairBaselineDigest(npcTargetDigest,
+                    GoSceneActionProtocolWire.ActorBaselineDigest(ticket.ActorAssignment.Epoch, ticket.ActorAssignment.Endpoint, playerWire, o.Revision, o.State)));
+            Read(() => { ExactPair(); owner.TryGetNpc(birth.ObjId, out var npc, out _);
+                check(NoBasic() && player.Hp > 0 && Vector3.Distance(npc.Transform.World.Position, player.Transform.World.Position) > 4,
+                    "active retirement boundary precedes Basic and uses the actual live World range, without retaining a delayed skill body"); return true; });
+            Capture("A-active-target-before-retirement"); CaptureLoggedOn("A-active-retirement-entry");
+            var previous = birth; var previousEncounter = cohort.ExpectedEncounter;
+            var replacementStart = Events().Length;
+            var next = await activeTargetHook(player, playerLife).ConfigureAwait(false);
+            check(next.Life != previous.Life && next.Life.Assignment == playerLife.Assignment,
+                "active-target handoff preserves the Player assignment and produces a distinct NPC full life");
+            activeHandoff = new() { ["NPC_A"] = previous, ["encounter_A"] = previousEncounter, ["SetTarget_A_ACK"] = targetAck.Event,
+                ["NPC_A_pair_baseline"] = npcTargetBaseline.Event, ["Player_pair_baseline"] = playerTargetBaseline.Event,
+                ["NPC_B"] = next, ["same_Player_life"] = playerLife, ["replacement_event_start"] = replacementStart,
+                ["no_manual_NPC_target_HP_pose_or_delayed_Basic"] = true };
+            result["active_target_handoff"] = activeHandoff;
+            birth = next; npcWire = InputWireLife(next.Life); eventStart = replacementStart;
+            result["NPC_life"] = next.Life; result["final_NPC"] = next;
+            cohort = cohort with { EventStart = replacementStart, ExpectedEncounter = 1, AfterActiveTarget = null };
+            didActiveHandoff = true;
+            await Wait(() => Observations().Any(o => o.Life == npcWire), "fresh-B-H4-after-active-recreation").ConfigureAwait(false);
+            await Wait(() => Acks().Any(a => a.Ack.GetProperty("Kind").GetUInt16() == 3 &&
+                a.Ack.GetProperty("Status").GetUInt16() == 1 && a.Ack.GetProperty("Effects").GetUInt16() == 4) &&
+                Read(() => {
+                    ExactPair(); owner.TryGetNpc(birth.ObjId, out var npc, out _);
+                    return player.Hp > 0 && ReferenceEquals(npc.CurrentTarget, player) && ReferenceEquals(npc.CurrentAggroTarget, player) &&
+                        npc.IsInBattle && npc.AggroTable.TryGetValue(player.ObjId, out var row) && ReferenceEquals(row.Owner, player) &&
+                        row.GetComponents().Direct > 0 && player.IsInAggroListOf.TryGetValue(npc.ObjId, out var reverse) && ReferenceEquals(reverse, npc);
+                }), "fresh-B-targets-the-same-canonical-Player").ConfigureAwait(false);
+            activeHandoff["SetTarget_B_ACK"] = Acks().First(a => a.Ack.GetProperty("Kind").GetUInt16() == 3 &&
+                a.Ack.GetProperty("Status").GetUInt16() == 1 && a.Ack.GetProperty("Effects").GetUInt16() == 4).Event;
+            activeHandoff["B_actual_target_and_Player_reverse_confirmed"] = true;
+            activeHandoff["B_initial_encounter_zero_is_source_initialization_not_a_required_emitted_phase"] = true;
+            Capture("B-active-target-same-canonical-Player");
+        }
         var initialNpcObservation = Observations().First(o => o.Life == npcWire);
+        if (activeHandoff != null) activeHandoff["NPC_B_home_first_H4"] = initialNpcObservation.Event;
         var home = new Vector3(initialNpcObservation.State.WorldPosition.X, initialNpcObservation.State.WorldPosition.Y,
             initialNpcObservation.State.WorldPosition.Z);
         Capture("canonical-combat-admitted");
@@ -310,12 +366,13 @@ static partial class Probe
         await Wait(() => Read(() => player.Hp <= 0), "original-Basic-lethal-HP").ConfigureAwait(false);
         await Wait(() => Phase("damage_observed").ValueKind == JsonValueKind.Object, "damage_observed").ConfigureAwait(false);
         var diagnosticSkill = Read(() => owner.LastSceneSkill);
-        if (cohort == null)
+        if (cohort == null || didActiveHandoff)
             Read(() => { ExactPair(); check(diagnosticSkill.Available && diagnosticSkill.Caster == npcWire && diagnosticSkill.Target == playerWire &&
-                diagnosticSkill.Outcome.UseAccepted && diagnosticSkill.Outcome.BodyEntered && diagnosticSkill.Outcome.Error.Length == 0 && player.Hp <= 0,
+                diagnosticSkill.Outcome.UseAccepted && diagnosticSkill.Outcome.BodyEntered && diagnosticSkill.Outcome.Error.Length == 0 &&
+                (!didActiveHandoff || !diagnosticSkill.Outcome.Cancelled) && player.Hp <= 0,
                 "LastSceneSkill records the exact original accepted/application-entered Basic and actual lethal World HP"); return true; });
         var skillAck = Acks().First(a => a.Ack.GetProperty("Kind").GetUInt16() == 5 && a.Ack.GetProperty("Status").GetUInt16() == 1 &&
-            (cohort != null || a.Ack.GetProperty("Sequence").GetUInt64() == diagnosticSkill.Sequence));
+            (cohort != null && !didActiveHandoff || a.Ack.GetProperty("Sequence").GetUInt64() == diagnosticSkill.Sequence));
         check(skillAck.Ack.GetProperty("Effects").GetUInt16() == 16, "the exact caster's accepted Basic ACK carries SkillAccepted, independently of the owner's last-skill diagnostic");
         var npcBaseline = Observations().First(o => o.Life == npcWire && o.Revision == skillAck.Ack.GetProperty("BaselineRevision").GetUInt64());
         var npcDigest = GoSceneActionProtocolWire.ActorBaselineDigest(ticket.ActorAssignment.Epoch, ticket.ActorAssignment.Endpoint,
@@ -355,11 +412,13 @@ static partial class Probe
             ["changed_Player_H4_ACK"] = cohort?.PlayerInput == false ? null : changed.Event,
             ["initial_Player_H4_ACK_without_input_stimulus"] = cohort?.PlayerInput == false ? changed.Event : null,
             ["first_fresh_NPC_Move_ACK"] = freshMove.Event.ValueKind == JsonValueKind.Object ? freshMove.Event : null,
-            ["last_scene_skill"] = cohort == null ? (object)diagnosticSkill : null, ["owner_last_scene_skill_diagnostic_only"] = diagnosticSkill,
+            ["last_scene_skill"] = cohort == null || didActiveHandoff ? (object)diagnosticSkill : null, ["owner_last_scene_skill_diagnostic_only"] = diagnosticSkill,
             ["Player_input_stimulus"] = cohort?.PlayerInput ?? true, ["Basic_ACK"] = skillAck.Event,
             ["Basic_NPC_H4"] = npcBaseline.Event, ["Basic_target_H4"] = targetBaseline.Event,
             ["LoggedOn_buff_observations"] = loggedOnBuff,
             ["Player_RETIRE_ACK"] = retired, ["returned"] = returned, ["phases"] = phases.ToArray(),
+            ["active_target_handoff"] = activeHandoff, ["starting_NPC"] = startingBirth, ["final_NPC"] = birth,
+            ["starting_NPC_A"] = didActiveHandoff ? (object)startingBirth : null, ["final_NPC_B"] = didActiveHandoff ? (object)birth : null,
             ["actual_Program_callbacks_unchanged"] = true, ["manual_NPC_movement_skill_or_HP"] = false,
             ["typed_event_order_not_raw_TCP_global_order"] = true, ["replan_source_inferred_not_distinct_route"] = cohort?.PlayerInput != false,
             ["full_EOF_capture_claimed"] = false, ["login_accepted"] = false, ["native_AI_or_global_collision_parity"] = false };

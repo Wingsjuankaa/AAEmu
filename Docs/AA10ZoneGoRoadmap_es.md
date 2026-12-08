@@ -394,3 +394,12 @@ historial terminal. Evidencia y alcance en [PROGRESS](ZoneGo/PROGRESS.md#increme
 y [contrato de acciones](ZoneGo/go-zone-actions-contract.v1.md).
 Siguiente bloqueo: retirada con target Scene activo, en el mismo recorrido.
 La migración completa, operación y ahorro funcional siguen pendientes.
+
+## Incremento88: continuidad tras retirada activa (2026-12-08)
+
+Aceptado A1 completo → A2 con target activo y retiro exacto → B1 contra el mismo
+Player vivo, con nueva vida y rechazo del retiro antiguo. No cambió el código
+productivo. Véanse [evidencia y límites](ZoneGo/PROGRESS.md#incremento88-retirada-con-target-activo-y-continuidad-del-jugador-2026-12-08).
+Siguiente: cerrar el consumer nativo de muerte/cadáver/reposición y conectarlo al
+Owner y scheduler existentes. La migración completa y su puerta de coste siguen
+abiertas; no se extrapola esta escena al mundo abierto completo.

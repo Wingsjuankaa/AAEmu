@@ -24,7 +24,7 @@
         "run": "world-capture-schedule-probe/run-20261207T221535834018Z",
         "behavior": "Original NPC detect/chase through configured real static source, original World Basic2, observed HP1000 to0, exact Player replica retirement, return within2m and cleanup.",
         "limits": "Configured original static source only; no complete native AI/global physics, production relays, death loot/quest gates or equivalent functional RAM acceptance.",
-        "next_essential_risk": "Extend the existing application lifecycle journey at an active target boundary; assert exact life retirement drains existing work/references, preserves canonical Player, and fresh replacement starts independent state, reusing existing geometry and probes. No new harness or arbitrary delayed skill.",
+        "next_essential_risk": "Close and connect actual Game NPC death/corpse/population release to the existing exact-life Owner and native-qualified respawn scheduler for the same8172/9075. Resolve original delay origin/corpse ownership from indexed consumers before implementation; no CSharp default15s or invented +10afterRETIRE.",
         "routing_increment70": {
           "run": "world-capture-schedule-probe/run-20261207T230839348756Z",
           "SDK_checks": 404,
@@ -317,6 +317,32 @@
             "blocker": "87 deliberately exercises hot Move admission in H5; App repeat retires only after two completed encounters and empty/idle state. No active SceneTarget/delayed Basic race accepted.",
             "next_action": "Extend the existing application lifecycle journey at an active target boundary; assert exact life retirement drains existing work/references, preserves canonical Player, and fresh replacement starts independent state, reusing existing geometry and probes. No new harness or arbitrary delayed skill."
           }
+        },
+        "active_target_retirement_increment88": {
+          "accepted": true,
+          "run": "run-20261208T185414401262Z",
+          "author": "artifacts/zonego/world-capture-schedule-probe/validation-main0-active-target-retirement-author.json",
+          "author_SHA256": "f7fb67641cb0b8e2d84d9fbac580bca3a46c6485a59c297699e192bb2398a50f",
+          "behavior": "A encounter1 completes. Canonical session2 observes A encounter2 SetTarget+World aggro/reverse/battle, then exact retirement cleans A while same Player270/token3 remains alive/admitted/indexed with lease and SQL logout timestamp unchanged. Original factory reuses NPC268 with token/generation4, staleA retirement rejected, B acquires same Player and original World Basic damage/EOF/return completes. No manualNPC target/HP/pose or artificial delay.",
+          "productive_code_changed": false,
+          "actual_World_Move_segments_by_life": [
+            312,
+            313
+          ],
+          "Player_life_preserved": true,
+          "same_ID_ABA_exercised": true,
+          "reused_Go_tests": 261,
+          "reused_Go_inputs": 354,
+          "functional_RAM_saving_measured": false,
+          "full_goal_complete": false,
+          "next_dependency": {
+            "reuse": "Docs/ZoneGo/spawn-schedule-core.v1.md and spawner-time-predicates.v1.md; current9075rules and existingGo internal/spawn queue/controller",
+            "observed_gap": "Game Npc.DoDie mirror corpse scheduling reaches published SpawnManager ID-only relay/fallbackDelete, not H6 exactlife Owner; actor clock population consumer remains historical worker path",
+            "before_implementation": "Close original AA10 release/corpse/spawn-delay consumer: delay numeric10s known for9075, but do not assert origin afterdeath vs corpse removal vs exactRETIRE until source confirmed. Native queue releaseVA39344AA0/HandleGroupMemberRemoved paths already indexed; no newclock/harness",
+            "preserve": "actualGame death/credit/loot/corpse semantics, no enabling CSharpSpawner parallel authority/default15s, no editingforeignSpawnManagerWIP, no artificialHP/death/delay",
+            "acceptance": "Legitimate original Game death drives exactlife cleanup and subsequent native-qualified scheduled birth; no premature/repeatedbirth, fullLife ABA andcanonicalPlayer/SQL intact; evidence mustmatch actualcorpse/deadline scope"
+          },
+          "next_action": "Close and connect actual Game NPC death/corpse/population release to the existing exact-life Owner and native-qualified respawn scheduler for the same8172/9075. Resolve original delay origin/corpse ownership from indexed consumers before implementation; no CSharp default15s or invented +10afterRETIRE."
         }
       }
     },
@@ -773,7 +799,7 @@
   "updated": "2026-12-08",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 87,
+    "accepted_increment": 88,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -1748,6 +1774,32 @@
         "blocker": "87 deliberately exercises hot Move admission in H5; App repeat retires only after two completed encounters and empty/idle state. No active SceneTarget/delayed Basic race accepted.",
         "next_action": "Extend the existing application lifecycle journey at an active target boundary; assert exact life retirement drains existing work/references, preserves canonical Player, and fresh replacement starts independent state, reusing existing geometry and probes. No new harness or arbitrary delayed skill."
       }
+    },
+    "active_target_retirement_increment88": {
+      "accepted": true,
+      "run": "run-20261208T185414401262Z",
+      "author": "artifacts/zonego/world-capture-schedule-probe/validation-main0-active-target-retirement-author.json",
+      "author_SHA256": "f7fb67641cb0b8e2d84d9fbac580bca3a46c6485a59c297699e192bb2398a50f",
+      "behavior": "A encounter1 completes. Canonical session2 observes A encounter2 SetTarget+World aggro/reverse/battle, then exact retirement cleans A while same Player270/token3 remains alive/admitted/indexed with lease and SQL logout timestamp unchanged. Original factory reuses NPC268 with token/generation4, staleA retirement rejected, B acquires same Player and original World Basic damage/EOF/return completes. No manualNPC target/HP/pose or artificial delay.",
+      "productive_code_changed": false,
+      "actual_World_Move_segments_by_life": [
+        312,
+        313
+      ],
+      "Player_life_preserved": true,
+      "same_ID_ABA_exercised": true,
+      "reused_Go_tests": 261,
+      "reused_Go_inputs": 354,
+      "functional_RAM_saving_measured": false,
+      "full_goal_complete": false,
+      "next_dependency": {
+        "reuse": "Docs/ZoneGo/spawn-schedule-core.v1.md and spawner-time-predicates.v1.md; current9075rules and existingGo internal/spawn queue/controller",
+        "observed_gap": "Game Npc.DoDie mirror corpse scheduling reaches published SpawnManager ID-only relay/fallbackDelete, not H6 exactlife Owner; actor clock population consumer remains historical worker path",
+        "before_implementation": "Close original AA10 release/corpse/spawn-delay consumer: delay numeric10s known for9075, but do not assert origin afterdeath vs corpse removal vs exactRETIRE until source confirmed. Native queue releaseVA39344AA0/HandleGroupMemberRemoved paths already indexed; no newclock/harness",
+        "preserve": "actualGame death/credit/loot/corpse semantics, no enabling CSharpSpawner parallel authority/default15s, no editingforeignSpawnManagerWIP, no artificialHP/death/delay",
+        "acceptance": "Legitimate original Game death drives exactlife cleanup and subsequent native-qualified scheduled birth; no premature/repeatedbirth, fullLife ABA andcanonicalPlayer/SQL intact; evidence mustmatch actualcorpse/deadline scope"
+      },
+      "next_action": "Close and connect actual Game NPC death/corpse/population release to the existing exact-life Owner and native-qualified respawn scheduler for the same8172/9075. Resolve original delay origin/corpse ownership from indexed consumers before implementation; no CSharp default15s or invented +10afterRETIRE."
     }
   }
 }

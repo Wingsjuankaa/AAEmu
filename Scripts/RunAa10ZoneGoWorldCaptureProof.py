@@ -1342,9 +1342,13 @@ cat /out/application-bootstrap/run.log
                 if args.multi_guard:
                     proof['scope'] = 'Actual application, one Main0/owner179, two distinct original guard8172 slots and two canonical preauthenticated Characters; per-life chase/Basic/damage, independent EOF/return and shared navigation resources. No login/global physics/scale or memory saving claim.'
                 if args.repeat_guard:
-                    proof['scope'] = 'Actual application, one Main0/owner/NPC life, two sequential canonical preauthenticated Characters and original obstacle/Basic/damage/EOF/return encounters; then exact-life NPC retirement/recreation and stale-retire isolation. Same-ID ABA only if observed from the original allocator. No login/global physics/RAM claim.'
+                    proof['scope'] = 'Actual application, one Main0/owner, two sequential canonical preauthenticated Characters: first NPC A encounter completes; second Character remains alive/admitted across active-target retirement A and recreation B, then B reacquires the same Player and completes original World Basic/damage/EOF/return. Same-ID ABA only if observed from the original allocator. No deferred Basic, login/global physics/scale/RAM claim.'
                     proof['same_object_id_ABA_exercised'] = canonical.get('same_object_id_ABA_exercised')
                     proof['recreated_NPC_H4_ACK'] = canonical.get('NPC_B_H4_ACK')
+                    active_retirement = canonical.get('active_NPC_retirement') or ((app or {}).get('repeated_guard_lifecycle_progress') or {}).get('active_NPC_retirement') or {}
+                    proof['active_NPC_retirement'] = active_retirement
+                    proof['active_scene_retirement_accepted'] = bool(active_retirement.get('passed'))
+                    proof['passed'] = proof['passed'] and proof['active_scene_retirement_accepted']
                 proof['canonical_combat_journey'] = canonical.get('combat_journey')
                 proof['canonical_combat_journey_executed'] = bool(canonical.get('combat_journey'))
                 proof['canonical_CharacterSelect_leave80_reexecuted'] = False

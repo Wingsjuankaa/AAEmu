@@ -40,6 +40,7 @@ static class CanonicalCharacterSession
         // Repeated encounters keep one NPC life but require fresh action phases.
         internal int EventStart { get; init; }
         internal ulong ExpectedEncounter { get; init; }
+        internal Func<Character, GoWorldDirectLifeHandle, Task<GoZoneBackendHostBirth>>? AfterActiveTarget { get; init; }
     }
 
     internal static async Task<Dictionary<string, object?>> RunAsync(string output, Server server, GoZoneBackendHost backend,

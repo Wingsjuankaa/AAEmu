@@ -3200,3 +3200,42 @@ retirar y recrear durante un target Scene activo, reutilizando este mismo
 recorrido; no se acredita una carrera con Basic diferido, respawn automático,
 Login/RSA, física global, operación larga o escala. El objetivo global y los20
 estados del backlog siguen abiertos; no se operan Zones de jugadores.
+
+## Incremento88: retirada con target activo y continuidad del jugador (2026-12-08)
+
+El App real `run-20261208T185414401262Z` pasa el recorrido ampliado sin cambios
+productivos: A completa su primer encuentro; en la segunda sesión se observa
+SetTarget Applied y target/aggro/reverse/battle World contra el Character exacto.
+Se retira A antes de Basic, con las APIs Owner/Host existentes. El Character270,
+vida3, sigue vivo, indexado, conectado y con su lease; su timestamp SQL de logout
+no cambia. A termina sin targets, aggro, fuente adjunta ni referencia inversa.
+
+La fábrica reutiliza NPC268 con token/generación4, frente a1 de A. El retiro
+obsoleto de A se rechaza en el mismo gate que compara B, sin alterar B ni al
+jugador. B adquiere ese mismo Player, confirma sus baselines, aplica Basic real
+con Caster B/Target Player y resultado no cancelado, y completa EOF/retorno≤2m.
+No aparecen fases Scene de A después del RETIRE. El alcance es A1 completo,
+A2 interrumpido y B1 completo; los dos encuentros completos sobre A se conservan
+como evidencia86/87, no se vuelven a atribuir a este pase.
+
+El verificador existente audita312+313tramos ACK World desde el primer H4 de cada
+vida, sin unir A y B por compartir ID. Los625tramos pasan el conjunto estático
+configurado. B tuvo idle0 observable en este pase; no se exige ni fuerza esa fase
+antes de adquirir un Player que ya existe. Captura2020/2020 unida, cero timeouts
+y cierres Main/worker0. Game y World son byte idénticos al App87; se reutilizan
+Go261+vet/354entradas y el H5 anterior, sin afirmar identidad del DLL H5 con App.
+
+El primer intento sólo falló al compilar el Tool por un acceso interno; se
+corrigió usando el registro público, sin añadir API al servidor. El pase final
+tiene cero errores y158warnings previos. A y su fuente se retienen adrede para
+el control stale: esto no prueba liberación por GC ni ahorro funcional de RAM.
+Basic2 sigue inline; no se simula ni acredita cancelación de una skill diferida.
+
+Autor: `artifacts/zonego/world-capture-schedule-probe/validation-main0-active-target-retirement-author.json`
+(SHA256 `f7fb67641cb0b8e2d84d9fbac580bca3a46c6485a59c297699e192bb2398a50f`).
+Siguiente dependencia: muerte/cadáver/reposición real del8172/9075. La ruta mirror
+Game actual aún llega a retirada legacy por ID; falta conectarla al Owner exacto
+y scheduler existentes. El dato10s del9075 no cierra por sí solo el origen del
+deadline: se confirmará el consumer nativo antes de usarlo, sin copiar el default
+C#15s ni asumir10s tras RETIRE. No se abre otro harness. El objetivo global,
+sus20tareas, operación, mecánicas completas y coste funcional siguen pendientes.

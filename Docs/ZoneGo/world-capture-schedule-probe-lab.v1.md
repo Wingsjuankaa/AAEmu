@@ -1640,3 +1640,20 @@ separados; CPU mediana Go0,840% y host7,746% de un núcleo. Es un único recorri
 más largo con instrumentación, no pendiente por NPC, mejora sobre85, memoria
 Native equivalente ni proyección para todas las Zones. No hay copias completas
 de checkout/cliente/DB; contexto/assemblies de build siguen en RAM.
+
+## Incremento88: consumidor activo en el mismo repeat-guard
+
+Desde este incremento `--repeat-guard` conserva dos cuentas/sesiones canónicas:
+A1 termina normalmente; el segundo Player atraviesa A2 activo → retirada exacta
+de A → recreación B → B1/Basic/EOF/retorno. Se reutiliza la prueba86/87 de dos
+encuentros completos de A. No hay otro modo, cuenta, reloj ni harness. La propiedad
+opcional de Cohort sólo permite al App esperar sus APIs de lifecycle fuera del
+gate; por defecto es null y no cambia los demás recorridos.
+
+El runner exige `active_NPC_retirement.passed`, además de los anteriores tails,
+persistencia y cierre. El pase `run-20261208T185414401262Z` compila con Game/World
+idénticos al App87 y termina0; el primer intento de compilación queda rechazado.
+El query existente inicia una cadena por fullLife/H4:312tramos de A y313de B,
+sin segmento artificial que una ambas vidas por ID. La retención de A por el
+Tool para rechazar su retiro obsoleto no constituye un test de GC o RAM.
+Detalles y autor en [PROGRESS](PROGRESS.md#incremento88-retirada-con-target-activo-y-continuidad-del-jugador-2026-12-08).

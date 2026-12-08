@@ -639,3 +639,14 @@ para el orden TCP/Session que permite clasificar antes de Forget sin historial
 terminal. El control H5 conserva el otro NPC y une retiro/reuso/Remove; el App
 de dos encuentros pasa. Sigue pendiente retirada con target Scene activo o
 Basic realmente diferido; no se amplía el alcance de simulación aceptado.
+
+## Incremento88: target activo al retirar la vida
+
+El App real demuestra retirada de A con target/aggro/battle World confirmados,
+limpieza de sus referencias y continuidad del Character/vida/lease/SQL. B nace
+por la fábrica original con nueva vida, adquiere ese mismo Player y completa
+Basic/EOF/retorno. El handoff del Tool cambia fullLife, watermark y home al primer
+H4 de B; no reasigna pose, HP ni target del NPC. Los ACK antiguos siguen ligados
+a su request congelado y no reviven la FSM de A. A y B se auditan por separado.
+La retirada explícita de una vida activa no acredita muerte, cadáver, loot ni
+respawn automático; ese enlace con el scheduler permanece como siguiente trabajo.
