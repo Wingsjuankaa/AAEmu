@@ -284,7 +284,8 @@ static class OriginalGuardData
 
     // contentRoot/Data/compact.sqlite3 is the bounded derived original closure;
     // extractedRoot contains pinned extracted World XML/terrain and combat-sync data.
-    internal static Provision Initialize(string contentRoot, string extractedRoot, bool serializeMutations = false)
+    internal static Provision Initialize(string contentRoot, string extractedRoot, bool serializeMutations = false,
+        bool mainWorldFactory = false)
     {
         var db = Path.Combine(contentRoot, "Data", "compact.sqlite3");
         if (!File.Exists(db) || new FileInfo(db).Length > 16 * 1024 * 1024 || Hash(db) != CompactSHA)
@@ -303,7 +304,7 @@ static class OriginalGuardData
         // A fresh process/manager set: do NOT call the older fixture initializer
         // which installs synthetic MaxHealth=1000 and another template/zone.
         var ticks = Singleton(new TickManager()); // Original object, never Initialize/Start.
-        var worlds = Singleton(new WorldManager(ticks, null!, null!, null!, null!));
+        var worlds = Singleton(new WorldManager(ticks, mainWorldFactory ? WorldIdManager.Instance : null!, null!, null!, null!));
         var tasks = Singleton(new TaskManager(ticks)); // Never Start a service.
         Singleton(new TimeManager());
         var localization = Singleton(new LocalizationManager());
@@ -359,29 +360,90 @@ static class OriginalGuardData
             npcData.GetNpSkills(TemplateId).All(s => s.SkillId != 40917))
             throw new InvalidOperationException("original NPC8172 equipment/passive/kit closure incomplete");
 
-        var xml = new XmlDocument { XmlResolver = null };
-        using (var reader = XmlReader.Create(worldXmlPath, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null })) xml.Load(reader);
-        // Id0 is main_world's original WorldNames index, NOT a renamed fixture.
-        var worldTemplate = new WorldTemplate { Id = 0 };
-        worldTemplate.XmlWorld.ReadNode(xml.SelectSingleNode("/World")!, worldTemplate);
-        if (worldTemplate.Name != "main_world" || worldTemplate.CellX != 35 || worldTemplate.CellY != 38 ||
-            !worldTemplate.XmlWorldZones.TryGetValue(ZoneId, out var zone) || zone.OriginX != 14 || zone.OriginY != 13)
-            throw new InvalidOperationException("original XML179 mapping mismatch");
-        worldTemplate.GeoData = new GeoDataManager(worldTemplate);
-        Field(typeof(WorldManager), worlds, "WorldNames", new List<string> { worldTemplate.Name });
-        worlds.WorldTemplates = new() { [worldTemplate.Name] = worldTemplate };
-        Field(typeof(WorldManager), worlds, "WorldTemplatesById", new Dictionary<uint, WorldTemplate> { [0] = worldTemplate });
-        Field(typeof(WorldManager), worlds, "_worldIdByZoneKey", worldTemplate.ZoneKeys.ToDictionary(k => k, _ => 0u));
-        Field(typeof(WorldManager), worlds, "_zoneKeysByWorldId", new Dictionary<uint, List<uint>> { [0] = worldTemplate.ZoneKeys });
-        Field(typeof(WorldManager), null, "DefaultWorldTemplateId", 0u);
-        WorldManager.DefaultInstanceId = 7;
-        WorldInstance Make(uint id) => new(worldTemplate, 0, true, id, serializeMutations) {
-            Regions = new Region[worldTemplate.ZoneKeyByRegions.GetLength(0), worldTemplate.ZoneKeyByRegions.GetLength(1)] };
-        var first = Make(7); var second = Make(8);
-        var copies = (ConcurrentDictionary<uint, WorldInstance>)typeof(WorldManager)
-            .GetField("_worlds", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(worlds)!;
-        if (!copies.TryAdd(7, first) || !copies.TryAdd(8, second)) throw new InvalidOperationException("duplicate fixture World instances");
+        WorldTemplate worldTemplate;
+        WorldInstance first, second;
+        if (mainWorldFactory)
+        {
+            if (!serializeMutations || worlds.GetWorlds().Length != 0 || !WorldIdManager.Instance.Initialize())
+                throw new InvalidOperationException("Main0 factory scene requires cold construction and mutation serialization");
+            var config = AAEmu.Game.Models.AppConfiguration.Instance;
+            config.World.PreLoadTerrain = false; config.World.PreLoadNavmesh = false;
+            config.World.SpawnDoodads = false;
+            AAEmu.Commons.Utils.DB.MySQL.SetConfiguration(new AAEmu.Commons.Models.MySqlConnectionSettings {
+                Host = "127.0.0.1", Port = 3306, User = "root", Password = "", Database = "zonego_factory",
+                SslMode = MySql.Data.MySqlClient.MySqlSslMode.Disabled });
+            // Actual housing loader and tasks, over the empty isolated schemas.
+            // Available dependencies are the same original managers as the NPC;
+            // unused house/account branches remain explicitly unprovisioned.
+            Singleton(new HousingManager(ids, factions, localization, worlds, tasks, skills,
+                null!, null!, items, null!, null!, zones, null!, null!, null!, null!, null!));
+            using (var connection = AAEmu.Commons.Utils.DB.MySQL.CreateConnection())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "SELECT (SELECT COUNT(*) FROM housings), (SELECT COUNT(*) FROM housing_ucc_slots), " +
+                    "@@GLOBAL.general_log, @@GLOBAL.log_output, @@port";
+                using var reader = command.ExecuteReader();
+                if (!reader.Read() || reader.GetInt64(0) != 0 || reader.GetInt64(1) != 0 ||
+                    !reader.GetBoolean(2) || reader.GetString(3) != "TABLE" || reader.GetUInt32(4) != 3306)
+                    throw new InvalidOperationException("Main0 scene requires the empty isolated housing tables and final-server SQL witness");
+            }
+            WorldManager.DefaultInstanceId = 0;
+            try
+            {
+                worlds.Load();
+                worldTemplate = worlds.GetWorldTemplateByName("main_world")
+                    ?? throw new InvalidOperationException("original main_world template absent after Load");
+                first = worlds.CreateWorldInstance(worldTemplate, 0, true, 0, null!, true);
+                if (first.Id != 0 || first.MutationGate == null || !ReferenceEquals(worlds.GetWorld(0), first) ||
+                    worlds.GetWorlds().Length != 1 || first.Regions.GetLength(0) != 560 || first.Regions.GetLength(1) != 608)
+                    throw new InvalidOperationException("actual Main0 factory instance and population initialization required");
+            }
+            catch (Exception primary)
+            {
+                // Factory may publish before a later initialization failure.
+                // Stop its actual managers before propagating that failure.
+                var cleanup = new List<Exception>();
+                foreach (var published in worlds.GetWorlds())
+                    try { published.Dispose(); } catch (Exception error) { cleanup.Add(error); }
+                try { tasks.StopAsync(CancellationToken.None).GetAwaiter().GetResult(); }
+                catch (Exception error) { cleanup.Add(error); }
+                ticks.Stop();
+                if (cleanup.Count > 0) throw new AggregateException("Main0 factory primary and cleanup failures", new[] { primary }.Concat(cleanup));
+                throw;
+            }
+            // Compatibility with the historical Context record only. Scene's
+            // authoritative AllWorlds is [first], never [first, first].
+            second = null!;
+        }
+        else
+        {
+            var xml = new XmlDocument { XmlResolver = null };
+            using (var reader = XmlReader.Create(worldXmlPath, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null })) xml.Load(reader);
+            // Id0 is main_world's original WorldNames index, NOT a renamed fixture.
+            worldTemplate = new WorldTemplate { Id = 0 };
+            worldTemplate.XmlWorld.ReadNode(xml.SelectSingleNode("/World")!, worldTemplate);
+            if (worldTemplate.Name != "main_world" || worldTemplate.CellX != 35 || worldTemplate.CellY != 38 ||
+                !worldTemplate.XmlWorldZones.TryGetValue(ZoneId, out var zone) || zone.OriginX != 14 || zone.OriginY != 13)
+                throw new InvalidOperationException("original XML179 mapping mismatch");
+            worldTemplate.GeoData = new GeoDataManager(worldTemplate);
+            Field(typeof(WorldManager), worlds, "WorldNames", new List<string> { worldTemplate.Name });
+            worlds.WorldTemplates = new() { [worldTemplate.Name] = worldTemplate };
+            Field(typeof(WorldManager), worlds, "WorldTemplatesById", new Dictionary<uint, WorldTemplate> { [0] = worldTemplate });
+            Field(typeof(WorldManager), worlds, "_worldIdByZoneKey", worldTemplate.ZoneKeys.ToDictionary(k => k, _ => 0u));
+            Field(typeof(WorldManager), worlds, "_zoneKeysByWorldId", new Dictionary<uint, List<uint>> { [0] = worldTemplate.ZoneKeys });
+            Field(typeof(WorldManager), null, "DefaultWorldTemplateId", 0u);
+            WorldManager.DefaultInstanceId = 7;
+            WorldInstance Make(uint id) => new(worldTemplate, 0, true, id, serializeMutations) {
+                Regions = new Region[worldTemplate.ZoneKeyByRegions.GetLength(0), worldTemplate.ZoneKeyByRegions.GetLength(1)] };
+            first = Make(7); second = Make(8);
+            var copies = (ConcurrentDictionary<uint, WorldInstance>)typeof(WorldManager)
+                .GetField("_worlds", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(worlds)!;
+            if (!copies.TryAdd(7, first) || !copies.TryAdd(8, second)) throw new InvalidOperationException("duplicate fixture World instances");
+        }
         worlds.MainWorld = first;
+        if (worldTemplate.Id != 0 || worldTemplate.Name != "main_world" || worldTemplate.CellX != 35 || worldTemplate.CellY != 38 ||
+            !worldTemplate.XmlWorldZones.TryGetValue(ZoneId, out var actualZone) || actualZone.OriginX != 14 || actualZone.OriginY != 13)
+            throw new InvalidOperationException("original XML179 mapping mismatch");
         var local = new Vector3(1387.93f, 1768.73f, 126.146f);
         var spawn = zones.ConvertToWorldCoordinates(ZoneId, local);
         if (zones.GetZoneByKey(ZoneId) == null || worlds.GetZoneId(worldTemplate, spawn.X, spawn.Y) != ZoneId)
@@ -399,7 +461,9 @@ static class OriginalGuardData
                 appearance_candidates = "all original model10 TotalCharacterCustoms and body parts",
                 merchant_purchase_runtime_cache_loaded = false, persistent_user_inventory_cache_loaded = false,
                 original_subzone_manager_constructed = true, housing_subzone_catalog_loaded = false,
-                productive_scheduler = false, serialize_mutations_at_construction = serializeMutations, geometry_clearance_accepted = false });
+                productive_scheduler = false, serialize_mutations_at_construction = serializeMutations, geometry_clearance_accepted = false,
+                actual_Main0_factory = mainWorldFactory, Context_Second_is_null_legacy_adapter = mainWorldFactory,
+                actual_world_ids = mainWorldFactory ? new uint[] { 0 } : new uint[] { 7, 8 } });
     }
 
     // Invoke ONLY on the provisioned World dispatcher, before any movement.

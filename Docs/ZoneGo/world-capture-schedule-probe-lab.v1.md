@@ -716,3 +716,79 @@ startup general, cobertura global de writers, capacidad allocator, física/AI
 nativa, readiness ni ahorro RAM. El siguiente paso integrado pendiente es
 conectar la instancia seleccionada por esta fábrica a owner179, conservando
 este caso Main0 y el positivo72/73 con sus alcances propios.
+
+
+## Recorrido integrado sobre Main0 de fábrica, base 74
+
+`guard-main-world` pasó al primer intento en `run-20261208T011521197236Z`:
+840 checks del mismo Tool, un build/proceso .NET, exit0 y165,156s; compilación
+0 errores/154 warnings. El pase usa base74 y tres overlays Tool; las fuentes
+productivas C# publicadas74 no cambian. El Go237/vet/CLI nuevo se validó antes
+en su proof separado por dos archivos de configuración/test que permiten el
+mapping0; el SDK ejecuta ese ELF, no reconstruye Go ni repite sus237 tests.
+No se suman los checks52 de fábrica74,868 de72 o108 de73 a los840 actuales.
+
+La carga DATA8172 original comparte los managers de contenido existentes y llama
+WorldManager.Load→CreateWorldInstance0 gated; no construye copias7/8. El único
+World indexado y MainWorld son la referencia devuelta por la fábrica, con su
+gate frío, regiones y managers completos. Context.Second=null es sólo adaptación
+al record histórico; AllWorlds=[0] y Owners tiene un elemento real. Bootstrap,
+configuración, asignación y ticket usan zone179 y normal/runtime/transform/route0
+exactos, epoch68000/generation1/control1. NPC256/token1 y Player1698/token2 comparten
+esa asignación. El body NPC2 coincide byte a byte en normal y actor, y su SHA y
+el del body Player7 actual corresponden a las vidas H4; no se infiere alias0→7.
+
+La escena179 conserva puerta/obstáculo, fuente estática580records/1024parts,
+XML/HMAP, modelos y kit8172 originales. El Go decide persecución/Basic/retorno,
+sin controles NPC por paso. El Player envía53 cuerpos CS originales36B:52 Move y
+un Stop. Se reconstruyeron sus posiciones cuantizadas desde los bytes y coinciden
+con WorldAfter; el máximo desplazamiento3D/(speed fresco×elapsed real) fue≈0,6571.
+Se conserva el límite estricto, sin crédito de tiempo ni cambios de velocidad,
+skill, RNG o duración. La rama es Decode original local con delegate relay null;
+no socket Game, login, anticheat ni ingreso productivo completo.
+
+El wrapper Go real, CS y ActiveRegionTick original1s se ejecutan sobre el gate
+Main0: holder15, CS16 y tick17, WaitingWriters2/WaitSleepJoin y poses/HP intactos
+antes de liberar. El Task.Run no hereda el permiso. OtherWorld=null omite sólo
+independencia/crossWorld8, que sigue como evidencia72; no se fabrica un segundo
+World. Tampoco se repiten aquí los controles routing72/70. La invocación real de
+regen cambia HP1000→1070 y MP500→578; el daño original Basic2 posterior lleva HP a0.
+Basic135 usa el pair baseline actualizado del Player, no un HP setter del Tool.
+El cierre ReplicaOnly conserva el Character canónico hasta Hide/LeaveChannel y
+retiro explícito de índices fixture, mientras el NPC retorna a≈1,98m del home
+observado, con CurrentTarget/CurrentAggroTarget nulos, !IsInBattle, aggro canónico y relaciones facts vacíos; el owner/source NPC sigue vivo hasta cleanup.
+
+Se conservan239 muestras World,3150 frames (3050actor/100normal) y1826 eventos Go.
+Los693 pares H4/ACK reconstruidos tienen SHA/scope/life/revisión exactos y sus
+state48 coinciden con el store Go. Los546 pares H6 conservan SHA del request,
+ticket0 y baseline; Move542=309Applied+233RejectedBeforeCommit, Target/Clear un
+Applied cada uno y Basic2 un Applied/un RejectedBeforeCommit. Los309 MoveApplied
+posebits aparecen en H4 posterior. El H4Player revision108/ACKglobal783 precede
+Move109/global788 y Basic135/global984 (targetrevision137). El replanteo sigue
+siendo inferencia del flujo source, no evento ni dirección contrafactual nueva.
+Los541 segmentos propuestos no son541 commits ni aceptación de física nativa.
+
+MySQL8 aislado74 conserva sólo dos tablas originales vacías y no toca servicios
+existentes. Housing y SendMySlave programan2 tareas al crear; sólo este recorrido
+arranca TaskManager/TickManager originales. Se verifica carga housing0 real y
+scheduler original, sin afirmar un conteo instrumentado de ejecuciones del tax
+timer ni impuestos con casas. Tras drenar y cerrar el único owner, World.Dispose
+cierra sus managers; TaskManager.StopAsync deja0 tareas y Tick.Stop se invoca.
+El guard retiene World si algún drain falla o falta Closed. Esa rama nueva de
+fábrica sólo se revisó en fuente en75; no se ejecutó su camino de fallo. La
+evidencia73 aporta el antecedente de cuarentena/drain del owner, no la ejecución
+de este guard de fábrica. El cierre observado tiene
+owner cerrado con Births/Live/Pending0, Worldunits0, Worlddisposed=true, índiceWorldManager[0]
+retenido y cleanup_errors vacío. Summary.Error='normal connection removed' es la
+razón de Revoke, no un cleanup fault. No se promete Join inexistente del respawner.
+Ambos contenedores efímeros se eliminaron, sin errores de cleanup del runner.
+
+El proceso Go sale0, pero su único runtime_closed conserva un read i/o timeout
+del canal actor(side2) al cierre del límite propio; no se etiqueta EOF limpio.
+El log runtime tiene35WARN/6ERROR:33 ItemSets ajenos al equipo, entities.xml ausente,
+LootOwner no soportado; Temper/Lunagem/unit_reqs incompletos, world_spawns.json
+faltante, ZoneGameDataRoot de spheres sin configurar y death-drop atrapado por
+DoodadManager DI ausente. No se acepta población global de spawns/spheres/gimmicks,
+loot/quests/recompensas, Main/Program/GameServices, handoff, paridad de altura,
+flags/timing/AI/física nativa, cobertura global de writers, readiness ni ahorro
+RAM. El objetivo completo y la prioridad de la escena integrada siguen activos.

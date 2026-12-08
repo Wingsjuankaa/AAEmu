@@ -37,8 +37,10 @@ conserva referencias durante el fallo y libera el NPC una sola vez al completar.
 Reutiliza el recorrido72, sin repetirlo ni cambiar producción. El74 añade selección
 explícita a la factory real y verifica MainWorld0 protegido y legacy, con sus
 regiones/managers originales y persistencia vacía aislada. No habilita el arranque
-Go: falta conectar ese Main0 a los owners y transportes del recorrido179, además
-de otros productores, handoff e ingreso productivo.
+Go. El75 conecta ese Main0 al único owner179 y a los transportes reales del
+recorrido: CS/tick/Go con exclusión, persecución, daño original, retiro y regreso.
+Corrige la prohibición contradictoria de runtime0 en la configuración Go.
+Siguen pendientes el arranque/ingreso productivos, otros productores y handoff.
 El objetivo global permanece activo.
 
 La elección de Go está tomada. El ahorro todavía es una hipótesis: vendrá de compartir datos, reducir duplicaciones y representar/simular el estado con menos coste. Docker aporta distribución y límites de recursos; no reduce por sí solo la memoria de una simulación.

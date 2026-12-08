@@ -174,8 +174,7 @@ func decodeRuntimeConfig(data []byte) (c RuntimeConfig, err error) {
 	normalKeys, actorKeys := map[[2]uint32]bool{}, map[[2]uint32]bool{}
 	for _, z := range c.Zones {
 		nk, ak := [2]uint32{uint32(z.ZoneID), z.NormalInstanceID}, [2]uint32{uint32(z.ZoneID), z.ActorInstanceID}
-		if runtimeActionProfile(c.Profile) && (z.RuntimeWorldID == 0 ||
-			z.TransformInstanceID != z.RuntimeWorldID || z.WorldSpawnRouteInstanceID != z.RuntimeWorldID ||
+		if runtimeActionProfile(c.Profile) && (z.TransformInstanceID != z.RuntimeWorldID || z.WorldSpawnRouteInstanceID != z.RuntimeWorldID ||
 			(z.NormalInstanceID != 0 && z.NormalInstanceID != z.RuntimeWorldID)) {
 			return bad()
 		}

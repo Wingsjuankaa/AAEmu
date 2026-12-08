@@ -2736,6 +2736,56 @@ La siguiente acción conecta este Main0 real a los owners y transportes existent
 del recorrido179. El objetivo global y las20 tareas siguen abiertos; todavía no
 hay comparación funcional de RAM.
 
+## Incremento75: recorrido integrado sobre el MainWorld0 real
+
+El guardia8172 y el Character completan el recorrido sobre MainWorld0 creado por
+la factory pública real. Hay un solo World y un solo owner179, con Join, actor,
+runtime, transform y spawn-route0 explícitos. La herramienta deja de fabricar
+copias7/8 para este caso; su adaptador histórico Second es null y nunca representa
+otro owner. Los casos históricos conservan sus propios datos y alcances.
+
+Go rechazaba runtime0 en su lector de configuración, aunque ticket, Hello y
+observaciones ya permitían esa identidad coherente. Se elimina sólo esa
+prohibición: siguen las igualdades, sentinelas, claves únicas y límites de
+contadores. El build Go nuevo pasa237 pruebas, vet y CLI en Linux; no son235
+pruebas reutilizadas ni una campaña de fuzz nueva. El SDK conectado
+`run-20261208T011521197236Z` pasa840 comprobaciones al primer intento en165,16s,
+con cero errores de compilación y154 warnings anteriores.
+
+Bajo el gate Main0, el closure Go completo retiene al CS y al tick originales en
+hilos distintos; poses y recursos permanecen intactos hasta liberar. El tick
+controlado de1s regenera HP1000→1070 y MP500→578. Los53 cuerpos CS originales
+mueven al jugador3,152m; su H4rev108/ACK783 precede al Move NPC109/global788.
+Basic134 se rechaza y Basic135 usa targetrev137 y causa HP1070→0. Sigue retiro
+ReplicaOnly exacto y retorno a unos1,98m, sin target, aggro ni battle pendientes.
+No se instrumenta un evento de replanteo; esa relación conserva su inferencia
+causal y de código.
+
+La auditoría independiente reconstruye693 pares H4/ACK y546 requests/ACK con
+mapping0, ticket, vida, SHA y baselines exactos. Los541 segmentos propuestos se
+contrastan con las1024 partes estáticas originales. Hay309 Move Applied con pose
+confirmada en H4 y233 rechazados; propuestas no equivalen a commits. Se verifican
+las cotas3D con movilidad fresca2,34/7,02 y los52 movimientos CS más su Stop.
+
+La factory también aporta sus managers y tareas reales, con housing vacío en el
+MySQL aislado ya usado. Scene.Start ejecuta TaskManager/TickManager; no se suprimen
+esas tareas para parecerse a la fixture anterior. Tras reunir owner y productores,
+World.Dispose detiene sus managers y StopAsync deja cero tareas. Se observa World0
+sin Units, owner cerrado y store Go vacío. Dispose conserva el índice World[0];
+no se presenta como Stop/RemoveWorld. La nueva condición que retiene World ante fallo tiene revisión de fuente;
+su rama de fallo no se ejecuta en75. La campaña73 conserva el antecedente de
+cuarentena del owner y Drain, no una ejecución de ese guard nuevo. El cierre Go conserva un read
+I/O timeout y código0 al terminar el plazo; no se afirma EOF limpio.
+
+Se mantienen6 ERROR/35 WARN del entorno acotado: catálogos incompletos, world_spawns.json ausente, ZoneGameDataRoot sin configurar,
+entities ausente y death-drop con DI incompleta. No hay
+aceptación de loot/quests ni población persistente. No se repiten los controles
+de independencia World8 ni de routing Native, ya registrados en72/73. El
+[dossier](world-capture-schedule-probe-lab.v1.md) separa la evidencia vigente.
+El siguiente bloqueo es conectar esta composición al arranque y al ingreso reales
+sin perder la selección fría ni la autoridad única. La migración, sus20 tareas
+y la comparación funcional de RAM siguen abiertas; no se habilitan Zones de jugadores.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

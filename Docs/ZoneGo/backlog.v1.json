@@ -24,7 +24,7 @@
         "run": "world-capture-schedule-probe/run-20261207T221535834018Z",
         "behavior": "Original NPC detect/chase through configured real static source, original World Basic2, observed HP1000 to0, exact Player replica retirement, return within2m and cleanup.",
         "limits": "Configured original static source only; no complete native AI/global physics, production relays, death loot/quest gates or equivalent functional RAM acceptance.",
-        "next_essential_risk": "Connect actual factory-created MainWorld0 to the existing Zone179 scene owners/transports; no easier unrelated lab variant. Productive Program/ingress and other writers remain unaccepted.",
+        "next_essential_risk": "Connect the accepted actual factory Main0/owner179 composition to real startup and Game ingress, preserving cold selection, exact membership and one World authority; no player deployment before profile acceptance.",
         "routing_increment70": {
           "run": "world-capture-schedule-probe/run-20261207T230839348756Z",
           "SDK_checks": 404,
@@ -54,6 +54,13 @@
           "SDK_checks": 52,
           "behavior": "Actual public World factory creates original Main0 gated/legacy from empty index, two matching cold callers share one instance; full regions/managers initialized, exact original empty-persistence SQL, matching reuse and incompatible rejection preserve side effects, actual disposal and scheduled-task drain.",
           "scope": "No Go worker/Scene/Program/ingress or persistent population. Publication precedes remaining initialization; no init-ready or Stop/Remove concurrency. Prior72/73 relevant paths reused, not rerun. Dynamic unpublished-ID rollback source-reviewed only."
+        },
+        "integrated_Main0_increment75": {
+          "run": "world-capture-schedule-probe/run-20261208T011521197236Z",
+          "SDK_checks": 840,
+          "Go_tests_freshly_executed": 237,
+          "behavior": "One actual factory MainWorld0/owner179, exact instance0 ticket, original CS/tick/Go exclusion, updated pursuit, original World damage1070to0, exact ReplicaOnly retirement and return near1.98m, empty closed Go and disposed empty World with tasks drained.",
+          "scope": "Static configured source; no fakeWorld8, no routing/crossWorld rerun, no Game socket/Program/login/handoff/general writers/RAM acceptance. Actual Go terminal contains I/O timeout; no cleanEOF claim."
         }
       }
     },
@@ -1199,6 +1206,18 @@
         "Main0_actual_original_factory": true,
         "housing_persistent_rows": 0,
         "functional_RAM_saving_measured": false
+      },
+      "actual_Main0_owner_scene": {
+        "increment": 75,
+        "SDK_checks": 840,
+        "Go_tests_fresh": 237,
+        "run": "world-capture-schedule-probe/run-20261208T011521197236Z",
+        "worlds": 1,
+        "owners": 1,
+        "Main0_actual_original_factory": true,
+        "instance_ids_explicit_zero": true,
+        "functional_RAM_saving_measured": false,
+        "full_goal_complete": false
       }
     }
   }

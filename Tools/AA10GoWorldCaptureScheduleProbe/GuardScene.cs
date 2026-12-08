@@ -89,7 +89,7 @@ static partial class Probe
         }
         public void Dispose() { Release(); inspect.Dispose(); release.Dispose(); capture = null; }
     }
-    sealed class MutationActionHold(Func<MutationHeldSnapshot> captureSnapshot, WorldInstance otherWorld) : IDisposable
+    sealed class MutationActionHold(Func<MutationHeldSnapshot> captureSnapshot, WorldInstance? otherWorld) : IDisposable
     {
         Func<MutationHeldSnapshot>? capture = captureSnapshot;
         readonly ManualResetEventSlim inspect = new(false), release = new(false);
@@ -109,9 +109,10 @@ static partial class Probe
                 WorldMutationGate.Run(world, () => nested = gate.IsEnteredByCurrentThread);
                 Check(nested, "same-thread same-World reentrancy remains inside the gate");
                 ChildProbe = Task.Run(() => new MutationThreadProbe(WorldMutationGate.IsAnyEnteredByCurrentThread,
-                    gate.IsEnteredByCurrentThread, otherWorld.MutationGate!.IsEnteredByCurrentThread, Environment.CurrentManagedThreadId));
-                Reject<InvalidOperationException>(() => WorldMutationGate.Run(otherWorld, () => { }),
-                    "same-thread nesting another World must be rejected");
+                    gate.IsEnteredByCurrentThread, otherWorld?.MutationGate?.IsEnteredByCurrentThread ?? false, Environment.CurrentManagedThreadId));
+                if (otherWorld != null)
+                    Reject<InvalidOperationException>(() => WorldMutationGate.Run(otherWorld, () => { }),
+                        "same-thread nesting another World must be rejected");
                 var before = capture!();
                 Entered.TrySetResult(before);
                 if (!inspect.Wait(TimeSpan.FromSeconds(3))) throw new TimeoutException("mutation hold inspection admission");
@@ -441,11 +442,11 @@ static partial class Probe
         new(life.Token, life.ObjId, life.Kind, life.SnapshotSha256);
     static IEnumerable<(ActionsTcpProxy.CapturedFrame Frame, GoActorObservation Value)> InputObservations(Scene s) =>
         s.Actor.Frames.Where(f => f.Opcode == GoActorObservationProtocolWire.ObservationOpcode &&
-            f.Direction == "world_to_go" && f.ObservedZoneId == 179 && f.ObservedInstanceId == 7)
+            f.Direction == "world_to_go" && f.ObservedZoneId == s.SpatialZoneId && f.ObservedInstanceId == s.PrimaryRuntime)
         .Select(f => (f, GoActorObservationProtocolWire.DecodeObservation(Convert.FromHexString(f.Hex).AsSpan(4))));
     static IEnumerable<(ActionsTcpProxy.CapturedFrame Frame, GoZoneActionRequest Value)> InputActions(Scene s) =>
         s.Actor.Frames.Where(f => f.Opcode == GoSceneActionProtocolWire.RequestOpcode &&
-            f.Direction == "go_to_world" && f.ObservedZoneId == 179 && f.ObservedInstanceId == 7)
+            f.Direction == "go_to_world" && f.ObservedZoneId == s.SpatialZoneId && f.ObservedInstanceId == s.PrimaryRuntime)
         .Select(f => (f, GoSceneActionProtocolWire.DecodeRequest(Convert.FromHexString(f.Hex).AsSpan(4))));
     static ActionsTcpProxy.CapturedFrame? InputObservationAck(Scene s, ActionsTcpProxy.CapturedFrame frame, GoActorObservation value)
     {
@@ -493,7 +494,7 @@ static partial class Probe
             return new(player.ObjId, npc.ObjId, Bits(player.Transform.World.Position), Bits(npc.Transform.World.Position),
                 player.Hp, player.Mp, player.Breath, player.IsUnderWater, player.LastPacketActivityTime,
                 Environment.CurrentManagedThreadId, Stopwatch.GetTimestamp(), s.Data.First.MutationGate!.IsEnteredByCurrentThread);
-        }, s.Data.Second);
+        }, s.OtherWorld);
         Check(Interlocked.CompareExchange(ref s.PendingMutationHold, hold, null) == null, "one real Go closure hold at a time");
         DedicatedCsInput? contender = null; DedicatedWorldTick? tick = null; Task? queuedCapture = null;
         Exception? primaryFailure = null;
@@ -503,12 +504,14 @@ static partial class Probe
             var inherited = await hold.ChildProbe!.WaitAsync(TimeSpan.FromSeconds(2));
             Check(!inherited.AnyGate && !inherited.FirstGate && !inherited.SecondGate && inherited.ThreadId != before.ThreadId,
                 "Task.Run created inside the held gate does not inherit its physical permit");
-            var otherWorldThread = await Task.Run(() => {
-                var threadId = Environment.CurrentManagedThreadId;
-                WorldMutationGate.Run(s.Data.Second, () => Check(s.Data.Second.MutationGate!.IsEnteredByCurrentThread &&
-                    !s.Data.First.MutationGate!.IsEnteredByCurrentThread, "other constructed World remains independent while Go holds World7"));
-                return threadId;
-            }).WaitAsync(TimeSpan.FromSeconds(2));
+            int? otherWorldThread = null;
+            if (s.OtherWorld is { } otherWorld)
+                otherWorldThread = await Task.Run(() => {
+                    var threadId = Environment.CurrentManagedThreadId;
+                    WorldMutationGate.Run(otherWorld, () => Check(otherWorld.MutationGate!.IsEnteredByCurrentThread &&
+                        !s.Data.First.MutationGate!.IsEnteredByCurrentThread, "other constructed World remains independent while Go holds the first World"));
+                    return threadId;
+                }).WaitAsync(TimeSpan.FromSeconds(2));
             contender = new(player.Connection, body, index);
             Check(contender.Started.Wait(TimeSpan.FromSeconds(1)), "dedicated CS thread started before contention observation");
             var tickMethod = typeof(WorldManager).GetMethod("ActiveRegionTick", BindingFlags.NonPublic | BindingFlags.Instance)!;
@@ -542,6 +545,8 @@ static partial class Probe
                 player.LastPacketActivityTime, world_indexed_exact = ReferenceEquals(s.Data.First.GetUnit(player.ObjId), player) });
             Save(Path.Combine(s.Output, "world-mutation-exclusion.json"), new { before, during, contention, goCommit,
                 CS = result, TaskRun_created_under_held_gate = inherited, capture_pending_at_probe = capturePendingAtProbe,
+                actual_world_ids = s.AllWorlds.Select(w => w.Id).ToArray(),
+                cross_World_assertions_executed = s.OtherWorld != null, historical72_cross_World_evidence_reused = s.FactoryMainWorld,
                 capture_pending_is_mutex_evidence = false, concurrent_capture_joined = queuedCapture.IsCompletedSuccessfully,
                 original_ActiveRegionTick = new { thread = tickThread, delta_seconds = 1,
                     explicit_controlled_invocation = true, productive_cadence_claimed = false,
@@ -843,8 +848,8 @@ static partial class Probe
         player.Transform.ZoneId = 179;
         world.AddObject(player); player.Show();
         Check(ReferenceEquals(world.GetUnit(player.ObjId), player) && player.IsVisible &&
-            player.ParentWorld.Id == 7 && player.Transform.InstanceId == 7 && player.Transform.ZoneId == 179,
-            "original AddObject/Show index visible Character in World179/copy7");
+            player.ParentWorld.Id == world.Id && player.Transform.InstanceId == world.Id && player.Transform.ZoneId == 179,
+            "original AddObject/Show index visible Character in the actual World179 instance");
     }
 
     readonly record struct RoutingFixture(OriginalGameFixtures.PacketCapture Sink, ZoneConnection Native,
@@ -982,15 +987,17 @@ static partial class Probe
 
     static async Task RunGuardScene(string binary, string output, string contentRoot, string extractedRoot,
         bool routingChecks = false, bool playerInput = false, string? routePath = null, bool worldMutations = false,
-        string? teardownCase = null)
+        string? teardownCase = null, bool mainWorldFactory = false)
     {
         var inputWitness = playerInput ? ReadPlayerInputWitness(routePath ?? throw new ArgumentNullException(nameof(routePath))) : default;
-        var provision = OriginalGuardData.Initialize(contentRoot, extractedRoot, serializeMutations: worldMutations);
+        var provision = OriginalGuardData.Initialize(contentRoot, extractedRoot, serializeMutations: worldMutations,
+            mainWorldFactory: mainWorldFactory);
         if (playerInput) OriginalGuardData.InitializePlayerMovementAnalysis(provision.WorldData.Worlds);
         Check(WorldIntegration.RelayUnitDamagedToZone == null, "private scene has no legacy UnitDamaged delegate");
         Check(WorldIntegration.RelayUnitPointsToZone == null, "private scene has no legacy UnitPoints delegate");
         Check(WorldIntegration.RelayCastingStoppedToZone == null, "private scene has no legacy CastingStopped delegate");
-        await using var s = new Scene(output, provision, wholeJourney: true, worldMutations: worldMutations);
+        await using var s = new Scene(output, provision, wholeJourney: true, worldMutations: worldMutations,
+            actualWorlds: mainWorldFactory ? [provision.WorldData.First] : null, factoryMainWorld: mainWorldFactory);
         await s.Open(binary, 90, expectedNpcSlots: 1);
         var routingEvidence = new List<object>();
         RoutingFixture? routing = null;
@@ -1079,7 +1086,8 @@ static partial class Probe
             var playerLife = await s.First.AdmitPlayerAsync(s.First.Ticket, player!).WaitAsync(TimeSpan.FromSeconds(5));
             Check(playerLife.Kind == GoActorKind.Player && playerLife.Assignment == birth.Life.Assignment,
                 "scene Player and factory NPC share one H6 owner");
-            Check(s.Actor.Frames.Any(f => f.Opcode == 7 && f.Direction == "world_to_go" && f.ObservedZoneId == 179 &&
+            Check(s.Actor.Frames.Any(f => f.Opcode == 7 && f.Direction == "world_to_go" && f.ObservedZoneId == s.SpatialZoneId &&
+                f.ObservedInstanceId == s.PrimaryRuntime &&
                 SHA256.HashData(Convert.FromHexString(f.Hex).AsSpan(4)).SequenceEqual(SHA256.HashData(originalBody))),
                 "scene body7 is the original serializer of the current Character pose");
             if (routing is { } initializedRouting)
@@ -1112,7 +1120,7 @@ static partial class Probe
                     foreach (var e in events)
                     {
                         if (!e.TryGetProperty("kind", out var k) || k.GetString() != "scene" ||
-                            e.GetProperty("normal_instance_id").GetUInt32() != 7 || !e.TryGetProperty("scene", out var state)) continue;
+                            e.GetProperty("normal_instance_id").GetUInt32() != s.PrimaryRuntime || !e.TryGetProperty("scene", out var state)) continue;
                         var phase = state.GetProperty("phase").GetString()!;
                         if (!seenPhases.Contains(phase)) seenPhases.Add(phase);
                         if (phase == desired)
@@ -1223,12 +1231,14 @@ static partial class Probe
                 world_sample_count = worldFrames.Count, observed_home_bits = Bits(observedHome), static_source_sha256 = SceneStaticSha,
                 no_Tool_movement_or_skill_commands = !playerInput, no_Tool_NPC_movement_or_skill_commands = true,
                 real_Player_CS_input = playerInput, productive_World_gate = worldMutations,
+                actual_Main0_factory = mainWorldFactory, actual_world_ids = s.AllWorlds.Select(w => w.Id).ToArray(),
+                actual_owner_tickets = s.Owners.Select(o => o.Ticket).ToArray(),
                 periodic_capture = true, last_scene_skill = s.First.LastSceneSkill,
                 native_flag_parity = false, global_physics_parity = false, login_accepted = false, functional_RAM_saving = false });
             await s.Worker.WaitForExit(0, 100);
-            await Until(() => (s.First.Summary.Revoking || s.First.Summary.Closed) &&
-                (s.Second.Summary.Revoking || s.Second.Summary.Closed), "scene EOF callbacks publish cleanup before Drain");
-            await s.First.DrainAsync(); await s.Second.DrainAsync();
+            await Until(() => s.Owners.All(o => o.Summary.Revoking || o.Summary.Closed),
+                "scene EOF callbacks publish cleanup for every actual owner before Drain");
+            foreach (var owner in s.Owners) await owner.DrainAsync();
             if (routing is { } afterClosed)
                 routingEvidence.Add(await s.World.Read(() => CheckRouting(s, afterClosed, player!, null, "after-Closed-before-fixture-Character-release")));
             await s.World.Dispatch(() => {
@@ -1254,8 +1264,8 @@ static partial class Probe
             {
                 if (primary != null)
                 {
-                    s.First.Revoke("failed scene fixture cleanup"); s.Second.Revoke("failed scene fixture cleanup");
-                    await s.First.DrainAsync(); await s.Second.DrainAsync();
+                    foreach (var owner in s.Owners) owner.Revoke("failed scene fixture cleanup");
+                    foreach (var owner in s.Owners) await owner.DrainAsync();
                 }
                 if (player != null) await s.World.Dispatch(() => {
                     try { player.Hide(); ChatManager.Instance.GetZoneChat(179).LeaveChannel(player); }

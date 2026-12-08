@@ -151,6 +151,75 @@ func TestRuntimeActionsExplicitProfileAndFullMapping(t *testing.T) {
 	}
 }
 
+// Configuration decoding only: no catalog, physics or World factory is run.
+func mainWorldZeroSceneConfig() RuntimeConfig {
+	c := actionsTestConfig()
+	c.Profile = ZoneSceneProfile
+	c.Zones = []RuntimeAssignment{{RuntimeMapping: RuntimeMapping{ZoneID: 179, SpatialZoneID: 179}, Capacity: 2,
+		Spawns: []entity.Spawn{{SpawnerID: 100200, SpawnerType: 9075, TemplateID: 8172,
+			Scale: 1.05, X: 1387.93, Y: 1768.73, Z: 126.146}}}}
+	return c
+}
+
+func TestRuntimeSceneMainWorldZeroMapping(t *testing.T) {
+	c := mainWorldZeroSceneConfig()
+	got, err := decodeRuntimeConfig(runtimeJSON(t, c))
+	if err != nil || len(got.Zones) != 1 || got.Profile != ZoneSceneProfile || got.Zones[0].RuntimeMapping != c.Zones[0].RuntimeMapping {
+		t.Fatal("explicit coherent MainWorld0 mapping rejected or changed", got, err)
+	}
+	for name, mutate := range map[string]func(*RuntimeConfig){
+		"normal-only":    func(c *RuntimeConfig) { c.Zones[0].NormalInstanceID = 7 },
+		"actor-only":     func(c *RuntimeConfig) { c.Zones[0].ActorInstanceID = 7 },
+		"runtime-only":   func(c *RuntimeConfig) { c.Zones[0].RuntimeWorldID = 7 },
+		"transform-only": func(c *RuntimeConfig) { c.Zones[0].TransformInstanceID = 7 },
+		"route-only":     func(c *RuntimeConfig) { c.Zones[0].WorldSpawnRouteInstanceID = 7 },
+		"spatial-only":   func(c *RuntimeConfig) { c.Zones[0].SpatialZoneID = 129 },
+		"zone-zero":      func(c *RuntimeConfig) { c.Zones[0].ZoneID, c.Zones[0].SpatialZoneID = 0, 0 },
+		"sentinel": func(c *RuntimeConfig) {
+			z := &c.Zones[0]
+			z.NormalInstanceID, z.ActorInstanceID, z.RuntimeWorldID = math.MaxUint32, math.MaxUint32, math.MaxUint32
+			z.TransformInstanceID, z.WorldSpawnRouteInstanceID = math.MaxUint32, math.MaxUint32
+		},
+		"duplicate-key": func(c *RuntimeConfig) { c.Zones = append(c.Zones, c.Zones[0]) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			bad := mainWorldZeroSceneConfig()
+			mutate(&bad)
+			if _, err := decodeRuntimeConfig(runtimeJSON(t, bad)); err == nil {
+				t.Fatal("incoherent/sentinel/duplicate MainWorld0 mapping admitted")
+			}
+		})
+	}
+}
+
+func TestRuntimeSceneMainWorldZeroActivationCounterBounds(t *testing.T) {
+	for _, counter := range []uint64{1, wire.GoActorMaxCounter} {
+		control := RuntimeControl{Command: "activate", RuntimeTicket: RuntimeTicket{
+			RuntimeMapping: mainWorldZeroSceneConfig().Zones[0].RuntimeMapping,
+			Generation:     counter, ControlSerial: counter, ActorEpoch: counter}}
+		got, err := decodeRuntimeControl(runtimeJSON(t, control))
+		if err != nil || got != control {
+			t.Fatal("coherent MainWorld0 activation changed/rejected", got, err)
+		}
+		for _, invalid := range []uint64{0, wire.GoActorMaxCounter + 1} {
+			for field := 0; field < 3; field++ {
+				bad := control
+				switch field {
+				case 0:
+					bad.Generation = invalid
+				case 1:
+					bad.ControlSerial = invalid
+				case 2:
+					bad.ActorEpoch = invalid
+				}
+				if _, err := decodeRuntimeControl(runtimeJSON(t, bad)); err == nil {
+					t.Fatalf("MainWorld0 accepted invalid counter field %d value %d", field, invalid)
+				}
+			}
+		}
+	}
+}
+
 func actionTestControl(t testing.TB) RuntimeControl {
 	t.Helper()
 	c := actionsTestConfig()

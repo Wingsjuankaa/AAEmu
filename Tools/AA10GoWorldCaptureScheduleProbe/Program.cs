@@ -36,6 +36,11 @@ static partial class Probe
         internal readonly uint SpatialZoneId;
         internal readonly bool WholeJourney;
         internal readonly bool WorldMutations;
+        internal readonly bool FactoryMainWorld;
+        internal readonly WorldInstance[] AllWorlds;
+        internal GoZoneBackendOwner[] Owners { get; private set; } = [];
+        internal uint PrimaryRuntime => Data.First.Id;
+        internal WorldInstance? OtherWorld => AllWorlds.Length > 1 ? AllWorlds[1] : null;
         internal readonly FixtureWorldDispatcher World;
         internal MutationActionHold? PendingMutationHold;
         internal MutationTeardownHold? PendingTeardownHold;
@@ -50,7 +55,7 @@ static partial class Probe
         internal TaskCompletionSource<bool>? DispatchBlock;
         internal TaskCompletionSource<bool>? DispatchEntered;
         internal TaskCompletionSource<bool>? DispatchRelease;
-        internal uint DispatchTarget = 7;
+        internal uint DispatchTarget;
         internal readonly string Output;
         internal GoPrivateActorNetwork Network = null!;
         internal GoZoneBackendRegistry Registry = null!;
@@ -62,19 +67,28 @@ static partial class Probe
         bool originalSchedulerStarted;
         internal GoZoneBackendOwner First = null!, Second = null!;
 
-        internal Scene(string output, OriginalGuardData.Provision? original = null, bool wholeJourney = false, bool worldMutations = false)
+        internal Scene(string output, OriginalGuardData.Provision? original = null, bool wholeJourney = false, bool worldMutations = false,
+            WorldInstance[]? actualWorlds = null, bool factoryMainWorld = false)
         {
             Output = output; System.IO.Directory.CreateDirectory(output);
             Original = original;
             WholeJourney = wholeJourney;
             WorldMutations = worldMutations;
+            FactoryMainWorld = factoryMainWorld;
             // Choosing original DATA must precede any synthetic initializer:
             // FormulaManager has process-wide loaded state.
             Data = original?.WorldData ?? RuntimeGameFixtures.Initialize();
+            AllWorlds = actualWorlds ?? [Data.First, Data.Second];
+            DispatchTarget = PrimaryRuntime;
+            if (factoryMainWorld)
+                Check(wholeJourney && worldMutations && AllWorlds.Length == 1 &&
+                    ReferenceEquals(AllWorlds[0], Data.First) && PrimaryRuntime == 0 && Data.Second == null &&
+                    Data.Worlds.GetWorlds().Length == 1 && ReferenceEquals(Data.Worlds.GetWorld(0), AllWorlds[0]),
+                    "factory scene has exactly one actual indexed Main0 World, with a null legacy Context.Second adapter");
             if (worldMutations)
             {
-                Check(Data.First.MutationGate != null && Data.Second.MutationGate != null,
-                    "mutation exclusion is selected at construction for both exact Worlds");
+                Check(AllWorlds.All(w => w.MutationGate != null),
+                    "mutation exclusion is selected at construction for every actual World");
                 Check(typeof(WorldInstance).GetConstructor(new[] { typeof(WorldTemplate), typeof(uint), typeof(bool), typeof(uint) }) != null &&
                     typeof(WorldInstance).GetProperty(nameof(WorldInstance.MutationGate))!.SetMethod == null,
                     "legacy constructor remains public and the constructed gate has no hot-attach setter");
@@ -82,7 +96,7 @@ static partial class Probe
             }
             else World = new();
             SpatialZoneId = original?.SpatialZoneId ?? 129;
-            Directory = new([SceneEndpoint(7), SceneEndpoint(8)], 68000,
+            Directory = new(AllWorlds.Select(w => SceneEndpoint(w.Id)).ToArray(), 68000,
                 wholeJourney ? GoActorProfile.SceneV6 : GoActorProfile.WorldActionsV5);
         }
         internal GoActorEndpoint SceneEndpoint(uint instance) => new(checked((int)SpatialZoneId), instance);
@@ -94,7 +108,7 @@ static partial class Probe
                 ActorCapacity = 2, HelloTimeout = TimeSpan.FromSeconds(5), ReceiptTimeout = TimeSpan.FromSeconds(5), ActionTimeout = TimeSpan.FromSeconds(5) });
             Network.Start();
             Registry = new(ZoneSession.Instance);
-            foreach (var world in new[] { Data.First, Data.Second })
+            foreach (var world in AllWorlds)
                 Reservations[new(SpatialZoneId, world.Id)] = Registry.Reserve(new(SpatialZoneId, world.Id), world, SceneMapping(world.Id), a => DispatchProvisioned(world.Id, a), new(Capacity: 2, MaxRows: 8));
             Handler = new(Registry, (_, key) => Reservations[key]);
             NormalServer = Handler.CreateServer(IPAddress.Loopback, 38410); NormalServer.Start();
@@ -110,7 +124,7 @@ static partial class Probe
                 action_timeout_ms = 5000, max_held_bytes = 16384,
                 world_threat_facts_limits = new { max_owners = 4, max_rows_per_owner = 8, max_relations = 16 },
                 catalog = new { path = "/catalog.zgpack", sha256 = Original == null ? "62cc7387c641d78ba2676d0aadda65471494ee1b5ebedf0652738bb3ea5a8485" : "3eec314ea7ada8265fc44b37a0c2d7e662b7ff28cd8857195174305bb00147b7" },
-                zones = new uint[] { 7, 8 }.Select(i => new { owner_zone_id = SpatialZoneId, normal_instance_id = i, actor_instance_id = i,
+                zones = AllWorlds.Select(w => w.Id).Select(i => new { owner_zone_id = SpatialZoneId, normal_instance_id = i, actor_instance_id = i,
                     runtime_world_id = i, transform_instance_id = i, spatial_zone_id = SpatialZoneId, world_spawn_route_instance_id = i,
                     capacity = 2, expected_npc_spawns = Enumerable.Repeat(spawn, expectedNpcSlots).ToArray() }).ToArray() };
             if (WholeJourney)
@@ -122,11 +136,34 @@ static partial class Probe
             }
             else Save(config, configuration);
             Worker = new(binary, config, Output, seconds, WholeJourney ? 16384 : 4096);
-            First = await Bind(7); Second = await Bind(8);
+            await BindActualOwners();
             if (WholeJourney)
             {
                 TaskManager.Instance.Start(); TickManager.Instance.Initialize();
                 originalSchedulerStarted = true;
+            }
+        }
+        async Task BindActualOwners()
+        {
+            Owners = [];
+            foreach (var world in AllWorlds)
+            {
+                await Bind(world.Id);
+            }
+            if (FactoryMainWorld)
+            {
+                Check(Owners.Length == 1 && First.Ticket.Key.OwnerZoneId == 179 && First.Ticket.Mapping.RuntimeWorldId == 0 &&
+                    First.Ticket.Mapping.TransformInstanceId == 0 && First.Ticket.Mapping.WorldSpawnRouteInstanceId == 0 &&
+                    First.Ticket.ActorAssignment.Endpoint == SceneEndpoint(0) && First.Ticket.Key.JoinInstanceId == 0 && Second == null,
+                    "factory scene binds exactly one real owner and its normal/runtime mapping is Main0");
+                Save(Path.Combine(Output, "main-world-bootstrap.json"), new { actual_world_ids = AllWorlds.Select(w => w.Id).ToArray(),
+                    actual_owner_tickets = Owners.Select(o => o.Ticket).ToArray(), legacy_Context_Second = "null, not a second World or owner",
+                    factory = Original!.SourceDiagnostics, indexed_world_ids = Data.Worlds.GetWorlds().Select(w => w.Id).ToArray(),
+                    MainWorld_exact = ReferenceEquals(Data.Worlds.MainWorld, Data.First),
+                    original_factory_manager_types = new[] { Data.First.SphereQuestManager.GetType().FullName, Data.First.SpawnManager.GetType().FullName,
+                        Data.First.GimmickManager.GetType().FullName, Data.First.SlaveManager.GetType().FullName,
+                        Data.First.MateManager.GetType().FullName, Data.First.TransferManager.GetType().FullName },
+                    original_tasks_before_scheduler_start = TaskManager.Instance.GetQueueCount() });
             }
         }
         internal async Task<GoZoneBackendOwner> Bind(uint instance)
@@ -141,6 +178,11 @@ static partial class Probe
             }, "original exact joined connection before capture bind");
             var assignment = await Directory.WaitForAssignmentAsync(SceneEndpoint(instance)).WaitAsync(TimeSpan.FromSeconds(5));
             var owner = Registry.Bind(Reservations[new(SpatialZoneId, instance)], exact!, Directory, assignment);
+            // Register the actual owner before network activation can fail, so
+            // cleanup joins even a partially activated membership before stop.
+            Owners = [.. Owners, owner];
+            if (Owners.Length == 1) First = owner;
+            else if (Owners.Length == 2) Second = owner;
             await Control(owner.Ticket.Activation);
             await Worker.WaitFor("owner_activated", instance);
             await Worker.WaitWhere(e => e.GetProperty("kind").GetString() == "bootstrap" && e.GetProperty("normal_instance_id").GetUInt32() == instance &&
@@ -151,14 +193,14 @@ static partial class Probe
         {
             await Worker.DisposeAsync(); // Preserve first JSONL before replacing the process reference.
             workerDisposed = true;
-            await Until(() => ZoneSession.Instance.GetJoinedByZoneInstance(SpatialZoneId, 7) == null &&
-                ZoneSession.Instance.GetJoinedByZoneInstance(SpatialZoneId, 8) == null, "old exact normal indices removed before new peer");
-            foreach (var world in new[] { Data.First, Data.Second })
+            await Until(() => AllWorlds.All(w => ZoneSession.Instance.GetJoinedByZoneInstance(SpatialZoneId, w.Id) == null),
+                "old exact normal indices removed before new peer");
+            foreach (var world in AllWorlds)
                 Reservations[new(SpatialZoneId, world.Id)] = Registry.Reserve(new(SpatialZoneId, world.Id), world, SceneMapping(world.Id), a => DispatchProvisioned(world.Id, a), new(Capacity: 2, MaxRows: 8));
             var next = Path.Combine(Output, "new-ticket-worker"); System.IO.Directory.CreateDirectory(next);
             Worker = new(binary, Path.Combine(Output, "runtime-capture.json"), next, 4);
             workerDisposed = false;
-            First = await Bind(7); Second = await Bind(8);
+            await BindActualOwners();
         }
         internal Task Control(object value) { Controls.Add(value); return Worker.Control(value); }
         static string? OriginalGoClosureMethod(Action provisioned, string method = "ExecuteActionAsync")
@@ -178,7 +220,7 @@ static partial class Probe
         {
             if (WorldMutations)
             {
-                var world = runtime == Data.First.Id ? Data.First : runtime == Data.Second.Id ? Data.Second :
+                var world = AllWorlds.SingleOrDefault(w => w.Id == runtime) ??
                     throw new InvalidOperationException("unprovisioned mutation World");
                 var cleanupMethod = runtime == Data.First.Id ? OriginalGoClosureMethod(action, "CleanupAsync") : null;
                 if (cleanupMethod != null && Interlocked.CompareExchange(ref CleanupRejectionsRemaining, 0, 1) == 1)
@@ -216,7 +258,8 @@ static partial class Probe
             await Until(() => owner.TryGetNpc(id, out _, out _), "factory birth available after actual receipt");
             return await World.Read(() => {
                 Check(owner.TryGetNpc(id, out var npc, out var life) && ReferenceEquals(npc.ParentWorld.GetUnit(id), npc), "original factory/owner/index share one NPC");
-                Check(npc.ParentWorld.Id == owner.Ticket.Key.JoinInstanceId && npc.Transform.InstanceId == npc.ParentWorld.Id, "normal/runtime copies are positive exact IDs, no0 alias");
+                Check(npc.ParentWorld.Id == owner.Ticket.Key.JoinInstanceId && npc.Transform.InstanceId == npc.ParentWorld.Id,
+                    "normal/runtime instance IDs are exact actual World IDs, with no alias inference");
                 return new Birth(id, life, reference);
             });
         }
@@ -230,35 +273,36 @@ static partial class Probe
             if (WorldMutations)
             {
                 var snapshots = new List<object>();
-                foreach (var w in new[] { Data.First, Data.Second })
+                foreach (var w in AllWorlds)
                     WorldMutationGate.Run(w, () => snapshots.Add(new { runtime = w.Id,
                         units = w.GetAllUnits().OfType<Npc>().Select(n => new { n.ObjId, n.Hp, n.Mp,
                             x = n.Transform.World.Position.X, y = n.Transform.World.Position.Y, z = n.Transform.World.Position.Z,
                             n.GameActorLifeEnded }).ToArray() }));
                 units = snapshots.ToArray();
             }
-            else units = await World.Read(() => new[] { Data.First, Data.Second }.Select(w => (object)new { runtime = w.Id,
+            else units = await World.Read(() => AllWorlds.Select(w => (object)new { runtime = w.Id,
                 units = w.GetAllUnits().OfType<Npc>().Select(n => new { n.ObjId, n.Hp, n.Mp,
                     x = n.Transform.World.Position.X, y = n.Transform.World.Position.Y, z = n.Transform.World.Position.Z,
                     n.GameActorLifeEnded }).ToArray() }).ToArray());
             Observations.Add(new { phase, timestamp_ticks = Stopwatch.GetTimestamp(), timestamp_frequency = Stopwatch.Frequency, units,
-                first = First.Summary, second = Second.Summary, schedules = Schedules.Select(s => s.Summary).ToArray() });
+                first = First.Summary, second = Second?.Summary, schedules = Schedules.Select(s => s.Summary).ToArray(),
+                actual_owners = Owners.Select(o => o.Summary).ToArray() });
         }
         internal async Task AssertWorldsEmpty()
         {
             if (!WorldMutations)
             {
-                await World.Dispatch(() => Check(!Data.First.GetAllUnits().Any() && !Data.Second.GetAllUnits().Any(), "original cleanup removes all indexed Units"));
+                await World.Dispatch(() => Check(AllWorlds.All(w => !w.GetAllUnits().Any()), "original cleanup removes all indexed Units"));
                 return;
             }
-            foreach (var world in new[] { Data.First, Data.Second })
+            foreach (var world in AllWorlds)
                 WorldMutationGate.Run(world, () => Check(!world.GetAllUnits().Any(), "exact World gate observes empty cleanup"));
         }
         internal async Task Finish(int exit)
         {
             await Worker.WaitForExit(exit, 20);
-            await Until(() => First.Summary.Closed && Second.Summary.Closed, "both owners terminal after current peer close");
-            await First.DrainAsync(); await Second.DrainAsync();
+            await Until(() => Owners.All(o => o.Summary.Closed), "all actual owners terminal after current peer close");
+            foreach (var owner in Owners) await owner.DrainAsync();
             await AssertWorldsEmpty();
         }
         public async ValueTask DisposeAsync()
@@ -267,24 +311,46 @@ static partial class Probe
             DispatchRelease?.TrySetResult(true);
             Normal?.Release(); Actor?.Release();
             foreach (var s in Schedules) s.Stop();
-            try { First?.Revoke("capture fixture cleanup"); Second?.Revoke("capture fixture cleanup"); }
-            catch (Exception e) { failures.Add(e); }
+            foreach (var owner in Owners)
+                try { owner.Revoke("capture fixture cleanup"); } catch (Exception e) { failures.Add(e); }
             foreach (var s in Schedules) try { await s.DisposeAsync(); } catch (Exception e) { if (!ExpectedFaults.Contains(s)) failures.Add(e); }
-            try { if (First != null) await First.DrainAsync(); if (Second != null) await Second.DrainAsync(); }
-            catch (Exception e) { failures.Add(e); }
-            if (originalSchedulerStarted)
+            var allOwnerDrainsSucceeded = true;
+            foreach (var owner in Owners)
+                try { await owner.DrainAsync(); } catch (Exception e) { allOwnerDrainsSucceeded = false; failures.Add(e); }
+            var ownersAfterDrain = Owners.Select(o => o.Summary).ToArray();
+            // Summary.Error also contains the normal Revoke reason. The actual
+            // cleanup barrier is successful Drain plus terminal Closed.
+            var mayDisposeFactoryWorld = allOwnerDrainsSucceeded && ownersAfterDrain.All(o => o.Closed);
+            if (FactoryMainWorld && mayDisposeFactoryWorld)
+                foreach (var world in AllWorlds)
+                    try { world.Dispose(); } catch (Exception e) { failures.Add(e); }
+            else if (FactoryMainWorld)
+                failures.Add(new InvalidOperationException("Factory World retained: owner cleanup has not successfully drained and closed"));
+            if (originalSchedulerStarted || FactoryMainWorld)
             {
                 try { await TaskManager.Instance.StopAsync(CancellationToken.None); }
                 catch (Exception e) { failures.Add(e); }
                 finally { TickManager.Instance.Stop(); originalSchedulerStarted = false; }
             }
+            if (FactoryMainWorld)
+                Save(Path.Combine(Output, "main-world-lifecycle.json"), new { actual_worlds = AllWorlds.Select(w => new { w.Id,
+                    w.IsDisposed, units = w.GetAllUnits().Count(), gate_present = w.MutationGate != null }).ToArray(),
+                    actual_owners = Owners.Select(o => o.Summary).ToArray(), original_tasks_after_StopAsync = TaskManager.Instance.GetQueueCount(),
+                    all_owner_drains_succeeded = allOwnerDrainsSucceeded, owners_after_drain = ownersAfterDrain,
+                    World_dispose_admitted = mayDisposeFactoryWorld, World_retained_for_owner_cleanup_failure = !mayDisposeFactoryWorld,
+                    indexed_world_ids_after_Dispose = Data.Worlds.GetWorlds().Select(w => w.Id).ToArray(),
+                    Dispose_removes_WorldManager_index_claimed = false, respawn_Join_API_claimed = false,
+                    cleanup_errors = failures.Select(e => e.ToString()).ToArray() });
             Save(Path.Combine(Output, "world-observations.json"), Observations); Save(Path.Combine(Output, "controls.json"), Controls);
             if (Actor != null) Save(Path.Combine(Output, "actor-frames.json"), Actor.Frames);
             if (Normal != null) Save(Path.Combine(Output, "normal-frames.json"), Normal.Frames);
-            if (Worker != null && !workerDisposed) await Worker.DisposeAsync();
-            if (Registry != null) await Registry.DisposeAsync();
-            NormalServer?.Stop(); Network?.Stop();
-            if (Normal != null) await Normal.DisposeAsync(); if (Actor != null) await Actor.DisposeAsync(); World.Dispose();
+            try { if (Worker != null && !workerDisposed) await Worker.DisposeAsync(); } catch (Exception e) { failures.Add(e); }
+            try { if (Registry != null) await Registry.DisposeAsync(); } catch (Exception e) { failures.Add(e); }
+            try { NormalServer?.Stop(); } catch (Exception e) { failures.Add(e); }
+            try { Network?.Stop(); } catch (Exception e) { failures.Add(e); }
+            try { if (Normal != null) await Normal.DisposeAsync(); } catch (Exception e) { failures.Add(e); }
+            try { if (Actor != null) await Actor.DisposeAsync(); } catch (Exception e) { failures.Add(e); }
+            try { World.Dispose(); } catch (Exception e) { failures.Add(e); }
             if (failures.Count > 0) throw new AggregateException("capture fixture cleanup errors", failures);
         }
     }
@@ -293,11 +359,12 @@ static partial class Probe
     {
         if (args.Length is not (3 or 4 or 6)) throw new ArgumentException("production Go ELF, output directory, mode, optional selected DATA roots required");
         var factory = args[2] is "guard-world-factory-gated" or "guard-world-factory-legacy";
+        var mainWorld = args[2] == "guard-main-world";
         var teardown = args[2] is "guard-world-revoke" or "guard-world-quarantine";
-        var scene = args[2] is "guard-scene" or "guard-routing" or "guard-player-move" or "guard-world-mutations" || teardown;
-        var input = args[2] is "guard-player-move" or "guard-world-mutations" || teardown;
+        var scene = args[2] is "guard-scene" or "guard-routing" or "guard-player-move" or "guard-world-mutations" || teardown || mainWorld;
+        var input = args[2] is "guard-player-move" or "guard-world-mutations" || teardown || mainWorld;
         var routing = args[2] is "guard-routing" or "guard-player-move" or "guard-world-mutations";
-        var mutations = args[2] == "guard-world-mutations" || teardown;
+        var mutations = args[2] == "guard-world-mutations" || teardown || mainWorld;
         if ((args[2] == "guard-setup" || scene || factory) && args.Length != 6) throw new ArgumentException("guard modes require content, extracted assets and route paths");
         if (Environment.GetEnvironmentVariable("AAEMU_ZONE_OBJID_HOLD_MS") != "0") throw new Exception("lab hold0 explicit; default60s not accepted");
         System.IO.Directory.CreateDirectory(args[1]);
@@ -314,7 +381,7 @@ static partial class Probe
         if (scene)
             await RunGuardScene(args[0], args[1], args[3], args[4], routingChecks: routing,
                 playerInput: input, routePath: input ? args[5] : null, worldMutations: mutations,
-                teardownCase: teardown ? args[2] : null);
+                teardownCase: teardown ? args[2] : null, mainWorldFactory: mainWorld);
         else if (args[2] == "guard-setup") await RunOriginalGuardSetup(args[0], args[1], args[3], args[4], args[5]);
         else if (args[2] == "player-scene") await RunPlayerScene(args[0], args[1]);
         else if (args[2] is "eligibility" or "stop-drain") await RunSupplement(args[0], args[1], args[2], args.Length == 4 ? args[3] : "");
@@ -326,7 +393,7 @@ static partial class Probe
             real_Player_CS_input = input, productive_World_exclusion_tested = mutations, gameplay_ready = false,
             no_manual_movement_control = !input, no_manual_NPC_movement_control = true,
             teardown_while_gate_held = teardown, owner_quarantine_repair = args[2] == "guard-world-quarantine",
-            full_positive_journey_repeated = scene && !teardown });
+            full_positive_journey_repeated = scene && !teardown, actual_Main0_factory_journey = mainWorld });
         Console.WriteLine("PASS World capture producer " + args[2] + ": " + checks); return 0;
     }
 }

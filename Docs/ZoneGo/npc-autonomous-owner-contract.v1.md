@@ -348,3 +348,33 @@ Stop/Remove concurrentes, startup Program/GameService, ingreso Go, población
 persistente y RAM funcional siguen fuera. El recorrido72 y lifecycle73 se
 reutilizan; no se ejecuta Go ni otra escena en este pase. Próximo consumidor:
 los owners/transportes existentes del recorrido179 sobre este Main0 real.
+
+### Recorrido Main0 con una factory y un owner reales, incremento75
+
+El mismo Scene usa ahora un único MainWorld0 construido por WorldManager.Load y
+CreateWorldInstance con selección explícita del gate. MainWorld es ese objeto
+indexado; los endpoints, configuración, reservas y owners se derivan de la lista
+real de Worlds. Context.Second=null sólo adapta el record histórico: nunca se
+crea ni cuenta una copia8. El ticket conserva179 y todas las identidades de
+instancia0 explícitas, sin inferencia de alias ni fallback.
+
+El lector Go admite ese mapping coherente en H5/H6. Se conserva el resto de sus
+validaciones; H2/H3 no se relajan. Go237/vet/CLI y SDK840 conectados acreditan el
+recorrido original, incluido CS/tick/Go concurrentes, daño World, retiro exacto y
+retorno. La independencia de un segundo World y el routing Native se reutilizan
+de72/73, no se simulan sobre un segundo nombre del mismo objeto.
+
+Las tareas reales de la factory se ejecutan con0casas/slaves; no se cancelan para
+ocultar esa interacción. Tras el drain del owner y de productores se dispone el
+World y luego se reúnen TaskManager/TickManager. Si cualquier drain falla o un
+owner sigue abierto, el World queda retenido y se propaga el fallo; el cleanup de
+transportes continúa. Ese guard nuevo tiene revisión de fuente, sin ejecución de
+su rama fallida en75;73 acredita la cuarentena del owner/Drain, no esa rama de
+factory. El pase positivo termina con Units0, owner cerrado y tareas0,
+conservando el índice World[0]. No se afirma Join de RespawnThread ni un cierre Go
+por EOF: el evento registra I/O timeout al final del plazo acotado.
+
+`run-20261208T011521197236Z` es laboratorio conectado, con el mismo NPC, Player y
+obstáculo de datos originales. Persistencia vacía, física estática configurada y
+CS Decode directo delimitan su alcance. Program/Game socket/login, handoff,
+cobertura global de writers, población persistente y RAM funcional siguen abiertos.
