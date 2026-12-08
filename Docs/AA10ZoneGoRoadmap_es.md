@@ -31,8 +31,12 @@ funcional equivalente de RAM. El incremento71 comprueba movimiento del Player po
 nueva observación en Go, persecución actualizada, ataque y regreso. La rama CS
 es local en el laboratorio. El72 conecta un gate real desde construcción de World
 a Decode, tick completo y acciones Go, y repite el recorrido con contención y
-regeneración originales. Quedan por probar cierre con writers retenidos, otros
-productores, handoff e integración de arranque/ingreso; no es readiness global.
+regeneración originales. El73 verifica cierre con una acción Go retenida y un
+Decode CS esperando, y un fallo de limpieza seguido de la reparación real:
+conserva referencias durante el fallo y libera el NPC una sola vez al completar.
+Reutiliza el recorrido72, sin repetirlo ni cambiar producción. Siguen pendientes
+otros productores, handoff e integración de arranque/ingreso; el siguiente paso
+es seleccionar el gate en la factory real antes de publicar el World.
 El objetivo global permanece activo.
 
 La elección de Go está tomada. El ahorro todavía es una hipótesis: vendrá de compartir datos, reducir duplicaciones y representar/simular el estado con menos coste. Docker aporta distribución y límites de recursos; no reduce por sí solo la memoria de una simulación.

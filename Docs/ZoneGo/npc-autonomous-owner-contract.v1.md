@@ -297,3 +297,26 @@ No acepta arranque productivo, socket/login/Main, otros writers, handoff,
 revocación con un writer retenido ni latencia/allocaciones/RAM funcional. La
 verificación siguiente cierra esa interacción de teardown con el mismo componente
 y Tool; la migración global sigue en progreso.
+
+### Cierre con writer retenido verificado en el incremento73
+
+El gate pertenece al World y sobrevive a la retirada del backend. En los dos
+casos del mismo Tool, Revoke ya ha retornado y DisposeAsync ha completado su
+prefijo síncrono, mientras Drain/Dispose esperan al closure Go retenido. No se
+infiere limpieza por la terminación de Revoke ni por Summary.Live. El hilo del
+gate observa poses, recursos, índices e IDs intactos. Al liberar, el wrapper Go
+original falla en RequireCurrent por cancelación antes de mutar; el Decode CS
+original puede completar sobre el Character canónico conservado.
+
+El rechazo único del dispatch CleanupAsync ocurre antes del Action y del gate:
+conserva el owner en cuarentena por cleanupError, no un ActorBinding quarantined
+ni una Unit Ending. Drain y los Dispose repetidos fallan y retienen el fence;
+RepairCleanupAsync real, Drain y Dispose completan la limpieza. La prueba confirma
+la devolución única del ID del NPC y el mantenimiento del mismo gate. El jugador
+no se elimina por cerrar su réplica: la fixture lo retira explícitamente después.
+
+SDK52+56 en `run-20261208T003350177356Z`, dos procesos .NET tras una compilación,
+sin cambios productivos ni Go. El código1 Go corresponde a EOF controlado, sin
+timeouts ni errores de protocolo aceptados. Son controles de lifecycle anteriores
+a Basic; el recorrido positivo72 conserva su evidencia y no se repite. No amplía
+la aceptación a otros writers, handoff, arranque/ingreso ni RAM funcional.

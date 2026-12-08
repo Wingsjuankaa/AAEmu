@@ -585,3 +585,64 @@ paridad de altura/flags/AI/física/timing nativos, alloc nativo, readiness globa
 ahorro RAM funcional siguen fuera de esta aceptación. Se acredita el componente
 productivo usado por estos consumidores reales en la cohorte configurada; no un
 scheduler general ni el objetivo completo.
+
+
+## Cierre y reparación con writer retenido, base 72
+
+El agregado `guard-world-teardown` pasó al primer intento en
+`run-20261208T003350177356Z`: un build, dos procesos .NET frescos, casos
+`guard-world-revoke`52 checks y `guard-world-quarantine`56 checks, exit0 del
+agregado y78,402s. Compilación0 errores/154 warnings, sin warnings propios del
+Tool. Las fuentes productivas y Go no cambian; se reutilizan el positivo72 y
+el ELF V15/349 inputs exactos, sin repetir868 checks ni235 tests Go. Sólo se
+recorre bootstrap original, admisión, target y primer Move confirmado antes de
+Basic; no se repite el positivo de90s ni se añaden controles NPC por paso.
+
+En ambos casos el wrapper productivo completo de una acción Move Go se retiene
+bajo el gate antes de ejecutar su closure. Un CS Move original36B entra en su
+hilo dedicado y queda Started/WaitSleepJoin, WaitingWriters1, sin completar.
+Revoke retorna en otro Task y se observa también el retorno del prefijo síncrono
+de Registry.DisposeAsync. Sólo después se inspecciona desde el holder: Revoking,
+fence vigente, Drain/Dispose pendientes, poses/HP y los dos índices exactos
+intactos, Source aún con autoridad pero Unsynced, sin Ending/Ended ni ID libre.
+No se usa Revoking aislado como señal de que Cancel ya ocurrió.
+
+Al liberar el hold, el closure Go original se invoca y lanza
+OperationCanceledException con token cancelado; el stack nombra RequireCurrent,
+ValidateActionUnit y ExecuteActionAsync. No se convierte ese error en MoveApplied
+ni se afirma un hook después de leer el digest. El CS termina fuera del permiso
+heredado y escribe su pose cuantizada en el Character canónico, que conserva
+HP1000/MP500 e índice World. Los joins de writer, Drain y Dispose se hacen fuera
+del gate. El NPC se limpia y su ID se libera una sola vez: FreeIds100742→100743
+en cada proceso; repetir Dispose completado no vuelve a liberarlo.
+
+El caso quarantine rechaza una sola llamada al dispatcher del CleanupAsync
+original, antes de ejecutar Action o entrar en el gate, identificado por metadata
+del wrapper/inner exactos. No se guarda ese Action. Sólo después de liberar el
+Go Work puede alcanzarse ese punto por el FIFO. Drain y Dispose fallan con el
+mismo tipo InjectedCleanupDispatchFailure; otra llamada Dispose conserva el
+fallo y el fence. El owner queda revocado/no cerrado, Birth1, NPC/Source/ID
+retenidos y Unsynced. Es cuarentena del owner, no prueba de cuarentena
+ActorBinding ni de Ending. Desarmado el inyector, RepairCleanupAsync real,
+Drain y Dispose completan el cleanup; el fence se desprende sólo entonces.
+
+El CLI sale con código1 esperado antes de agotar su límite. Los errores reales
+son exactamente `Zone runtime side 1 read: EOF` en revoke y `side 2 read: EOF`
+en quarantine; se prohíben timeout y errores de protocolo como sustituto. En
+cada caso hay dos runtime_closed con stores Go vacíos. El Character persiste
+hasta el cleanup fixture explícito, que luego deja vacíos World7 y World8.
+
+Revoke conserva67 frames (48actor/19normal),49 eventos Go y10 pares H4/ACK;
+cuatro requests tienen ACK y el Move5 retenido no lo tiene. Quarantine conserva
+74 frames (55actor/19normal),53 eventos y12 pares H4/ACK; cinco requests tienen
+ACK y el Move6 retenido no lo tiene. Los dos cuerpos CS decodifican al ID1698 y
+sus bits de pose coinciden con el estado final del Character. No hay request
+Basic en ninguno, ni aceptación nueva de skill cancelada/diferida o daño.
+
+El log tiene66WARN y6ERROR: por proceso,33 ItemSets ajenos al equipo y los tres
+catálogos incompletos Temper/Lunagem/unit_reqs. No hay muerte ni death-drop en
+estos casos. Los errores de cancelación y la inyección de Cleanup se registran
+como evidencia controlada, sin presentarlos como fallos runtime ausentes.
+Siguen fuera login/Main/ingreso Game real, startup global, handoff, cobertura
+general de writers, paridad nativa, loot/quests/recompensas, readiness y ahorro
+RAM. La evidencia positiva72 y su historia se mantienen separadas e intactas.

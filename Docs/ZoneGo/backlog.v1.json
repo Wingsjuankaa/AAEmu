@@ -24,7 +24,7 @@
         "run": "world-capture-schedule-probe/run-20261207T221535834018Z",
         "behavior": "Original NPC detect/chase through configured real static source, original World Basic2, observed HP1000 to0, exact Player replica retirement, return within2m and cleanup.",
         "limits": "Configured original static source only; no complete native AI/global physics, production relays, death loot/quest gates or equivalent functional RAM acceptance.",
-        "next_essential_risk": "Revoke/dispose and quarantine while exact World gate holds a writer; join actual work before World release, no teardown waits under scope; same existing component/Tool.",
+        "next_essential_risk": "Connect cold gate selection to the actual World factory before publication; preserve legacy defaults and reject late incompatible selection, then actual ingress. No player Zones.",
         "routing_increment70": {
           "run": "world-capture-schedule-probe/run-20261207T230839348756Z",
           "SDK_checks": 404,
@@ -42,6 +42,12 @@
           "SDK_checks": 868,
           "behavior": "Cold exact-World gate shared by original CS Decode, whole original region tick and Go action. Real contention, resources unchanged while held, real regen then movement/World damage/return/cleanup; no fixture World thread/queue.",
           "scope": "Known cohort writers only; explicit one-second tick, source-inferred replan. No productive boot/ingress/Main, hotattach, crossWorld/handoff, retained-writer teardown, other writers, latency/allocation or functional RAM acceptance."
+        },
+        "World_teardown_increment73": {
+          "run": "world-capture-schedule-probe/run-20261208T003350177356Z",
+          "SDK_checks": 108,
+          "behavior": "Revoke/Dispose while original Go closure holds real gate and original CS waits; unchanged references until release, canceled original action, exact NPC cleanup. One actual pre-Cleanup dispatch failure retains owner fence/IDs and repeated Dispose faults; real Repair then Drain/Dispose succeeds.",
+          "scope": "Two lifecycle controls before Basic; original positive72 and unchanged235 Go tests reused. No ActorBinding quarantine/Ending, general writer, handoff, startup/ingress or functional RAM acceptance."
         }
       }
     },
@@ -1165,7 +1171,17 @@
       "SDK_checks": 392,
       "manual_per_step_actions": false,
       "functional_RAM_saving_measured": false,
-      "full_goal_complete": false
+      "full_goal_complete": false,
+      "retained_writer_lifecycle": {
+        "increment": 73,
+        "SDK_checks": 108,
+        "run": "world-capture-schedule-probe/run-20261208T003350177356Z",
+        "production_changed": false,
+        "Go_rebuilt": false,
+        "full_positive_journey_repeated": false,
+        "quarantine_actual_repair_accepted_in_cohort": true,
+        "functional_RAM_saving_measured": false
+      }
     }
   }
 }

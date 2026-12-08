@@ -2653,6 +2653,44 @@ sin liberar su World ni esperar teardown dentro del scope; reutilizar este Tool.
 El objetivo y las20 tareas completas siguen abiertos. Se preservan las58 fuentes
 ajenas, el documento ajeno adicional y el CI remoto deshabilitado.
 
+## Incremento73: cierre con escritura retenida y reparación de la limpieza
+
+El cierre normal y el fallo controlado de limpieza pasan sobre los mismos NPC,
+Character y World con gate del recorrido aceptado. Ambos casos paran durante la
+persecución, antes de Basic; la escena positiva72 se reutiliza porque producción
+y Go no cambian. Sólo se amplían el Tool y su runner existente.
+
+Se retiene un closure Go original bajo el gate de World7 y un Decode CS original
+espera desde otro hilo. Revoke retorna, y la llamada real a Registry.DisposeAsync
+ha devuelto su ValueTask, pero Drain y Dispose siguen pendientes. Las poses,
+HP/MP, índices e IDs permanecen intactos bajo el hilo que posee el gate. Tras
+liberar se invoca el wrapper original completo: RequireCurrent rechaza la acción
+con el token cancelado, sin commit. El CS termina y conserva su pose cuantizada.
+
+En el segundo caso se rechaza exactamente un dispatch CleanupAsync antes de su
+Action y del gate. Drain, Dispose y un Dispose repetido fallan con esa excepción;
+el owner conserva NPC, Source, IDs y fence. No es cuarentena de ActorBinding ni
+una vida Ending. La API real RepairCleanupAsync, seguida de Drain y Dispose,
+completa la limpieza. En ambos casos sólo se libera una vez el ID del NPC; el
+Character permanece hasta la limpieza explícita de la fixture. Ambos stores Go
+quedan vacíos y las aserciones bajo cada gate verifican ambos Worlds vacíos.
+
+El SDK Linux `run-20261208T003350177356Z` pasa52+56 comprobaciones en78,40s con
+una compilación: cero errores y154 warnings previos. Ambos Go salen con código1
+por EOF controlado antes del deadline; no se acepta un timeout ni un fallo de
+protocolo como éxito. La auditoría de bytes confirma22 H4/ACK y9 requests/ACK
+con ticket, vida, SHA y baseline exactos. Los dos Move retenidos no tienen ACK
+tras cerrar el canal; no se presentan como Applied. Se conservan6 ERROR/66 WARN
+de los catálogos incompletos de las dos fixtures, sin afirmar un runtime limpio.
+
+No se repiten las235 pruebas Go ni el recorrido72: sus349 inputs y el ELF siguen
+idénticos en Git y en el checkout. El [dossier](world-capture-schedule-probe-lab.v1.md)
+registra alcance y evidencia. Esta aceptación resuelve el riesgo de cierre de la
+cohorte probada; siguen abiertos otros writers, handoff, arranque e ingreso reales
+y ahorro RAM funcional. El próximo cambio concreto es conectar la selección del
+gate a la factory real antes de publicar el World, preservando el modo legacy y
+rechazando habilitación tardía. El objetivo global y las20 tareas permanecen abiertos.
+
 ## Operación del CI remoto
 
 El 2026-12-06 el usuario pidió detener los correos repetidos del CI. Se

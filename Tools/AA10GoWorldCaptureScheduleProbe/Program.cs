@@ -38,6 +38,9 @@ static partial class Probe
         internal readonly bool WorldMutations;
         internal readonly FixtureWorldDispatcher World;
         internal MutationActionHold? PendingMutationHold;
+        internal MutationTeardownHold? PendingTeardownHold;
+        internal int CleanupRejectionsRemaining, CleanupRejectionCount;
+        internal readonly TaskCompletionSource<object> CleanupRejected = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly GoPrivateActorDirectory Directory;
         internal readonly Dictionary<GoZoneBackendKey, GoZoneBackendReservation> Reservations = [];
         internal readonly List<GoZoneWorldCaptureSchedule> Schedules = [];
@@ -158,7 +161,7 @@ static partial class Probe
             First = await Bind(7); Second = await Bind(8);
         }
         internal Task Control(object value) { Controls.Add(value); return Worker.Control(value); }
-        static string? OriginalGoClosureMethod(Action provisioned)
+        static string? OriginalGoClosureMethod(Action provisioned, string method = "ExecuteActionAsync")
         {
             // The productive reservation wraps the original closure in its own
             // World gate. Inspect identity only; always invoke that WHOLE wrapper.
@@ -168,7 +171,7 @@ static partial class Probe
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
             if (field?.GetValue(provisioned.Target) is not Action inner ||
                 inner.Method.DeclaringType?.DeclaringType != typeof(GoZoneBackendOwner) ||
-                !inner.Method.Name.StartsWith("<ExecuteActionAsync>", StringComparison.Ordinal)) return null;
+                !inner.Method.Name.StartsWith("<" + method + ">", StringComparison.Ordinal)) return null;
             return inner.Method.DeclaringType.FullName + "." + inner.Method.Name;
         }
         async Task DispatchProvisioned(uint runtime, Action action)
@@ -177,11 +180,25 @@ static partial class Probe
             {
                 var world = runtime == Data.First.Id ? Data.First : runtime == Data.Second.Id ? Data.Second :
                     throw new InvalidOperationException("unprovisioned mutation World");
+                var cleanupMethod = runtime == Data.First.Id ? OriginalGoClosureMethod(action, "CleanupAsync") : null;
+                if (cleanupMethod != null && Interlocked.CompareExchange(ref CleanupRejectionsRemaining, 0, 1) == 1)
+                {
+                    Interlocked.Increment(ref CleanupRejectionCount);
+                    CleanupRejected.TrySetResult(new { runtime, cleanup_method = cleanupMethod,
+                        before_Action_and_World_gate = true, any_gate_entered = WorldMutationGate.IsAnyEnteredByCurrentThread,
+                        timestamp_ticks = Stopwatch.GetTimestamp() });
+                    throw new InjectedCleanupDispatchFailure();
+                }
                 var originalGoMethod = runtime == Data.First.Id ? OriginalGoClosureMethod(action) : null;
                 var hold = originalGoMethod != null
                     ? Interlocked.Exchange(ref PendingMutationHold, null) : null;
+                var teardown = originalGoMethod != null
+                    ? Interlocked.Exchange(ref PendingTeardownHold, null) : null;
+                if (hold != null && teardown != null) throw new InvalidOperationException("only one World callback hold is admitted");
                 await WorldMutationGate.Dispatch(world, () => {
-                    if (hold == null) action(); else hold.Run(world, action, originalGoMethod!);
+                    if (teardown != null) teardown.Run(world, action, originalGoMethod!);
+                    else if (hold != null) hold.Run(world, action, originalGoMethod!);
+                    else action();
                 });
                 return;
             }
@@ -275,23 +292,30 @@ static partial class Probe
     static async Task<int> Main(string[] args)
     {
         if (args.Length is not (3 or 4 or 6)) throw new ArgumentException("production Go ELF, output directory, mode, optional selected DATA roots required");
-        if ((args[2] is "guard-setup" or "guard-scene" or "guard-routing" or "guard-player-move" or "guard-world-mutations") && args.Length != 6) throw new ArgumentException("guard modes require content, extracted assets and route paths");
+        var teardown = args[2] is "guard-world-revoke" or "guard-world-quarantine";
+        var scene = args[2] is "guard-scene" or "guard-routing" or "guard-player-move" or "guard-world-mutations" || teardown;
+        var input = args[2] is "guard-player-move" or "guard-world-mutations" || teardown;
+        var routing = args[2] is "guard-routing" or "guard-player-move" or "guard-world-mutations";
+        var mutations = args[2] == "guard-world-mutations" || teardown;
+        if ((args[2] == "guard-setup" || scene) && args.Length != 6) throw new ArgumentException("guard modes require content, extracted assets and route paths");
         if (Environment.GetEnvironmentVariable("AAEMU_ZONE_OBJID_HOLD_MS") != "0") throw new Exception("lab hold0 explicit; default60s not accepted");
         System.IO.Directory.CreateDirectory(args[1]);
-        if (args[2] is "guard-scene" or "guard-routing" or "guard-player-move" or "guard-world-mutations")
-            await RunGuardScene(args[0], args[1], args[3], args[4], routingChecks: args[2] is "guard-routing" or "guard-player-move" or "guard-world-mutations",
-                playerInput: args[2] is "guard-player-move" or "guard-world-mutations", routePath: args[2] is "guard-player-move" or "guard-world-mutations" ? args[5] : null,
-                worldMutations: args[2] == "guard-world-mutations");
+        if (scene)
+            await RunGuardScene(args[0], args[1], args[3], args[4], routingChecks: routing,
+                playerInput: input, routePath: input ? args[5] : null, worldMutations: mutations,
+                teardownCase: teardown ? args[2] : null);
         else if (args[2] == "guard-setup") await RunOriginalGuardSetup(args[0], args[1], args[3], args[4], args[5]);
         else if (args[2] == "player-scene") await RunPlayerScene(args[0], args[1]);
         else if (args[2] is "eligibility" or "stop-drain") await RunSupplement(args[0], args[1], args[2], args.Length == 4 ? args[3] : "");
         else await Run(args[0], args[1], args[2]);
         Save(Path.Combine(args[1], "result.json"), new { passed = true, mode = args[2], checks,
-            geometry_positive = args[2] is "guard-scene" or "guard-routing" or "guard-player-move" or "guard-world-mutations" ? "ConfiguredStaticSourceOnly" : "BlockedGeometry",
-            autonomous_movement = args[2] is "guard-scene" or "guard-routing" or "guard-player-move" or "guard-world-mutations", synthetic_DATA129 = args[2] is not ("guard-setup" or "guard-scene" or "guard-routing" or "guard-player-move" or "guard-world-mutations"),
-            routing_APIs_tested = args[2] is "guard-routing" or "guard-player-move" or "guard-world-mutations", Native_TCP_server_tested = false, Program_executed = false,
-            real_Player_CS_input = args[2] is "guard-player-move" or "guard-world-mutations", productive_World_exclusion_tested = args[2] == "guard-world-mutations", gameplay_ready = false,
-            no_manual_movement_control = args[2] is not ("guard-player-move" or "guard-world-mutations"), no_manual_NPC_movement_control = true });
+            geometry_positive = scene ? "ConfiguredStaticSourceOnly" : "BlockedGeometry",
+            autonomous_movement = scene, synthetic_DATA129 = args[2] != "guard-setup" && !scene,
+            routing_APIs_tested = routing, Native_TCP_server_tested = false, Program_executed = false,
+            real_Player_CS_input = input, productive_World_exclusion_tested = mutations, gameplay_ready = false,
+            no_manual_movement_control = !input, no_manual_NPC_movement_control = true,
+            teardown_while_gate_held = teardown, owner_quarantine_repair = args[2] == "guard-world-quarantine",
+            full_positive_journey_repeated = scene && !teardown });
         Console.WriteLine("PASS World capture producer " + args[2] + ": " + checks); return 0;
     }
 }

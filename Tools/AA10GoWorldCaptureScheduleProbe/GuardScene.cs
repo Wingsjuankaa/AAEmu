@@ -34,6 +34,61 @@ static partial class Probe
         int PlayerHp, int PlayerMp, uint Breath, bool IsUnderWater, DateTime LastPacketActivityTime,
         int ThreadId, long TimestampTicks, bool OwnsExactGate);
     readonly record struct MutationThreadProbe(bool AnyGate, bool FirstGate, bool SecondGate, int ThreadId);
+    sealed class InjectedCleanupDispatchFailure() : Exception("fixture rejects exactly one original CleanupAsync dispatch before execution") { }
+    readonly record struct TeardownHeldSnapshot(MutationHeldSnapshot State, int FreeIds, bool PlayerIndexed,
+        bool NpcIndexed, bool NpcEnding, bool NpcEnded, bool SourceAttached, bool SourceUnsynced, ulong SourceStream);
+    sealed class MutationTeardownHold(Func<TeardownHeldSnapshot> captureSnapshot) : IDisposable
+    {
+        Func<TeardownHeldSnapshot>? capture = captureSnapshot;
+        readonly ManualResetEventSlim inspect = new(false), release = new(false);
+        internal readonly TaskCompletionSource<TeardownHeldSnapshot> Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource<TeardownHeldSnapshot> Inspected = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource<object> Completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal void Inspect() => inspect.Set();
+        internal void Release() { inspect.Set(); release.Set(); }
+        internal void Run(WorldInstance world, Action wholeProductiveWrapper, string originalGoMethod)
+        {
+            try
+            {
+                Check(world.MutationGate!.IsEnteredByCurrentThread, "negative Go hold owns its exact productive World gate");
+                var before = capture!(); Entered.TrySetResult(before);
+                if (!inspect.Wait(TimeSpan.FromSeconds(3))) throw new TimeoutException("teardown hold inspection");
+                var during = capture!();
+                Check(during.State.OwnsExactGate && before.State.ThreadId == during.State.ThreadId &&
+                    before.State.PlayerPose.SequenceEqual(during.State.PlayerPose) && before.State.NpcPose.SequenceEqual(during.State.NpcPose) &&
+                    before.State.PlayerHp == during.State.PlayerHp && before.FreeIds == during.FreeIds &&
+                    during.PlayerIndexed && during.NpcIndexed && !during.NpcEnding && !during.NpcEnded && during.SourceAttached,
+                    "revocation cannot mutate, delete, finalize or release either indexed Unit while the real writer waits behind this gate");
+                Inspected.TrySetResult(during);
+                if (!release.Wait(TimeSpan.FromSeconds(3))) throw new TimeoutException("teardown hold release");
+                try
+                {
+                    wholeProductiveWrapper();
+                    throw new InvalidOperationException("revoked original Go action unexpectedly completed validation/commit");
+                }
+                catch (OperationCanceledException error) when (error.CancellationToken.IsCancellationRequested)
+                {
+                    var after = capture!();
+                    Check(after.State.OwnsExactGate && before.State.PlayerPose.SequenceEqual(after.State.PlayerPose) &&
+                        before.State.NpcPose.SequenceEqual(after.State.NpcPose), "RequireCurrent rejects the original action before World mutation");
+                    Completed.TrySetResult(new { before, during, after, original_Go_method = originalGoMethod,
+                        invoked_whole_productive_wrapper = true, error_type = error.GetType().FullName, error.Message,
+                        cancellation_requested = error.CancellationToken.IsCancellationRequested,
+                        error_stack = error.StackTrace, RequireCurrent_named_in_stack = error.StackTrace?.Contains("RequireCurrent", StringComparison.Ordinal) == true,
+                        post_digest_hook = false, commit_Applied_claimed = false });
+                    throw; // Preserve the original failure for the owner FIFO and cleanup.
+                }
+            }
+            catch (Exception error)
+            {
+                Entered.TrySetException(error); Inspected.TrySetException(error); Completed.TrySetException(error);
+                _ = Entered.Task.Exception; _ = Inspected.Task.Exception; _ = Completed.Task.Exception;
+                throw;
+            }
+            finally { capture = null; }
+        }
+        public void Dispose() { Release(); inspect.Dispose(); release.Dispose(); capture = null; }
+    }
     sealed class MutationActionHold(Func<MutationHeldSnapshot> captureSnapshot, WorldInstance otherWorld) : IDisposable
     {
         Func<MutationHeldSnapshot>? capture = captureSnapshot;
@@ -154,6 +209,203 @@ static partial class Probe
     static object MutationMethodEvidence(MethodInfo method) => new { type = method.DeclaringType!.FullName,
         method = method.ToString(), token = method.MetadataToken, mvid = method.Module.ModuleVersionId,
         il_sha256 = Convert.ToHexString(SHA256.HashData(method.GetMethodBody()!.GetILAsByteArray()!)) };
+    static IEnumerable<Exception> TeardownFailureRoots(Exception error) => error is AggregateException aggregate
+        ? aggregate.Flatten().InnerExceptions.SelectMany(TeardownFailureRoots) : new[] { error };
+    static object TeardownError(Exception error) => new { type = error.GetType().FullName, error.Message,
+        roots = TeardownFailureRoots(error).Select(e => new { type = e.GetType().FullName, e.Message }).ToArray() };
+    static bool ControlledOwnerCloseError(Exception error) => TeardownFailureRoots(error).All(e =>
+        e is OperationCanceledException or GoPrivateActorClosedException ||
+        (e is InvalidOperationException && e.Message == "Backend owner revoked"));
+    static async Task<object> RequireCleanupDispatchFailure(Task task)
+    {
+        Exception? failure = null;
+        try { await task.WaitAsync(TimeSpan.FromSeconds(6)); } catch (Exception error) { failure = error; }
+        Check(failure != null && TeardownFailureRoots(failure).All(e => e is InjectedCleanupDispatchFailure),
+            "quarantine joins fault only for the one exact injected CleanupAsync dispatch rejection");
+        return TeardownError(failure!);
+    }
+    static object VerifyControlledTeardownGoExit(Scene s)
+    {
+        var closed = s.Worker.Events.Where(e => e.GetProperty("kind").GetString() == "runtime_closed").ToArray();
+        Check(closed.Length == 2 && closed.Select(e => e.GetProperty("normal_instance_id").GetUInt32()).Order().SequenceEqual(new uint[] { 7, 8 }),
+            "controlled close produces exactly one terminal event per original assignment");
+        var errors = new List<string>();
+        foreach (var e in closed)
+        {
+            var actors = e.GetProperty("summary").GetProperty("Actors");
+            Check(actors.GetProperty("Closed").GetBoolean() && actors.GetProperty("Pending").GetInt32() == 0 &&
+                actors.GetProperty("Players").GetInt32() == 0 && actors.GetProperty("NPCs").GetInt32() == 0,
+                "Go terminal stores contain no actors or pending births");
+            if (e.TryGetProperty("error", out var value) && value.GetString() is { Length: > 0 } error)
+            {
+                Check((error.StartsWith("Zone runtime side 1 read: ", StringComparison.Ordinal) ||
+                    error.StartsWith("Zone runtime side 2 read: ", StringComparison.Ordinal)) &&
+                    !error.Contains("timeout", StringComparison.OrdinalIgnoreCase) &&
+                    new[] { "EOF", "connection reset by peer", "use of closed network connection", "closed pipe", "net: closed network connection" }
+                        .Any(tail => error.EndsWith(tail, StringComparison.Ordinal)),
+                    "Go failure is only an EOF/reset/closed read of an explicitly closed original channel, never an arbitrary error");
+                errors.Add(error);
+            }
+        }
+        Check(errors.Count != 0 && s.Worker.ExitCode == 1, "controlled predeadline close exits Go1 with a specific transport failure");
+        return new { expected_exit_code = 1, errors, closed, no_timeout_or_protocol_error_accepted = true };
+    }
+    static async Task RunWorldTeardownCase(Scene s, Character player, Birth birth, GoWorldDirectLifeHandle playerLife,
+        PlayerInputWitness witness, GoZoneWorldCaptureSchedule schedule, bool quarantine)
+    {
+        var evidence = new List<object>();
+        var npc = await s.World.Read(() => {
+            Check(s.First.TryGetNpc(birth.Id, out var exact, out var life) && life == birth.Life, "teardown starts from the original factory life");
+            return exact;
+        });
+        TeardownHeldSnapshot CaptureHeld()
+        {
+            var source = npc.GameAggroFacts?.Summary;
+            return new(new(player.ObjId, npc.ObjId, Bits(player.Transform.World.Position), Bits(npc.Transform.World.Position),
+                player.Hp, player.Mp, player.Breath, player.IsUnderWater, player.LastPacketActivityTime,
+                Environment.CurrentManagedThreadId, Stopwatch.GetTimestamp(), s.Data.First.MutationGate!.IsEnteredByCurrentThread),
+                RuntimeGameFixtures.FreeIds(s.Data.ObjectIds), ReferenceEquals(s.Data.First.GetUnit(player.ObjId), player),
+                ReferenceEquals(s.Data.First.GetUnit(npc.ObjId), npc), npc.GameActorLifeEnding, npc.GameActorLifeEnded,
+                source?.AuthorityAttached == true, source?.Unsynced == true, source?.StreamId ?? 0);
+        }
+        var initial = await s.World.Read(CaptureHeld);
+        var gate = s.Data.First.MutationGate!;
+        var hold = new MutationTeardownHold(CaptureHeld);
+        DedicatedCsInput? contender = null; Exception? primary = null; var armed = false;
+        var revokeReturned = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var disposeApiReturned = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task? revokeDrain = null, registryDispose = null;
+        try
+        {
+            await Task.Delay(100); // Existing input interval; no skill/Go clock or RNG is changed.
+            var packet = await s.World.Read(() => {
+                Check(!InputHasBasic(s) && player.Hp > 0 && player.IsVisible && WorldIntegration.RelayMoveToZone == null,
+                    "teardown admission precedes Basic and keeps the original local CS branch");
+                var before = player.Transform.World.Position;
+                var length = Vector2.Distance(witness.OriginalGoal, witness.Destination);
+                var xy = Vector2.Lerp(witness.OriginalGoal, witness.Destination, .04f / length);
+                var z = s.Data.First.Template.GetHeight(xy.X, xy.Y);
+                var movement = new UnitMoveType { Type = MoveTypeEnum.Unit, Time = unchecked((uint)Environment.TickCount64),
+                    Flags = MoveTypeFlags.Moving, X = xy.X, Y = xy.Y, Z = z, VelX = -300, VelY = 100,
+                    DeltaMovement = [0, 0, 0], ActorFlags = 4 };
+                var body = new PacketStream(); body.WriteBc(player.ObjId); body.Write((byte)MoveTypeEnum.Unit); body.Write(movement);
+                var raw = body.GetBytes(); var read = new PacketStream(raw) { StrictReads = true };
+                Check(read.ReadBc() == player.ObjId && read.ReadByte() == (byte)MoveTypeEnum.Unit, "teardown writer addresses the exact Player");
+                var canonical = new UnitMoveType(); canonical.Read(read);
+                var expected = new Vector3(canonical.X, canonical.Y, canonical.Z);
+                var elapsed = (DateTime.UtcNow - player.LastPacketActivityTime).TotalSeconds;
+                Check(raw.Length == 36 && read.LeftBytes == 0 && expected != before && float.IsFinite(z) && z != 0 &&
+                    Vector3.Distance(before, expected) <= player.BaseMoveSpeed * player.MoveSpeedMul * elapsed,
+                    "blocked real CS writer carries a distinct quantized pose within the actual fixture speed interval");
+                return (raw, expected);
+            });
+            Check(Interlocked.CompareExchange(ref s.PendingTeardownHold, hold, null) == null, "one negative Go closure hold");
+            armed = true;
+            var entered = await hold.Entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Check(!InputHasBasic(s), "gated teardown retains a Go Move before any Basic lease is admitted");
+            contender = new(player.Connection, packet.raw, 0);
+            Check(contender.Started.Wait(TimeSpan.FromSeconds(1)), "teardown CS competitor started outside all World gates");
+            await Until(() => gate.WaitingWriters > 0 &&
+                (contender.Thread.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0 && !contender.Completion.Task.IsCompleted,
+                "real CS writer waits at the held productive gate before revocation");
+            var waiting = new { writers = gate.WaitingWriters, thread = contender.Thread.ManagedThreadId,
+                thread_state = contender.Thread.ThreadState.ToString(), started = contender.Started.IsSet,
+                done = contender.Completion.Task.IsCompleted, timestamp_ticks = Stopwatch.GetTimestamp() };
+            if (quarantine) Interlocked.Exchange(ref s.CleanupRejectionsRemaining, 1);
+            revokeDrain = Task.Run(async () => {
+                s.First.Revoke("controlled gated teardown"); revokeReturned.TrySetResult(true);
+                await s.First.DrainAsync();
+            });
+            await revokeReturned.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            registryDispose = Task.Run(async () => {
+                var pending = s.Registry.DisposeAsync();
+                disposeApiReturned.TrySetResult(true); // The real API's synchronous prefix and Revoke calls have returned.
+                await pending;
+            });
+            await disposeApiReturned.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            var drain = s.First.DrainAsync();
+            Check(s.First.Summary.Revoking && !s.First.Summary.Closed && s.Registry.IsKeyFenced(s.First.Ticket.Key) &&
+                s.Registry.IsRuntimeScopeFenced(179, 7) && !drain.IsCompleted && !revokeDrain.IsCompleted && !registryDispose.IsCompleted &&
+                !contender.Completion.Task.IsCompleted, "real revocation/disposal prefixes preserve fence and pending joins while World work is held");
+            hold.Inspect();
+            var during = await hold.Inspected.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            Check(during.SourceUnsynced && ReferenceEquals(gate, s.Data.First.MutationGate),
+                "closed replica is Unsynced without dropping canonical authority or replacing the constructed gate");
+            evidence.Add(new { phase = "revoking-held", entered, waiting, during, owner = s.First.Summary,
+                CS_body_hex = Convert.ToHexString(packet.raw), CS_expected_world = Bits(packet.expected),
+                revoke_call_returned = revokeReturned.Task.IsCompletedSuccessfully, dispose_API_prefix_returned = disposeApiReturned.Task.IsCompletedSuccessfully,
+                drain_pending = !drain.IsCompleted, dispose_pending = !registryDispose.IsCompleted, before_release = true });
+            hold.Release();
+            var rejectedGoAction = await hold.Completed.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            var decoded = await contender.Completion.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Check(decoded.LeftBytes == 0 && decoded.OutsideGateBeforeDecode && decoded.OutsideGateAfterDecode,
+                "canonical Player CS Decode finishes only after release, independently of backend revocation");
+            await s.World.Dispatch(() => Check(player.Transform.World.Position == packet.expected &&
+                ReferenceEquals(s.Data.First.GetUnit(player.ObjId), player), "revocation preserves canonical Player and the real CS commit"));
+            if (quarantine)
+            {
+                var rejectedCleanup = await s.CleanupRejected.Task.WaitAsync(TimeSpan.FromSeconds(4));
+                var drainFault = await RequireCleanupDispatchFailure(revokeDrain);
+                var disposeFault = await RequireCleanupDispatchFailure(registryDispose);
+                var quarantined = await s.World.Read(CaptureHeld);
+                Check(s.CleanupRejectionCount == 1 && !s.First.Summary.Closed && s.First.Summary.Births == 1 &&
+                    quarantined.NpcIndexed && quarantined.SourceAttached && quarantined.SourceUnsynced &&
+                    !quarantined.NpcEnding && !quarantined.NpcEnded && quarantined.FreeIds == initial.FreeIds &&
+                    s.Registry.IsKeyFenced(s.First.Ticket.Key), "pre-dispatch cleanup failure retains only owner-level quarantine, source and IDs");
+                var repeatedFault = await RequireCleanupDispatchFailure(Task.Run(async () => await s.Registry.DisposeAsync()));
+                Check(s.Registry.IsKeyFenced(s.First.Ticket.Key), "repeated failed Dispose cannot clear quarantine fence");
+                evidence.Add(new { phase = "owner-quarantined", rejectedCleanup, drainFault, disposeFault, repeatedFault, quarantined,
+                    ActorBinding_quarantine_claimed = false, Ending_claimed = false });
+                Interlocked.Exchange(ref s.CleanupRejectionsRemaining, 0);
+                await Task.Run(() => s.First.RepairCleanupAsync()).WaitAsync(TimeSpan.FromSeconds(6));
+                await s.First.DrainAsync().WaitAsync(TimeSpan.FromSeconds(6));
+                await Task.Run(async () => await s.Registry.DisposeAsync()).WaitAsync(TimeSpan.FromSeconds(6));
+            }
+            else
+            {
+                await Task.WhenAll(revokeDrain, registryDispose).WaitAsync(TimeSpan.FromSeconds(6));
+                Check(s.CleanupRejectionCount == 0, "ordinary revoke did not use fault injection");
+            }
+            try { await schedule.DrainAsync().WaitAsync(TimeSpan.FromSeconds(6)); }
+            catch (Exception error) when (s.First.Summary.Revoking && ControlledOwnerCloseError(error))
+            { s.ExpectedFaults.Add(schedule); evidence.Add(new { phase = "producer-close-observed", error = TeardownError(error) }); }
+            await s.Worker.WaitForExit(1, 8);
+            var go = VerifyControlledTeardownGoExit(s);
+            var final = await s.World.Read(CaptureHeld);
+            Check(s.First.Summary.Closed && s.Second.Summary.Closed && s.First.Summary.Births == 0 &&
+                !final.NpcIndexed && final.NpcEnded && !final.SourceAttached && final.PlayerIndexed &&
+                !player.GameActorLifeEnded && final.FreeIds == initial.FreeIds + 1 &&
+                !s.Registry.IsKeyFenced(s.First.Ticket.Key) && !s.Registry.IsRuntimeScopeFenced(179, 7) &&
+                ReferenceEquals(gate, s.Data.First.MutationGate), "successful joined cleanup frees only NPC once, preserves Character and detaches the registry fence");
+            await s.Registry.DisposeAsync();
+            Check(await s.World.Read(() => RuntimeGameFixtures.FreeIds(s.Data.ObjectIds)) == final.FreeIds,
+                "idempotent completed Dispose cannot release the same NPC ID twice");
+            evidence.Add(new { phase = "joined-cleanup", final, first = s.First.Summary, second = s.Second.Summary,
+                rejectedGoAction, CS = decoded, go, quarantine_repaired = quarantine });
+        }
+        catch (Exception error) { primary = error; throw; }
+        finally
+        {
+            Interlocked.Exchange(ref s.CleanupRejectionsRemaining, 0);
+            var withdrew = !armed || ReferenceEquals(Interlocked.CompareExchange(ref s.PendingTeardownHold, null, hold), hold);
+            hold.Release(); var cleanup = new List<Exception>();
+            if (!withdrew)
+                try { await hold.Completed.Task.WaitAsync(TimeSpan.FromSeconds(4)); }
+                catch (Exception error) { _ = hold.Completed.Task.Exception; cleanup.Add(error); }
+            try { contender?.Dispose(); } catch (Exception error) { cleanup.Add(error); }
+            if (withdrew || hold.Completed.Task.IsCompleted) hold.Dispose();
+            Save(Path.Combine(s.Output, "world-teardown.json"), new { case_name = quarantine ? "guard-world-quarantine" : "guard-world-revoke",
+                NPC_life = birth.Life, Player_life = playerLife, ticket = s.First.Ticket,
+                initial, evidence, primary_error = primary?.ToString(), cleanup_errors = cleanup.Select(TeardownError).ToArray(),
+                no_positive_90s_journey_repeated = true, no_manual_NPC_actions = true,
+                teardown_while_gate_held_tested = true, productive_cadence_or_global_ready = false });
+            if (cleanup.Count != 0)
+            {
+                if (primary != null) cleanup.Insert(0, primary);
+                throw new AggregateException("teardown primary/hold cleanup failures", cleanup);
+            }
+        }
+    }
     sealed class PlayerCsInputAttempt(string bodyHex, object input)
     {
         public string BodyHex { get; set; } = bodyHex;
@@ -729,7 +981,8 @@ static partial class Probe
     }
 
     static async Task RunGuardScene(string binary, string output, string contentRoot, string extractedRoot,
-        bool routingChecks = false, bool playerInput = false, string? routePath = null, bool worldMutations = false)
+        bool routingChecks = false, bool playerInput = false, string? routePath = null, bool worldMutations = false,
+        string? teardownCase = null)
     {
         var inputWitness = playerInput ? ReadPlayerInputWitness(routePath ?? throw new ArgumentNullException(nameof(routePath))) : default;
         var provision = OriginalGuardData.Initialize(contentRoot, extractedRoot, serializeMutations: worldMutations);
@@ -873,6 +1126,14 @@ static partial class Probe
                 throw new TimeoutException("scene phase " + desired);
             }
 
+            if (teardownCase != null)
+            {
+                await WaitScenePhase("chasing");
+                await Until(() => InputMoveConfirmedBeforeStimulus(s, birth), "teardown has one real NPC Move and confirmed H4, not the full positive journey");
+                await RunWorldTeardownCase(s, player!, birth, playerLife, inputWitness, schedule,
+                    quarantine: teardownCase == "guard-world-quarantine");
+                return;
+            }
             if (playerInput)
             {
                 await WaitScenePhase("chasing");
@@ -1004,6 +1265,12 @@ static partial class Probe
                         ReleaseRemainingPlayerRoots(player); player = null;
                     }
                 });
+                if (teardownCase != null && primary == null)
+                {
+                    await s.AssertWorldsEmpty();
+                    Save(Path.Combine(output, "world-teardown-fixture-cleanup.json"), new { World7_empty = true, World8_empty = true,
+                        canonical_Character_preserved_until_explicit_fixture_cleanup = true, no_player_ID_released_by_backend = true });
+                }
             }
             catch (Exception cleanup)
             {
