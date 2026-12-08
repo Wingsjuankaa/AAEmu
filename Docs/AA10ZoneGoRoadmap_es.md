@@ -448,3 +448,15 @@ y reposición automática con el mismo jugador. [Pruebas y alcance](ZoneGo/PROGR
 La siguiente brecha es el selector original de listas AI1087 y una ejecución
 World seleccionada por él: repetir Basic2 no acredita esas listas ni los efectos
 diferidos/Plot que contienen. La migración y el coste equivalente siguen abiertos.
+
+## Incremento93: definiciones compartidas y selector original (2026-12-08)
+
+Cerrado el núcleo nativo de selección para AI27/param1087: None0, Sequence1,
+pesos, avance/espera/reset, nearest y fallback condicionado por el caller.
+Implementado en Go sobre definiciones privadas compartidas y un cursor de valor
+por vida; el compilador literal obtiene ambas listas de la SQLite original sin
+ejecutar Lua. [Evidencia y límites](ZoneGo/PROGRESS.md#incremento93-núcleo-de-selección-ai-y-datos-originales-compartidos-2026-12-08).
+La IA de listas **no está activada**. El recorrido integrado vigente sigue siendo92.
+Antes de conectarla se cerrarán los hechos de validación World y la ejecución
+original con hijos/Plot/controladores, conservando sus tiempos y el cierre por vida;
+no se seleccionará una habilidad más fácil para omitir esas dependencias.

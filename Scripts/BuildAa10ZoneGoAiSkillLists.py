@@ -1,0 +1,344 @@
+"""Compile shared AI definitions for the qualified almighty_npc/27, param1087 cohort.
+
+This is a complete, bounded literal parser, not Lua execution or a general AI
+loader. Only the authoritative full r575 SQLite is admitted. Missing optional
+fields retain their source presence separately from confirmed effective defaults;
+explicit nil, target/timeRange, inline skills and other scripts are unsupported.
+The output contains one parameter definition, never a copy per spawned actor.
+"""
+from __future__ import annotations
+
+import argparse
+from contextlib import closing
+import hashlib
+import json
+import math
+import os
+import sqlite3
+import struct
+import sys
+import tempfile
+from pathlib import Path
+
+SOURCE_SHA256 = "87531f4bf066904b4b82d0324c6a9c741de38df4fbf9fc95d0ba211287e3702f"
+SOURCE_BYTES = 552178688
+RAW_SHA256 = "d6234cc89b83bab7388b0afd95dad7e43f18f4cd2db63c479fa249ac884d0fbc"
+DEFAULT_LUA_SHA256 = "0112202ae5b27b50b96382eadc057d830973a16738b62df8f83bd2dccf3105ab"
+CONSTANTS_MODULE_SHA256 = "a676fb8c6355f8225cde0590501ad169fc275c62170b15e29b0dffce2b27c05b"
+USE_CONSTANTS = {"USE_RANDOM": 0, "USE_SEQUENCE": 1, "USE_DRAGON_APPROACH1": 2,
+                 "USE_DRAGON_APPROACH2": 3, "USE_DRAGON_APPROACH3": 4}
+MAX_RAW_BYTES = 16 * 1024
+MAX_TOKENS = 8192
+MAX_DEPTH = 8
+MAX_LISTS = 16
+MAX_SKILLS = 64
+MAX_OUTPUT_BYTES = 256 * 1024
+NPC_QUERY = ("SELECT n.id,n.ai_file_id,n.npc_ai_param_id,a.name AS ai_file_name "
+             "FROM npcs n LEFT JOIN ai_files a ON a.id=n.ai_file_id WHERE n.id=?")
+PARAM_QUERY = "SELECT id,ai_param FROM npc_ai_params WHERE id=?"
+
+
+class LiteralError(ValueError):
+    """Input is outside the confirmed literal cohort; never partially compile it."""
+
+
+def _ascii_letter(char: str) -> bool:
+    return "a" <= char <= "z" or "A" <= char <= "Z" or char == "_"
+
+
+def _tokens(raw: str) -> list[tuple[str, object, int]]:
+    if not isinstance(raw, str) or len(raw.encode("utf-8")) > MAX_RAW_BYTES:
+        raise LiteralError("AI source exceeds the bounded UTF-8 input size")
+    result = []
+    i = 0
+    while i < len(raw):
+        char = raw[i]
+        if char in " \t\r\n":
+            i += 1
+            continue
+        if raw.startswith("--", i):
+            if raw.startswith("--[", i):
+                raise LiteralError(f"Long/bracket comments are unsupported at {i}")
+            end = raw.find("\n", i + 2)
+            i = len(raw) if end < 0 else end + 1
+            continue
+        start = i
+        if char in "{}=,;":
+            kind, value = char, char
+            i += 1
+        elif _ascii_letter(char):
+            i += 1
+            while i < len(raw) and (_ascii_letter(raw[i]) or "0" <= raw[i] <= "9"):
+                i += 1
+            kind, value = "name", raw[start:i]
+        elif "0" <= char <= "9" or char == "-":
+            if char == "-":
+                i += 1
+            digits = i
+            while i < len(raw) and "0" <= raw[i] <= "9":
+                i += 1
+            if i == digits:
+                raise LiteralError(f"Expected decimal number at {start}")
+            if i < len(raw) and raw[i] == ".":
+                i += 1
+                digits = i
+                while i < len(raw) and "0" <= raw[i] <= "9":
+                    i += 1
+                if i == digits:
+                    raise LiteralError(f"Expected fractional digits at {start}")
+            if i < len(raw) and raw[i] in "eE":
+                i += 1
+                if i < len(raw) and raw[i] in "+-":
+                    i += 1
+                digits = i
+                while i < len(raw) and "0" <= raw[i] <= "9":
+                    i += 1
+                if i == digits:
+                    raise LiteralError(f"Expected exponent digits at {start}")
+            number = raw[start:i]
+            if len(number) > 64:
+                raise LiteralError(f"Numeric literal budget exceeded at {start}")
+            value = float(number) if any(c in number for c in ".eE") else int(number)
+            if not math.isfinite(value):
+                raise LiteralError(f"Non-finite number at {start}")
+            kind = "number"
+        else:
+            raise LiteralError(f"Unsupported character at {i}: {char!r}")
+        result.append((kind, value, start))
+        if len(result) > MAX_TOKENS:
+            raise LiteralError("AI token budget exceeded")
+    result.append(("eof", None, len(raw)))
+    return result
+
+
+class _Parser:
+    def __init__(self, raw: str):
+        self.tokens = _tokens(raw)
+        self.at = 0
+
+    def take(self, kind: str) -> object:
+        token, value, position = self.tokens[self.at]
+        if token != kind:
+            raise LiteralError(f"Expected {kind}, found {token} at {position}")
+        self.at += 1
+        return value
+
+    def value(self, depth: int = 0) -> object:
+        if depth > MAX_DEPTH:
+            raise LiteralError("AI table nesting budget exceeded")
+        kind, value, position = self.tokens[self.at]
+        if kind == "{":
+            self.take("{")
+            named: dict[str, object] = {}
+            indexed: list[object] = []
+            mode = None
+            while self.tokens[self.at][0] != "}":
+                field = kind = None
+                if self.tokens[self.at][0] == "name" and self.tokens[self.at + 1][0] == "=":
+                    field = str(self.take("name"))
+                    self.take("=")
+                    if field in named:
+                        raise LiteralError(f"Duplicate field: {field}")
+                    kind = "named"
+                else:
+                    kind = "indexed"
+                if mode is not None and mode != kind:
+                    raise LiteralError("Mixed keyed/indexed Lua tables are unsupported")
+                mode = kind
+                item = self.value(depth + 1)
+                if kind == "named":
+                    named[field] = item
+                else:
+                    indexed.append(item)
+                if self.tokens[self.at][0] in (",", ";"):
+                    self.at += 1
+                elif self.tokens[self.at][0] != "}":
+                    raise LiteralError(f"Expected table separator at {self.tokens[self.at][2]}")
+            self.take("}")
+            return named if mode == "named" else indexed
+        if kind == "number":
+            return self.take("number")
+        if kind == "name":
+            self.take("name")
+            if value == "true":
+                return True
+            if value == "false":
+                return False
+            if value == "nil":
+                raise LiteralError("Explicit nil is not an absent/default field in this subset")
+            if value in USE_CONSTANTS:
+                return USE_CONSTANTS[str(value)]
+        raise LiteralError(f"Unsupported literal/symbol {value!r} at {position}")
+
+    def parse(self) -> object:
+        if self.take("name") != "aiSkillLists":
+            raise LiteralError("Only the aiSkillLists assignment is supported")
+        self.take("=")
+        result = self.value()
+        if self.tokens[self.at][0] == ";":
+            self.take(";")
+        self.take("eof")
+        return result
+
+
+def _fields(value: object, allowed: set[str], required: set[str], where: str) -> dict:
+    if not isinstance(value, dict) or set(value) - allowed or required - set(value):
+        raise LiteralError(f"Unsupported/missing {where} fields")
+    return value
+
+
+def _integer(value: object, low: int, high: int, where: str) -> int:
+    if type(value) not in (int, float) or not low <= value <= high or int(value) != value:
+        raise LiteralError(f"{where} must be an integer in [{low},{high}]")
+    result = int(value)
+    if struct.unpack("<f", struct.pack("<f", result))[0] != result:
+        raise LiteralError(f"{where} is not exactly representable by native ScriptAny f32")
+    return result
+
+
+def _health(value: object) -> list[float]:
+    if not isinstance(value, list) or len(value) != 2:
+        raise LiteralError("healthRange requires two literal endpoints")
+    result = []
+    for number in value:
+        if type(number) not in (int, float) or not 0 <= number <= 100:
+            raise LiteralError("healthRange endpoint outside this cohort's [0,100] domain")
+        result.append(struct.unpack("<f", struct.pack("<f", number))[0])
+    if result[0] > result[1]:
+        raise LiteralError("healthRange endpoints are reversed")
+    return result
+
+
+def parse_ai_param(raw: str) -> list[dict]:
+    """Decode only the qualified literal grammar; do not select or execute lists."""
+    lists = _Parser(raw).parse()
+    if not isinstance(lists, list) or not 1 <= len(lists) <= MAX_LISTS:
+        raise LiteralError("aiSkillLists requires a bounded non-empty array")
+    decoded = []
+    for entry in lists:
+        entry = _fields(entry, {"useType", "dice", "healthRange", "skills"}, {"useType", "skills"}, "list")
+        skills = entry["skills"]
+        if not isinstance(skills, list) or not 1 <= len(skills) <= MAX_SKILLS:
+            raise LiteralError("skills requires a bounded non-empty array")
+        typed = []
+        for skill in skills:
+            skill = _fields(skill, {"skillType", "delay", "strafe"}, {"skillType"}, "skill")
+            strafe = skill.get("strafe", True)
+            if type(strafe) is not bool:
+                raise LiteralError("strafe must be a boolean literal")
+            typed.append({"skill_type": _integer(skill["skillType"], 1, 0xffffff, "skillType"),
+                          "delay": _integer(skill.get("delay", 0), -(1 << 31), (1 << 31) - 1, "delay"),
+                          "strafe": strafe, "present_fields": list(skill)})
+        decoded.append({"use_type": _integer(entry["useType"], 0, 4, "useType"),
+                        "dice": _integer(entry.get("dice", 100), 0, 100, "dice"),
+                        "health_range": _health(entry.get("healthRange", [0, 100])),
+                        "skills": typed, "present_fields": list(entry)})
+    return decoded
+
+
+def _json(value: object) -> bytes:
+    return (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False) + "\n").encode("utf-8")
+
+
+def _row_sha(row: dict) -> str:
+    return hashlib.sha256(json.dumps(row, ensure_ascii=False, sort_keys=True,
+                                     separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+
+
+def _document(npcs: list[dict], parameters: list[dict]) -> dict:
+    # This qualification is deliberately narrower than the literal parser.
+    if len(npcs) != 1 or npcs[0] != {"id": 8172, "ai_file_id": 27, "npc_ai_param_id": 1087, "ai_file_name": "almighty_npc"}:
+        raise ValueError("Only the source-confirmed NPC8172 -> almighty_npc27/param1087 mapping is admitted")
+    if len(parameters) != 1 or parameters[0].get("id") != 1087 or set(parameters[0]) != {"id", "ai_param"}:
+        raise ValueError("Expected exactly one shared original parameter1087 row")
+    raw = parameters[0]["ai_param"]
+    raw_sha = hashlib.sha256(raw.encode("utf-8")).hexdigest() if isinstance(raw, str) else None
+    if raw_sha != RAW_SHA256:
+        raise ValueError("Parameter1087 differs from the source-confirmed raw Lua definition")
+    return {"schema_version": 1, "scope": "qualified almighty_npc27/param1087 literal definitions; no AI execution",
+            "provenance": {"source_role": "authoritative_full_r575", "source_sqlite_sha256": SOURCE_SHA256,
+                           "source_sqlite_bytes": SOURCE_BYTES, "decoder_sha256": _sha(Path(__file__)),
+                           "npc_query": NPC_QUERY, "npc_query_parameters": [8172],
+                           "parameter_query": PARAM_QUERY, "parameter_query_parameters": [1087],
+                           "lua_default_path": "game/scripts/ai/characters/x2/almighty_npc.lua",
+                           "lua_default_sha256": DEFAULT_LUA_SHA256,
+                           "constants_module_sha256": CONSTANTS_MODULE_SHA256,
+                           "native_architecture": "x86-64",
+                           "native_list_parser_module_sha256": "a740d58c6a3c851d84967e9513125c48b9326cbb70462ad1f57e6e60aadfe921",
+                           "native_list_parser_image_base": "0x31000000",
+                           "native_list_parser_rva": "0x1643a4",
+                           "native_list_parser": "cryaisystem_dedicate!0x311643a4",
+                           "native_constants_image_base": "0x30500000",
+                           "native_constants_registration_rva": "0x4cb09..0x4cbc0",
+                           "native_constants_registration": "cryaction_dedicate!0x3054cb09..0x3054cbc0"},
+            "templates": [{"template_id": 8172, "ai_file_id": 27, "ai_param_id": 1087,
+                           "source_row_sha256": _row_sha(npcs[0])}],
+            "parameters": [{"id": 1087, "raw_sha256": raw_sha, "source_row_sha256": _row_sha(parameters[0]),
+                            "phase_change_type": 0, "phase_origin": "original ai_file27 Lua default PHASE_TYPE_NONE",
+                            "lists": parse_ai_param(raw)}]}
+
+
+def _sha(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _write_atomic(output: Path, document: dict) -> None:
+    payload = _json(document)
+    if len(payload) > MAX_OUTPUT_BYTES:
+        raise ValueError("Typed AI output exceeds the bounded artifact size")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=output.parent, prefix=output.name + ".", suffix=".tmp", delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, output)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def compile_ai_skill_lists(source: Path, output: Path, npc_id: int = 8172) -> dict:
+    source = source.resolve(strict=True)
+    output = output.resolve()
+    if source == output or npc_id != 8172:
+        raise ValueError("Output must differ from input; only NPC8172 is qualified")
+    before = source.stat()
+    if before.st_size != SOURCE_BYTES or _sha(source) != SOURCE_SHA256:
+        raise ValueError("Input is not the pinned authoritative full r575 SQLite")
+    with closing(sqlite3.connect(source.as_uri() + "?mode=ro&immutable=1", uri=True)) as connection:
+        connection.execute("PRAGMA query_only=ON")
+        connection.row_factory = sqlite3.Row
+        npcs = [dict(row) for row in connection.execute(NPC_QUERY, (npc_id,))]
+        parameters = [dict(row) for row in connection.execute(PARAM_QUERY, (1087,))]
+    document = _document(npcs, parameters)
+    after = source.stat()
+    if (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
+        raise ValueError("Input changed while compiling the read-only definition")
+    _write_atomic(output, document)
+    return document
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--npc-id", type=int, default=8172)
+    args = parser.parse_args()
+    try:
+        document = compile_ai_skill_lists(args.source, args.output, args.npc_id)
+    except (OSError, ValueError, sqlite3.Error) as failure:
+        parser.exit(2, str(failure) + "\n")
+    print(json.dumps({"output": str(args.output), "sha256": _sha(args.output),
+                      "templates": len(document["templates"]), "parameters": len(document["parameters"])}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

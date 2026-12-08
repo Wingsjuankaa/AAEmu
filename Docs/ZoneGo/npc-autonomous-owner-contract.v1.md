@@ -755,3 +755,26 @@ de un reporte/HP como prueba de ausencia de una aplicación aún sin Finish.
 con geometría de311/622 segmentos y Stop exit0. [Continuidad](PROGRESS.md#incremento92-combate-continuo-con-vida-y-sesión-originales-2026-12-08).
 Esta repetición de Basic2 es política World explícita del cohorte, sin paridad del
 selector AI1087 ni sus habilidades Plot/diferidas, Login o coste equivalente.
+
+### Núcleo AI y frontera de ejecución, incremento93
+
+Las definiciones27/1087 originales se compilan una vez y se comparten; los cursores
+por vida son valores. El núcleo None0/Sequence1 conserva selección por pesos,
+continuación, avance al pretest, espera/reset, nearest f32 y consumo de RNG.
+Necesita hechos World calificados; no emite Use, daño o movimiento ni activa
+listas en el loop actual. Falta de hechos equivale a Unsupported/propuesta vacía,
+con cursor original y DrawsUsed; no a NoPick/Basic ni permiso de ejecución.
+Ver [fuentes, pruebas y límites](PROGRESS.md#incremento93-núcleo-de-selección-ai-y-datos-originales-compartidos-2026-12-08).
+
+La siguiente capacidad debe preservar el árbol original: lease de hijo ANTES de
+Schedule, reserva de Plot ANTES de Task.Run, tramos síncronos bajo World y awaits
+fuera del gate; registrar errores capturados y unir tareas reales al cerrar.
+No reutilizar una lease de una sola aplicación para todo el árbol. El receipt de
+Use/aplicación y el Drain completo tienen fronteras distintas; el cursor nativo
+avanza antes del ACK World, no al terminar todos los descendientes.
+
+El proveedor no puede invocar Skill.Use como preview ni identificar cooldown
+nativo con remaining>0 sin cerrar su contrato. El controlador de39552 sigue
+fuera de la aceptación: World lo omite en ZoneMirror y Go aún no acredita ese
+movimiento. Se conservan efectos, chance y temporizadores originales, sin optar
+por una skill más sencilla para eludir hijos, Plot o Leap.

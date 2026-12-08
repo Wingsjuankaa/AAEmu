@@ -1,0 +1,140 @@
+{
+  "parameters": [
+    {
+      "id": 1087,
+      "lists": [
+        {
+          "dice": 100,
+          "health_range": [
+            0.0,
+            100.0
+          ],
+          "present_fields": [
+            "useType",
+            "dice",
+            "healthRange",
+            "skills"
+          ],
+          "skills": [
+            {
+              "delay": 0,
+              "present_fields": [
+                "skillType",
+                "delay",
+                "strafe"
+              ],
+              "skill_type": 20276,
+              "strafe": true
+            },
+            {
+              "delay": 0,
+              "present_fields": [
+                "skillType",
+                "delay",
+                "strafe"
+              ],
+              "skill_type": 39547,
+              "strafe": true
+            },
+            {
+              "delay": 0,
+              "present_fields": [
+                "skillType",
+                "delay",
+                "strafe"
+              ],
+              "skill_type": 39549,
+              "strafe": true
+            }
+          ],
+          "use_type": 1
+        },
+        {
+          "dice": 100,
+          "health_range": [
+            0.0,
+            100.0
+          ],
+          "present_fields": [
+            "useType",
+            "dice",
+            "healthRange",
+            "skills"
+          ],
+          "skills": [
+            {
+              "delay": 0,
+              "present_fields": [
+                "skillType",
+                "delay",
+                "strafe"
+              ],
+              "skill_type": 39552,
+              "strafe": true
+            },
+            {
+              "delay": 0,
+              "present_fields": [
+                "skillType",
+                "delay",
+                "strafe"
+              ],
+              "skill_type": 39547,
+              "strafe": true
+            },
+            {
+              "delay": 0,
+              "present_fields": [
+                "skillType",
+                "delay",
+                "strafe"
+              ],
+              "skill_type": 39549,
+              "strafe": true
+            }
+          ],
+          "use_type": 1
+        }
+      ],
+      "phase_change_type": 0,
+      "phase_origin": "original ai_file27 Lua default PHASE_TYPE_NONE",
+      "raw_sha256": "d6234cc89b83bab7388b0afd95dad7e43f18f4cd2db63c479fa249ac884d0fbc",
+      "source_row_sha256": "c27d18b3efec54cd49fa42449f3c41ad1b5406db3ef84cf82ec8b9fce511f3fb"
+    }
+  ],
+  "provenance": {
+    "constants_module_sha256": "a676fb8c6355f8225cde0590501ad169fc275c62170b15e29b0dffce2b27c05b",
+    "decoder_sha256": "43aed9ea3a29bcfd3f272f31df431274d4791d68ad509ff93908d9c38b75a0a9",
+    "lua_default_path": "game/scripts/ai/characters/x2/almighty_npc.lua",
+    "lua_default_sha256": "0112202ae5b27b50b96382eadc057d830973a16738b62df8f83bd2dccf3105ab",
+    "native_architecture": "x86-64",
+    "native_constants_image_base": "0x30500000",
+    "native_constants_registration": "cryaction_dedicate!0x3054cb09..0x3054cbc0",
+    "native_constants_registration_rva": "0x4cb09..0x4cbc0",
+    "native_list_parser": "cryaisystem_dedicate!0x311643a4",
+    "native_list_parser_image_base": "0x31000000",
+    "native_list_parser_module_sha256": "a740d58c6a3c851d84967e9513125c48b9326cbb70462ad1f57e6e60aadfe921",
+    "native_list_parser_rva": "0x1643a4",
+    "npc_query": "SELECT n.id,n.ai_file_id,n.npc_ai_param_id,a.name AS ai_file_name FROM npcs n LEFT JOIN ai_files a ON a.id=n.ai_file_id WHERE n.id=?",
+    "npc_query_parameters": [
+      8172
+    ],
+    "parameter_query": "SELECT id,ai_param FROM npc_ai_params WHERE id=?",
+    "parameter_query_parameters": [
+      1087
+    ],
+    "source_role": "authoritative_full_r575",
+    "source_sqlite_bytes": 552178688,
+    "source_sqlite_sha256": "87531f4bf066904b4b82d0324c6a9c741de38df4fbf9fc95d0ba211287e3702f"
+  },
+  "schema_version": 1,
+  "scope": "qualified almighty_npc27/param1087 literal definitions; no AI execution",
+  "templates": [
+    {
+      "ai_file_id": 27,
+      "ai_param_id": 1087,
+      "source_row_sha256": "529d86aad6add76f492455ddf2c94d9559b30d5bf7a51a36d094cc9a5b9b21cc",
+      "template_id": 8172
+    }
+  ]
+}

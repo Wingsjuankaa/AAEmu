@@ -3490,3 +3490,84 @@ fallo/cooldown/fallback. Localizar ese binding/consumer existente y cerrar la
 ruta mínima antes de ejecutar una habilidad seleccionada original en World.
 Las listas contienen Plot y efectos diferidos que la lease Basic2 aún no admite;
 no basta cambiar IDs, elegir la primera lista o interpretar dice100 como prioridad.
+
+## Incremento93: núcleo de selección AI y datos originales compartidos (2026-12-08)
+
+Se cerró estáticamente el consumidor que faltaba, reutilizando el corpus y los
+índices existentes. Tres módulos originales quedan anclados por SHA/arquitectura/
+RVA: server8936ce89, cryAIa740d58c y cryaction_dedicatea676fb8c. Los nombres que
+faltaban estaban en CryAction: USE_SEQUENCE=1 y PHASE_TYPE_NONE=0, con conversión
+int→ScriptAny f32 verificada. No se dedujeron de sus nombres ni de AA8.
+
+El núcleo conserva los hechos que afectan al comportamiento:
+
+- Continuar la secuencia antes de buscar otra; avanzar el índice al pretest0,
+  antes de la ejecución/ACK de World. El cuarto argumento R9D omitido por el
+  pseudocódigo quedó comprobado en las instrucciones.
+- Esperar con resultado8 y contador propio/tag ausente/cero; ante otro fallo o
+  contador positivo, reset de Sequence1 y nueva búsqueda. Ese contador no se
+  presenta como milisegundos: su productor sigue fuera del núcleo.
+- Gather y pesos aun con una continuación elegida; consumir el sorteo y el
+  rand%1 final. Con peso total0, denom1 y primera lista admitida; no alternar
+  listas ni inventar un clamp de pesos. La referencia inicial se conserva para
+ 100/100 y el contrato v2 documenta la ampliación de conteos/caso cero.
+- Nearest sólo cuando lo autorice el caller: test0 inmediato; test15 minimiza
+  f32(distance−effectiveRange) con comparación estricta y conserva el primer
+  empate. Las instrucciones corrigieron el falso menos0 del pseudocódigo.
+- Datos faltantes dan Unsupported y una propuesta vacía, conservando sólo el
+  cursor anterior y el número de sorteos consumidos. No habilitan Basic ni Use.
+
+`BuildAa10ZoneGoAiSkillLists.py` lee full87531 en modo RO/immutable y califica
+NPC8172→ai_file27/param1087. Su lexer/parser completo y acotado admite el literal
+original; rechaza código, tokens restantes, símbolos/campos no soportados,
+duplicados y nil explícito. No ejecuta Lua ni generaliza otros scripts.
+Conserva presencia frente a defaults confirmados y las referencias repetidas.
+Dos builds Docker idénticos produjeron4178B, SHA
+`adaa710a8833d51d4dec0bf96018c0d25d30a6d769d9e675c6bd9a72541a279a`:
+una definición de parámetro compartida y un mapping de plantilla.
+
+`AISequencePlanLab` copia sus definiciones una vez, con almacenamiento privado;
+no copia vectores por NPC. El cursor y resultado son valores con FullRefs, sin
+Units, actorstore, proveedor retenido ni temporizador por NPC. El loader califica
+el DTO1087; el núcleo Sequence1 usa conteos variables acotados16/64, sin IDs de
+skills en sus reglas. Fase, salud, reloj, resultados de pretest, rangos, contador
+propio/tag, flags del caller y RNG son inputs explícitos calificados. El consumidor
+del asset debe verificar además el hash de bytes configurado.
+
+Validación:8 tests Python y dos builds del dato original;286 tests Go+vet,
+359 inputs congelados, ELF
+`b988c7b2e3477aca1feb23dde362a12a59d907541ec84b7d586db9cdba2602bb`.
+La primera corrida compiló y detectó una expectativa de test incorrecta para
+MaxInt32%200=47; se corrigió sólo el test. La revisión independiente comprobó el
+núcleo contra el código nativo y pidió vaciar también Target en Unsupported;
+la suite final repitió286+vet después de ese ajuste. Se preservan los fallos.
+
+Autor privado: `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-93/validation-author.v1.json`,
+SHA `17024dac4720f2be0d4eef176d4ed9e72786b6f05de5bdbe69e69e9fc1ec1a02`.
+Contratos v1/v2, referencias, instrucciones/verificación PE y comandos permanecen
+en ese mismo directorio.15 cuerpos Ghidra/21296B, siete leavesASM/423B, target
+por defecto240B y registro183B/helper72B se cotejaron con originales; no se
+importaron nuevos índices, ejecutaron DLLs ni copiaron runtimes completos.
+
+**Alcance:** selector/datos, no ejecución integrada de IA. El recorrido World/TCP
+vigente continúa siendo92; no se repitió ni se etiqueta como prueba de listas.
+Game/World/wire/loop no cambian. Siguen abiertos los flags/arranque reales del
+caller, finalización de target, el proveedor de validación/rango/cooldown y el
+árbol original de ejecución. No se acredita paridad RNG de seed/bitstream,
+movimiento de skill, colisión global, ZoneLoaded ni ahorro funcional de RAM.
+
+El siguiente trabajo concreto es el grupo de ejecución World: `SkillUse` crea
+hijos sin lease y `UseSkillTask` no participa en el dispatcher/drain; el Task del
+Plot tampoco se une. Deben registrarse antes del Schedule/Task.Run originales,
+despachar sus tramos síncronos por World sin mantener gates durante esperas y
+reunir el árbol al retirar. Separar receipt de Use/aplicación del Drain completo:
+esperar todos los efectos hijos para avanzar AI cambiaría el timing de secuencia.
+`Skill.Use` ya muta antes de validar y no sirve como preview; `CheckCooldown`
+purga entradas y usa slack250ms, distinto de remaining>0. Los hechos deben cerrar
+su contrato explícito.39552 omite el controlador World por ZoneMirror/ZoneAuthority:
+no se cambiará esa bandera para fingir un Leap aceptado.
+
+Corrección de inventario histórico: np_skills19916→40917 usa condición1=in_idle
+según enum original, no InCombat; es otra ruta y no parte de las listas1087.
+No afecta los impactos de92 ni habilita una skill adicional en este incremento.
+Se conservan20 tareas y el objetivo global activo.

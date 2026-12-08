@@ -24,7 +24,7 @@
         "run": "world-capture-schedule-probe/run-20261207T221535834018Z",
         "behavior": "Original NPC detect/chase through configured real static source, original World Basic2, observed HP1000 to0, exact Player replica retirement, return within2m and cleanup.",
         "limits": "Configured original static source only; no complete native AI/global physics, production relays, death loot/quest gates or equivalent functional RAM acceptance.",
-        "next_essential_risk": "StartAiSkillLists PHASE_TYPE_NONE/USE_SEQUENCE selector/tick/failure/CD/fallback not closed; current lease admits Basic2 only, lists contain Plot and delayed skills",
+        "next_essential_risk": "World skill tree and qualified validation provider must be closed before activating the original AI lists; selector alone is not integrated gameplay.",
         "routing_increment70": {
           "run": "world-capture-schedule-probe/run-20261207T230839348756Z",
           "SDK_checks": 404,
@@ -890,7 +890,7 @@
   "updated": "2026-12-08",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 92,
+    "accepted_increment": 93,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -2022,6 +2022,33 @@
         "blocker": "StartAiSkillLists PHASE_TYPE_NONE/USE_SEQUENCE selector/tick/failure/CD/fallback not closed; current lease admits Basic2 only, lists contain Plot and delayed skills",
         "source": "existing almighty_npc.lua/almighty_attack.lua and npc8172-ai-param.v1.json; two lists [20276,39547,39549] and [39552,39547,39549]",
         "next_action": "Locate exact existing native binding/consumer for StartAiSkillLists; close only minimal selection/execution contract, then original World application/delay/lifecycle. Do not invent list priority/dice semantics or change only skill ID."
+      }
+    },
+    "ai_selection_kernel_increment93": {
+      "accepted": "qualified_data_and_kernel_only",
+      "author": "artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-93/validation-author.v1.json",
+      "author_SHA256": "17024dac4720f2be0d4eef176d4ed9e72786b6f05de5bdbe69e69e9fc1ec1a02",
+      "behavior": "Original None0/Sequence1 definitions compiled and shared; Go value-cursor proposal kernel preserves continuation, weighted draws, wait/reset/nearest and full-life fencing. Missing facts produce Unsupported, not execution permission.",
+      "actual_AI_activated": false,
+      "integrated_behavior_remains_increment": 92,
+      "Go_tests": 286,
+      "Go_inputs": 359,
+      "Python_tests": 8,
+      "definition_two_builds_identical": true,
+      "definition_SHA256": "adaa710a8833d51d4dec0bf96018c0d25d30a6d769d9e675c6bd9a72541a279a",
+      "Native_contract_v1_SHA256": "8d1480388613afac6626b7dea0e08c2504538ffb98cf6f39512613ac92a05961",
+      "Native_contract_v2_SHA256": "886b961a89c91e73b397d9504b7e9f6f6b994fb0cf547ed25662674b44a10d03",
+      "full_goal_complete": false,
+      "functional_RAM_saving_measured": false,
+      "next_required_work": {
+        "step": "Original World skill execution capability and qualified provider before AI activation",
+        "blocking_source": [
+          "SkillUse.cs creates descendants without the Game lease; UseSkillTask has no opt-in World dispatcher/drain",
+          "Skill.Plot Task.Run is not joined, ActivePlotState appears after scheduling; sync plot sections need World exclusion with awaits outside",
+          "World Skill.Use mutates before validation; no complete pure CanUse. Range/Cooldown original helpers reusable but active expiration slack250ms differs from raw remaining>0.",
+          "39552 controller is skipped for ZoneMirror/ZoneAuthority by original CanCreateController; Go movement owner must be explicit, not hidden by flags"
+        ],
+        "acceptance": "Preserve original Skill.Use/effects/chance/timers, separate use/application receipt from whole-family Drain, register descendants/Plot before scheduling, join cancel/retire with full-life fences and detach late task shells. Then close qualified eligibility/range/own-tag facts and actual caller flags, wire existing owner/loop, and demonstrate original selected lists in the same scene without excluding Plot/children/Leap."
       }
     }
   }
