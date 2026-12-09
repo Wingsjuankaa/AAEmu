@@ -8,9 +8,37 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
 	"time"
 )
+
+func TestRuntimeCLIDiagnosticsFinalizeOnFailure(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	dir := filepath.Join(t.TempDir(), "profiles")
+	command := exec.CommandContext(ctx, os.Args[0], "--lab-runtime-config", "/zonego-nonexistent-runtime-config", "--run-seconds", "0")
+	command.Env = append(os.Environ(), "ZONEGO_TEST_CLI_ARGUMENTS=1", "AAEMU_ZONEGO_PROFILE_DIR="+dir)
+	writer, err := command.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	output, err := command.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 || !bytes.Contains(output, []byte("no such file")) {
+		t.Fatalf("unexpected startup failure: %v %s", err, output)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "memory.jsonl"))
+	if err != nil || !bytes.Contains(data, []byte(`"phase":"final"`)) {
+		t.Fatal("failure bypassed diagnostic finalization", err)
+	}
+	for _, name := range []string{"cpu.pb.gz", "heap.pb.gz"} {
+		if info, err := os.Stat(filepath.Join(dir, name)); err != nil || info.Size() == 0 {
+			t.Fatal("missing finalized profile", name, err)
+		}
+	}
+}
 
 func TestMain(m *testing.M) {
 	if os.Getenv("ZONEGO_TEST_CLI_ARGUMENTS") == "1" {

@@ -6,6 +6,7 @@ runtime CLI supplied by Root. No alternate Go CLI, services or checkout copy.
 import argparse
 import datetime as dt
 import hashlib
+import gzip
 import io
 import json
 import re
@@ -562,7 +563,9 @@ def main():
     parser.add_argument('--client-pak', type=Path)
     parser.add_argument('--reuse-application-bootstrap-proof', type=Path)
     parser.add_argument('--application-bootstrap-only', action='store_true')
+    parser.add_argument('--go-runtime-diagnostics', action='store_true', help='opt-in file-only worker heap/CPU diagnostics; profiling changes measured overhead')
     args = parser.parse_args()
+    assert not args.go_runtime_diagnostics or (args.application_bootstrap_only and args.application_bootstrap and not args.reuse_application_bootstrap_proof)
     assert not args.application_bootstrap or args.mode == 'guard-main-world'
     assert not (args.multi_guard and args.repeat_guard)
     assert not args.skill_families or (args.application_bootstrap_only and args.application_bootstrap and args.mode == 'guard-main-world' and not any((args.continuous_combat, args.multi_guard, args.repeat_guard, args.npc_death_respawn)))
@@ -1329,6 +1332,8 @@ cat /out/application-bootstrap/run.log
         '--mount', f'type=bind,source={catalog_path},target=/catalog.zgpack,readonly',
         '-e', 'NUGET_PACKAGES=/nuget', '-e', 'DOTNET_CLI_HOME=/tmp/cli', '-e', 'DOTNET_PROCESSOR_COUNT=2',
         '-e', 'AAEMU_ZONE_OBJID_HOLD_MS=0', SDK, 'sh', '-c', shell]
+    if args.go_runtime_diagnostics:
+        command[command.index('-e'):command.index('-e')] = ['-e', 'AAEMU_ZONEGO_PROFILE_DIR=/out/go-runtime-profile']
     if args.supplement:
         command[command.index('-e'):command.index('-e')] = ['--mount', f'type=bind,source={args.eligibility_slice.resolve()},target=/eligibility-slice.json,readonly']
     if guard_mounts:
@@ -1676,6 +1681,34 @@ cat /out/application-bootstrap/run.log
                 proof['canonical_character_sessions'] = canonical_sessions if args.multi_guard or args.repeat_guard or args.skill_families or source137_setup is not None else None
                 proof['passed'] = (proof['passed'] and bool(canonical.get('passed')) and canonical_session_count_valid and bool(tail_logs) and
                     all(t['passed'] for t in tail_logs) and all(bool(s.get('passed')) and bool(s.get('entry_control' if s.get('entry_control') else 'skill_families_control' if args.skill_families else 'combat_journey', {}).get('passed')) for s in canonical_sessions))
+    if args.go_runtime_diagnostics:
+        profile_dir = run / 'go-runtime-profile'
+        diagnostics = dict(enabled=True, passed=False, scope='Opt-in whole-worker CPU and sampled heap; profiling overhead present; no forced GC, no steady-combat or Native-saving claim')
+        try:
+            files = {}
+            for name in ('memory.jsonl', 'cpu.pb.gz', 'heap.pb.gz'):
+                path = profile_dir / name
+                assert path.is_file() and 0 < path.stat().st_size <= 16 * 1024 * 1024, name
+                files[name] = dict(bytes=path.stat().st_size, SHA256=H(path.read_bytes()))
+                if name.endswith('.gz'):
+                    with gzip.open(path, 'rb') as compressed:
+                        raw = compressed.read(16 * 1024 * 1024 + 1)
+                    assert 0 < len(raw) <= 16 * 1024 * 1024, name
+            samples = [json.loads(line) for line in (profile_dir / 'memory.jsonl').read_text(encoding='utf-8').splitlines()]
+            metadata = samples[0]
+            memory = samples[1:]
+            assert metadata['schema'] == 'aa10-go-runtime-diagnostics-v1' and metadata['forced_gc'] is False
+            assert len(memory) >= 3 and memory[0]['phase'] == 'initial' and memory[-1]['phase'] == 'final'
+            assert any(row['phase'] == 'periodic' for row in memory)
+            assert all(row['kind'] == 'memory' and row['memory']['Sys'] >= row['memory']['HeapSys'] for row in memory)
+            assert all(a['elapsed_ns'] < b['elapsed_ns'] for a, b in zip(memory, memory[1:]))
+            worker_pids = {process['pid'] for row in metrics.rows for process in (row.get('snapshot') or {}).get('processes', []) if process.get('role') == 'go_worker' and process.get('identity_valid')}
+            assert worker_pids == {metadata['pid']}, (worker_pids, metadata['pid'])
+            diagnostics.update(passed=True, files=files, metadata=metadata, memory_samples=len(memory))
+        except Exception as error:
+            diagnostics['error'] = repr(error)
+        proof['Go_runtime_diagnostics'] = diagnostics
+        proof['passed'] = proof['passed'] and diagnostics['passed']
     save(run / 'proof.json', proof)
     if proof['passed']:
         save(OUT / ((args.mode + '-proof-latest.json') if args.mode else ('supplement-proof-latest.json' if args.supplement else 'proof-latest.json')), proof)

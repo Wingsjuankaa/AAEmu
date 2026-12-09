@@ -148,12 +148,70 @@ def summarize(case, path, plan):
             "Go_live_reserved_heap_or_CPU_profile_captured": False, "Native_functional_equivalence": False}
 
 
+
+def summarize_profile(path):
+    """Join opt-in Go runtime samples to existing actual App phase windows."""
+    proof = json.loads((path / "proof.json").read_text(encoding="utf-8"))
+    diagnostic = proof["Go_runtime_diagnostics"]
+    assert diagnostic["enabled"] and diagnostic["passed"]
+    count = proof["actual_owner_count"]
+    assert count in (1, 2)
+    # Reuse the authoritative journey/metric checks and identical phase windows.
+    report = summarize("two-profile" if count == 2 else "one-profile", path, {
+        "worker_SHA256": proof["Go_ELF_SHA256"],
+        "current_Csharp_Tool_inputs_SHA256": proof["source_hashes"],
+        "method_SHA256": H(path / "method-run-author.py"),
+    })
+    profile_dir = path / "go-runtime-profile"
+    for name, identity in diagnostic["files"].items():
+        assert H(profile_dir / name) == identity["SHA256"]
+    rows = [json.loads(line) for line in (profile_dir / "memory.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert rows[0] == diagnostic["metadata"] and rows[0]["forced_gc"] is False
+    memory = rows[1:]
+    assert len(memory) == diagnostic["memory_samples"]
+    fields = ["HeapAlloc", "HeapSys", "HeapInuse", "HeapIdle", "HeapReleased", "StackInuse", "StackSys",
+              "Sys", "TotalAlloc", "GCSys", "MSpanSys", "MCacheSys", "OtherSys", "NumGC", "PauseTotalNs"]
+    result = {}
+    for label, window in report["windows"].items():
+        low, high = stamp(window["UTC_begin"]), stamp(window["UTC_end"])
+        samples = [row for row in memory if low <= stamp(row["utc"]) <= high]
+        assert len(samples) >= 2, (path.name, label, "insufficient Go memory samples")
+        values = {field: stats([row["memory"][field] for row in samples]) for field in fields}
+        values["runtime_Sys_minus_HeapReleased_estimate"] = stats([row["memory"]["Sys"] - row["memory"]["HeapReleased"] for row in samples])
+        values["heap_idle_not_released"] = stats([row["memory"]["HeapIdle"] - row["memory"]["HeapReleased"] for row in samples])
+        result[label] = {"UTC_begin": window["UTC_begin"], "UTC_end": window["UTC_end"],
+                         "Go_runtime_samples": values, "process_metrics": window["roles"]["go_worker"]}
+    return {"run": path.name, "configured_source_scenes": count, "worker_SHA256": proof["Go_ELF_SHA256"],
+            "proof_SHA256": H(path / "proof.json"), "profile_files": diagnostic["files"], "metadata": rows[0],
+            "windows": result, "initial_memory": memory[0], "final_memory": memory[-1],
+            "Go_heap_CPU_profiles_captured": True, "Native_saving_accepted": False,
+            "limits": ["Opt-in diagnostic overhead present; these are not the unprofiled repeated122 costs.",
+                       "HeapAlloc includes unreachable objects until collected; HeapSys is runtime heap reservation, not RSS or Windows commit.",
+                       "Sys minus HeapReleased is a Go runtime estimate, not a physical process measurement; ELF, mappings and native allocations differ.",
+                       "Memory samples are time-aligned point observations, not atomic with the Linux collector.",
+                       "Heap profile is sampled allocation callsites at last GC; no forced GC and no exact instantaneous live-heap claim.",
+                       "CPU profile covers startup, idle, original functional encounters and teardown; not isolated steady combat.",
+                       "Current one-NPC-per-source-scene cohort, not a completeZone or comparable Native baseline."]}
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--comparison", type=Path, required=True)
-    parser.add_argument("--runs-root", type=Path, required=True)
+    parser.add_argument("--comparison", type=Path)
+    parser.add_argument("--runtime-profile-run", type=Path, action="append", default=[])
+    parser.add_argument("--profile-output", type=Path)
+    parser.add_argument("--runs-root", type=Path)
     parser.add_argument("--allow-partial", action="store_true")
     args = parser.parse_args()
+    if args.runtime_profile_run:
+        assert args.profile_output and not args.comparison and not args.runs_root and not args.allow_partial
+        paths = [path.resolve() for path in args.runtime_profile_run]
+        assert len(set(paths)) == len(paths), "duplicate executions are not independent profiles"
+        result = {"schema": "aa10-functional-worker-runtime-attribution-v1", "runs": [summarize_profile(path) for path in paths],
+                  "full_goal_complete": False, "ZG008_Native_cost_gate_passed": False}
+        args.profile_output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+        print(json.dumps({"profile_runs": [path.name for path in paths], "Native_saving_accepted": False}))
+        return
+    assert args.comparison and args.runs_root and not args.profile_output
     D, runs_root = args.comparison.resolve(), args.runs_root.resolve()
     plan = json.loads((D / "comparison-plan.v1.json").read_text(encoding="utf-8"))
     state = json.loads((D / "comparison-execution.v1.json").read_text(encoding="utf-8"))

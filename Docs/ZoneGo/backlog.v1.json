@@ -2308,6 +2308,40 @@
       "next_required_work": "Go live/reservedheap/CPU attribution in same existing worker and comparable native profile before architectural saving acceptance",
       "ZG008_gate_passed": false,
       "full_goal_complete": false
+    },
+    "functional_worker_heap_CPU_increment123": {
+      "real_original_app_runs": [
+        "run-20261209T115854348084Z",
+        "run-20261209T120448354763Z"
+      ],
+      "configured_source_scene_counts": [
+        1,
+        2
+      ],
+      "all_journeys_and_cleanup_passed": true,
+      "worker_exit_codes": [
+        0,
+        0
+      ],
+      "Go_focal_tests": 332,
+      "Go_tested_inputs": 411,
+      "Go_ELF_SHA256": "965e51dca556ab0a8a5e0ca0bce656c8b23dd3ab682372f8c1537c891bf3ef05",
+      "runtime_diagnostics_optional_default_off": true,
+      "forced_GC": false,
+      "shared_catalog_sampled_heap_bytes_both_profiles": 22577152,
+      "CPU_sample_ms": [
+        390,
+        210
+      ],
+      "profiles_are_not_repeated_unprofiled_cost_comparison": true,
+      "host_Linux_report_SHA256": "8bf6bc5abf6dfcfdb6deeba73b544ec9207ca7186085227423a7427a2b52d6fb",
+      "docker_image": "aaemu10-zonego:increment123",
+      "image_user": "65532:65532",
+      "native_equivalence_accepted": false,
+      "ZG008_cost_gate_passed": false,
+      "functional_RAM_saving_accepted": false,
+      "full_goal_complete": false,
+      "next": "Inspect existing Native511-unit baseline population/load and current Go cohort support to close equivalent-workload gate; reuse accepted scenes and profiles, no invented performance/Native-equivalence claim or new harness"
     }
   }
 }

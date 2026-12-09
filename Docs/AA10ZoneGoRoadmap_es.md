@@ -748,3 +748,76 @@ estos resultados a todas las Zones. El siguiente bloqueo medido es obtener heap
 vivo/reservado y perfiles CPU del worker en el mismo recorrido, y cerrar luego
 la equivalencia del perfil nativo. Las20 tareas/globalgoal continúan activos.
 Evidencia: `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-122/comparison-window-results.v1.json`.
+
+## Incremento 123 — atribución real de heap y CPU del worker (2026-12-09)
+
+Se añadió un diagnóstico **opcional y local** al mismo `zoneworker`, activado
+únicamente por `AAEMU_ZONEGO_PROFILE_DIR` junto con `--lab-runtime-config`.
+El directorio debe ser absoluto, nuevo y tener un padre escribible. Produce
+`memory.jsonl` cada segundo, `cpu.pb.gz` durante la vida del worker y
+`heap.pb.gz` al finalizar; no abre puertos, no fuerza GC y no cambia las tasas
+de muestreo. Sin la variable no inicia el diagnóstico. Los errores de cierre
+se reflejan en la salida del proceso, incluso tras un fallo al arrancar.
+`--go-runtime-diagnostics` lo activa en el runner existente exclusivamente para
+una ejecución real y nueva de la aplicación original.
+
+Se completaron las dos aplicaciones originales, con una y dos escenas,
+respectivamente: `run-20261209T115854348084Z` y
+`run-20261209T120448354763Z`. Mismo ELF
+`965e51dca556ab0a8a5e0ca0bce656c8b23dd3ab682372f8c1537c891bf3ef05`,
+catálogos y fuentes geométricas aceptadas. Se conservaron adquisición, ruta,
+daño World/Game, retorno, EOF, persistencia y limpieza; los dos workers
+terminaron con código 0. Se retuvieron 60 y 56 muestras, respectivamente.
+Son ejecuciones de atribución con perfilador; no sustituyen las tres
+repeticiones por configuración sin diagnóstico del incremento 122.
+
+Medianas de las muestras durante la ventana ya definida de todos los jugadores
+admitidos hasta el primer EOF, en MiB:
+
+| Medida Go | Una escena | Dos escenas |
+| --- | ---: | ---: |
+| `HeapAlloc` | 39,624 | 35,288 |
+| `HeapSys` | 43,344 | 51,375 |
+| `HeapInuse` | 40,898 | 36,789 |
+| `HeapReleased` | 3,352 | 4,875 |
+| `Sys` | 48,772 | 57,166 |
+| `NumGC` durante esa ventana | 1 | 2 |
+
+`HeapAlloc` incluye objetos todavía no recogidos. `HeapSys` es reserva del heap
+del runtime y `Sys` no es el RSS del proceso ni el compromiso privado de Windows.
+El distinto ciclo de GC impide interpretar la menor cifra `HeapAlloc` de dos
+escenas como un ahorro. Las lecturas Go y Linux no son una instantánea atómica.
+
+`go tool pprof` atribuyó **22.577.152 bytes (21,531 MiB)** a
+`asset.Read` mediante `catalog.Load` en ambos perfiles de heap. El código carga
+ese catálogo inmutable una sola vez antes de crear las asignaciones de zonas,
+y sus columnas comparten los mismos bytes. Es un coste común del worker, no
+una copia por escena. El perfil también incluye memoria del propio perfilador.
+El heap muestreado depende del GC y puede omitir asignaciones recientes;
+no equivale al heap instantáneo, conforme a
+[pprof de Go 1.27.4](https://pkg.go.dev/runtime/pprof@go1.27.4#hdr-Heap_profile)
+y [MemProfile](https://pkg.go.dev/runtime@go1.27.4#MemProfile).
+
+CPU: perfiles completos del worker de 58,74 y 54,91 segundos, con sólo
+390 y 210 ms de muestras, respectivamente. Aparecen planificación, comprobación
+de geometría y scheduler, pero este tamaño de muestra y los recorridos distintos
+no permiten comparar rendimiento ni decidir una optimización fina de CPU.
+No se restó el coste del diagnóstico ni se retocaron tiempos de juego.
+
+El analizador existente incorpora `--runtime-profile-run` y `--profile-output`.
+La salida fue idéntica byte por byte en Python del host y Linux
+(SHA-256 `8bf6bc5abf6dfcfdb6deeba73b544ec9207ca7186085227423a7427a2b52d6fb`);
+las seis salidas por ejecución del 122 permanecieron iguales al releerlas.
+Se aprobaron 332 pruebas Go focales, vet, la suite del módulo en el build Docker,
+el transporte sin diagnóstico y la finalización de perfiles tras fallo de
+arranque en la imagen scratch con usuario `65532:65532`.
+
+La imagen local `aaemu10-zonego:increment123` incorpora el diagnóstico apagado
+por defecto. No se operaron zonas de jugadores. La evidencia privada está en
+`artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-123`.
+
+**Puerta pendiente:** equivalencia funcional y de población con el baseline
+Native de 511 unidades antes de aceptar el ahorro objetivo. Reutilizar ese
+baseline y examinar su cohorte/carga efectiva; no extrapolar estas escenas,
+eliminar entidades, forzar GC o introducir otro laboratorio para aparentar
+el ahorro. ZG-008 sigue pendiente y se mantienen las veinte tareas globales.
