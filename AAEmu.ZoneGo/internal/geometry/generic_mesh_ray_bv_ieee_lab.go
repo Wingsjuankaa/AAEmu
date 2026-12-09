@@ -59,7 +59,7 @@ func GenericWorldRayToMeshBVIEEELab(frame PhysicalFrameIEEE, ray PhysicalRayIEEE
 // The profile admits nonnegative halves; negative halves need the fourth SIMD
 // lane's original backing bytes and are explicitly rejected, not reinterpreted.
 func OverlapCOBBRayBVIEEELab(box [64]byte, ray PhysicalRayIEEE) (bool, error) {
-	if binary.LittleEndian.Uint32(box[36:]) != 1 || !physicalFrameVecFinite(ray.Origin) || !physicalFrameVecFinite(ray.Delta) {
+	if binary.LittleEndian.Uint32(box[36:]) == 0 || !physicalFrameVecFinite(ray.Origin) || !physicalFrameVecFinite(ray.Delta) {
 		return false, ErrGenericMeshRayBVProfileLab
 	}
 	read := func(at int) float32 { return math.Float32frombits(binary.LittleEndian.Uint32(box[at:])) }

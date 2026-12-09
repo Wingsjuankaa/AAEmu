@@ -1,0 +1,135 @@
+package geometry
+
+import (
+	"encoding/binary"
+	"math"
+	"testing"
+)
+
+func cobbRouteFixtureLab(t *testing.T) *PhysicalBlob {
+	t.Helper()
+	p := physicalTestParse(t, physicalTestMesh())
+	for row := 0; row < 3; row++ {
+		off := p.layout.TreeNodes.Offset + uint32(row)*72
+		clear(p.data[off : off+72])
+		for _, word := range []uint32{0, 4, 8} {
+			binary.LittleEndian.PutUint32(p.data[off+word*4:], 0x3f800000)
+		}
+		for _, word := range []uint32{12, 13, 14} {
+			binary.LittleEndian.PutUint32(p.data[off+word*4:], 0x3f800000)
+		}
+		binary.LittleEndian.PutUint32(p.data[off+60:], 0)
+		first, count := uint32(row-1), uint32(1)
+		if row == 0 {
+			first, count = 1, 0
+			binary.LittleEndian.PutUint32(p.data[off+60:], 0xffffffff)
+		}
+		binary.LittleEndian.PutUint32(p.data[off+64:], first)
+		binary.LittleEndian.PutUint32(p.data[off+68:], count)
+	}
+	return p
+}
+
+func TestCOBBTriangleRouteChildPairTagAndMissLab(t *testing.T) {
+	p := cobbRouteFixtureLab(t)
+	ray := PhysicalRayIEEE{Origin: Vec3{X: -2}, Delta: Vec3{X: 4}}
+	route, ok, err := COBBTriangleRayRouteIEEELab(p, 0, ray)
+	if err != nil || !ok || route.Length != 2 || route.Nodes[0] != 0 || route.Nodes[1] != 1 || route.LeafFirst != 0 || route.LeafCount != 1 {
+		t.Fatal(route, ok, err)
+	}
+	box, err := cobbRouteBoxIEEELab(p, 1)
+	if err != nil || binary.LittleEndian.Uint32(box[36:]) != 2 {
+		t.Fatal(box, err)
+	}
+	for _, tag := range []uint32{1, 2, 128, 0xffffffff} {
+		binary.LittleEndian.PutUint32(box[36:], tag)
+		if hit, err := OverlapCOBBRayBVIEEELab(box, ray); err != nil || !hit {
+			t.Fatal("nonzero oriented tag changed predicate", tag, hit, err)
+		}
+	}
+	// A flat internal root overlaps this ray but has native priority0, the
+	// same as the ray. Static traversal cannot descend to its selected leaf.
+	flat := cobbRouteFixtureLab(t)
+	binary.LittleEndian.PutUint32(flat.data[flat.layout.TreeNodes.Offset+56:], 0)
+	if _, ok, err := COBBTriangleRayRouteIEEELab(flat, 0, ray); err != nil || ok {
+		t.Fatal("zero-priority internal BV admitted", ok, err)
+	}
+	// The root still overlaps, but the selected child does not. This is only
+	// rejection of this route, never an exhaustive mesh/World clear result.
+	off := p.layout.TreeNodes.Offset + 72
+	binary.LittleEndian.PutUint32(p.data[off+36:], math.Float32bits(20))
+	if rejected, ok, err := COBBTriangleRayRouteIEEELab(p, 0, ray); err != nil || ok || rejected != route {
+		t.Fatal(rejected, ok, err)
+	}
+}
+
+func TestCOBBTriangleRouteMalformedAndNonfiniteAtomicLab(t *testing.T) {
+	for _, mutate := range []func(*PhysicalBlob){
+		func(p *PhysicalBlob) {
+			binary.LittleEndian.PutUint32(p.data[p.layout.TreeNodes.Offset+72+60:], 0xffffffff)
+		},
+		func(p *PhysicalBlob) { binary.LittleEndian.PutUint32(p.data[p.layout.TreeNodes.Offset+72+60:], 1) },
+		func(p *PhysicalBlob) { binary.LittleEndian.PutUint32(p.data[p.layout.TreeNodes.Offset+64:], 2) },
+		func(p *PhysicalBlob) { binary.LittleEndian.PutUint32(p.data[p.layout.TreeNodes.Offset+144+64:], 0) },
+		func(p *PhysicalBlob) { binary.LittleEndian.PutUint32(p.data[p.layout.TreeNodes.Offset+72+64:], 1) },
+		func(p *PhysicalBlob) { binary.LittleEndian.PutUint32(p.data[p.layout.TreeNodes.Offset:], 0x7fc00000) },
+	} {
+		p := cobbRouteFixtureLab(t)
+		mutate(p)
+		if route, ok, err := COBBTriangleRayRouteIEEELab(p, 0, PhysicalRayIEEE{Delta: Vec3{X: 1}}); err == nil || ok || route != (COBBTriangleRouteIEEELab{}) {
+			t.Fatal(route, ok, err)
+		}
+	}
+	for _, triangle := range []int{-1, 2} {
+		if route, ok, err := COBBTriangleRayRouteIEEELab(cobbRouteFixtureLab(t), triangle, PhysicalRayIEEE{}); err == nil || ok || route != (COBBTriangleRouteIEEELab{}) {
+			t.Fatal(route, ok, err)
+		}
+	}
+}
+
+func TestCOBBTriangleRouteOriginalPartAndNoQueryAllocationLab(t *testing.T) {
+	s, err := LoadFreshStaticMeshPart137Lab(freshPartOriginalFilesLab(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, _ := s.Info()
+	lease, err := NewFreshStaticMeshPartLeaseLab(s, [32]byte{1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Close()
+	center := info.Frame.Position
+	q := FreshStaticMeshPartQueryLab{Ray: PhysicalRayIEEE{Origin: Vec3{center.X + 40, center.Y, center.Z}, Delta: Vec3{X: -80}}, RayFlags: 0x2048f, RetainedDistance32: InitialSkillRayRetainedDistanceIEEELab(), TriangleBudget: 1724}
+	contact, found, err := lease.Candidate([32]byte{1}, q)
+	if err != nil || !found || !contact.Selection.Opaque || contact.Route.Length < 2 || contact.Route.Nodes[0] != 0 {
+		t.Fatal(contact, found, err)
+	}
+	local, err := GenericWorldRayToMeshBVIEEELab(info.Frame, q.Ray)
+	if err != nil {
+		t.Fatal(err)
+	}
+	triangle := contact.Contact.Candidate.Triangle
+	route, ok, err := COBBTriangleRayRouteIEEELab(s.blob, triangle, local)
+	if err != nil || !ok || route != contact.Route || triangle < int(route.LeafFirst) || triangle >= int(route.LeafFirst+route.LeafCount) {
+		t.Fatal(route, ok, err)
+	}
+	// Expected route was independently read from original72B source nodes;
+	// it is not regenerated by the Go routine being checked.
+	expected := [9]uint32{0, 3, 5, 6, 77, 78, 117, 118, 133}
+	if triangle != 1543 || route.Length != 9 || route.LeafFirst != 1543 || route.LeafCount != 4 {
+		t.Fatal(triangle, route)
+	}
+	for i, n := range expected {
+		if route.Nodes[i] != n {
+			t.Fatal(route)
+		}
+	}
+	t.Log("original selected triangle", triangle, "root-to-leaf nodes", route.Nodes[:route.Length], "leaf first/count", route.LeafFirst, route.LeafCount)
+	if allocations := testing.AllocsPerRun(100, func() {
+		if _, ok, err := COBBTriangleRayRouteIEEELab(s.blob, triangle, local); err != nil || !ok {
+			panic(err)
+		}
+	}); allocations != 0 {
+		t.Fatal("per-query tree copy/allocation", allocations)
+	}
+}

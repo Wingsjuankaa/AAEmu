@@ -105,9 +105,12 @@ type runtimeSceneAimStaticCandidate struct {
 // Consume only a World read accepted by this exact Go owner. The existing AI
 // geometry component constructs the surface endpoint; caller-supplied shapes
 // are overwritten. Effective range/angle/definition still require qualification.
-// A static-only candidate ALWAYS returns Unknown to the AI callback, even when
-// it intersects. The returned error therefore keeps the missing World verdict
-// explicit; a numerical candidate cannot become blocked, clear or permission.
+// A positive is limited to the CURRENT Go-owned fresh static source: original
+// geometry/pose/material, native local BV route, opaque contact and exact lives.
+// That source alone can block this ray; missing other World shapes cannot make
+// an opaque positive clear. Absence/error stays Unknown, NEVER global Clear.
+// This does not prove arbitrary retail entity flags, native closest-hit/order,
+// full skill eligibility or permission to mutate World/Game.
 func (p *runtimeSceneStaticPart) aimGeometryCandidate(owner *runtimeowner.Owner, ticket runtimeowner.Ticket, binding runtimeowner.SceneAimPairBindingLab, input entity.AISphereGeometryInputLab, retainedDistance float32, budget int) (runtimeSceneAimStaticCandidate, error) {
 	var out runtimeSceneAimStaticCandidate
 	aim, err := owner.CurrentSceneAimPairLab(ticket, binding)
@@ -128,6 +131,9 @@ func (p *runtimeSceneStaticPart) aimGeometryCandidate(owner *runtimeowner.Owner,
 		query := geometry.FreshStaticMeshPartQueryLab{Ray: geometry.PhysicalRayIEEE{Origin: geometry.Vec3{X: q.Origin[0], Y: q.Origin[1], Z: q.Origin[2]}, Delta: geometry.Vec3{X: q.Delta[0], Y: q.Delta[1], Z: q.Delta[2]}}, RayFlags: q.RayFlags, RetainedDistance32: retainedDistance, TriangleBudget: budget}
 		var e error
 		out.Static, out.HasCandidate, e = p.pairCandidate(owner, ticket, pair, query)
+		if e == nil && out.HasCandidate && out.Static.Candidate.Selection.Opaque && out.Static.Candidate.Route.Length > 0 && q.EntityMask&1 != 0 && q.MaxHits == 1 && q.ExcludeSourceAndTarget {
+			return entity.AISkillRayBlockedLab, nil
+		}
 		return entity.AISkillRayUnknownLab, e
 	})
 	if _, e := owner.CurrentSceneAimPairLab(ticket, binding); e != nil {

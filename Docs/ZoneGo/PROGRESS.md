@@ -4184,3 +4184,24 @@ no demuestra el orden nativo ni que sus BV hijos admitan el triángulo elegido;
 el siguiente paso se limita a esa ruta del testigo y a las condiciones de
 instalación que pueda necesitar. No se abre un censo global ni otro laboratorio,
 y aún no se afirma bloqueo World, selección AI, Leap o ahorro funcional.
+
+## Incremento115: ruta BV original y bloqueo de la parte Go vigente (2026-12-09)
+
+La parte137 comprueba ahora la ruta del triángulo seleccionado por todos sus
+volúmenes originales. La llamada estática usa hijos locales, tags de orientación
+no cero y prioridad de volumen positiva frente al rayo. Se rechaza una ruta
+interna de volumen cero aunque su caja solape el rayo. La rama swept se identificó
+y quedó fuera del perfil. No se reconstruye otro árbol ni se copian vértices.
+
+El testigo1543 llega a la hoja133 por nueve nodos originales. Con material opaco,
+parte vigente y el mismo par Aim, el consumidor devuelve el código geométrico
+Blocked para esta fuente estática Go. Falta de parte, error o presupuesto insuficiente
+conservan Unknown; nunca se añade Clear. Pasan317 habituales+vet/406 inputs y62
+geométricos, sin saltos, con ruta esperada contrastada contra los bytes originales.
+
+Es un positivo de la fuente Go controlada, no paridad de closest-hit/entidades
+retail ni una prueba de NPC real frente al obstáculo. Siguiente: llevarlo al
+recorrido Scene/App existente con actores reales y posiciones transitables de
+la geometría original, hasta persecución/ataque/retorno. No abrir otro harness,
+censo o variante ni repetir fuente/material/BV/Aim ya aceptados. Objetivo completo
+activo; un principal, sin auxiliares ni Zones de jugadores operadas.

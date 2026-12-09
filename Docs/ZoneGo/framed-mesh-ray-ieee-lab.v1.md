@@ -401,3 +401,28 @@ Pasan317 habituales+vet/404 inputs y59 geométricos sin saltos. La elección dep
 aún del recorrido proporcionado: no afirma orden nativo de BV/contactos ni hit
 World. Evidencia privada: ai-skill-lists-114/contact-material-source-contract.v1.json,
 go-proof/proof-latest.json y go-staticpart-tests.v1.json. La lectura113 no cambia.
+
+## Incremento115: ruta local de BV para el positivo seleccionado
+
+El caller genérico fresco no swept usa3514dfd0. Con prioridad de ray0 y volumen
+interno COBB positivo toma hijos locales+70→35194d70. Copia basis/center/half
+originales y usa tag oriented=nodeIndex+1;35195ea0 sólo contrasta ese tag con0.
+La ruta verifica cada enlace por la pareja first/first+1, rango de hoja positivo,
+prioridad interna y SAT original en el mismo frame relativo. El backlink sirve
+sólo para localizar el predecesor y no sustituye la comprobación de hijos.
+
+La fuente conserva1174 nodos, con dummy1 no alcanzable. El triángulo1543 usa
+[0,3,5,6,77,78,117,118,133], first1543/count4, contrastados por separado desde
+el blob original. No se inventa una partición genérica ni un límite Native de
+profundidad:64 es un presupuesto Go. El caso consultado no asigna memoria.
+
+La parte instalada incorpora esta ruta al contacto114. El consumidor Aim ligado
+al par actual permite Blocked sólo para el positivo opaco de esa fuente Go;
+no convierte ausencia/error en Clear ni concede Use/daño. La prueba usa el owner
+canónico y CGF reales con observaciones/rango controlados; aún no es el encuentro
+de actores reales ante el obstáculo ni una consulta global Native.
+
+Pasan317 habituales+vet/406 inputs y62 geométricos, con tres tests nuevos y
+regresiones de falta de parte/presupuesto. Evidencia privada115:
+selected-bv-route-source-contract.v1.json, go-proof-v3/proof-latest.json y
+go-staticpart-tests.v1.json. Las lecturas reales113 y frontend112 se reutilizan.

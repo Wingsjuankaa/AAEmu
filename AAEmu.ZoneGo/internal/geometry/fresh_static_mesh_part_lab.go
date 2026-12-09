@@ -199,6 +199,7 @@ type FreshStaticMeshPartQueryLab struct {
 }
 
 type FreshStaticMeshPartCandidateLab struct {
+	Route     COBBTriangleRouteIEEELab
 	Selection SkillRayContactSelectionLab
 	Contact   MeshWorldPrimitiveRayIEEEContact
 	Surface   FreshSurfaceFlagsLab
@@ -207,8 +208,8 @@ type FreshStaticMeshPartCandidateLab struct {
 
 // Candidate validates the current lease, part mask, source material mapping and
 // distance/facing/material reducer around the109 root/primitive scan. This remains a scoped
-// Go candidate, NOT an accepted native World hit/clear: child BV traversal,
-// current native clipping and exact actor-pair/exclusions are not supplied here.
+// Go candidate, NOT an accepted native World hit/clear: native traversal order/cached masks,
+// arbitrary native clipping and exact actor-pair/exclusions are not supplied here.
 // No positive result/error is promoted to complete World coverage or AI use.
 func (p *FreshStaticMeshPartLeaseLab) Candidate(scope [32]byte, q FreshStaticMeshPartQueryLab) (FreshStaticMeshPartCandidateLab, bool, error) {
 	info, ok := p.Current(scope)
@@ -223,11 +224,23 @@ func (p *FreshStaticMeshPartLeaseLab) Candidate(scope [32]byte, q FreshStaticMes
 	if err != nil {
 		return FreshStaticMeshPartCandidateLab{}, false, err
 	}
+	localBV, err := GenericWorldRayToMeshBVIEEELab(info.Frame, q.Ray)
+	if err != nil {
+		return FreshStaticMeshPartCandidateLab{}, false, err
+	}
 	var result FreshStaticMeshPartCandidateLab
 	found := false
 	retained := q.RetainedDistance32
 	var failure error
 	progress, err := ScanMeshWorldPrimitiveRayIEEELab(s.blob, info.Frame, MeshWorldPrimitiveRayIEEEQuery{Ray: q.Ray, Control10: s.control, TriangleBudget: q.TriangleBudget, UseCOBBRootBVLab: true}, func(c MeshWorldPrimitiveRayIEEEContact) bool {
+		route, admitted, e := COBBTriangleRayRouteIEEELab(s.blob, c.Candidate.Triangle, localBV)
+		if e != nil {
+			failure = e
+			return false
+		}
+		if !admitted {
+			return true
+		}
 		surface, e := s.material.ResolveMeshByte(c.Candidate.MaterialRaw, c.Candidate.MaterialPresent)
 		if e != nil {
 			failure = e
@@ -239,7 +252,7 @@ func (p *FreshStaticMeshPartLeaseLab) Candidate(scope [32]byte, q FreshStaticMes
 			return false
 		}
 		if selection.Accepted {
-			result.Contact, result.Surface, result.Selection = c, surface, selection
+			result.Contact, result.Surface, result.Selection, result.Route = c, surface, selection, route
 			retained = selection.RetainedDistance32
 			found = true
 		}

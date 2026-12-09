@@ -121,10 +121,23 @@ func TestRuntimeStaticPartCandidateFencesCanonicalActorPairLab(t *testing.T) {
 	input := entity.AISphereGeometryInputLab{Source: entity.AIAimSphereLab{Radius: float32(math.NaN())}, RangeKnown: true, RangeWords: entity.AISequenceRangeWordsLab{Maximum32: 100},
 		DefinitionKnown: true, Definition: entity.AISkillGeometryDefinitionLab{SkillType: 1, CheckObstacle: true, SourceRowSHA256: [32]byte{1}}, AngleKnown: true, EffectiveAngle32: 360}
 	aimResult, err := f.scene.staticPart.aimGeometryCandidate(f.owner, f.ticket, step.AimPairRead.Binding, input, 80, 1724)
-	if !errors.Is(err, entity.ErrAISequenceUnsupportedLab) || !aimResult.HasQuery || !aimResult.HasCandidate || aimResult.Geometry.Known ||
+	if err != nil || !aimResult.HasQuery || !aimResult.HasCandidate || !aimResult.Geometry.Known || aimResult.Geometry.NativeGeometryCode != 0x0c || aimResult.Static.Candidate.Route.Length == 0 || !aimResult.Static.Candidate.Selection.Opaque ||
 		aimResult.Query.Origin[2] != positions[0][2]+1.5 || aimResult.Query.Delta[0] != -79.5 || aimResult.Static.Pair.Witness != pair.Witness() ||
 		aimResult.Query.EntityMask != 7 || !aimResult.Query.ExcludeSourceAndTarget {
-		t.Fatal("Aim surface query/candidate must remain Unknown", aimResult, err)
+		t.Fatal("current original static source must block the Aim surface query", aimResult, err)
+	}
+	// Incomplete geometry coverage/budget cannot be called Clear. These
+	// controls reuse the same live pair; no substitute ray/shape is injected.
+	missing := *f.scene.staticPart
+	missing.lease = nil
+	for _, control := range []struct {
+		part   *runtimeSceneStaticPart
+		budget int
+	}{{&missing, 1724}, {f.scene.staticPart, 1}} {
+		rejected, e := control.part.aimGeometryCandidate(f.owner, f.ticket, step.AimPairRead.Binding, input, 80, control.budget)
+		if !errors.Is(e, entity.ErrAISequenceUnsupportedLab) || rejected.Geometry.Known || rejected.HasCandidate {
+			t.Fatal("unknown/missing geometry became a verdict", rejected, e)
+		}
 	}
 	observe(player, 3, 2, 1, positions[1])
 	if result, err := f.scene.staticPart.aimGeometryCandidate(f.owner, f.ticket, step.AimPairRead.Binding, input, 80, 1724); err == nil || result != (runtimeSceneAimStaticCandidate{}) {
