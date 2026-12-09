@@ -114,7 +114,7 @@ public sealed class GoZoneBackendRegistry : IAsyncDisposable
             }
             reservation.Owner = owner;
         }
-        try { owner.AttachActionHandler(); owner.AttachAimReadHandler(); }
+        try { owner.AttachActionHandler(); owner.AttachAimReadHandler(); owner.AttachLevelReadHandler(); }
         catch { owner.Revoke("H5 action binding failed"); throw; }
         return owner;
     }

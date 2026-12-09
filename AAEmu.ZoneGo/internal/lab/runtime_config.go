@@ -221,7 +221,7 @@ func decodeRuntimeControl(data []byte) (c RuntimeControl, err error) {
 
 func validRuntimeControlPayload(c RuntimeControl) bool {
 	// A read contains an exact World pair baseline, never shapes or actions.
-	if c.Command == "request_aim_pair" {
+	if c.Command == "request_aim_pair" || c.Command == "request_level_pair" {
 		w := c.PairWitness
 		return w != nil && c.ActorRef == nil && c.Slot == nil && c.MoveBodyHex == nil && c.RemoveDelayMS == nil &&
 			w.Available && w.Caster.Validate() == nil && w.Target.Validate() == nil && w.Caster.Kind == wire.GoActorNPC && w.Target.Kind == wire.GoActorCharacter &&

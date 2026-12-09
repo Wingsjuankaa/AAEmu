@@ -293,12 +293,18 @@ func TestRuntimeActionsControlRequiresExactReferenceAndWholeMove(t *testing.T) {
 }
 
 func TestRuntimeAimReadControlRequiresPairAndNoActionUnion(t *testing.T) {
+	testRuntimePairReadControl(t, "request_aim_pair")
+}
+func TestRuntimeLevelReadControlRequiresPairAndNoActionUnion(t *testing.T) {
+	testRuntimePairReadControl(t, "request_level_pair")
+}
+func testRuntimePairReadControl(t *testing.T, command string) {
 	base := actionTestControl(t)
 	witness := runtimeowner.ScenePairWitnessLab{Available: true,
 		Caster:         wire.WorldThreatLife{Token: 1, ID: 42, Kind: wire.GoActorNPC, SnapshotSHA256: [32]byte{1}},
 		Target:         wire.WorldThreatLife{Token: 2, ID: 43, Kind: wire.GoActorCharacter, SnapshotSHA256: [32]byte{2}},
 		CasterRevision: 3, TargetRevision: 4, PairBaselineDigest: [32]byte{3}}
-	good := RuntimeControl{Command: "request_aim_pair", RuntimeTicket: base.RuntimeTicket, PairWitness: &witness}
+	good := RuntimeControl{Command: command, RuntimeTicket: base.RuntimeTicket, PairWitness: &witness}
 	decoded, err := decodeRuntimeControl(runtimeJSON(t, good))
 	if err != nil || decoded.PairWitness == nil || *decoded.PairWitness != witness {
 		t.Fatal(decoded, err)

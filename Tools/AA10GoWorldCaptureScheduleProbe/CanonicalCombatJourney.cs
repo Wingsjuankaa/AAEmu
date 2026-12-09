@@ -37,6 +37,7 @@ static partial class Probe
         var didActiveHandoff = false; Dictionary<string, object?>? activeHandoff = null;
         var samples = new List<object>(); var inputs = new List<object>(); var phases = new HashSet<string>();
         var loggedOnBuff = new List<object>();
+        Dictionary<string,object?>? levelReadControl=null;
         var continuousReports = new Dictionary<ulong, GoZoneSceneSkillReport>();
         var reportValues = new List<object>(); var continuousHits = new List<object>();
         ulong lastHitSequence = 0, lastDamageRevision = 0;
@@ -483,6 +484,8 @@ static partial class Probe
             GoSceneActionProtocolWire.PairBaselineDigest(npcDigest, GoSceneActionProtocolWire.ActorBaselineDigest(
                 ticket.ActorAssignment.Epoch, ticket.ActorAssignment.Endpoint, playerWire, o.Revision, o.State)));
         Capture("original-World-damage-before-EOF");
+        if (Environment.GetEnvironmentVariable("AAEMU_ZONEGO_LEVEL_READ_CONTROL")=="1")
+            levelReadControl=await RunCanonicalLevelReadControlAsync(output,backend,world,birth,player,playerLife,ct,check).ConfigureAwait(false);
         if (cohort != null) await cohort.BeforeEOF().ConfigureAwait(false);
         await closeAndJoinEOF().ConfigureAwait(false);
         check(backend.Registry.PlayerSessionCount == (cohort?.ExpectedRemainingSessionLeases ?? 0) && !backend.Directory.TryGetLive(playerLife.Assignment.Endpoint, playerLife.ObjId, out _),
@@ -517,7 +520,7 @@ static partial class Probe
             ["Player_input_stimulus"] = cohort?.PlayerInput ?? true, ["Basic_ACK"] = skillAck.Event,
             ["Basic_NPC_H4"] = npcBaseline.Event, ["Basic_target_H4"] = targetBaseline.Event,
             ["LoggedOn_buff_observations"] = loggedOnBuff, ["continuous_combat_enabled"] = continuousCombat, ["continuous_combat"] = continuous,
-            ["Player_RETIRE_ACK"] = retired, ["returned"] = returned, ["phases"] = phases.ToArray(),
+            ["level_read_control"] = levelReadControl, ["Player_RETIRE_ACK"] = retired, ["returned"] = returned, ["phases"] = phases.ToArray(),
             ["active_target_handoff"] = activeHandoff, ["starting_NPC"] = startingBirth, ["final_NPC"] = birth,
             ["starting_NPC_A"] = didActiveHandoff ? (object)startingBirth : null, ["final_NPC_B"] = didActiveHandoff ? (object)birth : null,
             ["actual_Program_callbacks_unchanged"] = true, ["manual_NPC_movement_skill_or_HP"] = false,

@@ -523,10 +523,25 @@ def repo_path(name):
     return result
 
 
+def level_read_controls_accepted(application, two_zones):
+    # Aggregate only the existing canonical application's own control results.
+    # A read has no authority to activate another AI family.
+    characters = [application.get('canonical_character') or {}]
+    if two_zones:
+        characters.append(application.get('secondary_zone_character') or {})
+    for character in characters:
+        control = (character.get('combat_journey') or {}).get('level_read_control') or {}
+        if not (control.get('passed') is True and control.get('same_lives') is True and
+                control.get('manual_Level_HP_or_H4_assignment') is False):
+            return False
+    return True
+
+
 def main():
     method_before = H(Path(__file__).read_bytes())
     parser = argparse.ArgumentParser()
     parser.add_argument('--go-proof', type=Path, required=True)
+    parser.add_argument('--level-read-control', action='store_true', help='Existing frontend TCP regression and canonical same-life level-up read control')
     parser.add_argument('--csharp-freeze', type=Path, required=True)
     parser.add_argument('--additional-csharp-freeze', type=Path, action='append', default=[])
     parser.add_argument('--base-commit', default=DEFAULT_BASE)
@@ -565,6 +580,7 @@ def main():
     parser.add_argument('--application-bootstrap-only', action='store_true')
     parser.add_argument('--go-runtime-diagnostics', action='store_true', help='opt-in file-only worker heap/CPU diagnostics; profiling changes measured overhead')
     args = parser.parse_args()
+    assert not args.level_read_control or (args.application_bootstrap_only and args.application_bootstrap and args.mode == 'guard-main-world' and not any((args.multi_guard, args.repeat_guard, args.continuous_combat, args.skill_families)))
     assert not args.go_runtime_diagnostics or (args.application_bootstrap_only and args.application_bootstrap and not args.reuse_application_bootstrap_proof)
     assert not args.application_bootstrap or args.mode == 'guard-main-world'
     assert not (args.multi_guard and args.repeat_guard)
@@ -821,11 +837,12 @@ def main():
     # Reuse the existing real-TCP frontend probe for the persistent host's TX
     # regression. Compile it against these same production project inputs.
     frontend_inputs = []
-    if args.mode == 'guard-main-world' and not args.application_bootstrap_only:
+    if args.mode == 'guard-main-world' and (not args.application_bootstrap_only or args.level_read_control):
         frontend_inputs = ['Tools/AA10GoPrivateFrontendProbe/' + name for name in (
-            'Program.cs', 'AimRead.cs', 'AA10GoPrivateFrontendProbe.csproj', 'NuGet.Config')]
+            'Program.cs', 'AimRead.cs', 'LevelRead.cs', 'AA10GoPrivateFrontendProbe.csproj', 'NuGet.Config')]
         frontend_inputs.append('AAEmu.ZoneGo/internal/wire/testdata/player-fixtures.json')
         frontend_inputs.append('AAEmu.ZoneGo/internal/wire/testdata/scene-aim-pair-lab.json')
+        frontend_inputs.append('AAEmu.ZoneGo/internal/wire/testdata/scene-level-pair-lab.json')
         own += frontend_inputs
         own.sort()
     frozen = {p: H(repo_path(p).read_bytes()) for p in [*own, *overlays, *declared_dependencies, *LINKS]}
@@ -1231,7 +1248,8 @@ def main():
     manifest['selected_mode'] = args.mode
     manifest['application_bootstrap'] = application
     manifest['application_bootstrap_only'] = args.application_bootstrap_only
-    manifest['frontend_regression_executed'] = args.mode == 'guard-main-world' and not args.application_bootstrap_only
+    manifest['level_read_control'] = args.level_read_control
+    manifest['frontend_regression_executed'] = args.mode == 'guard-main-world' and (not args.application_bootstrap_only or args.level_read_control)
     manifest['frontend_regression_source_hashes'] = {p: frozen[p] for p in frontend_inputs}
     manifest['method_source_path'] = str(Path(__file__).resolve())
     save(run / 'source-manifest.json', manifest)
@@ -1270,7 +1288,7 @@ done
   dotnet /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll /zoneworker "/out/$mode" "$mode" /guard-content /guard-assets /guard-route.json
 done
 '''
-    if args.mode == 'guard-main-world' and not args.application_bootstrap_only:
+    if args.mode == 'guard-main-world' and (not args.application_bootstrap_only or args.level_read_control):
         frontend = '''dotnet build Tools/AA10GoPrivateFrontendProbe/AA10GoPrivateFrontendProbe.csproj -c Release -o /tmp/probe --configfile Tools/AA10GoPrivateFrontendProbe/NuGet.Config -p:UseSharedCompilation=false -p:NuGetAudit=false -p:RestoreSources=/nuget -maxcpucount:2 --disable-build-servers
 dotnet /tmp/probe/AA10GoPrivateFrontendProbe.dll /src/AAEmu.ZoneGo/internal/wire/testdata/player-fixtures.json > /out/frontend-regression.log 2>&1
 cat /out/frontend-regression.log
@@ -1318,6 +1336,8 @@ cat /out/application-bootstrap/run.log
                 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_MULTI_GUARD=1 '
                 f'AAEMU_ZONEGO_SECOND_ROUTE_SHA256={args.second_route_sha256} '
                 'AAEMU_ZONEGO_SECOND_STATIC_SHA256=ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b dotnet')
+        if args.level_read_control:
+            bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 ', 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_LEVEL_READ_CONTROL=1 ')
         if args.application_bootstrap_only:
             shell = shell[:shell.index('test ! -e /src/Data\n')] + bootstrap_shell
         else:
@@ -1566,7 +1586,7 @@ cat /out/application-bootstrap/run.log
                 proof['actual_owner_count'] = len(app.get('zone_owners_before_stop') or []) if args.two_zones and app else 1 if app and app.get('owner_before_stop') else None
                 proof['application_bootstrap_only'] = True
                 proof['Scene_journey_reexecuted'] = False
-                proof['frontend_regression_reexecuted'] = False
+                proof['frontend_regression_reexecuted'] = bool(args.level_read_control)
                 proof['Go_executed_in_scene'] = False
                 proof['player_input_scope'] = 'Actual original Character Create/Save/LoadAccount and Game TCP Select/Spawn/Notify/Completed/Move/Stop/EOF; explicit preauthenticated account, no Login/RSA authentication or anticheat acceptance.'
                 proof['routing_scope'] = 'One actual MainWorld0 and existing owner179 using the installed original Program relay callbacks and existing configured static source; no mixed Native/Go routing or global physics acceptance.'
@@ -1638,6 +1658,9 @@ cat /out/application-bootstrap/run.log
                             second_combat.get('manual_NPC_movement_skill_or_HP') is False)
                         proof['passed']=proof['passed'] and proof['two_original_source_scenes_accepted']
                         proof['scope']='Actual single Program/GameService/Main0 and one Go worker with owners179/142: both qualified original source Scenes run canonical Players, movement, World/Game Basic damage, exact EOF/SQL and return.142 source motion channel10107 excludes fresh native area class5; initial compiled-archive road profile, no arbitrary callbacks/class overrides. No full native AI/physics, buoyancy, Login, scale or functional RAM saving acceptance.'
+                if args.level_read_control:
+                    proof['level_read_control_accepted'] = level_read_controls_accepted(app or {}, args.two_zones)
+                    proof['passed'] = proof['passed'] and proof['level_read_control_accepted']
                 proof['canonical_combat_journey'] = canonical.get('combat_journey')
                 proof['canonical_combat_journey_executed'] = bool(canonical.get('combat_journey'))
                 proof['canonical_CharacterSelect_leave80_reexecuted'] = False
@@ -1712,7 +1735,7 @@ cat /out/application-bootstrap/run.log
     save(run / 'proof.json', proof)
     if proof['passed']:
         save(OUT / ((args.mode + '-proof-latest.json') if args.mode else ('supplement-proof-latest.json' if args.supplement else 'proof-latest.json')), proof)
-    print(json.dumps(proof), flush=True)
+    print(json.dumps({k: proof[k] for k in ('passed', 'exit_code', 'seconds', 'run_relative', 'base', 'level_read_control_accepted') if k in proof}), flush=True)
     if not proof['passed']:
         raise SystemExit(result.returncode or 1)
 

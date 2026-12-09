@@ -164,5 +164,8 @@ func (o *Owner) ActionDeadline() (time.Duration, bool) {
 	if o.aimPending.active && (deadline == 0 || o.aimPending.deadline < deadline) {
 		deadline = o.aimPending.deadline
 	}
+	if o.levelPending.active && (deadline == 0 || o.levelPending.deadline < deadline) {
+		deadline = o.levelPending.deadline
+	}
 	return deadline, deadline != 0
 }

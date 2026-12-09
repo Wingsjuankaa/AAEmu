@@ -27,7 +27,16 @@ type RuntimeAimReadEvent struct {
 	Snapshot  *runtimeowner.SceneAimPairSnapshotLab `json:"snapshot,omitempty"`
 }
 
+// Detached read, never a target grant or a current-World freshness lease.
+type RuntimeLevelReadEvent struct {
+	Sequence  uint64
+	Witness   runtimeowner.ScenePairWitnessLab
+	Available bool
+	Snapshot  *runtimeowner.SceneLevelPairSnapshotLab `json:"snapshot,omitempty"`
+}
+
 type RuntimeEvent struct {
+	LevelRead        *RuntimeLevelReadEvent           `json:"level_read,omitempty"`
 	AimRead          *RuntimeAimReadEvent             `json:"aim_read,omitempty"`
 	Profile          string                           `json:"profile"`
 	Kind             string                           `json:"kind"`
@@ -276,6 +285,21 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 		observerBroken = err != nil
 		return err
 	}
+	emitLevelRead := func(detail RuntimeLevelReadEvent, e error) error {
+		if observe == nil {
+			return nil
+		}
+		if observerBroken {
+			return actorpeer.ErrObserver
+		}
+		event := RuntimeEvent{Profile: c.Profile, Kind: "level_read_result", ZoneID: z.ZoneID, NormalInstanceID: z.NormalInstanceID, ActorInstanceID: z.ActorInstanceID, ActorEpoch: epoch, Ticket: &ticket, LevelRead: &detail}
+		if e != nil {
+			event.Error = e.Error()
+		}
+		err := observeRuntime(observe, event)
+		observerBroken = err != nil
+		return err
+	}
 	defer func() {
 		cancel()
 		if normal != nil {
@@ -501,8 +525,8 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			return nil
 		case command := <-commands:
 			if command.RuntimeTicket != ticket || command.Command == "activate" ||
-				(command.Command == "request_aim_pair" && c.Profile != ZoneSceneProfile) ||
-				(!runtimeActionProfile(c.Profile) && command.Command != "request_birth" && command.Command != "request_aim_pair") || (sceneRun != nil && command.Command != "request_birth" && command.Command != "request_aim_pair") {
+				((command.Command == "request_aim_pair" || command.Command == "request_level_pair") && c.Profile != ZoneSceneProfile) ||
+				(!runtimeActionProfile(c.Profile) && command.Command != "request_birth" && command.Command != "request_aim_pair" && command.Command != "request_level_pair") || (sceneRun != nil && command.Command != "request_birth" && command.Command != "request_aim_pair" && command.Command != "request_level_pair") {
 				if err = emit("control_rejected", nil, nil, nil, nil, runtimeowner.ErrStaleTicket); err != nil {
 					return err
 				}
@@ -521,6 +545,13 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 					frame, err = owner.RequestSceneAimPairLab(ticket.ownerTicket(), pair, time.Since(started))
 				}
 				destination, kind = actor, "aim_read_requested"
+			case "request_level_pair":
+				var pair runtimeowner.ScenePairBindingLab
+				pair, err = owner.BindScenePairWitnessLab(ticket.ownerTicket(), *command.PairWitness)
+				if err == nil {
+					frame, err = owner.RequestSceneLevelPairLab(ticket.ownerTicket(), pair, time.Since(started))
+				}
+				destination, kind = actor, "level_read_requested"
 			case "request_move":
 				var move wire.UnitMove
 				move, err = command.unitMove()
@@ -540,6 +571,12 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 				}
 				if command.Command == "request_aim_pair" {
 					if err = emitAimRead(RuntimeAimReadEvent{Witness: *command.PairWitness}, err); err != nil {
+						return err
+					}
+					continue
+				}
+				if command.Command == "request_level_pair" {
+					if err = emitLevelRead(RuntimeLevelReadEvent{Witness: *command.PairWitness}, err); err != nil {
 						return err
 					}
 					continue
@@ -622,6 +659,19 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 					read.Snapshot = &snapshot
 				}
 				if err = emitAimRead(read, nil); err != nil {
+					return err
+				}
+			}
+			if step.HasLevelPairRead {
+				read := RuntimeLevelReadEvent{Sequence: step.LevelPairRead.Sequence, Witness: step.LevelPairRead.Witness, Available: step.LevelPairRead.Available}
+				if read.Available {
+					snapshot, e := owner.CurrentSceneLevelPairLab(ticket.ownerTicket(), step.LevelPairRead.Binding)
+					if e != nil {
+						return e
+					}
+					read.Snapshot = &snapshot
+				}
+				if err = emitLevelRead(read, nil); err != nil {
 					return err
 				}
 			}

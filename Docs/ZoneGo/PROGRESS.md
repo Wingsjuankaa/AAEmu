@@ -4649,3 +4649,48 @@ Después continuar goals, temporizadores y consultas espaciales de roaming.
 No se acepta aún AI13 integrada, equivalencia Native, ahorro funcional ni el
 objetivo global. Evidencia privada:
 `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-125`.
+
+## Incremento 126 — niveles actuales del par de vidas (2026-12-09)
+
+World y Go intercambian ahora los niveles principales actuales del NPC y del
+jugador por la conexión privada SceneV6 existente. La consulta opcional usa
+0x7f0e/0x7f0f y conserva los mensajes, perfiles, Hello y cuerpos anteriores.
+Cada respuesta se liga al ticket completo, ambas vidas, revisiones H4,
+digest ordenado y secuencia de su consulta. Sólo admite una consulta pendiente
+por propietario, con el plazo y cierre existentes. No crea objetivos ni ataques.
+
+Se confirmó el origen en la Zone r575 x64 identificada en el incremento125:
+RVA0x3932e0 lee level en UnitState+0x4f4; RVA0xd1c900 lo copia a
+UnitData+0x40 y RVA0xd1c2b0 realiza la copia inversa. Heir y overrides son
+campos distintos. Son exports duplicados y verificados contra el PE; índice
+y helper intactos, sin ejecutar DLL. World aporta Unit.Level, dentro del
+dominio0..127 de su serializer checked sbyte. Cero presente se distingue de
+dato ausente; no se reutiliza el nivel del nacimiento.
+
+La aplicación real, una sola Main0/GameService y un worker con propietarios
+179/142, pasó en run-20261209T131950988558Z. Después del daño original,
+AddExp(401,false) aplicó la configuración vigente y subió ambos personajes de
+1 a10, rellenando sus puntos por el productor original. Go recibió10 sobre
+las mismas vidas y rechazó el par anterior sin devolver operandos. No se
+asignaron Level, HP ni H4 desde la herramienta. Ambas escenas conservaron
+persecución, daño World/Game, retorno1,9793/1,9296m, EOF y persistencia SQL.
+Los propietarios terminaron sin births/live/pending, capturas unidas sin
+timeouts y worker con salida0. Las12 unidades originales restantes de World
+no se confunden con vidas propias pendientes de limpiar.
+
+Pasaron345 pruebas Go focales, vet, la suite del módulo, el golden Python/C#/Go
+y el transporte TCP real con controles de fragmentación, repetición, timeout,
+desvinculación y perfil incorrecto. Imagen local aaemu10-zonego:increment126,
+usuario65532:65532, con las421 entradas Go iguales a las probadas; sin zonas
+de jugadores. Se corrigió sólo el informe posterior del runner para registrar
+el frontend ejecutado y agregar los controles, y se limitó stdout: la evidencia
+de ejecución original se conserva, sin repetir la aplicación ni cambiar ELF.
+
+**Siguiente bloqueo:** consumir estos niveles en roaming3497/AI13 y revalidarlos
+dentro de la misma mutación World que seleccione el objetivo. H4 no cambia
+necesariamente ante un cambio exclusivo de nivel; ni una lectura ni una
+validación async son una reserva de frescura. Continúan pendientes los goals,
+tiempos y consultas espaciales originales de roaming. No se acepta AI13
+integrada, paridad Native, ahorro funcional de RAM ni el objetivo global.
+Evidencia privada: artifacts/zonego/npc-minimal-integrated-scene/
+detection-consumer-frontier/ai-skill-lists-126.

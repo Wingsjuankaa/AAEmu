@@ -370,6 +370,7 @@ static partial class Probe
         var fixture = JsonDocument.Parse(File.ReadAllText(args[0])); Body = Convert.FromHexString(fixture.RootElement.GetProperty("fixtures")[0].GetProperty("body_hex").GetString()!);
         if (args.Length > 1) { await GoWorker(args[1], args[2], args[3]); return; }
         await AimReadControls(Path.Combine(Path.GetDirectoryName(args[0])!, "scene-aim-pair-lab.json"));
+        await LevelReadControls(Path.Combine(Path.GetDirectoryName(args[0])!, "scene-level-pair-lab.json"));
         await MinimumGameStreamBindControls();
         await ControlledTcp(); await DeadlinesAndCapacity(); await Seams(); await StopRaces();
         await SendLifetimeControl(true); await SendLifetimeControl(false); await SaturatedPersistentQueue();

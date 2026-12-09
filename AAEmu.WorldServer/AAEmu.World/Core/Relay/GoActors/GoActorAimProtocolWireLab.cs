@@ -73,9 +73,9 @@ public static class GoActorAimProtocolWireLab
     }
     private static void Life(GoWorldThreatLife l, GoActorKind kind)
     { if (!Counter(l.Token) || l.ObjId is 0 or > 0xffffff || l.Kind != kind || l.SnapshotSha256 == default) Bad("Aim exact life"); }
-    private static void Header(ReadOnlySpan<byte> b, ReadOnlySpan<byte> magic, int bytes)
+    internal static void Header(ReadOnlySpan<byte> b, ReadOnlySpan<byte> magic, int bytes)
     { if (b.Length != bytes || !b[..8].SequenceEqual(magic) || R16(b, 8) != 1 || R32(b, 12) != bytes) Bad("Aim header/EOF"); }
-    private static void WriteRequest(Span<byte> b, GoActorAimPairRequestLab r, ReadOnlySpan<byte> magic, ushort status)
+    internal static void WriteRequest(Span<byte> b, GoActorAimPairRequestLab r, ReadOnlySpan<byte> magic, ushort status)
     {
         magic.CopyTo(b); W16(b, 8, 1); W16(b, 10, status); W32(b, 12, (uint)b.Length);
         var t = r.Ticket;
@@ -85,7 +85,7 @@ public static class GoActorAimProtocolWireLab
         WriteLife(b.Slice(80, 48), r.Caster); WriteLife(b.Slice(128, 48), r.Target);
         W64(b, 176, r.CasterRevision); W64(b, 184, r.TargetRevision); r.PairBaselineDigest.Write(b.Slice(192, 32));
     }
-    private static GoActorAimPairRequestLab ReadRequest(ReadOnlySpan<byte> b) => new(
+    internal static GoActorAimPairRequestLab ReadRequest(ReadOnlySpan<byte> b) => new(
         new(R32(b, 16), R32(b, 20), R32(b, 24), R32(b, 28), R32(b, 32), R32(b, 36), R32(b, 40), R32(b, 44), R64(b, 48), R64(b, 56), R64(b, 64)),
         R64(b, 72), ReadLife(b.Slice(80, 48)), ReadLife(b.Slice(128, 48)), R64(b, 176), R64(b, 184), GoActorDigest.Read(b.Slice(192, 32)));
     private static void WriteLife(Span<byte> b, GoWorldThreatLife l)

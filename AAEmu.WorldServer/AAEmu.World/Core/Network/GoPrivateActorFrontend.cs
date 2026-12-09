@@ -254,7 +254,7 @@ public sealed partial class GoPrivateActorFrontend : BaseProtocolHandler, IDispo
                             var length = BinaryPrimitives.ReadUInt16LittleEndian(_frame);
                             var allowed = _peer == null ? opcode == GoActorProtocolWire.HelloOpcode : length == 82 ? opcode == GoActorProtocolWire.ReceiptOpcode :
                                 _ticket.Profile == GoActorProfile.WorldDirectV2 ? opcode == GoWorldDirectProtocolWire.ResultOpcode :
-                                length == GoActorAimProtocolWireLab.RequestBytes + 2 ? _ticket.Profile == GoActorProfile.SceneV6 && opcode == GoActorAimProtocolWireLab.RequestOpcode :
+                                length == GoActorAimProtocolWireLab.RequestBytes + 2 ? _ticket.Profile == GoActorProfile.SceneV6 && (opcode == GoActorAimProtocolWireLab.RequestOpcode || opcode == GoActorLevelProtocolWireLab.RequestOpcode) :
                                 length == GoZoneActionProtocolWire.RequestBytes + 2 ? GoActorProfiles.Actions(_ticket.Profile) && opcode == GoZoneActionProtocolWire.RequestOpcode :
                                 opcode == GoWorldThreatFactsProtocolWire.AckOpcode || (GoActorProfiles.WorldState(_ticket.Profile) && opcode == GoActorObservationProtocolWire.AckOpcode);
                             if (!allowed) throw new GoActorProtocolException("private opcode/phase");
@@ -266,6 +266,7 @@ public sealed partial class GoPrivateActorFrontend : BaseProtocolHandler, IDispo
                         _used = 0; _target = 2;
                         if (_peer == null) Hello(_frame.AsSpan(4, bodyLength), actions);
                         else if (receivedOpcode == GoActorAimProtocolWireLab.RequestOpcode) AimReadRequest(_frame.AsSpan(4, bodyLength), actions);
+                        else if (receivedOpcode == GoActorLevelProtocolWireLab.RequestOpcode) LevelReadRequest(_frame.AsSpan(4, bodyLength), actions);
                         else if (receivedOpcode == GoZoneActionProtocolWire.RequestOpcode) ActionRequest(_frame.AsSpan(4, bodyLength), actions);
                         else if (bodyLength == GoWorldDirectProtocolWire.ResultBytes) DirectResult(_frame.AsSpan(4, bodyLength), actions);
                         else if (receivedOpcode == GoActorObservationProtocolWire.AckOpcode) ObservationAck(_frame.AsSpan(4, bodyLength), actions);
@@ -434,7 +435,7 @@ public sealed partial class GoPrivateActorFrontend : BaseProtocolHandler, IDispo
         public void CheckDeadline(long now) => Run(actions =>
         {
             if (_closed) return false;
-            if (AimReadDeadline(now, actions)) return true;
+            if (AimReadDeadline(now, actions) || LevelReadDeadline(now, actions)) return true;
             if (ActionDeadline(now, actions)) return true;
             if (WorldFactsDeadline(now, actions)) return true;
             if (ObservationDeadline(now, actions)) return true;
@@ -469,7 +470,7 @@ public sealed partial class GoPrivateActorFrontend : BaseProtocolHandler, IDispo
             CloseWorldFacts(reason, actions);
             CloseObservations(reason, actions);
             CloseActions();
-            CloseAimRead();
+            CloseAimRead(); CloseLevelRead();
             if (_ticket != default && _front._directory.Revoke(this, _ticket) is { } ready) actions.Add(ready);
             foreach (var p in _pending.Values) actions.Add(() => p.Waiter.TrySetException(new GoPrivateActorClosedException(reason)));
             _pending.Clear(); _front.Remove(_session, this); _peer?.Dispose(); QueueSocketClose();
