@@ -44,6 +44,20 @@ type CompiledStaticSceneLab struct {
 	projection     *StaticMeshProjectionLab
 }
 
+// ContainsSourcePartLab checks a configured source-set edge at installation.
+// It is not a native entity lookup, a collision result or a coverage certificate.
+func (s *CompiledStaticSceneLab) ContainsSourcePartLab(row, physical, node, mesh, slot uint32) bool {
+	if s == nil {
+		return false
+	}
+	for _, p := range s.parts {
+		if p.row == row && p.physical == physical && p.node == node && p.mesh == mesh && p.slot == slot {
+			return true
+		}
+	}
+	return false
+}
+
 type staticSceneDocumentLab struct {
 	Schema     string `json:"schema"`
 	SourceRows int    `json:"source_records"`

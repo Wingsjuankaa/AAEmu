@@ -405,6 +405,9 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 	if err != nil {
 		return err
 	}
+	if err = sceneRun.installStaticPart(ticket.ownerTicket()); err != nil {
+		return err
+	}
 	emitScene := func(detail *RuntimeSceneEvent) error {
 		if detail == nil || observe == nil {
 			return nil

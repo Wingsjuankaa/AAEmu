@@ -18,6 +18,7 @@ type runtimeSceneOwner struct {
 	slots       []entity.GoActorRef
 	states      map[entity.GoActorRef]*runtimeSceneRun
 	population  *runtimeScenePopulation
+	staticPart  *runtimeSceneStaticPart
 }
 
 func newRuntimeSceneOwner(env *runtimeSceneEnvironment, z RuntimeAssignment) (*runtimeSceneOwner, error) {
@@ -45,6 +46,10 @@ func newRuntimeSceneOwner(env *runtimeSceneEnvironment, z RuntimeAssignment) (*r
 
 func (s *runtimeSceneOwner) close() {
 	if s != nil {
+		if s.staticPart != nil {
+			s.staticPart.close()
+			s.staticPart = nil
+		}
 		clear(s.states)
 		clear(s.slots)
 		s.environment, s.planner, s.spawns = nil, nil, nil

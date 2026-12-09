@@ -18,15 +18,16 @@ import (
 // The AI adapter's live mapping remains open: the source server range is an
 // explicit World61 proxy here, never presented as a captured native AI getter.
 type RuntimeSceneConfig struct {
-	Policy           string                      `json:"policy"`
-	Navigation       *entity.NavigationConfig    `json:"navigation"`
-	StaticSource     entity.NavigationAsset      `json:"static_source"`
-	StaticSpec       geometry.StaticSceneSpecLab `json:"static_spec"`
-	MeshProjections  []RuntimeSceneProjectionLab `json:"static_mesh_projections,omitempty"`
-	BasicSkillID     uint32                      `json:"basic_skill_id"`
-	BasicMaxRange    float32                     `json:"basic_max_range"`
-	MaxRouteDistance float64                     `json:"max_route_distance"`
-	DeathRespawn     bool                        `json:"death_respawn,omitempty"`
+	Policy             string                                `json:"policy"`
+	Navigation         *entity.NavigationConfig              `json:"navigation"`
+	StaticSource       entity.NavigationAsset                `json:"static_source"`
+	StaticSpec         geometry.StaticSceneSpecLab           `json:"static_spec"`
+	MeshProjections    []RuntimeSceneProjectionLab           `json:"static_mesh_projections,omitempty"`
+	BasicSkillID       uint32                                `json:"basic_skill_id"`
+	BasicMaxRange      float32                               `json:"basic_max_range"`
+	MaxRouteDistance   float64                               `json:"max_route_distance"`
+	DeathRespawn       bool                                  `json:"death_respawn,omitempty"`
+	FreshStaticPart137 *geometry.FreshStaticMeshPartFilesLab `json:"fresh_static_part137,omitempty"`
 }
 
 // A projection refines one exact archived physical part of the configured
@@ -40,6 +41,7 @@ type runtimeSceneEnvironment struct {
 	config          *RuntimeSceneConfig
 	scene           *geometry.CompiledStaticSceneLab
 	populationRules *spawn.Rules // Immutable qualified source value, shared by owners.
+	staticRaySource *geometry.FreshStaticMeshPartSourceLab
 }
 
 func prepareRuntimeScene(c *RuntimeConfig, content *entity.Content) error {
@@ -94,7 +96,14 @@ func prepareRuntimeScene(c *RuntimeConfig, content *entity.Content) error {
 	if err != nil {
 		return err
 	}
-	c.sceneEnvironment = &runtimeSceneEnvironment{config: s, scene: static, populationRules: populationRules}
+	var staticRaySource *geometry.FreshStaticMeshPartSourceLab
+	if s.FreshStaticPart137 != nil {
+		staticRaySource, err = geometry.LoadFreshStaticMeshPart137Lab(*s.FreshStaticPart137)
+		if err != nil {
+			return err
+		}
+	}
+	c.sceneEnvironment = &runtimeSceneEnvironment{config: s, scene: static, populationRules: populationRules, staticRaySource: staticRaySource}
 	return nil
 }
 

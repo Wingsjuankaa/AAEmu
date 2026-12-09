@@ -4056,3 +4056,30 @@ identidad/epoch, flags y vidas/exclusiones vigentes, conservando los filtros
 no cerrados como desconocidos. Los componentes fuente/pose/scalar/BV ya
 aceptados deben reutilizarse. No se acepta impacto/miss World, AI, Leap
 ni ahorro funcional. Objetivo completo y20 tareas activos, un principal.
+
+## Incremento110: pieza compartida con vigencia de sesión (2026-12-09)
+
+El runtime existente puede cargar el brush137 por opt-in e instalar una
+referencia propia al activar el owner. La fuente comprueba celda→modelo→
+material originales y comparte el CGF/blob; no conserva la celda completa
+ni duplica geometría por NPC. Las sesiones caducan por ticket completo e
+identidad de escena, y el cierre/EOF invalida la referencia. Las pruebas
+rechazan consultas con ticket anterior, conservan otra sesión que comparte
+la fuente y permiten una instalación nueva después del reinicio.
+
+El word18fff corresponde al estado Go fresco controlado descrito en el
+[contrato](framed-mesh-ray-ieee-lab.v1.md#incremento110-fuente-colocada-y-referencia-vigente-del-owner); no se afirma observar flags retail actuales.
+El candidato conserva material115/Physics3 y las comprobaciones numéricas
+aceptadas, sin convertirse en un hit/clear World o en derecho a aplicar daño.
+
+Pasan tres tests geométricos nuevos y53 regresiones,304 habituales con tres
+tests nuevos del owner y vet/394 inputs, sin saltos. El runner existente
+alimenta las fuentes originales verificadas sólo a RAM para la prueba, sin
+copias completas ni otro harness. No se repiten App/H5 o campañas fuzz.
+
+Siguiente: enlazar esta pieza vigente al par de vidas/revisiones/exclusiones
+del recorrido actual y cerrar los filtros World necesarios para demostrar
+el bloqueo del NPC. No repetir jerarquía/pose/scalar/BV o crear otras variantes.
+La instalación Go probada no es todavía bloqueo World demostrado. Siguen
+abiertos AI, Leap, ahorro funcional y el objetivo completo con20 tareas.
+Un principal, sin auxiliares; no se operan Zones de jugadores.

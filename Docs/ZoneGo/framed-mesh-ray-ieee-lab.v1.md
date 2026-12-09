@@ -215,3 +215,58 @@ inicializa pivots51ba43b7, por encima del umbral501502f9 del clip: es un
 hecho de fuente fresca, no evidencia de inmutabilidad World actual.
 Evidencia privada: `ai-skill-lists-109/prefilter-source-contract.v1.json`,
 `derived-obstacle-bv.v1.json`, `go-bv-tests.v1.json`.
+
+## Incremento110: fuente colocada y referencia vigente del owner
+
+`LoadFreshStaticMeshPart137Lab` enlaza el registro137 real de object.dat con
+su modelo18 y material16, verificando los cuatro archivos completos por SHA:
+celda, CGF, MTL y surfaces. Contrasta los132B del registro y usa la regla ya
+aceptada de nombres260B: prefix4 opaco seguido del path256. No une el brush
+por ordinal aproximado ni por el grupo de vegetación1507. Conserva el enlace
+Node35/Mesh34/slot0/chunk33 y reutiliza pose107, scalar108 y BV109.
+
+Una fuente inmutable comparte CGF/blob y material/catálogo entre sesiones.
+La celda y su índice se usan para validar y no se retienen en la fuente. Se
+inicializa estado Go fresco explícito: propiedades vacías, relevant Model400
+limpio, efectos material0/breakable−1, sin cache/reload, flags extra de creación
+de material0 y breakage-disabled=false. El word inicial propio resulta18fff
+tras el override. Son decisiones/estado del perfil Go fresco basadas en esos
+productores; no se hacen pasar por un word capturado de retail ni por prueba
+de su cvar o tabla actual. Los IDs archivados tampoco se usan como IDs nativos.
+
+`FreshStaticMeshPartLeaseLab` contiene sólo referencia a esa fuente, scope
+no cero y flags propios. La consulta verifica vigencia, máscara, material y
+distancia/facing alrededor del escáner109. Devuelve únicamente un candidato
+scoped, sin callback externo ni salida positiva parcial tras un error. Nunca
+convierte falta de candidato o cull raíz en Clear World. `Close` invalida la
+referencia y deja de retener fuente/material; cerrar una no modifica otra.
+
+El runtime existente admite el opt-in `scene.fresh_static_part137` con paths
+Cell/CGF/Material/Surfaces. `prepareRuntimeScene` carga una vez por entorno
+y el owner instala una referencia después de la activación. Comprueba que
+el binding pertenezca al conjunto estático configurado. El scope incorpora
+identidad de escena y TODOS los campos/anchos del ticket de aprovisionamiento:
+zone, instancias, generation, control serial, actor epoch64, world/transform/
+spatial/spawn-route y normal session. El cierre/EOF existente la invalida.
+No se crea un registro global, timer, hilo, collider retail o nueva autoridad.
+
+Pasan tres tests geométricos nuevos y53 regresiones focales, y304 habituales
+con tres tests nuevos del owner, más vet/394 inputs. La celda/modelo/material
+originales producen el candidato con surface115/Physics3 y se verifican
+rechazos de fuente, scopes distintos, retirada/reinicio y errores atómicos.
+El test del owner usa una identidad de conjunto sintética explícita y la
+geometría original; no es una captura World ni valida navegación/cobertura
+del conjunto sintético. Consultas medidas no asignan geometría por llamada.
+
+El runner habitual reutiliza su contenedor y acepta `--with-static-part-fixture`:
+lee sólo CGF234440B y celda539137B del pak original a RAM, verifica sus SHAs,
+footer y estabilidad, y los incluye temporalmente en el tar de entrada. No
+se guardan esas fuentes en el repo/disco ni se crea otro harness. Se registran
+los hashes de inputs/payload aparte del manifiesto de código.
+
+Faltan el enlace del candidato al par actual de actores y sus exclusiones,
+filtros/selección/material y clipping World restantes. El provider no
+implementa `AISkillRaycastLab` ni activa AI/Use/damage. App/H5 no se reejecutaron
+y no se operaron Zones de jugadores. Evidencia privada:
+`ai-skill-lists-110/go-proof/proof-latest.json`,
+`go-staticpart-tests.v1.json` y `source-contract.v1.json`.

@@ -8,10 +8,12 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
 import subprocess
+import tarfile
 
 from BuildAa10ZoneGoImage import REPO, source_context
 
@@ -36,6 +38,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-freeze", required=True, type=Path)
     parser.add_argument("--base-commit", default=BASE)
+    parser.add_argument("--with-static-part-fixture", action="store_true")
     parser.add_argument("--output", type=Path, default=ROOT / "artifacts/zonego/autonomous-owner-go-proof")
     args = parser.parse_args()
     output = args.output.resolve()
@@ -51,6 +54,32 @@ def main():
     payload, manifest = source_context(list(overlays))
     assert manifest["source_commit"] == base and manifest["overlay_sha256"] == overlays
     assert all(sha(REPO / p) == h for p, h in manifest["source_sha256"].items()), "Compiled Go context differs from working source; complete the explicit source freeze before building"
+    static_fixture = None
+    if args.with_static_part_fixture:
+        pak = ROOT / "client/ArcheAge-Returns-10.0.2.13-r575/game_pak"
+        before = pak.stat()
+        assert before.st_size == 68963258880
+        inputs = [("inputs/static-part.cgf", 37680892416, 234440,
+                   "359c957cfe8c4c5d99bca34b7d8e39b0d5664efc7ef9e5247bc12101d63067f8"),
+                  ("inputs/static-part-cell.dat", 64744966656, 539137,
+                   "91270047979873596b7fb331a69d0724810d682d8a990b03fc746090d56e7871")]
+        stream = io.BytesIO(payload)
+        with pak.open("rb") as source, tarfile.open(fileobj=stream, mode="a") as archive:
+            source.seek(-512, 2)
+            assert hashlib.sha256(source.read(512)).hexdigest() == "60f78ddb8e19ef7ff48c614cc851f26861dba1e3c0aed9e1c2666f13bc73bf17"
+            for name, offset, size, expected in inputs:
+                source.seek(offset)
+                data = source.read(size)
+                assert len(data) == size and hashlib.sha256(data).hexdigest() == expected
+                entry = tarfile.TarInfo(name)
+                entry.size, entry.mode = size, 0o644
+                archive.addfile(entry, io.BytesIO(data))
+        after = pak.stat()
+        assert (before.st_size, before.st_mtime_ns) == (after.st_size, after.st_mtime_ns)
+        payload = stream.getvalue()
+        static_fixture = dict(inputs={name: expected for name, _, _, expected in inputs},
+                              payload_SHA256=hashlib.sha256(payload).hexdigest(),
+                              raw_assets_saved_to_disk=False, package_metadata_stable=True)
     registry = REPO / "AAEmu.ZoneGo/scripts/test.sh"
     declared = []
     for p in manifest["source_sha256"]:
@@ -90,6 +119,10 @@ sha256sum /out/zoneworker
         "-e", "ZONEGO_WORLD_THREAT_FACTS_VECTORS=/inputs/world-threat-vectors.json",
         "-e", "ZONEGO_AGGRO_COMPONENT_VECTORS=/inputs/rne-vectors.json",
         "--entrypoint", "sh", GO, "-c", shell]
+    if static_fixture:
+        at = command.index("--entrypoint")
+        command[at:at] = ["-e", "ZONEGO_OBSTACLE_CGF=/src/inputs/static-part.cgf",
+                         "-e", "ZONEGO_STATIC_PART_CELL=/src/inputs/static-part-cell.dat"]
     started = dt.datetime.now(dt.timezone.utc).isoformat()
     with (run / "execution.log").open("wb") as log:
         result = subprocess.run(command, input=payload, stdout=log, stderr=subprocess.STDOUT, timeout=240)
@@ -101,6 +134,7 @@ sha256sum /out/zoneworker
     skipped = [n.decode() for n in re.findall(rb"^--- SKIP: (\w+)", log, re.M)]
     ok = result.returncode == 0 and stable and not skipped and b"go version go1.27.4 linux/amd64" in log
     proof = dict(schema_version=1, succeeded=ok, source_base_commit=base,
+        static_part_fixture=static_fixture,
         geometry_scene_tests_included=geometry_scene_tests,
         started_utc=started, completed_utc=dt.datetime.now(dt.timezone.utc).isoformat(),
         run_relative=run.name, method_sha256=method_sha, source_freeze_sha256=freeze_sha,
