@@ -5164,3 +5164,37 @@ nativa general, ranking multifuente ni ahorro funcional equivalente de RAM.
 Siguiente frontera acotada: establecer el contrato original de selección con
 más de una fuente para este mismo NPC, antes de extender el caso a dos
 jugadores. Un principal; ningún auxiliar nuevo.
+
+
+## Incremento 137 — regla original de promoción de objetivo, sin activación multifuente
+
+La regla nativa no es un simple máximo de Damage. Se cerraron selección de
+cabeza, su notificación y la proyección escalar: prioridad unsigned, score con
+f32/truncado por componente y wrap32, comparación estricta con ratio guardado
+y primer candidato admitido; después se ordena el suffix. El ratio procede de
+la distancia3D al crear/actualizar aggro, no del H4 del momento de decidir.
+El detalle y los límites están en [el contrato escalar](aggro-selection-rne-lab.v1.md).
+
+Se incorporan tres funciones Go puras, sin otro almacén, estados de actores,
+mutaciones, timer ni capacidad activada. El perfil operativo sigue exigiendo
+una fuente positiva de Damage. Faltan ratio/factor/prioridad calificados y
+orden/historial nativo en los hechos publicados antes de ampliar el selector.
+No se sustituyen por defaults ni por el ranking de C#.
+
+Se reutilizaron los índices originales de sólo lectura:13funciones nuevas,
+1600instrucciones/6408bytes anclados al PE, sin ejecutar DLL, importar índices
+ni copiar clientes.105 vectores racionales RNE independientes y379 pruebas Go,
+vet/módulo pasan. El ELF enlazado cambió; por eso se repitió la aceptación
+original completa en run-20261209T211835374213Z: regreso trasladado, ambas
+escenas8172 y las cuatro sesiones con SQL/EOF, propietarios y trabajo pendiente
+vacíos, worker/World exit0 y capturas sin timeout. El backoff no cambió y
+conserva su evidencia136; no se afirma una prueba multifuente nueva.
+
+Imagen local aaemu10-zonego:increment137, scratch65532:65532:
+sha256:ec6199954f94b790d8f8cb319c20a421a5cb095cdbddb55e157cdbcece060edb.
+Coinciden451fuentes y las secciones cargables del ELF con la prueba; transporte
+aislado aprobado. Dossier: detection-consumer-frontier/ai-skill-lists-137.
+Se mantienen59 archivos ajenos intactos y CI deshabilitado. El padre exacto
+sigue en78533663d9ca93dc4aa610c088359312f91f4293. Continúan activos el objetivo
+global, las20tareas, la integración multifuente y la medición de RAM equivalente.
+Un principal, sin auxiliar nuevo; ningún servicio de jugadores operado.
