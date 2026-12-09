@@ -4407,3 +4407,54 @@ y baseline equivalente. ZG-008 y las20 tareas siguen activos. Sólo trabaja el
 principal; auxiliares anteriores inactivos, CI deshabilitada y Zones de jugadores
 sin operar. Evidencia: `artifacts/zonego/world-capture-schedule-probe/run-20261209T110902751385Z/proof.json`
 y la validación de autor del incremento121.
+
+## Incremento122: coste repetido de una y dos escenas funcionales (2026-12-09)
+
+Se completaron tres ejecuciones originales por configuración, con el mismo ELF
+Go121 y fuentes C# compiladas iguales. Se reutiliza two1 de121, verificando esos
+inputs, y se ejecutan en serie one1/two2/one2/two3/one3: cinco nuevas aplicaciones,
+no clones de una sola medición. Todos los recorridos, daño World/Game, EOF/SQL,
+retorno y cierre pasan; cada ejecución conserva sus métricas e identidades.
+Los16 inputs privados compartidos, compact552178688B, paquete y SQL coinciden.
+
+La ventana activa comparable empieza con todos los Characters configurados
+admitidos y termina en el primer EOF original. Se aceptan sólo ventanas Linux
+completas con la incertidumbre de1s del reloj impreso; CPU exige además la muestra
+previa de la misma identidad dentro de esa ventana. Idle anterior/posterior se
+conserva por separado. No se mezcla compilación/arranque con actividad ni se
+suman RSS como si fueran memoria física única. El total PSS se calcula desde
+la misma secuencia del observador, con lecturas seriales, no instantánea atómica.
+
+Mediana de las tres medianas por ejecución; entre paréntesis, su rango. PSS Linux
+en MiB, incluidas capturas, diagnósticos y servicios originales:
+
+| Proceso | Una escena | Dos escenas |
+|---|---:|---:|
+| Worker Go | 47.729 (45.730–47.762) | 52.484 (52.422–52.512) |
+| Aplicación C# compartida | 2175.759 (2113.677–2189.208) | 2178.479 (1943.488–2218.334) |
+| MySQL aislado | 173.806 (170.865–206.258) | 175.178 (172.167–207.693) |
+| Suma PSS de los tres, misma secuencia | 2394.339 (2367.712–2410.491) | 2406.142 (2203.699–2442.941) |
+
+El worker añade aproximadamente4,756MiB de PSS en esta cohorte; su RSS mediano
+es47,732→52,488MiB. La aplicación C# presenta dispersión grande y rangos
+solapados; no se atribuye su variación a una mejora o a una regresión por Zone.
+CPU propio ponderado del worker:1,362%→1,839% de **un núcleo**, no del host.
+Estas escenas usan geometrías/recorridos distintos; no se infiere coste uniforme
+por mapa, capacidad de jugadores ni memoria del mundo completo.
+
+[AnalyzeAa10ZoneGoFunctionalCost.py](../../Scripts/AnalyzeAa10ZoneGoFunctionalCost.py)
+reprocesa sólo evidencia existente, valida ejecuciones únicas/owners reales,
+fuentes y ventanas, e informa dispersión. Host y Docker Linux/Python producen el
+mismo resultado semántico (excluida la fecha de creación); los subconjuntos se
+reconcilian con los rangos del clasificador ya publicado. No se cambia el worker,
+Game/World, timers ni la captura para esta comparación.
+
+**ZG-008 sigue pendiente:** no hay baseline nativo funcional equivalente,
+compromiso privado Windows ni perfiles internos de heap/CPU Go. El dato antiguo
+Native179 de511 unidades no es comparable con un NPC por escena. Se mantienen
+las estimaciones administradas C# sin forzar GC y los costes de cgroups propios;
+no incluyen todo el host/daemon. No se acredita50% de ahorro ni se extrapolan
+estos resultados a todas las Zones. El siguiente bloqueo medido es obtener heap
+vivo/reservado y perfiles CPU del worker en el mismo recorrido, y cerrar luego
+la equivalencia del perfil nativo. Las20 tareas/globalgoal continúan activos.
+Evidencia: `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-122/comparison-window-results.v1.json`.

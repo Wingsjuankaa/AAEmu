@@ -2280,6 +2280,34 @@
       "next_required_work": "Comparable repeated1/2 configured functional Scene costs with current ELF, then equivalent Native baseline/heap/CPU and full acceptance. No memory-saving extrapolation from one run.",
       "functional_RAM_equivalence_accepted": false,
       "full_goal_complete": false
+    },
+    "functional_one_two_cost_increment122": {
+      "accepted_component": "Three original configured-cohort runs per1/2 scene, same121ELF/Csharp/compact/package/SQL; existing metrics reprocessed under actual all-Players-admitted to firstEOF semantic window",
+      "runs": {
+        "two1": "run-20261209T110902751385Z",
+        "one1": "run-20261209T112437299218Z",
+        "two2": "run-20261209T112851324836Z",
+        "one2": "run-20261209T113301171676Z",
+        "two3": "run-20261209T113700174698Z",
+        "one3": "run-20261209T114105958962Z"
+      },
+      "worker_active_PSS_median_MiB": {
+        "one": 47.728515625,
+        "two": 52.484375
+      },
+      "worker_active_RSS_median_MiB": {
+        "one": 47.732421875,
+        "two": 52.48828125
+      },
+      "Csharp_variation": "large overlapping ranges; no perZone causal attribution",
+      "analysis": "Scripts/AnalyzeAa10ZoneGoFunctionalCost.py",
+      "host_Linux_semantic_parity": true,
+      "same_ELF": true,
+      "runtime_Code_or_capture_changed": false,
+      "scope": "One explicitNPC per configured source scene; Linux current cohort incremental costs only, not Native511-unit equivalence/fullworld/Windows commit/saving",
+      "next_required_work": "Go live/reservedheap/CPU attribution in same existing worker and comparable native profile before architectural saving acceptance",
+      "ZG008_gate_passed": false,
+      "full_goal_complete": false
     }
   }
 }
