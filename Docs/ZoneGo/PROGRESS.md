@@ -3987,3 +3987,26 @@ frame y bbox/scalar verificados; luego conectar el rayo World105 al par actual
 de actores. La vista de datos por sí sola no concede NativeEligibility, hit,
 miss o readiness. AI, Leap, impacto World y ahorro funcional de RAM continúan
 pendientes; objetivo completo y20 tareas activos, un principal sin auxiliares.
+
+## Incremento107: pose física real del proxy y su padre (2026-12-09)
+
+El proxy35 del obstáculo original ya obtiene una pose numérica que conserva su
+matriz y la del padre25. La lectura106 alimenta ahora la composición Node, los
+dos normalizadores CPU, la restauración de escala y el adaptador Physics; no
+se trata su pequeña rotación como identidad. Ambas ramas producen los mismos
+bits y coinciden con la derivación racional independiente del motor. También
+coincide el frame completo con el brush137 real, sin duplicar geometría.
+
+Pasan cinco tests nuevos y42 regresiones focales sin saltos, más301 habituales
+y vet/386 inputs. El control de una matriz donde divergen las dos ramas exige
+error, sin elegir CPU por defecto; se rechazan cadenas fuera del perfil,
+degeneración y no finitos sin salida parcial. El acceso compartido no asigna
+en el caso medido. Se reutilizan fuentes/escena, sin nuevos exports, harness,
+campañas fuzz o ejecuciones App/H5 ajenas al cambio.
+
+Siguiente: instalar la pieza con identidad/epoch y flags actuales de la escena;
+cerrar bbox/scalar y filtros necesarios antes de conectar el contacto World105
+a las vidas/exclusiones vigentes. La pose numérica no es un collider instalado
+ni una demostración de bloqueo del NPC. No se acepta impacto/miss World, AI,
+Leap o ahorro funcional de RAM; objetivo completo y20 tareas activos.
+Un principal, sin auxiliares y sin operar Zones de jugadores.

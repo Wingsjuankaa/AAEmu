@@ -94,3 +94,39 @@ NaN raw, errores atómicos y dos nodos compartiendo el mismo blob. Los getters
 medidos no asignan; el constructor sí conserva el CGF y usa temporales acotados.
 No se declara ahorro de RAM de una Zone funcional. Evidencia privada:
 `ai-skill-lists-106/source-contract.v1.json` y `validation-author.v1.json`.
+
+## Incremento107: pose del proxy original con padre no identidad
+
+`CompoundChildPartPoseIEEELab` usa la jerarquía106 y una parte física de un
+hijo directo de la raíz. Convierte cada traslación Node una sola vez, compone
+las bases padre/hijo en orden Z+Y+X, ejecuta30049da0 por sus dos ramas, restaura
+la longitud de columna0 original y ejecuta la matriz identidad del caller.
+El adaptador35135ab0 usa longitud de fila0 y35023eb0 su rama trace positivo.
+La posición/escala de parte incorpora la escala de entidad una vez antes de
+`ComposePhysicalFrameIEEELab`. No se reemplaza el conversor Physics por Engine.
+
+No se conoce la selección CPU300494e0. Se exige igualdad por bits de las dos
+poses finales, incluidos ceros con signo; una discrepancia devuelve error sin
+pose parcial. Trace no positivo, cadenas más profundas, entradas/intermedios
+no finitos y degeneración quedan fuera del perfil. No se reclasifican nombres,
+LOD o elegibilidad nativa a partir de esta aritmética. RNE y subnormales graduales
+son un modelo portable explícito; no se ejecutó CRT/DLL ni se observó MXCSR.
+
+El CGF original234440B pasa con su raíz25 y proxy35. La quaternion XYZW de la
+parte conserva los words `[876330286,0,0,1065353216]`: su rotación pequeña no
+se redondea a identidad. Las dos ramas coinciden con la derivación racional
+independiente reutilizada, que encierra todos los órdenes de suma de cuadrados.
+Se comprueban cinco entradas de escala1/2/−2/1.05 y la escala del brush137
+original, además del frame completo compuesto con su pose Engine. El stream
+compartido y todos los LOD permanecen intactos; no se materializan vértices World.
+
+Pasan cinco tests nuevos y42 regresiones focales sin saltos,301 habituales+vet,
+386 inputs idénticos entre ejecuciones. Hay controles de traslación/escala,
+rechazos atómicos, discrepancia CPU y lectura compartida sin asignaciones. Se
+reutilizan los seis exports PE; no se abren consultas nativas ni otro harness.
+Evidencia privada: `ai-skill-lists-107/derived-obstacle-pose.v1.json`,
+`reused-part-pose-source-pe.v1.json`, `go-childpose-tests.v1.json`.
+
+Continúan pendientes instalación con identidad/epoch, flags actuales, bbox y
+scalar efectivos y filtros del rayo en la escena vigente. Esta pose no concede
+hit/miss World, activación AI, Leap ni ahorro de memoria funcional.
