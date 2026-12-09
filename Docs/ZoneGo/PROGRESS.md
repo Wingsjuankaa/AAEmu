@@ -4694,3 +4694,52 @@ tiempos y consultas espaciales originales de roaming. No se acepta AI13
 integrada, paridad Native, ahorro funcional de RAM ni el objetivo global.
 Evidencia privada: artifacts/zonego/npc-minimal-integrated-scene/
 detection-consumer-frontier/ai-skill-lists-126.
+
+## Incremento 128 — filtro físico original y rutas de roaming3497 (2026-12-09)
+
+Se cerró el bloqueo encontrado en127 en la posición original del singleton
+27103/3394, NPC3497: WORLD15151.012,14862.69,151.477, nav059_058.
+La ruta nav era válida; la selección conservadora de estáticos incluía una
+pieza auxiliar del árbol sub_tree_fir02.cgf que las consultas originales no
+seleccionan. Se verificó el CGF completo contra su MD5 de paquete y los spans
+existentes, y los consumidores CVegetation30103dc0, CStatObj300442f0,
+AddGeometry35055ff0 y PWI/RWI contra los PE identificados. No se ejecutó DLL.
+
+El perfil explícito v3 califica exclusivamente la pieza69/Node71/Mesh70/slot1
+del CGF con SHA256e7fa5bc9132dce208719b83751b945ec9cc930c582328c9f23766af119375f14.
+Las alternativas originales de flags, después del almacenamiento de
+AddGeometry, no satisfacen PWI(all0,any3) ni RWI(all2,anyfdff). Se conservan
+los1.757 registros y las2.858 piezas con sus bindings y bounds;45 instancias
+reciben la calificación de consulta. No se deduce NoGeometry del nombre ni
+se elimina geometría. El perfil no acepta la esfera de suelo(any2000f),
+callbacks, overrides de materiales ni flags modificados en vivo. Legacy y
+v2 mantienen su comportamiento; bindings, hash, perfil o flags desconocidos
+se rechazan.
+
+Se incorporan también los helpers originales desarrollados en127: referencia
+XY independiente alrededor del idle, ajuste de terreno con ambas condiciones
+estrictas, rama y tiempos de Create_roaming y consumidor nativo de timeout.
+Los cálculos conservan las etapas f32, el inicio y las comparaciones originales;
+reciben sorteos explícitos. El generador/semilla/stream RNG nativo no está
+reconstruido y no se afirma replay. Las tres referencias de prueba del3497
+pasan ahora desde su posición original, con separación de estáticos en ambos
+sentidos de cada segmento. Esto prueba rutas, no un actor3497 activo.
+
+Pasaron352 pruebas Go focales, vet, suite del módulo y los controles de
+protocolo/transporte incluidos; seis pruebas del compilador Python. La imagen
+aaemu10-zonego:increment128 es no root65532:65532 y contiene las428 entradas Go
+probadas. La aplicación original pasó en run-20261209T141756719123Z: una
+Main0/GameService, un worker y propietarios179/142; la segunda escena consumió
+el perfil v3. Ambos guardias8172 mantuvieron adquisición, persecución, daño
+World/Game, retorno, EOF y guardado SQL. Al cerrar: births/live/pending0,
+capturas unidas sin timeouts, worker exit0 y12 unidades originales restantes
+conservadas en World. Sin servicios de jugadores. Los controles de nivel del126
+siguen siendo evidencia previa; no se repitió AddExp en este recorrido.
+
+**Siguiente bloqueo:** integrar referencia, goals y tiempos de roaming3497 en
+el bucle por vida existente, usando sus coordenadas y geometría originales.
+AI13 no agresiva sigue desactivada; no reutilizar la política agresiva del
+8172. La selección reactiva debe conservar autoridad World y revalidar niveles
+en la mutación, sin tratar una lectura como reserva. No se acepta paridad
+Native, ahorro funcional de RAM ni el objetivo global. Evidencia privada:
+artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-128.

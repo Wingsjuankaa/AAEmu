@@ -39,9 +39,13 @@ def main():
     parser.add_argument("--source-freeze", required=True, type=Path)
     parser.add_argument("--base-commit", default=BASE)
     parser.add_argument("--with-static-part-fixture", action="store_true")
+    parser.add_argument("--roaming-navigation", type=Path)
+    parser.add_argument("--roaming-static", type=Path)
+    parser.add_argument("--roaming-static-sha256")
     parser.add_argument("--second-zone-assets", type=Path)
     parser.add_argument("--second-zone-static", type=Path)
     parser.add_argument("--second-zone-static-sha256")
+    parser.add_argument("--second-zone-part-selection-profile", default="")
     parser.add_argument("--output", type=Path, default=ROOT / "artifacts/zonego/autonomous-owner-go-proof")
     args = parser.parse_args()
     output = args.output.resolve()
@@ -54,6 +58,8 @@ def main():
     overlays = freeze["source_hashes"]
     second_sources = {}
     assert bool(args.second_zone_assets) == bool(args.second_zone_static) == bool(args.second_zone_static_sha256)
+    assert args.second_zone_part_selection_profile in ("", "aa10-fresh-treefir-aux1-ray2-pwi3-v1")
+    assert not args.second_zone_part_selection_profile or args.second_zone_assets
     if args.second_zone_assets:
         assert args.with_static_part_fixture
         second_root = args.second_zone_assets.resolve()
@@ -64,6 +70,21 @@ def main():
                           second_root / "014_014/heightmap.dat": "9f5e5041a37ae877f8d2aa59a9967eb860530f0b34307b3ec524d407bf8348e0",
                           second_static: args.second_zone_static_sha256}
         assert all(path.is_file() and path.stat().st_size <= 2 << 20 and sha(path) == expected for path, expected in second_sources.items())
+    roaming_sources = {}
+    assert bool(args.roaming_navigation) == bool(args.roaming_static) == bool(args.roaming_static_sha256)
+    if args.roaming_navigation:
+        assert second_sources, "roaming3497 reuses the admitted original014014 static and terrain"
+        roaming_root = args.roaming_navigation.resolve()
+        assert roaming_root.is_relative_to(ROOT / "artifacts/zonego")
+        roaming_sources = {roaming_root / name: expected for name, expected in {
+            "059_057/netmission0.bai": "92d16c0b1de4a8ae787dc740d709417095513fef52014bbeb7c27c5f106e8a75",
+            "059_057/vertsmission0.bai": "12a8c3a392527641a7ec2975471138363d75de7b0cde62c1ea1f46ec67252178",
+            "059_058/netmission0.bai": "781200b811513e302eadb0c858eea2db4ab929e42e5323a1270669d9179a90cf",
+            "059_058/vertsmission0.bai": "4f4589ddd1b93d95a642c27d041d8785ae719416cc98367348744204fddb6515"}.items()}
+        roaming_static=args.roaming_static.resolve()
+        assert roaming_static.is_relative_to(ROOT / "artifacts/zonego")
+        roaming_sources[roaming_static]=args.roaming_static_sha256
+        assert all(path.is_file() and path.stat().st_size <= 2 << 20 and sha(path) == expected for path, expected in roaming_sources.items())
     assert 1 <= len(overlays) <= 48
     assert all(p.startswith("AAEmu.ZoneGo/") and sha(REPO / p) == h for p, h in overlays.items())
     payload, manifest = source_context(list(overlays))
@@ -137,9 +158,16 @@ sha256sum /out/zoneworker
 """
     geometry_scene_tests = "AAEmu.ZoneGo/internal/geometry/static_scene_lab.go" in manifest["source_sha256"]
     if geometry_scene_tests:
-        shell = shell.replace("go vet ./...", "go test ./internal/geometry -run '^Test(CompiledStaticScene|CompiledStaticMotion|SharedQuery|QueryReuses|IndexedQueue|WorkspaceAllocation|IndependentQueries|StaticMeshProjection|MixedProfile|RejectUnsupportedTopology|RouteGoesAroundHoleWithoutCrossingItsBoundary)' -count=1 -v\ngo vet ./...")
+        shell = shell.replace("go vet ./...", "go test ./internal/geometry -run '^Test(StaticAuxiliaryQuery|CompiledStaticScene|CompiledStaticMotion|SharedQuery|QueryReuses|IndexedQueue|WorkspaceAllocation|IndependentQueries|StaticMeshProjection|MixedProfile|RejectUnsupportedTopology|RouteGoesAroundHoleWithoutCrossingItsBoundary)' -count=1 -v\ngo vet ./...")
+    skipped_source_tests = []
     if not second_sources:
-        shell = shell.replace("./cmd/zoneworker -count=1 -v", "./cmd/zoneworker -skip '^TestRuntimeSceneOriginal142MotionCorridorLab$' -count=1 -v")
+        skipped_source_tests.append("TestRuntimeSceneOriginal142MotionCorridorLab")
+    if not roaming_sources:
+        skipped_source_tests.append("TestRuntimeOriginalGroundRoaming3497SourceLab")
+    if skipped_source_tests:
+        pattern = "^(" + "|".join(skipped_source_tests) + ")$"
+        shell = shell.replace("./cmd/zoneworker -count=1 -v", "./cmd/zoneworker -skip '" + pattern + "' -count=1 -v")
+
     (run / "run.sh").write_text(shell, encoding="utf-8", newline="\n")
     command = ["docker", "run", "--rm", "-i", "--pull", "never", "--network", "none", "--read-only",
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--cpus", "2", "--memory", "1g", "--pids-limit", "128",
@@ -169,7 +197,16 @@ sha256sum /out/zoneworker
                          "-e", "ZONEGO_ROUTE142_INPUTS=/inputs/second-zone-assets",
                          "-e", "ZONEGO_ROUTE142_STATIC=/inputs/second-static.json",
                          "-e", "ZONEGO_ROUTE142_STATIC_SHA="+args.second_zone_static_sha256,
+                         "-e", "ZONEGO_ROUTE142_PART_SELECTION_PROFILE="+args.second_zone_part_selection_profile,
                          "-e", "ZONEGO_ROUTE142_RESULT=/out/route142.json"]
+    if roaming_sources:
+        at = command.index("--entrypoint")
+        command[at:at] = ["--mount", f"type=bind,source={roaming_root},target=/inputs/roaming-nav,readonly",
+                         "--mount", f"type=bind,source={roaming_static},target=/inputs/roaming-static.json,readonly",
+                         "-e", "ZONEGO_ROAMING_STATIC=/inputs/roaming-static.json",
+                         "-e", "ZONEGO_ROAMING_STATIC_SHA="+args.roaming_static_sha256,
+                         "-e", "ZONEGO_ROAMING_NAV_INPUTS=/inputs/roaming-nav",
+                         "-e", "ZONEGO_ROAMING_RESULT=/out/roaming3497.json"]
     started = dt.datetime.now(dt.timezone.utc).isoformat()
     with (run / "execution.log").open("wb") as log:
         result = subprocess.run(command, input=payload, stdout=log, stderr=subprocess.STDOUT, timeout=240)
@@ -177,7 +214,7 @@ sha256sum /out/zoneworker
     stable = (all(sha(REPO / p) == h for p, h in manifest["source_sha256"].items()) and
               all(sha(REPO / p) == h for p, h in overlays.items()) and
               sha(FACT_VECTOR) == FACT_SHA and sha(RNE_VECTOR) == RNE_SHA)
-    stable = stable and all(sha(path) == expected for path, expected in second_sources.items())
+    stable = stable and all(sha(path) == expected for path, expected in {**second_sources, **roaming_sources}.items())
     passed = [n.decode() for n in re.findall(rb"^--- PASS: (Test\w+)", log, re.M)]
     skipped = [n.decode() for n in re.findall(rb"^--- SKIP: (\w+)", log, re.M)]
     ok = result.returncode == 0 and stable and not skipped and b"go version go1.27.4 linux/amd64" in log
@@ -199,7 +236,17 @@ sha256sum /out/zoneworker
         assert parsed["Evidence"]["Route"]["Distance"]<=100 and parsed["ReturnRoute"]["Distance"]<=100
         assert sha(static_source)==static_fixture["route137_static_SHA256"] and sha(height_source)==static_fixture["route137_height_SHA256"]
         corridor_result=dict(file="route137.json",SHA256=sha(corridor),actual_actor_encounter=False)
+    roaming_result = None
+    if roaming_sources and result.returncode == 0:
+        path = run / "roaming3497.json"
+        roaming = json.loads(path.read_text(encoding="utf-8"))
+        assert roaming["schema"] == "source3497-original-roaming-ground-routes-v1" and len(roaming["Reports"]) == 3
+        assert not roaming["ObservedActorsOrWorldEncounter"] and not roaming["NativeRNGReplay"]
+        assert roaming["StaticSceneSHA"] == args.roaming_static_sha256
+        assert roaming["PartSelectionProfile"] == "aa10-fresh-treefir-aux1-ray2-pwi3-v1"
+        roaming_result = dict(file=path.name, SHA256=sha(path), actual_actor_encounter=False)
     proof = dict(source137_corridor_result=corridor_result, source142_corridor_result=second_corridor_result,
+        roaming3497_result=roaming_result, roaming_navigation_sources={str(p): h for p,h in roaming_sources.items()},
         second_zone_sources={str(path): expected for path, expected in second_sources.items()},
         optional_second_zone_test_not_executed=not bool(second_sources), schema_version=1, succeeded=ok, source_base_commit=base,
         static_part_fixture=static_fixture,

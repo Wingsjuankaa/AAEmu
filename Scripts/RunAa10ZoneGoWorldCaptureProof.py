@@ -702,6 +702,11 @@ def main():
             assert second_query['schema']=='source142-scene-motion-corridor-v1' and second_query['ConfiguredStaticSetSeparated']
             assert not second_query['ObservedActorsOrWorldEncounter'] and second_query['QueryEntityMask']==0x10107
             assert second_query['Input']['StaticSceneSHA']==second_motion['files']['static']['sha256']
+            second_static_document=read(Path(second_motion['files']['static']['path']))
+            part_profile=second_motion.get('part_selection_profile','')
+            assert part_profile in ('','aa10-fresh-treefir-aux1-ray2-pwi3-v1')
+            assert second_static_document.get('part_selection_profile','')==part_profile
+            assert second_static_document['schema']==('aa10-compiled-static-motion-enclosure-v3' if part_profile else 'aa10-compiled-static-motion-enclosure-v2')
             assert second_query['Input']['Goal'][:2]==second_zone['Player'][:2]
     if args.multi_guard:
         second_root = (args.second_nav_root or ROOT / 'artifacts/zonego/npc-minimal-integrated-scene/second-guard-100203-geometry').resolve()
@@ -1037,6 +1042,8 @@ def main():
                 second_scene['static_source'] = dict(path='/guard-static142.json',sha256=second_motion['files']['static']['sha256'])
                 second_scene['static_spec'] = dict(SHA256=second_motion['files']['static']['sha256'],Records=1757,Parts=2858,
                     WorldMin=dict(X=14336,Y=14336),WorldMax=dict(X=15360,Y=15360),QueryEntityMask=0x10107)
+                if second_motion.get('part_selection_profile'):
+                    second_scene['static_spec']['PartSelectionProfile']=second_motion['part_selection_profile']
                 navigation = second_scene['navigation']
                 navigation.update(netmission=dict(path='/guard-net142.bai',sha256=second_motion['files']['net']['sha256']),
                     vertices=dict(path='/guard-vertices142.bai',sha256=second_motion['files']['vertices']['sha256']),

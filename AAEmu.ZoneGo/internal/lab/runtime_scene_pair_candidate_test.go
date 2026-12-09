@@ -221,7 +221,7 @@ func TestRuntimeSceneOriginal142MotionCorridorLab(t *testing.T) {
 	}
 	staticSHA := os.Getenv("ZONEGO_ROUTE142_STATIC_SHA")
 	config := &RuntimeSceneConfig{StaticSource: entity.NavigationAsset{Path: os.Getenv("ZONEGO_ROUTE142_STATIC"), SHA256: staticSHA},
-		StaticSpec: geometry.StaticSceneSpecLab{SHA256: staticSHA, Records: 1757, Parts: 2858,
+		StaticSpec: geometry.StaticSceneSpecLab{PartSelectionProfile: os.Getenv("ZONEGO_ROUTE142_PART_SELECTION_PROFILE"), SHA256: staticSHA, Records: 1757, Parts: 2858,
 			WorldMin: geometry.Vec2{X: 14336, Y: 14336}, WorldMax: geometry.Vec2{X: 15360, Y: 15360}, QueryEntityMask: geometry.StaticMotionEntityMaskLab}}
 	scene, raySource, err := prepareRuntimeSceneStaticSources(config)
 	if err != nil || raySource != nil || scene == nil {

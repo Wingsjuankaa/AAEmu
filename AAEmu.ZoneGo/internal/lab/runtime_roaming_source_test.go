@@ -1,0 +1,103 @@
+package lab
+
+import (
+	"encoding/json"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/catalog"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/geometry"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// Original source/route consumer, not a live actor or native RNG replay.
+// 27103/3394 is an original fixed singleton3497 in XML179, origin14/13.
+// Its cell014014 shares the already admitted physical/terrain source with142.
+func TestRuntimeOriginalGroundRoaming3497SourceLab(t *testing.T) {
+	root := os.Getenv("ZONEGO_ROAMING_NAV_INPUTS")
+	if root == "" {
+		t.Skip("optional original3497 navigation not supplied")
+	}
+	second := os.Getenv("ZONEGO_ROUTE142_INPUTS")
+	sha := os.Getenv("ZONEGO_ROAMING_STATIC_SHA")
+	config := &RuntimeSceneConfig{StaticSource: entity.NavigationAsset{Path: os.Getenv("ZONEGO_ROAMING_STATIC"), SHA256: sha},
+		StaticSpec: geometry.StaticSceneSpecLab{PartSelectionProfile: geometry.StaticMotionAuxiliaryProfileLab, SHA256: sha, Records: 1757, Parts: 2858, WorldMin: geometry.Vec2{X: 14336, Y: 14336}, WorldMax: geometry.Vec2{X: 15360, Y: 15360}, QueryEntityMask: geometry.StaticMotionEntityMaskLab}}
+	scene, _, err := prepareRuntimeSceneStaticSources(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !scene.ContainsSourcePartLab(1601, 69, 71, 70, 1) || !scene.ContainsSourcePartLab(1601, 40, 42, 41, 0) {
+		t.Fatal("source tree/helper binding removed")
+	}
+	cat, err := catalog.Load(os.Getenv("ZONEGO_GUARD_CATALOG"), "3eec314ea7ada8265fc44b37a0c2d7e662b7ff28cd8857195174305bb00147b7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, err := entity.NewContent(cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nav := &entity.NavigationConfig{
+		NetMission: entity.NavigationAsset{Path: filepath.Join(root, "059_058/netmission0.bai"), SHA256: "781200b811513e302eadb0c858eea2db4ab929e42e5323a1270669d9179a90cf"},
+		Vertices:   entity.NavigationAsset{Path: filepath.Join(root, "059_058/vertsmission0.bai"), SHA256: "4f4589ddd1b93d95a642c27d041d8785ae719416cc98367348744204fddb6515"},
+		Terrain:    entity.NavigationAsset{Path: filepath.Join(second, "014_014/heightmap.dat"), SHA256: "9f5e5041a37ae877f8d2aa59a9967eb860530f0b34307b3ec524d407bf8348e0"},
+		Models:     entity.NavigationAsset{Path: os.Getenv("ZONEGO_MOVEMENT_CATALOG"), SHA256: "ad8e9c4483a7817c51452b6e4b5a83a91451aa4a42845cc66de61418b5f61d61"},
+		Block:      [2]int{59, 58}, Cell: [2]int{14, 14}, Goals: []entity.NavigationGoal{{SpawnerID: 27103, X: 15151.012, Y: 14862.69}}}
+	motion := entity.LabMotion{Navigation: nav}
+	if err = motion.PrepareNavigation(content); err != nil {
+		t.Fatal(err)
+	}
+	planner, err := nav.NewGroundRoutePlannerLab()
+	if err != nil {
+		t.Fatal(err)
+	}
+	idle := [3]float32{float32(14336) + float32(815.012), float32(13312) + float32(1550.69), 151.477}
+	request := entity.GroundRouteRequestLab{UnitID: 1, SpawnerID: 27103, TemplateID: 3497, ModelID: 10, Scale: 1, Stance: 1, WorldStart: idle, MaxDistance: 100, StaticScene: scene}
+	var reports []any
+	for _, draws := range [][2]float64{{.5, .5}, {.25, .75}, {.75, .25}} {
+		candidate, e := planner.PlanOriginalGroundRoamingLab(request, idle, [2]float64{1, 6}, draws)
+		if e != nil {
+			plain := request
+			xy, xyerr := entity.OriginalGroundRoamingXYLab(idle, [2]float64{1, 6}, draws)
+			plain.WorldGoal = geometry.Vec2{X: xy[0], Y: xy[1]}
+			plain.StaticScene = nil
+			raw, rawerr := planner.Plan(plain)
+			t.Fatalf("source3497 original reference %v: %v; unfiltered Nav route=%v err=%v XYerr=%v", draws, e, raw != nil, rawerr, xyerr)
+		}
+		evidence := candidate.Route.Evidence()
+		if evidence.Agent.ModelID != 10 || evidence.Agent.ActorModelID != 1 || evidence.Agent.Radius != float32(.55) {
+			t.Fatal("source3497 ground model mismatch", evidence.Agent)
+		}
+		var qualified [][2]int
+		for i := 1; i < candidate.Route.PointCount(); i++ {
+			a, e := candidate.Route.Point(i - 1)
+			if e != nil {
+				t.Fatal(e)
+			}
+			b, e := candidate.Route.Point(i)
+			if e != nil {
+				t.Fatal(e)
+			}
+			pa, pb := geometry.Vec2{X: a[0], Y: a[1]}, geometry.Vec2{X: b[0], Y: b[1]}
+			forward := scene.SeparateSegmentForQueryLab(scene.Identity(), pa, pb, evidence.Agent.Radius, geometry.StaticMotionEntityMaskLab)
+			reverse := scene.SeparateSegmentForQueryLab(scene.Identity(), pb, pa, evidence.Agent.Radius, geometry.StaticMotionEntityMaskLab)
+			if forward != geometry.StaticEnclosuresSeparatedLab || reverse != forward {
+				t.Fatal("source3497 segment lacks configured physical separation", forward, reverse)
+			}
+			qualified = append(qualified, [2]int{int(forward), int(reverse)})
+		}
+		reports = append(reports, map[string]any{"Draws": draws, "Reference": candidate.Reference, "Evidence": evidence, "QualifiedSegments": qualified})
+	}
+	witness := map[string]any{"schema": "source3497-original-roaming-ground-routes-v1", "SpawnerID": 27103, "SpawnerType": 3394, "TemplateID": 3497,
+		"Idle": idle, "ZoneOrigin": [2]int{14336, 13312}, "PathBlock": [2]int{59, 58}, "TerrainCell": [2]int{14, 14},
+		"StaticSceneSHA": sha, "PartSelectionProfile": geometry.StaticMotionAuxiliaryProfileLab, "Reports": reports, "ObservedActorsOrWorldEncounter": false, "NativeRNGReplay": false, "GameplayReady": false}
+	if path := os.Getenv("ZONEGO_ROAMING_RESULT"); path != "" {
+		data, e := json.Marshal(witness)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = os.WriteFile(path, append(data, '\n'), 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+}

@@ -80,8 +80,9 @@ def compile_source(placements, bounds, native, placement_sha, bounds_sha, radius
                 raw = bytes.fromhex(placements["tables"][0]["raw_records_hex"][row["model_index"]])
                 if q["key"] != raw[4:].split(b"\0", 1)[0].decode("ascii"):
                     raise ValueError("archived model identity differs")
-            records.append({k: q[k] for k in ("record_row", "kind", "key", "status", "parts")}
-                           | {"all_helpers_and_slots_retained": q.get("all_helpers_and_slots_retained", False)})
+            records.append({k: q[k] for k in ("record_row", "kind", "key", "status")}
+                           | {"parts": [dict(part) for part in q["parts"]],
+                              "all_helpers_and_slots_retained": q.get("all_helpers_and_slots_retained", False)})
             used.add(index)
             continue
         out = {"record_row": index, "kind": kind,
@@ -114,11 +115,48 @@ def compile_source(placements, bounds, native, placement_sha, bounds_sha, radius
             "scope": "Own immutable fresh compiled-archive motion source; exact AI10107 channel only. No native World parity, buoyancy, arbitrary callbacks or class overrides."}
 
 
+
+AUX_PROFILE = "aa10-fresh-treefir-aux1-ray2-pwi3-v1"
+AUX_CGF_SHA = "e7fa5bc9132dce208719b83751b945ec9cc930c582328c9f23766af119375f14"
+AUX_KEY = "game/objects/env/05_nature/04_subpol/sub_tree_fir02.cgf"
+AUX_FLAGS = [0x8000, 0x200000, 0x202000, 0x300000, 0x302000]
+
+
+def apply_auxiliary_query_profile(source, qualification):
+    # No names, unsupported slots or arbitrary booleans can erase geometry.
+    if (source["schema"] != "aa10-compiled-static-motion-enclosure-v2"
+            or qualification["schema"] != AUX_PROFILE
+            or qualification["source_cgf_SHA256"] != AUX_CGF_SHA
+            or qualification["binding"] != [69, 71, 70, 1]
+            or qualification["key"] != AUX_KEY
+            or qualification["native_auxiliary_add_geometry_flags"] != AUX_FLAGS
+            or qualification["AddGeometry"] != {"primary_offset": 0x44, "stored_mask": 0xfffdffff, "optional_or": 0x400000}
+            or qualification["PWI"] != {"requireAll": 0, "requireAny": 3}
+            or qualification["RWI"] != {"requireAll": 2, "requireAny": 0xfdff}
+            or any(f & 3 or (f & 2 == 2 and f & 0xfdff) for f in AUX_FLAGS)):
+        raise ValueError("qualified auxiliary native query profile differs")
+    count = 0
+    for row in source["records"]:
+        if row.get("kind") == 2 and row.get("key") == AUX_KEY:
+            for part in row["parts"]:
+                if [part["physical_id"], part["node_id"], part["mesh_id"], part["slot"]] == qualification["binding"]:
+                    part["native_auxiliary_add_geometry_flags"] = list(AUX_FLAGS)
+                    count += 1
+    if count == 0:
+        raise ValueError("qualified auxiliary binding absent from complete source")
+    source.update(schema="aa10-compiled-static-motion-enclosure-v3", part_selection_profile=AUX_PROFILE,
+                  auxiliary_cgf_SHA256=AUX_CGF_SHA)
+    source["scope"] += " Explicit fresh treeFir auxiliary part selection for AI RWI2/fdff or passability PWI0/3; not floor-sphere, live flags or NoGeometry."
+    return count
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("placements", "bounds", "native-qualification"):
         parser.add_argument("--" + name, type=Path, required=True)
         parser.add_argument("--" + name + "-sha256", required=True)
+    parser.add_argument("--auxiliary-query-qualification", type=Path)
+    parser.add_argument("--auxiliary-query-qualification-sha256")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--radius", type=float, required=True)
     args = parser.parse_args()
@@ -128,6 +166,14 @@ def main():
     bounds = read_declared(args.bounds, args.bounds_sha256)
     native = read_declared(args.native_qualification, args.native_qualification_sha256)
     result = compile_source(placements, bounds, native, args.placements_sha256, args.bounds_sha256, args.radius)
+    if bool(args.auxiliary_query_qualification) != bool(args.auxiliary_query_qualification_sha256):
+        raise ValueError("auxiliary query qualification requires its exact SHA")
+    if args.auxiliary_query_qualification:
+        if args.output.resolve() == args.auxiliary_query_qualification.resolve():
+            raise ValueError("output must preserve auxiliary qualification")
+        auxiliary = read_declared(args.auxiliary_query_qualification, args.auxiliary_query_qualification_sha256)
+        apply_auxiliary_query_profile(result, auxiliary)
+        result["auxiliary_query_qualification_SHA256"] = args.auxiliary_query_qualification_sha256
     result["native_qualification_SHA256"] = args.native_qualification_sha256
     result["compiler_SHA256"] = digest(Path(__file__).read_bytes())
     raw = (json.dumps(result, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")

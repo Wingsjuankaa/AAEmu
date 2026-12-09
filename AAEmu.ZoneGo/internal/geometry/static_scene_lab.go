@@ -13,10 +13,11 @@ import (
 // WORLD rectangle. It does not declare neighbouring cells/dynamic objects absent
 // in a retail World. Bounds in the source are already WORLD, never Zone-local.
 type StaticSceneSpecLab struct {
-	SHA256             string
-	Records, Parts     int
-	WorldMin, WorldMax Vec2
-	QueryEntityMask    uint32
+	PartSelectionProfile string
+	SHA256               string
+	Records, Parts       int
+	WorldMin, WorldMax   Vec2
+	QueryEntityMask      uint32
 }
 
 // StaticMotionEntityMaskLab is the original AI ground ray/primitive entity
@@ -32,6 +33,7 @@ const (
 )
 
 type staticPartLab struct {
+	queryExcluded    bool
 	min, max         Vec2
 	row              uint32
 	physical         uint32
@@ -65,11 +67,13 @@ func (s *CompiledStaticSceneLab) ContainsSourcePartLab(row, physical, node, mesh
 }
 
 type staticSceneDocumentLab struct {
-	Schema            string `json:"schema"`
-	SourceRows        int    `json:"source_records"`
-	QueryEntityMask   uint32 `json:"query_entity_mask"`
-	ActivationProfile string `json:"activation_profile"`
-	Records           []struct {
+	PartSelectionProfile string `json:"part_selection_profile"`
+	AuxiliaryCGFSHA256   string `json:"auxiliary_cgf_SHA256"`
+	Schema               string `json:"schema"`
+	SourceRows           int    `json:"source_records"`
+	QueryEntityMask      uint32 `json:"query_entity_mask"`
+	ActivationProfile    string `json:"activation_profile"`
+	Records              []struct {
 		Row           uint32 `json:"record_row"`
 		Kind          int    `json:"kind"`
 		Key           string `json:"key"`
@@ -78,12 +82,13 @@ type staticSceneDocumentLab struct {
 		ExcludedClass uint32 `json:"excluded_physical_class"`
 		VolumeType    uint32 `json:"volume_type"`
 		Parts         []struct {
-			Physical uint32     `json:"physical_id"`
-			Node     uint32     `json:"node_id"`
-			Mesh     uint32     `json:"mesh_id"`
-			Slot     uint32     `json:"slot"`
-			Box      []float64  `json:"enclosure"`
-			Bits     [][]uint32 `json:"interval_bits"`
+			NativeFlags []uint32   `json:"native_auxiliary_add_geometry_flags,omitempty"`
+			Physical    uint32     `json:"physical_id"`
+			Node        uint32     `json:"node_id"`
+			Mesh        uint32     `json:"mesh_id"`
+			Slot        uint32     `json:"slot"`
+			Box         []float64  `json:"enclosure"`
+			Bits        [][]uint32 `json:"interval_bits"`
 		} `json:"parts"`
 	} `json:"records"`
 	Errors      map[string]json.RawMessage `json:"model_errors"`
@@ -125,7 +130,16 @@ func LoadCompiledStaticSceneWithProjectionsLab(path string, spec StaticSceneSpec
 		return nil, err
 	}
 	legacy := document.Schema == "aa10-cell015014-route-static-enclosure-admission-v1"
-	motion := document.Schema == "aa10-compiled-static-motion-enclosure-v2"
+	motionV3 := document.Schema == "aa10-compiled-static-motion-enclosure-v3"
+	motion := document.Schema == "aa10-compiled-static-motion-enclosure-v2" || motionV3
+	if motionV3 {
+		if spec.PartSelectionProfile != StaticMotionAuxiliaryProfileLab || document.PartSelectionProfile != spec.PartSelectionProfile ||
+			document.AuxiliaryCGFSHA256 != StaticMotionAuxiliaryCGFSHA256Lab {
+			return nil, fmt.Errorf("unqualified static auxiliary query profile")
+		}
+	} else if spec.PartSelectionProfile != "" || document.PartSelectionProfile != "" || document.AuxiliaryCGFSHA256 != "" {
+		return nil, fmt.Errorf("legacy source cannot opt into auxiliary query selection")
+	}
 	if (!legacy && !motion) ||
 		document.SourceRows != spec.Records || len(document.Records) != spec.Records ||
 		len(document.Errors) != 0 || document.Conditional != 0 || document.Unknown != 0 ||
@@ -147,6 +161,7 @@ func LoadCompiledStaticSceneWithProjectionsLab(path string, spec StaticSceneSpec
 	copy(scene.identity[:], digest)
 	rows := make(map[uint32]bool, spec.Records)
 	bindings := make(map[[5]uint32]bool, spec.Parts)
+	excludedParts := 0
 	for index, row := range document.Records {
 		if rows[row.Row] || row.Key == "" || len(row.Key) > 1024 ||
 			(motion && row.Row != uint32(index)) ||
@@ -210,8 +225,24 @@ func LoadCompiledStaticSceneWithProjectionsLab(path string, spec StaticSceneSpec
 					return nil, fmt.Errorf("static enclosure bits/value disagreement")
 				}
 			}
-			scene.parts = append(scene.parts, staticPartLab{Vec2{lo[0], lo[1]}, Vec2{hi[0], hi[1]}, row.Row, part.Physical, part.Node, part.Mesh, part.Slot})
+			excluded := false
+			if part.NativeFlags != nil {
+				if !motionV3 {
+					return nil, fmt.Errorf("native auxiliary flags require their explicit source profile")
+				}
+				var err error
+				excluded, err = staticMotionAuxiliaryExcludedLab(row.Kind, row.Key, part.Physical, part.Node, part.Mesh, part.Slot, part.NativeFlags)
+				if err != nil {
+					return nil, err
+				}
+				excludedParts++
+			}
+			scene.parts = append(scene.parts, staticPartLab{min: Vec2{lo[0], lo[1]}, max: Vec2{hi[0], hi[1]}, row: row.Row,
+				physical: part.Physical, node: part.Node, mesh: part.Mesh, slot: part.Slot, queryExcluded: excluded})
 		}
+	}
+	if motionV3 && excludedParts == 0 {
+		return nil, fmt.Errorf("auxiliary profile contains no qualified part")
 	}
 	if len(scene.parts) != spec.Parts {
 		return nil, fmt.Errorf("static physical binding count mismatch")
@@ -249,8 +280,9 @@ func (s *CompiledStaticSceneLab) Identity() [32]byte {
 }
 
 // SeparateSegment tests the axis-aligned superset of the swept XY disk against
-// every loaded part. Contact is overlap. Inflation rounds OUTWARD in float64;
-// all source endpoints/bounds are exact float32 values. No tree/part is culled.
+// every selected part. Raw source parts remain retained; only an explicit
+// native-qualified query profile can exclude one. Contact is overlap. Inflation rounds OUTWARD in float64;
+// all source endpoints/bounds are exact float32 values. All raw parts stay retained.
 // Z/height are irrelevant only for a proven disjoint XY projection. Unknown or
 // overlap cannot be used as movement clearance, and other scene gates still apply.
 func (s *CompiledStaticSceneLab) SeparateSegment(identity [32]byte, from, to Vec2, radius float32) StaticSeparationLab {
@@ -275,6 +307,9 @@ func (s *CompiledStaticSceneLab) SeparateSegmentForQueryLab(identity [32]byte, f
 		return StaticSeparationUnknownLab
 	}
 	for _, part := range s.parts {
+		if part.queryExcluded {
+			continue
+		}
 		if hiX < float64(part.min.X) || loX > float64(part.max.X) || hiY < float64(part.min.Y) || loY > float64(part.max.Y) {
 			continue
 		}

@@ -77,5 +77,52 @@ class StaticMotionSource(unittest.TestCase):
                 source.read_declared(path, "0" * 64)
 
 
+    def auxiliary_inputs(self):
+        p, b, n = inputs()
+        row = b["records"][1]
+        row.update(key=source.AUX_KEY, status="Bounded_CompiledArchive_RNE_Profile",
+                   all_helpers_and_slots_retained=True,
+                   parts=[{"physical_id": 40, "node_id": 42, "mesh_id": 41, "slot": 0},
+                          {"physical_id": 69, "node_id": 71, "mesh_id": 70, "slot": 1}])
+        q = {"schema": source.AUX_PROFILE, "source_cgf_SHA256": source.AUX_CGF_SHA,
+             "binding": [69, 71, 70, 1], "key": source.AUX_KEY,
+             "native_auxiliary_add_geometry_flags": list(source.AUX_FLAGS),
+             "AddGeometry": {"primary_offset": 0x44, "stored_mask": 0xfffdffff, "optional_or": 0x400000},
+             "PWI": {"requireAll": 0, "requireAny": 3}, "RWI": {"requireAll": 2, "requireAny": 0xfdff}}
+        return p, b, n, q
+
+    def test_auxiliary_profile_retains_raw_parts_without_mutating_bounds(self):
+        p, b, n, q = self.auxiliary_inputs()
+        before = copy.deepcopy(b)
+        result = self.compile(p, b, n)
+        raw = copy.deepcopy(result["records"])
+        self.assertEqual(source.apply_auxiliary_query_profile(result, q), 1)
+        self.assertEqual(b, before)
+        self.assertEqual(result["schema"], "aa10-compiled-static-motion-enclosure-v3")
+        for row, expected in zip(result["records"], raw):
+            for part in row["parts"]:
+                part.pop("native_auxiliary_add_geometry_flags", None)
+            self.assertEqual(row, expected)
+
+    def test_auxiliary_query_cannot_clear_other_bindings_or_channels(self):
+        for mutate in (
+            lambda q: q.update(schema="other"),
+            lambda q: q.update(source_cgf_SHA256="0" * 64),
+            lambda q: q.update(binding=[69, 71, 70, 0]),
+            lambda q: q.update(key="other.cgf"),
+            lambda q: q["native_auxiliary_add_geometry_flags"].__setitem__(0, 2),
+            lambda q: q["PWI"].update(requireAny=0),
+            lambda q: q["RWI"].update(requireAll=0),
+            lambda q: q["AddGeometry"].update(stored_mask=0xffffffff),
+        ):
+            p, b, n, q = self.auxiliary_inputs()
+            result = self.compile(p, b, n)
+            before = copy.deepcopy(result)
+            mutate(q)
+            with self.assertRaises(ValueError):
+                source.apply_auxiliary_query_profile(result, q)
+            self.assertEqual(result, before)
+
+
 if __name__ == "__main__":
     unittest.main()
