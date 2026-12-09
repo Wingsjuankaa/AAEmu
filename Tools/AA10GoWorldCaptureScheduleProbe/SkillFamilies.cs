@@ -15,7 +15,6 @@ using AAEmu.World.Core.Relay.GoActors;
 static partial class Probe
 {
     private static ulong _skillFamilyTargetSequence;
-    private static ulong _skillFamilyAimReadSequence;
     // An execution/lifecycle control inside the existing real application probe.
     // Its runtime omits the already optional Scene FSM. Target input goes through
     // the existing typed owner contract; it is not an AI or movement proposal.
@@ -55,6 +54,33 @@ static partial class Probe
             }
         }
         GoWorldThreatLife Life(GoWorldDirectLifeHandle life) => new(life.Token, life.ObjId, life.Kind, life.SnapshotSha256);
+        static int[] Words(GoActorDigest digest) { var bytes=new byte[32];digest.Write(bytes);return bytes.Select(x=>(int)x).ToArray(); }
+        static object ReadLife(GoWorldThreatLife life) => new { life.Token, ID=life.ObjId, Kind=(byte)life.Kind, SnapshotSHA256=Words(life.SnapshotSha256) };
+        async Task<System.Text.Json.JsonElement> ReadThroughGo(GoWorldActorAimPairLab aim,GoActorDigest pairDigest)
+        {
+            var command=System.Text.Json.JsonSerializer.SerializeToElement(ticket.Activation).EnumerateObject()
+                .ToDictionary(p=>p.Name,p=>(object?)p.Value.Clone());
+            command["command"]="request_aim_pair";
+            command["pair_witness"]=new { Available=true,Caster=ReadLife(aim.Caster),Target=ReadLife(aim.Target),aim.CasterRevision,aim.TargetRevision,PairBaselineDigest=Words(pairDigest) };
+            using var readDeadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
+            readDeadline.CancelAfter(TimeSpan.FromSeconds(10));
+            await backend.Worker.SendControlAsync(command,readDeadline.Token).ConfigureAwait(false);
+            return await backend.Worker.WaitForEventAsync("aim_read_result",ticket.Key.JoinInstanceId,readDeadline.Token,e=> {
+                var witness=e.GetProperty("aim_read").GetProperty("Witness");
+                return witness.GetProperty("CasterRevision").GetUInt64()==aim.CasterRevision && witness.GetProperty("TargetRevision").GetUInt64()==aim.TargetRevision &&
+                    witness.GetProperty("PairBaselineDigest").EnumerateArray().Select(x=>x.GetInt32()).SequenceEqual(Words(pairDigest));
+            }).ConfigureAwait(false);
+        }
+        static bool SameSphere(System.Text.Json.JsonElement json,GoWorldActorAimSphereLab sphere)
+        {
+            foreach (var (name,word) in new (string,uint)[] { ("ModelID",sphere.ModelId),("ActorModelID",sphere.ActorModelId),
+                ("DefinitionHeightWord",sphere.DefinitionHeightWord),("DefinitionRadiusWord",sphere.DefinitionRadiusWord),
+                ("XWord",sphere.XWord),("YWord",sphere.YWord),("ZWord",sphere.ZWord),("RadiusWord",sphere.RadiusWord),
+                ("PoseDomain",(uint)sphere.PoseDomain),("ModelPosture",(uint)sphere.ModelPosture),("AnimActionID",sphere.AnimActionId) })
+                if(json.GetProperty(name).GetUInt32()!=word)return false;
+            return true;
+        }
+
         GoActorObservationValue Observation(Unit unit)
         {
             var s = GameActorObservationLab.Capture(unit, new(ticket.Mapping.RuntimeWorldId,
@@ -122,39 +148,35 @@ static partial class Probe
             GoWorldActorAimPairLab aim = default;
             var aimTimer = Stopwatch.StartNew();
             var aimDiagnosed = false;
+            (ulong Caster,ulong Target,GoActorDigest Digest) lastRead=default;
             while (!aim.Available)
             {
                 aim = await owner.CaptureActorAimPairAsync(ticket, birth.Life, playerLife).WaitAsync(ct).ConfigureAwait(false);
                 if (aim.Available)
                 {
-                    // Exercise the registered production read handler with the
-                    // real pair, reusing this application/World dispatcher. TCP
-                    // framing is covered by the existing frontend probe; this
-                    // in-process call does not claim a connected Go read.
-                    var query = new GoActorAimPairRequestLab(aim.Ticket, ++_skillFamilyAimReadSequence,
-                        aim.Caster, aim.Target, aim.CasterRevision, aim.TargetRevision, aim.PairBaselineDigest);
-                    var decoded = GoActorAimProtocolWireLab.DecodeRequest(GoActorAimProtocolWireLab.EncodeRequest(query));
-                    var dispatch = typeof(GoPrivateActorDirectory).GetMethod("DispatchAimReadAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
-                    var response = await ((Task<GoActorAimPairResponseLab>)dispatch.Invoke(backend.Directory,
-                        new object[] { ticket.ActorAssignment, decoded })!).WaitAsync(ct).ConfigureAwait(false);
-                    var wireResponse = GoActorAimProtocolWireLab.DecodeResponse(GoActorAimProtocolWireLab.EncodeResponse(response));
-                    check(wireResponse.Request == query && wireResponse.RequestSha256 == GoActorDigest.Hash(GoActorAimProtocolWireLab.EncodeRequest(query)),
-                        "registered World Aim read preserves the exact wire pair and request hash");
-                    if (wireResponse.Available)
+                    var identity=(aim.CasterRevision,aim.TargetRevision,aim.PairBaselineDigest);
+                    if(identity==lastRead) { if(aimTimer.Elapsed>TimeSpan.FromSeconds(45))throw new TimeoutException("fresh Go/World Aim pair after unavailable read");aim=default;await Task.Delay(10,ct).ConfigureAwait(false);continue; }
+                    lastRead=identity;
+                    // Existing trusted control pipe triggers only the read; Go
+                    // binds its canonical pair and sends the private actor query.
+                    // The response returns through the actual World socket and
+                    // single Go owner, with no fake handler or copied H4 shapes.
+                    var readEvent=await ReadThroughGo(aim,aim.PairBaselineDigest).ConfigureAwait(false);
+                    var read=readEvent.GetProperty("aim_read");
+                    if(read.GetProperty("Available").GetBoolean())
                     {
-                        check(wireResponse.CasterSphere == aim.CasterSphere && wireResponse.TargetSphere == aim.TargetSphere,
-                            "registered current World Aim read preserves canonical projected shape words");
-                        var stale = query with { PairBaselineDigest = default };
-                        var staleDigest = GoActorDigest.Hash(new byte[] { 112 });
-                        stale = stale with { PairBaselineDigest = staleDigest };
-                        var rejected = await ((Task<GoActorAimPairResponseLab>)dispatch.Invoke(backend.Directory,
-                            new object[] { ticket.ActorAssignment, stale })!).WaitAsync(ct).ConfigureAwait(false);
-                        check(!rejected.Available && rejected.CasterSphere == default && rejected.TargetSphere == default,
-                            "registered World Aim read never returns shapes under a stale pair digest");
-                        reports.Add(new { stage = "World-Aim-read-contract", id, wireResponse, stale_pair = rejected,
-                            registered_handler = true, real_World_capture = true, Go_TCP_read = false }); Save();
+                        var snapshot=read.GetProperty("snapshot");
+                        check(SameSphere(snapshot.GetProperty("CasterFacts"),aim.CasterSphere) && SameSphere(snapshot.GetProperty("TargetFacts"),aim.TargetSphere),
+                            "real Go/World TCP Aim read preserves canonical projected shape words");
+                        var rejected=await ReadThroughGo(aim,GoActorDigest.Hash(new byte[]{113})).ConfigureAwait(false);
+                        check(!rejected.GetProperty("aim_read").GetProperty("Available").GetBoolean() &&
+                            !rejected.GetProperty("aim_read").TryGetProperty("snapshot",out _) && rejected.GetProperty("error").GetString()!.Length>0,
+                            "Go rejects a stale pair without returning shapes or changing World");
+                        reports.Add(new { stage="World-Go-Aim-read",id,readEvent,stale_pair=rejected,
+                            registered_handler=true,real_World_capture=true,Go_TCP_read=true,action_rights=false });Save();
                         break;
                     }
+                    check(!read.TryGetProperty("snapshot",out _),"unavailable/stale Go read has no projected shapes");
                     aim = default;
                 }
                 if (!aimDiagnosed || aimTimer.Elapsed > TimeSpan.FromSeconds(45))

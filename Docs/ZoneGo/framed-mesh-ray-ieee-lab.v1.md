@@ -359,3 +359,24 @@ de la prueba TCP con handler controlado y de la prueba Go con respuesta controla
 El cierre no deja births/live/pending ni sesiones Player; resta conectar la
 emisión/consumo al recorrido real del worker. No se atribuye por composición
 una ejecución de extremo a extremo que todavía no ocurrió.
+
+## Incremento113: intercambio conectado del worker con World
+
+El bucle runtime existente admite request_aim_pair sólo en SceneV6, mediante
+el control local ya utilizado. Su payload contiene un testigo111, sin shapes
+ni unión de acciones. Go lo enlaza con sus refs canónicos antes de emitir112.
+El evento aim_read_result conserva ese testigo y omite snapshot si hay rechazo
+o caducidad; el snapshot aceptado se toma en el mismo bucle propietario.
+
+El App existente verifica siete intercambios reales sobre el socket actor y
+el handler World registrado, con los valores originales de modelos10/18,
+refs actuales y baseline del par. Contrasta los11 campos de cada esfera y
+rechaza un par incorrecto sin snapshot. Continúan pasando los controles
+World de skills/cancelación/EOF y la limpieza. No se reejecuta ni se atribuye
+por ello el recorrido Basic completo, y no se activa selección AI.
+
+Evidencia privada: ai-skill-lists-113/go-proof/proof-latest.json (317+vet/402),
+application-command.v1.json y validation-author.v1.json. Los150 inputs geométricos
+y el protocolo/frontend C#112 no cambian: se reutiliza su evidencia vigente.
+El filtro físico final del candidato sobre el obstáculo continúa abierto;
+este intercambio de esferas no autoriza convertir Unknown en hit/clear.

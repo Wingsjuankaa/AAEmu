@@ -27,6 +27,7 @@ type SceneAimPairBindingLab struct {
 }
 
 type SceneAimPairReadLab struct {
+	Witness   ScenePairWitnessLab
 	Available bool
 	Binding   SceneAimPairBindingLab
 }
@@ -74,7 +75,7 @@ func (o *Owner) receiveSceneAimPairLab(frame wire.Frame) (Step, error) {
 	}
 	// A delayed read or retired counterpart is a normal unavailable result,
 	// not a newer-life lookup. Never keep its shapes or publish a partial pair.
-	st := Step{Kind: "scene_aim_read", HasAimPairRead: true}
+	st := Step{Kind: "scene_aim_read", HasAimPairRead: true, AimPairRead: SceneAimPairReadLab{Witness: p.pair.Witness()}}
 	if r.Available {
 		current, e := o.CurrentScenePairLab(o.ticket, p.pair)
 		if e == nil {
@@ -84,7 +85,7 @@ func (o *Owner) receiveSceneAimPairLab(frame wire.Frame) (Step, error) {
 			if _, e = checkedAimSphereLab(r.TargetSphere, current.TargetObservation.State, wire.GoActorCharacter); e != nil {
 				return zero, e
 			}
-			st.AimPairRead = SceneAimPairReadLab{Available: true, Binding: SceneAimPairBindingLab{pair: p.pair, caster: r.CasterSphere, target: r.TargetSphere}}
+			st.AimPairRead = SceneAimPairReadLab{Witness: p.pair.Witness(), Available: true, Binding: SceneAimPairBindingLab{pair: p.pair, caster: r.CasterSphere, target: r.TargetSphere}}
 		}
 	}
 	o.aimPending = pendingAimPairLab{}

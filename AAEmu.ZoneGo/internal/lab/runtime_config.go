@@ -67,7 +67,8 @@ type RuntimeTicket struct {
 }
 
 type RuntimeControl struct {
-	Command string `json:"command"`
+	PairWitness *runtimeowner.ScenePairWitnessLab `json:"pair_witness,omitempty"`
+	Command     string                            `json:"command"`
 	RuntimeTicket
 	Slot          *int               `json:"slot,omitempty"`
 	ActorRef      *entity.GoActorRef `json:"actor_ref,omitempty"`
@@ -214,6 +215,18 @@ func decodeRuntimeControl(data []byte) (c RuntimeControl, err error) {
 }
 
 func validRuntimeControlPayload(c RuntimeControl) bool {
+	// A read contains an exact World pair baseline, never shapes or actions.
+	if c.Command == "request_aim_pair" {
+		w := c.PairWitness
+		return w != nil && c.ActorRef == nil && c.Slot == nil && c.MoveBodyHex == nil && c.RemoveDelayMS == nil &&
+			w.Available && w.Caster.Validate() == nil && w.Target.Validate() == nil && w.Caster.Kind == wire.GoActorNPC && w.Target.Kind == wire.GoActorCharacter &&
+			w.Caster.ID != w.Target.ID && w.Caster.SnapshotSHA256 != ([32]byte{}) && w.Target.SnapshotSHA256 != ([32]byte{}) &&
+			w.CasterRevision > 0 && w.CasterRevision <= wire.GoActorMaxCounter && w.TargetRevision > 0 && w.TargetRevision <= wire.GoActorMaxCounter && w.PairBaselineDigest != ([32]byte{})
+	}
+	if c.PairWitness != nil {
+		return false
+	}
+
 	action := c.Command == "request_move" || c.Command == "request_remove"
 	if !action {
 		return c.ActorRef == nil && c.MoveBodyHex == nil && c.RemoveDelayMS == nil &&

@@ -19,7 +19,16 @@ import (
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 )
 
+// Bounded detached read evidence. A failed/stale read has no shape snapshot.
+// It is not collision/AI/action authority or an observer-owned actor cache.
+type RuntimeAimReadEvent struct {
+	Witness   runtimeowner.ScenePairWitnessLab
+	Available bool
+	Snapshot  *runtimeowner.SceneAimPairSnapshotLab `json:"snapshot,omitempty"`
+}
+
 type RuntimeEvent struct {
+	AimRead          *RuntimeAimReadEvent             `json:"aim_read,omitempty"`
 	Profile          string                           `json:"profile"`
 	Kind             string                           `json:"kind"`
 	ZoneID           int32                            `json:"owner_zone_id"`
@@ -252,6 +261,21 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 		observerBroken = err != nil
 		return err
 	}
+	emitAimRead := func(detail RuntimeAimReadEvent, e error) error {
+		if observe == nil {
+			return nil
+		}
+		if observerBroken {
+			return actorpeer.ErrObserver
+		}
+		event := RuntimeEvent{Profile: c.Profile, Kind: "aim_read_result", ZoneID: z.ZoneID, NormalInstanceID: z.NormalInstanceID, ActorInstanceID: z.ActorInstanceID, ActorEpoch: epoch, Ticket: &ticket, AimRead: &detail}
+		if e != nil {
+			event.Error = e.Error()
+		}
+		err := observeRuntime(observe, event)
+		observerBroken = err != nil
+		return err
+	}
 	defer func() {
 		cancel()
 		if normal != nil {
@@ -470,7 +494,8 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			return nil
 		case command := <-commands:
 			if command.RuntimeTicket != ticket || command.Command == "activate" ||
-				(!runtimeActionProfile(c.Profile) && command.Command != "request_birth") || (sceneRun != nil && command.Command != "request_birth") {
+				(command.Command == "request_aim_pair" && c.Profile != ZoneSceneProfile) ||
+				(!runtimeActionProfile(c.Profile) && command.Command != "request_birth" && command.Command != "request_aim_pair") || (sceneRun != nil && command.Command != "request_birth" && command.Command != "request_aim_pair") {
 				if err = emit("control_rejected", nil, nil, nil, nil, runtimeowner.ErrStaleTicket); err != nil {
 					return err
 				}
@@ -482,6 +507,13 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			switch command.Command {
 			case "request_birth":
 				frame, population, err = sceneRun.requestBirth(owner, ticket.ownerTicket(), *command.Slot, time.Since(started))
+			case "request_aim_pair":
+				var pair runtimeowner.ScenePairBindingLab
+				pair, err = owner.BindScenePairWitnessLab(ticket.ownerTicket(), *command.PairWitness)
+				if err == nil {
+					frame, err = owner.RequestSceneAimPairLab(ticket.ownerTicket(), pair, time.Since(started))
+				}
+				destination, kind = actor, "aim_read_requested"
 			case "request_move":
 				var move wire.UnitMove
 				move, err = command.unitMove()
@@ -498,6 +530,12 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			if err != nil {
 				if owner.Summary().Closed {
 					return err
+				}
+				if command.Command == "request_aim_pair" {
+					if err = emitAimRead(RuntimeAimReadEvent{Witness: *command.PairWitness}, err); err != nil {
+						return err
+					}
+					continue
 				}
 				if err = emit("control_rejected", nil, nil, nil, nil, err); err != nil {
 					return err
@@ -565,6 +603,19 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			var birth *runtimeowner.BirthCommitReceipt
 			if step.HasBirth {
 				birth = &step.Birth
+			}
+			if step.HasAimPairRead {
+				read := RuntimeAimReadEvent{Witness: step.AimPairRead.Witness, Available: step.AimPairRead.Available}
+				if read.Available {
+					snapshot, e := owner.CurrentSceneAimPairLab(ticket.ownerTicket(), step.AimPairRead.Binding)
+					if e != nil {
+						return e
+					}
+					read.Snapshot = &snapshot
+				}
+				if err = emitAimRead(read, nil); err != nil {
+					return err
+				}
 			}
 			if err = emit(step.Kind, actorEvent, notice, actionAck, birth, nil); err != nil {
 				return err

@@ -115,7 +115,7 @@ func TestSceneAimReadUnavailableAndDelayedH4AreEmptyLab(t *testing.T) {
 			observeActionLife(t, o, player, 3, 2, 1, 0)
 		}
 		st, err := receiveAimForTestLab(t, o, r)
-		if err != nil || !st.HasAimPairRead || st.AimPairRead != (SceneAimPairReadLab{}) || o.aimPending.active {
+		if err != nil || !st.HasAimPairRead || st.AimPairRead.Available || st.AimPairRead.Binding != (SceneAimPairBindingLab{}) || st.AimPairRead.Witness != pair.Witness() || o.aimPending.active {
 			t.Fatal("unavailable/stale leaked shapes", st, err)
 		}
 	}

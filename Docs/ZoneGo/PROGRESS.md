@@ -4140,3 +4140,25 @@ World. Los modificadores efectivos siguen siendo entradas que necesitan prueba.
 No hay nuevo hit/clear World, AI, Leap ni ahorro funcional medido. Continúan
 el objetivo completo y sus20 tareas, con un principal y un auxiliar C# puntual
 ya terminado; no se operaron Zones de jugadores.
+
+## Incremento113: lectura Aim real Go → World → Go (2026-12-09)
+
+El worker ya emite y consume la lectura112 por la conexión privada existente.
+El control local recibe sólo el testigo del par; Go resuelve sus vidas canónicas,
+consulta a World y publica un snapshot separado únicamente si el par sigue
+vigente. Rechazos y respuestas caducadas conservan la identidad de petición,
+sin esferas. No se mezclan con solicitudes de movimiento, retirada o skills.
+
+El App existente pasa sus siete familias con el ELF nuevo: cada una completa
+la consulta real, contrasta todos los words de las dos esferas con World y
+comprueba rechazo de un par incorrecto. Ya no usa el handler simulado ni una
+invocación interna para probar este intercambio. El cierre deja cero births,
+live, pending y sesiones Player, sin errores. Pasan317 habituales+vet/402 inputs;
+se reutilizan el frontend112 y la geometría intactos, sin repetir sus campañas.
+
+Siguiente: usar este par vigente para cerrar la decisión de colisión del
+obstáculo seleccionado dentro del recorrido existente. El candidato estático
+sigue siendo candidato: faltan los filtros físicos necesarios para ese positivo.
+No se afirma todavía bloqueo World, selección AI, Leap o ahorro funcional.
+Objetivo completo y20 tareas activos; un principal, sin auxiliares ni Zones
+de jugadores operadas.

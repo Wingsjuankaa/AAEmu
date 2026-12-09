@@ -291,3 +291,38 @@ func TestRuntimeActionsControlRequiresExactReferenceAndWholeMove(t *testing.T) {
 		}
 	}
 }
+
+func TestRuntimeAimReadControlRequiresPairAndNoActionUnion(t *testing.T) {
+	base := actionTestControl(t)
+	witness := runtimeowner.ScenePairWitnessLab{Available: true,
+		Caster:         wire.WorldThreatLife{Token: 1, ID: 42, Kind: wire.GoActorNPC, SnapshotSHA256: [32]byte{1}},
+		Target:         wire.WorldThreatLife{Token: 2, ID: 43, Kind: wire.GoActorCharacter, SnapshotSHA256: [32]byte{2}},
+		CasterRevision: 3, TargetRevision: 4, PairBaselineDigest: [32]byte{3}}
+	good := RuntimeControl{Command: "request_aim_pair", RuntimeTicket: base.RuntimeTicket, PairWitness: &witness}
+	decoded, err := decodeRuntimeControl(runtimeJSON(t, good))
+	if err != nil || decoded.PairWitness == nil || *decoded.PairWitness != witness {
+		t.Fatal(decoded, err)
+	}
+	for _, mutate := range []func(*RuntimeControl){
+		func(c *RuntimeControl) { c.PairWitness = nil }, func(c *RuntimeControl) { c.PairWitness.Available = false },
+		func(c *RuntimeControl) { c.PairWitness.Target.Kind = wire.GoActorNPC }, func(c *RuntimeControl) { c.PairWitness.Target.ID = c.PairWitness.Caster.ID },
+		func(c *RuntimeControl) { c.PairWitness.Caster.SnapshotSHA256 = [32]byte{} }, func(c *RuntimeControl) { c.PairWitness.PairBaselineDigest = [32]byte{} },
+		func(c *RuntimeControl) { c.PairWitness.TargetRevision = 0 }, func(c *RuntimeControl) { c.PairWitness.CasterRevision = wire.GoActorMaxCounter + 1 },
+		func(c *RuntimeControl) { c.ActorRef = base.ActorRef }, func(c *RuntimeControl) { c.MoveBodyHex = base.MoveBodyHex },
+		func(c *RuntimeControl) { c.RemoveDelayMS = new(int32) }, func(c *RuntimeControl) { c.Slot = new(int) }, func(c *RuntimeControl) { c.Command = "request_birth" },
+	} {
+		w := witness
+		c := good
+		c.PairWitness = &w
+		mutate(&c)
+		if _, err := decodeRuntimeControl(runtimeJSON(t, c)); err == nil {
+			t.Fatal("mixed or incomplete Aim read admitted", c)
+		}
+	}
+	// An unavailable event retains only request identity, never default shapes
+	// that an external observer could misread as a qualified zero-height model.
+	raw := runtimeJSON(t, RuntimeAimReadEvent{Witness: witness})
+	if bytes.Contains(raw, []byte(`"snapshot"`)) || bytes.Contains(raw, []byte(`"CasterFacts"`)) {
+		t.Fatal(string(raw))
+	}
+}
