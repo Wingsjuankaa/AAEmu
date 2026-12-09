@@ -1371,6 +1371,7 @@ public partial class Unit : BaseUnit, IUnit
 
     public override void AddBonus(uint bonusIndex, Bonus bonus)
     {
+        if (bonus.Template?.Attribute == UnitAttribute.IncomingAggroMul) GameAggroFacts?.InvalidateNativeIdentityHistory();
         var bonuses = Bonuses.TryGetValue(bonusIndex, out var bonusList) ? bonusList : [];
         bonuses.Add(bonus);
         Bonuses[bonusIndex] = bonuses;
@@ -1378,6 +1379,7 @@ public partial class Unit : BaseUnit, IUnit
 
     public override void RemoveBonus(uint bonusIndex, UnitAttribute attribute)
     {
+        if (attribute == UnitAttribute.IncomingAggroMul) GameAggroFacts?.InvalidateNativeIdentityHistory();
         if (!Bonuses.TryGetValue(bonusIndex, out var bonuses))
         {
             return;
@@ -1434,6 +1436,7 @@ public partial class Unit : BaseUnit, IUnit
 
     public override void AddDynamicBonus(uint bonusIndex, DynamicBonus bonus)
     {
+        if (bonus.Template?.Attribute == UnitAttribute.IncomingAggroMul) GameAggroFacts?.InvalidateNativeIdentityHistory();
         var bonuses = DynamicBonuses.TryGetValue(bonusIndex, out var bonusList) ? bonusList : [];
         bonuses.Add(bonus);
         DynamicBonuses[bonusIndex] = bonuses;
@@ -1441,6 +1444,7 @@ public partial class Unit : BaseUnit, IUnit
 
     public override void RemoveDynamicBonus(uint bonusIndex, UnitAttribute attribute)
     {
+        if (attribute == UnitAttribute.IncomingAggroMul) GameAggroFacts?.InvalidateNativeIdentityHistory();
         if (!DynamicBonuses.TryGetValue(bonusIndex, out var bonuses))
         {
             return;

@@ -23,6 +23,7 @@ const (
 
 var ErrWorldThreatFactsWireLab = errors.New("invalid private World threat facts body")
 var worldThreatSnapshotMagic = [8]byte{'A', 'A', '1', '0', 'W', 'T', 'F', '1'}
+var worldThreatQualifiedMagic = [8]byte{'A', 'A', '1', '0', 'W', 'T', 'F', '3'}
 var worldThreatEvidenceMagic = [8]byte{'A', 'A', '1', '0', 'W', 'T', 'F', '2'}
 var worldThreatAckMagic = [8]byte{'A', 'A', '1', '0', 'W', 'T', 'A', '1'}
 
@@ -51,6 +52,7 @@ type WorldThreatSnapshot struct {
 	Owner                                            WorldThreatLife
 	Rows                                             []WorldThreatRow
 	HasGameEvidence                                  bool
+	HasNativeQualification                           bool
 	GameEvidence                                     []byte
 }
 type WorldThreatAck struct {
@@ -95,8 +97,11 @@ func worldThreatHeader(zone int32, epoch, seq, rev, prev uint64, baseline, dead 
 	return nil
 }
 func (s WorldThreatSnapshot) Validate() error {
+	if s.HasNativeQualification && !s.HasGameEvidence {
+		return worldThreatWireBad("qualification requires Game evidence")
+	}
 	if s.HasGameEvidence {
-		if err := ValidateGameAggroEvidence(s.GameEvidence, len(s.Rows)); err != nil {
+		if err := ValidateGameAggroEvidence(s.GameEvidence, len(s.Rows), s.HasNativeQualification); err != nil {
 			return err
 		}
 	} else if len(s.GameEvidence) != 0 {
@@ -106,6 +111,22 @@ func (s WorldThreatSnapshot) Validate() error {
 		return err
 	}
 	for i, r := range s.Rows {
+		if s.HasNativeQualification {
+			e, err := DecodeGameAggroEvidenceSlot(s.GameEvidence[i*248:(i+1)*248], true)
+			if err != nil {
+				return err
+			}
+			if e.UnmodifiedDamageHistory {
+				minimum := int64(e.Creation.AppliedAmount)
+				if e.LastNonzero.Sequence > e.Creation.Sequence {
+					minimum += int64(e.LastNonzero.AppliedAmount)
+				}
+				if r.Damage < 0 || r.Heal != 0 || r.Direct != 0 || int64(r.Damage) < minimum ||
+					(e.LastNonzero.Sequence <= e.Creation.Sequence && r.Damage != e.Creation.AppliedAmount) {
+					return worldThreatWireBad("cumulative history contradicts components")
+				}
+			}
+		}
 		if err := r.Source.Validate(); err != nil {
 			return err
 		}
@@ -180,6 +201,9 @@ func EncodeWorldThreatSnapshot(s WorldThreatSnapshot) ([]byte, error) {
 	if s.HasGameEvidence {
 		stride += GameAggroEvidenceSlotBytes
 		magic = worldThreatEvidenceMagic
+		if s.HasNativeQualification {
+			magic = worldThreatQualifiedMagic
+		}
 	}
 	b := make([]byte, WorldThreatFactsSnapshotHeaderBytes+stride*len(s.Rows))
 	worldThreatPutHeader(b, magic, s.Epoch, s.Sequence, s.ZoneID, s.InstanceID, s.WorldRevision, s.PreviousRevision)
@@ -205,9 +229,13 @@ func DecodeWorldThreatSnapshot(b []byte) (WorldThreatSnapshot, error) {
 	}
 	magic := worldThreatSnapshotMagic
 	stride := WorldThreatFactsRowBytes
-	hasEvidence := bytes.Equal(b[:8], worldThreatEvidenceMagic[:])
+	qualified := bytes.Equal(b[:8], worldThreatQualifiedMagic[:])
+	hasEvidence := qualified || bytes.Equal(b[:8], worldThreatEvidenceMagic[:])
 	if hasEvidence {
 		magic = worldThreatEvidenceMagic
+		if qualified {
+			magic = worldThreatQualifiedMagic
+		}
 		stride += GameAggroEvidenceSlotBytes
 	}
 	if err := worldThreatReadHeader(b, magic); err != nil {
@@ -225,6 +253,7 @@ func DecodeWorldThreatSnapshot(b []byte) (WorldThreatSnapshot, error) {
 		return WorldThreatSnapshot{}, err
 	}
 	s.HasGameEvidence = hasEvidence
+	s.HasNativeQualification = qualified
 	if hasEvidence {
 		s.GameEvidence = make([]byte, int(n)*GameAggroEvidenceSlotBytes)
 	}

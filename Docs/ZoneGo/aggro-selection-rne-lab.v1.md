@@ -194,3 +194,49 @@ argumentos imprime el JSON y `--output` escribe el archivo solicitado.
 No se utiliza la salida de uno como resultado esperado del otro. La selección
 multifuente sigue sin activarse hasta calificar los operandos e historial nativos;
 recibir esta captura demuestra el transporte, no esas decisiones.
+
+## Calificación acumulativa de identidad — unidad141
+
+La presencia de tres muestras no prueba todo el historial entre ellas. La
+captura Game añade `UnmodifiedDamageInput`: Damage no negativo, input igual
+al aplicado, multiplicadores100/100 y ausencia comprobada de bonuses estáticos
+o dinámicos de los atributos90/62. Un bonus de valor cero también impide esta
+prueba; comparar únicamente el porcentaje100 sería insuficiente.
+
+La fila conserva `UnmodifiedDamageHistory` sólo mientras todas sus adiciones
+cumplan y no haya overflow signed32 ni componentes Heal/Direct. Bypass,
+reset/copia o una entrada incompatible no se reparan mediante un golpe posterior.
+La fuente sólo emite `NativeIdentityDamage` cuando la reserva declaró un
+propietario recién creado sin grupo y se conserva ese historial, no se observó
+provocación y el factor entrante continúa sin modificadores. Cambios en el
+atributo entrante o inicio/final de provocación invalidan de forma persistente
+esa fuente, incluso si el porcentaje vuelve a100. El observador no implementa
+un reloj de provocación ficticio ni modifica sus efectos/callbacks originales.
+
+La procedencia sin grupo se suministra desde GroupType/GroupId/GroupMemberIdx
+cero del spawn privado, no desde un default del decoder. Grupos dinámicos,
+modificadores generales y reproducción de provocaciones quedan fuera de esta
+calificación y siguen siendo trabajo del objetivo completo. El certificado
+tampoco sustituye las validaciones de vida, hostilidad, visibilidad o movimiento.
+
+La variante privada `AA10WTF3` conserva los tamaños de140. Usa el word reservado
+de cada evento para bit0 `UnmodifiedDamageInput`; sólo el evento de creación
+transporta además bit1 `UnmodifiedDamageHistory` y bit2 `NativeIdentityDamage`
+de la fila. `AA10WTF1/2` no permiten esos bits. Los codecs normalizan sólo los
+bits de fila al correlacionar eventos y conservan la comparación exacta de sus
+otros bytes. Rechazan certificados contradictorios con muestras o componentes.
+
+El generador independiente soporta `--qualified`; el snapshot WF3 tiene SHA
+7661465a08c20776f6b41458ff52a587ddd81d85e40990802b4e6b711866bfdb.
+El núcleo Go propone una fuente para una o dos filas certificadas: conserva
+la cabeza suministrada por la atención existente, usa la primera creación si
+no existe cabeza y aplica la comparación estricta137 con el ratio del último
+input no cero. La pose posterior de un input cero no refresca ese ratio.
+Con dos filas el suffix tiene un elemento; no se habilitan más filas como si
+el introsort nativo completo ya estuviera portado.
+
+Esta propuesta aún no activa retarget World multifuente. Falta vincular la
+decisión a la revisión de hechos vigente al commit, conservar el ancla y la
+atención durante el cambio, y demostrar dos jugadores canónicos con retirada
+individual sin pérdida del crédito restante. No sustituir ese cierre por una
+comparación repetida con los porcentajes actuales o por ordenar ObjIds.

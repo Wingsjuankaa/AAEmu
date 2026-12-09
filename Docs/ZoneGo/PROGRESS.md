@@ -5315,3 +5315,54 @@ recalcular desde el H4 actual ni aplicar de nuevo el factor entrante a Game.
 Siguen íntegros59archivos ajenos; un principal, sin servicios de jugadores ni
 CI nuevo. El objetivo global/20tareas y el ahorro de RAM equivalente permanecen
 pendientes, sin declarar paridad completa de mecánicas.
+
+## Unidad141 — historial calificado antes de seleccionar dos fuentes
+
+La escena original3497 demuestra ahora que su Damage19 llega a Go con
+UnmodifiedDamageInput, UnmodifiedDamageHistory y NativeIdentityDamage verdaderos,
+sin alterar importes, multiplicadores o poses. El transporte no deduce esos
+hechos sólo del porcentaje100 o de las tres muestras disponibles: Game conserva
+la compatibilidad de todas las adiciones y la invalida ante historial desconocido.
+
+La fuente exige procedencia inicial sin grupo explícita. Cambios relevantes del
+factor entrante e inicio/final de provocación invalidan de forma persistente
+esa prueba, también cuando el factor vuelve a100. Un bonus de valor cero no
+cuenta como ausencia. Bypass/reset/copia y una entrada incompatible impiden
+reconstruir el pasado con un golpe posterior. Ningún observador inventa un
+reloj de provocación, modifica su efecto original o cambia el crédito numérico.
+
+La variante privada WF3 conserva los tamaños y cubre los bits de calificación
+con el mismo SHA/ACK. WF1/2 siguen sin permitirlos. Ambos codecs rechazan
+certificados contradictorios con las muestras o componentes. El generador
+independiente reproduce ambos fixtures; C# y Go verifican el snapshot WF3 de
+SHA7661465a08c20776f6b41458ff52a587ddd81d85e40990802b4e6b711866bfdb.
+
+El helper Go propone una fuente para una/dos filas certificadas, conservando
+la cabeza suministrada por la atención existente o la primera creación. Reusa
+el núcleo137 y el ratio del último input no cero, sin refrescarlo desde la
+pose posterior de un input cero. Pasan el empate estricto100/110, promoción111,
+orden de creación distinto de ObjID y un caso sensible a pose guardada frente
+a pose actual. No se añade otra tabla de actores ni se declara portado el
+suffix general. Ver [el alcance de calificación](aggro-selection-rne-lab.v1.md#calificación-acumulativa-de-identidad--unidad141).
+
+Pasan387pruebas Go/vet/build y179controles C# en el suplemento existente
+run-20261209T224604627851Z. El App real run-20261209T224748581645Z pasa con
+ambas escenas8172 y cuatro sesiones canónicas SQL/EOF:27pasos de regreso/
+2.338472m, propietarios Births/Live/Pending0, capturas1586/1586 y1613/1613
+sin timeout, World/worker exit0 y12housings preservados. La calificación
+positiva se observa en Source Token4/Generation4/ID272, WorldRevision3.
+
+Imagen local aaemu10-zonego:increment141, scratch65532:65532:
+sha256:df21321e5e4b444e71c5f39b3ac73da8092b69201b416dc37cdcca518c0bf415.
+Coinciden460fuentes y las secciones cargables del ELF con la prueba. El smoke
+aislado es de transporte; la evidencia de mecánicas pertenece al App citado.
+
+**Pendiente de integración:** el helper aún no habilita retarget World
+multifuente. La próxima modificación debe vincularlo a la revisión H3 al
+commit, mantener ancla/atención/crédito durante el cambio y demostrar dos
+jugadores canónicos con retirada individual. El target privado existente tiene
+bytes reservados para una extensión versionada de esa revisión; no repetir
+investigación nativa ni abrir un harness. Modificadores/grupos/provocaciones
+generales, suffix completo y el objetivo global/20tareas siguen pendientes.
+Un principal,59archivos ajenos preservados, sin operar servicios de jugadores
+ni declarar todavía ahorro de RAM con mecánicas equivalentes.

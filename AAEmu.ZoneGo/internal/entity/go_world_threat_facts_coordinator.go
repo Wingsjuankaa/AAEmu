@@ -175,7 +175,7 @@ func (c *GoWorldThreatFactsCoordinator) ApplyWorldSnapshot(s wire.WorldThreatSna
 	digest := sha256.Sum256(canonical)
 	applied, replayed, err := c.table.ApplySnapshot(aggro.WorldThreatFactsSnapshotLab{
 		Scope: scope, Sequence: s.Sequence, WorldRevision: s.WorldRevision, PreviousRevision: s.PreviousRevision,
-		Owner: worldThreatFactsKey(owner.Ref), Baseline: s.Baseline, OwnerDead: s.OwnerDead, Rows: rows, HasGameEvidence: s.HasGameEvidence, GameEvidence: s.GameEvidence,
+		Owner: worldThreatFactsKey(owner.Ref), Baseline: s.Baseline, OwnerDead: s.OwnerDead, Rows: rows, HasGameEvidence: s.HasGameEvidence, HasNativeQualification: s.HasNativeQualification, GameEvidence: s.GameEvidence,
 	}, digest)
 	if err != nil {
 		return wire.WorldThreatAck{}, false, err

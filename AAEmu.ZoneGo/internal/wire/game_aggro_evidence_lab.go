@@ -22,13 +22,15 @@ type GameAggroAdditionEvidence struct {
 	SourceMultiplierBits, IncomingMultiplierBits uint32
 	OwnerPose, SourcePose                        GameAggroPoseEvidence
 	HasOwnerPose, HasSourcePose                  bool
+	UnmodifiedDamageInput                        bool
 }
 type GameAggroRowEvidence struct {
-	CaptureID                     uint64
-	Creation, Latest, LastNonzero GameAggroAdditionEvidence
+	CaptureID                                     uint64
+	UnmodifiedDamageHistory, NativeIdentityDamage bool
+	Creation, Latest, LastNonzero                 GameAggroAdditionEvidence
 }
 
-func decodeGameAggroWitness(b []byte, optional bool) (GameAggroAdditionEvidence, error) {
+func decodeGameAggroWitness(b []byte, optional, qualification, creation bool) (GameAggroAdditionEvidence, error) {
 	var v GameAggroAdditionEvidence
 	v.Sequence = binary.LittleEndian.Uint64(b)
 	if v.Sequence == 0 && optional {
@@ -37,9 +39,10 @@ func decodeGameAggroWitness(b []byte, optional bool) (GameAggroAdditionEvidence,
 		}
 		return v, nil
 	}
-	if !goActorCounter(v.Sequence) || b[8] > 2 || b[9]&^byte(3) != 0 || b[10] != 0 || b[11] != 0 || binary.LittleEndian.Uint32(b[28:]) != 0 {
+	if !goActorCounter(v.Sequence) || b[8] > 2 || b[9]&^byte(3) != 0 || b[10] != 0 || b[11] != 0 || binary.LittleEndian.Uint32(b[28:]) & ^gameAggroProofMask(qualification, creation) != 0 {
 		return v, worldThreatWireBad("Game witness domain/reserved")
 	}
+	v.UnmodifiedDamageInput = binary.LittleEndian.Uint32(b[28:])&1 != 0
 	v.Kind = b[8]
 	v.HasOwnerPose = b[9]&1 != 0
 	v.HasSourcePose = b[9]&2 != 0
@@ -47,6 +50,9 @@ func decodeGameAggroWitness(b []byte, optional bool) (GameAggroAdditionEvidence,
 	v.AppliedAmount = int32(binary.LittleEndian.Uint32(b[16:]))
 	v.SourceMultiplierBits = binary.LittleEndian.Uint32(b[20:])
 	v.IncomingMultiplierBits = binary.LittleEndian.Uint32(b[24:])
+	if v.UnmodifiedDamageInput && (v.Kind != 0 || v.InputAmount < 0 || v.InputAmount != v.AppliedAmount || v.SourceMultiplierBits != 0x42c80000 || v.IncomingMultiplierBits != 0x42c80000) {
+		return v, worldThreatWireBad("identity input contradicts amounts/multipliers")
+	}
 	readPose := func(b []byte, known bool) (GameAggroPoseEvidence, error) {
 		var p GameAggroPoseEvidence
 		if !known {
@@ -78,8 +84,12 @@ func decodeGameAggroWitness(b []byte, optional bool) (GameAggroAdditionEvidence,
 	return v, err
 }
 
-func DecodeGameAggroEvidenceSlot(b []byte) (GameAggroRowEvidence, error) {
+func DecodeGameAggroEvidenceSlot(b []byte, qualified ...bool) (GameAggroRowEvidence, error) {
 	var v GameAggroRowEvidence
+	if len(qualified) > 1 {
+		return v, worldThreatWireBad("qualification mode")
+	}
+	qualification := len(qualified) == 1 && qualified[0]
 	if len(b) != GameAggroEvidenceSlotBytes {
 		return v, worldThreatWireBad("Game evidence slot length")
 	}
@@ -94,21 +104,33 @@ func DecodeGameAggroEvidenceSlot(b []byte) (GameAggroRowEvidence, error) {
 		return v, worldThreatWireBad("Game capture ID")
 	}
 	var err error
-	v.Creation, err = decodeGameAggroWitness(b[8:88], false)
+	v.Creation, err = decodeGameAggroWitness(b[8:88], false, qualification, true)
 	if err != nil {
 		return v, err
 	}
-	v.Latest, err = decodeGameAggroWitness(b[88:168], false)
+	v.Latest, err = decodeGameAggroWitness(b[88:168], false, qualification, false)
 	if err != nil {
 		return v, err
 	}
-	v.LastNonzero, err = decodeGameAggroWitness(b[168:248], true)
+	v.LastNonzero, err = decodeGameAggroWitness(b[168:248], true, qualification, false)
 	if err != nil {
 		return v, err
 	}
+	flags := binary.LittleEndian.Uint32(b[36:])
+	v.UnmodifiedDamageHistory = flags&2 != 0
+	v.NativeIdentityDamage = flags&4 != 0
+	if v.NativeIdentityDamage && !v.UnmodifiedDamageHistory {
+		return v, worldThreatWireBad("identity requires cumulative history")
+	}
+	if v.UnmodifiedDamageHistory && (!v.Creation.UnmodifiedDamageInput || !v.Latest.UnmodifiedDamageInput || (v.LastNonzero.Sequence != 0 && !v.LastNonzero.UnmodifiedDamageInput)) {
+		return v, worldThreatWireBad("cumulative history contradicts witnesses")
+	}
+	var creation [80]byte
+	copy(creation[:], b[8:88])
+	binary.LittleEndian.PutUint32(creation[28:], flags&1)
 	if v.Latest.Sequence < v.Creation.Sequence || (v.LastNonzero.Sequence != 0 && (v.LastNonzero.Sequence < v.Creation.Sequence || v.LastNonzero.Sequence > v.Latest.Sequence || v.LastNonzero.InputAmount == 0)) ||
-		(v.Creation.Sequence == v.Latest.Sequence && !bytes.Equal(b[8:88], b[88:168])) ||
-		(v.LastNonzero.Sequence == v.Creation.Sequence && !bytes.Equal(b[168:248], b[8:88])) ||
+		(v.Creation.Sequence == v.Latest.Sequence && !bytes.Equal(creation[:], b[88:168])) ||
+		(v.LastNonzero.Sequence == v.Creation.Sequence && !bytes.Equal(b[168:248], creation[:])) ||
 		(v.LastNonzero.Sequence == v.Latest.Sequence && !bytes.Equal(b[168:248], b[88:168])) ||
 		(v.Latest.InputAmount != 0 && !bytes.Equal(b[168:248], b[88:168])) || (v.Creation.InputAmount != 0 && v.LastNonzero.Sequence == 0) {
 		return v, worldThreatWireBad("Game evidence history correlation")
@@ -116,14 +138,17 @@ func DecodeGameAggroEvidenceSlot(b []byte) (GameAggroRowEvidence, error) {
 	return v, nil
 }
 
-func ValidateGameAggroEvidence(b []byte, rows int) error {
+func ValidateGameAggroEvidence(b []byte, rows int, qualification ...bool) error {
+	if len(qualification) > 1 {
+		return worldThreatWireBad("qualification mode")
+	}
 	if rows < 0 || rows > WorldThreatFactsMaxRows || len(b) != rows*GameAggroEvidenceSlotBytes {
 		return worldThreatWireBad("Game evidence row alignment")
 	}
 	var capture uint64
 	var births [WorldThreatFactsMaxRows]uint64
 	for i := 0; i < rows; i++ {
-		v, err := DecodeGameAggroEvidenceSlot(b[i*GameAggroEvidenceSlotBytes : (i+1)*GameAggroEvidenceSlotBytes])
+		v, err := DecodeGameAggroEvidenceSlot(b[i*GameAggroEvidenceSlotBytes:(i+1)*GameAggroEvidenceSlotBytes], qualification...)
 		if err != nil {
 			return err
 		}
@@ -151,4 +176,14 @@ func gameAggroZero(b []byte) bool {
 		}
 	}
 	return true
+}
+
+func gameAggroProofMask(qualification, creation bool) uint32 {
+	if !qualification {
+		return 0
+	}
+	if creation {
+		return 7
+	}
+	return 1
 }

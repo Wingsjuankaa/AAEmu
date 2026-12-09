@@ -1,9 +1,55 @@
 using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.Game.World;
+using AAEmu.Game.Models.Game.Skills;
+using AAEmu.Game.Models.Game.Skills.Templates;
 
 static partial class Probe
 {
+    static void NativeIdentityEvidenceControls(WorldInstance world, string output)
+    {
+        var packets=new OriginalGameFixtures.PacketCapture();
+        var owner=OriginalGameFixtures.Npc(world,0x112235);
+        var player=OriginalGameFixtures.Player(world,packets,1700);
+        var source=owner.AttachGameAggroFacts(new(16,8,true,FreshUngroupedOwner:true));
+        GameAggroRowEvidenceLab Current()
+        {
+            Check(source.RequestCurrentSnapshot(source.Summary.StreamId),"native proof publication");
+            Check(source.TryDequeue(out var snapshot)&&snapshot!.Rows.Count==1,"native proof exact row");
+            return snapshot!.Rows[0].AdditionEvidence!;
+        }
+        try
+        {
+            owner.AddUnitAggro(AggroKind.Damage,player,7);
+            Check(Current() is {UnmodifiedDamageHistory:true,NativeIdentityDamage:true},"fresh explicit ungrouped/no-modifier input is qualified");
+            owner.AddUnitAggro(AggroKind.Damage,player,0);
+            Check(Current() is {UnmodifiedDamageHistory:true,NativeIdentityDamage:true},"zero Damage preserves cumulative identity");
+            var zero=OriginalGameFixtures.Bonus(player,90,0);
+            Check(player.AggroMul==100,"zero modifier leaves current percentage at100");
+            owner.AddUnitAggro(AggroKind.Damage,player,1);
+            Check(Current() is {UnmodifiedDamageHistory:false,NativeIdentityDamage:false},"percentage100 alone cannot certify modifier absence");
+            player.RemoveBonus(90,UnitAttribute.AggroMul);owner.AddUnitAggro(AggroKind.Damage,player,1);
+            Check(!Current().UnmodifiedDamageHistory,"later good input cannot recover unsupported intermediate history");
+            owner.ClearAggroOfUnit(player);owner.AddUnitAggro(AggroKind.Damage,player,7);
+            Check(Current().NativeIdentityDamage,"new relationship has fresh input history");
+            OriginalGameFixtures.Bonus(owner,62,0);owner.RemoveBonus(62,UnitAttribute.IncomingAggroMul);
+            Check(owner.IncomingAggroMul==100&&!Current().NativeIdentityDamage,"temporary incoming modifier permanently invalidates this source proof");
+        }
+        finally{owner.ClearAllAggro();source.StopCapturing();source.DetachAuthority(true);}
+        var taunted=OriginalGameFixtures.Npc(world,0x112236);
+        var ts=taunted.AttachGameAggroFacts(new(16,8,true,FreshUngroupedOwner:true));
+        try
+        {
+            taunted.AddUnitAggro(AggroKind.Damage,player,7);
+            var buff=new Buff(taunted,player,new SkillCasterUnit(player.ObjId),new BuffTemplate{Id=0xabcdef,Taunt=true,TauntWithTopAggro=true},null!,DateTime.UtcNow);
+            // Original Release's top-aggro branch returns without legacy relay;
+            // the new observer must still invalidate, not invent a native clock.
+            buff.ReleaseTaunt();ts.RequestCurrentSnapshot(ts.Summary.StreamId);ts.TryDequeue(out var snapshot);
+            Check(snapshot!.Rows[0].AdditionEvidence is {UnmodifiedDamageHistory:true,NativeIdentityDamage:false},"actual taunt release observer invalidates source even for top-aggro branch");
+        }
+        finally{taunted.ClearAllAggro();ts.StopCapturing();ts.DetachAuthority(true);}
+        Save(System.IO.Path.Combine(output,"native-identity-controls.json"),new{passed=true,scope="explicit no-modifier/no-taunt ungrouped cohort only; arbitrary modifiers/groups/taunt replay unimplemented"});
+    }
     // Synthetic DATA in the existing supplement only, never an original AI proof.
     static void AdditionEvidenceControls(WorldInstance world, string output)
     {

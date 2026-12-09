@@ -283,6 +283,8 @@ public class Buff
     /// </remarks>
     public void ApplyTaunt()
     {
+        if (Owner is Unit tauntedOwner && TauntRules.ForcesTarget(Template.Taunt, Template.TauntWithTopAggro))
+            tauntedOwner.GameAggroFacts?.InvalidateNativeIdentityHistory();
         if (Owner is not Npc npc || Caster is not Unit caster || caster.ObjId == npc.ObjId || npc.ObjId == 0)
             return;
 
@@ -326,6 +328,8 @@ public class Buff
     /// </summary>
     public void ReleaseTaunt()
     {
+        if (Owner is Unit tauntedOwner && TauntRules.ForcesTarget(Template.Taunt, Template.TauntWithTopAggro))
+            tauntedOwner.GameAggroFacts?.InvalidateNativeIdentityHistory();
         if (Owner is not Npc npc || Caster is not Unit caster || npc.ObjId == 0)
             return;
 

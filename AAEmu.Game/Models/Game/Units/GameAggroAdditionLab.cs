@@ -1,5 +1,6 @@
 #nullable enable
 using AAEmu.Game.Models.Game.NPChar;
+using AAEmu.Game.Models.Game.Skills;
 
 namespace AAEmu.Game.Models.Game.Units;
 
@@ -8,14 +9,46 @@ namespace AAEmu.Game.Models.Game.Units;
 public readonly record struct GameAggroPoseLab(GameActorObservationScopeLab Scope, float X, float Y, float Z);
 public readonly record struct GameAggroAdditionLab(ulong CaptureId, ulong Sequence, AggroKind Kind,
     int InputAmount, int AppliedAmount, uint SourceMultiplierBits, uint IncomingMultiplierBits,
-    GameAggroPoseLab? OwnerPose, GameAggroPoseLab? SourcePose);
+    GameAggroPoseLab? OwnerPose, GameAggroPoseLab? SourcePose, bool UnmodifiedDamageInput = false);
 public sealed record GameAggroRowEvidenceLab(GameAggroAdditionLab Creation,
-    GameAggroAdditionLab Latest, GameAggroAdditionLab? LastNonzeroInput);
+    GameAggroAdditionLab Latest, GameAggroAdditionLab? LastNonzeroInput,
+    bool UnmodifiedDamageHistory = false, bool NativeIdentityDamage = false);
 
 public sealed partial class GameAggroFactsSource
 {
     private ulong _additionSequence;
     private readonly ulong _additionCaptureId;
+    private bool _nativeIdentityHistory;
+
+    private void InitializeNativeIdentityHistory()
+    {
+        if (!_options.FreshUngroupedOwner || !_options.CaptureAdditionEvidence || !_owner.AggroTable.IsEmpty || _owner.Buffs == null) return;
+        var good = new List<Buff>(); var bad = new List<Buff>(); var hidden = new List<Buff>();
+        _owner.Buffs.GetAllBuffs(good, bad, hidden, true);
+        _nativeIdentityHistory = !good.Concat(bad).Concat(hidden).Any(b => b.Template.Taunt || b.Template.TauntWithTopAggro)
+            && NoAggroModifiers(_owner, UnitAttribute.IncomingAggroMul);
+    }
+
+    // Notification only. It never implements native taunt with a guessed clock,
+    // changes credit/targets or restores eligibility after a temporary modifier.
+    public void InvalidateNativeIdentityHistory()
+    {
+        lock (Gate)
+        {
+            if (!_nativeIdentityHistory) return;
+            _nativeIdentityHistory = false;
+            if (_depth.Count == 0) Publish(baseline: false);
+        }
+    }
+
+    private static bool NoAggroModifiers(Unit unit, UnitAttribute attribute) =>
+        unit.GetBonuses(attribute).Count == 0 && unit.GetDynamicBonuses(attribute).Count == 0;
+
+    private GameAggroRowEvidenceLab QualifyNativeIdentity(GameAggroRowEvidenceLab evidence) => evidence with
+    {
+        NativeIdentityDamage = _nativeIdentityHistory && evidence.UnmodifiedDamageHistory &&
+            NoAggroModifiers(_owner, UnitAttribute.IncomingAggroMul) && _owner.IncomingAggroMul == 100f
+    };
 
     // Called under Gate, on the owning World scheduler, immediately before the
     // existing row mutation. Resync changes transport stream, not this capture life.
@@ -26,7 +59,9 @@ public sealed partial class GameAggroFactsSource
         if (_additionSequence == long.MaxValue) { Unsync("addition-sequence-exhausted"); return null; }
         return new(_additionCaptureId, ++_additionSequence, kind, input, applied,
             BitConverter.SingleToUInt32Bits(sourceMultiplier), BitConverter.SingleToUInt32Bits(incomingMultiplier),
-            CapturePose(_owner), CapturePose(source));
+            CapturePose(_owner), CapturePose(source), kind == AggroKind.Damage && input >= 0 && input == applied &&
+            BitConverter.SingleToUInt32Bits(sourceMultiplier) == 0x42c80000 && BitConverter.SingleToUInt32Bits(incomingMultiplier) == 0x42c80000 &&
+            NoAggroModifiers(source, UnitAttribute.AggroMul) && NoAggroModifiers(_owner, UnitAttribute.IncomingAggroMul));
     }
 
     private static GameAggroPoseLab? CapturePose(Unit unit)

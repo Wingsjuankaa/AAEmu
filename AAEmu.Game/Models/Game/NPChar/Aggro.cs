@@ -88,7 +88,9 @@ public class Aggro
                 (newRow || (_additionEvidence is { } old && old.Creation.CaptureId == value.CaptureId &&
                     old.Latest.Sequence < value.Sequence)))
                 _additionEvidence = new(newRow ? value : _additionEvidence!.Creation, value,
-                    value.InputAmount != 0 ? value : newRow ? null : _additionEvidence!.LastNonzeroInput);
+                    value.InputAmount != 0 ? value : newRow ? null : _additionEvidence!.LastNonzeroInput,
+                    value.UnmodifiedDamageInput && (newRow || _additionEvidence!.UnmodifiedDamageHistory) &&
+                    _damageAggro >= 0 && (long)_damageAggro + amount <= int.MaxValue && _healAggro == 0 && _directAggro == 0);
             else _additionEvidence = null; // Bypass/adopted/reset/copy history cannot be reconstructed.
             if (kind == AggroKind.Damage)
                 _damageAggro += amount;

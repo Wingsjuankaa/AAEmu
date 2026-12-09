@@ -98,7 +98,7 @@ public sealed partial class GoPrivateActorFrontend
                 wireRows[i] = new(FactsLife(source), rows[i].Damage, rows[i].Heal, rows[i].Direct, rows[i].AdditionEvidence);
             }
             var snapshot = new GoWorldThreatSnapshot(_ticket.Epoch, _factsSequence + 1, _ticket.Endpoint,
-                revision, book.Revision, flags, FactsLife(ownerContext), Array.AsReadOnly(wireRows), _ticket.Profile == GoActorProfile.SceneV6);
+                revision, book.Revision, flags, FactsLife(ownerContext), Array.AsReadOnly(wireRows), _ticket.Profile == GoActorProfile.SceneV6, _ticket.Profile == GoActorProfile.SceneV6);
             var body = GoWorldThreatFactsProtocolWire.EncodeWorldThreatSnapshot(snapshot);
             var pending = new FactsPending(snapshot, GoActorDigest.Hash(body));
             // Reserve before send: the transport seam may deliver an inline ACK.

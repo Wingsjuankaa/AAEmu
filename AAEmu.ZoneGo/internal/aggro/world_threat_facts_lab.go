@@ -52,6 +52,7 @@ type WorldThreatFactsSnapshotLab struct {
 	Baseline, OwnerDead                       bool
 	Rows                                      []WorldThreatFactsRowLab
 	HasGameEvidence                           bool
+	HasNativeQualification                    bool
 	GameEvidence                              []byte
 }
 type WorldThreatFactsAckLab struct {
@@ -68,6 +69,7 @@ type WorldThreatFactsOwnerSnapshotLab struct {
 	OwnerDead, OperationallyPruned bool
 	Rows                           []WorldThreatFactsRowLab
 	HasGameEvidence                bool
+	HasNativeQualification         bool
 	GameEvidence                   []byte
 }
 
@@ -92,12 +94,13 @@ type WorldThreatFactsSummaryLab struct {
 	Closed                                   bool
 }
 type worldThreatOwnerLab struct {
-	key              WorldThreatFactsLifeKey
-	revision         uint64
-	terminal, pruned bool
-	rows             []WorldThreatFactsRowLab
-	hasGameEvidence  bool
-	gameEvidence     []byte
+	key                    WorldThreatFactsLifeKey
+	revision               uint64
+	terminal, pruned       bool
+	rows                   []WorldThreatFactsRowLab
+	hasGameEvidence        bool
+	hasNativeQualification bool
+	gameEvidence           []byte
 }
 type worldThreatLifeMetaLab struct {
 	key   WorldThreatFactsLifeKey
@@ -137,6 +140,9 @@ func NewWorldThreatFactsLab(s WorldThreatFactsScopeLab, l WorldThreatFactsLimits
 	return &WorldThreatFactsLab{scope: s, limits: l, owners: make(map[uint64]*worldThreatOwnerLab), lives: make(map[uint64]worldThreatLifeMetaLab)}, nil
 }
 func worldThreatSnapshotValidLab(s WorldThreatFactsSnapshotLab) error {
+	if s.HasNativeQualification && !s.HasGameEvidence {
+		return ErrWorldThreatFactsLab
+	}
 	if (s.HasGameEvidence && len(s.GameEvidence) != len(s.Rows)*WorldThreatFactsGameEvidenceBytesLab) || (!s.HasGameEvidence && len(s.GameEvidence) != 0) {
 		return ErrWorldThreatFactsLab
 	}
@@ -212,7 +218,11 @@ func worldThreatResolvedDigestLab(s WorldThreatFactsSnapshotLab) [32]byte {
 		put(uint64(uint32(r.Direct)))
 	}
 	if s.HasGameEvidence {
-		put(1)
+		if s.HasNativeQualification {
+			put(2)
+		} else {
+			put(1)
+		}
 		_, _ = h.Write(s.GameEvidence)
 	}
 	var out [32]byte
@@ -366,7 +376,7 @@ func (t *WorldThreatFactsLab) ApplySnapshot(s WorldThreatFactsSnapshotLab, canon
 		t.refLocked(r.Source, 1)
 	}
 	t.relations += len(rows) - oldCount
-	t.owners[s.Owner.Token] = &worldThreatOwnerLab{key: s.Owner, revision: s.WorldRevision, terminal: s.OwnerDead, rows: rows, hasGameEvidence: s.HasGameEvidence, gameEvidence: append([]byte(nil), s.GameEvidence...)}
+	t.owners[s.Owner.Token] = &worldThreatOwnerLab{key: s.Owner, revision: s.WorldRevision, terminal: s.OwnerDead, rows: rows, hasGameEvidence: s.HasGameEvidence, hasNativeQualification: s.HasNativeQualification, gameEvidence: append([]byte(nil), s.GameEvidence...)}
 	if s.OwnerDead {
 		t.purgeSourceLocked(s.Owner)
 	}
@@ -452,7 +462,7 @@ func (t *WorldThreatFactsLab) Snapshot(k WorldThreatFactsLifeKey) (WorldThreatFa
 	if o == nil || o.key != k {
 		return out, ErrWorldThreatFactsLifeLab
 	}
-	return WorldThreatFactsOwnerSnapshotLab{Owner: o.key, WorldRevision: o.revision, OwnerDead: o.terminal, OperationallyPruned: o.pruned, Rows: append([]WorldThreatFactsRowLab(nil), o.rows...), HasGameEvidence: o.hasGameEvidence, GameEvidence: append([]byte(nil), o.gameEvidence...)}, nil
+	return WorldThreatFactsOwnerSnapshotLab{Owner: o.key, WorldRevision: o.revision, OwnerDead: o.terminal, OperationallyPruned: o.pruned, Rows: append([]WorldThreatFactsRowLab(nil), o.rows...), HasGameEvidence: o.hasGameEvidence, HasNativeQualification: o.hasNativeQualification, GameEvidence: append([]byte(nil), o.gameEvidence...)}, nil
 }
 func (t *WorldThreatFactsLab) Lookup(owner, source WorldThreatFactsLifeKey) (WorldThreatFactsRowLab, bool, error) {
 	var zero WorldThreatFactsRowLab

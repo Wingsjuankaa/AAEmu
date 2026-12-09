@@ -128,12 +128,16 @@ static partial class ApplicationBootstrap
                 {
                     var source=rows[i].GetProperty("Source");
                     if(source.GetProperty("ID").GetUInt32()!=player.ObjId||source.GetProperty("Token").GetUInt64()!=playerLife.Token)continue;
-                    var received=GoWorldThreatFactsProtocolWire.DecodeGameEvidenceSlot(bytes.AsSpan(i*GoWorldThreatFactsProtocolWire.GameEvidenceBytes,GoWorldThreatFactsProtocolWire.GameEvidenceBytes));
+                    var received=GoWorldThreatFactsProtocolWire.DecodeGameEvidenceSlot(bytes.AsSpan(i*GoWorldThreatFactsProtocolWire.GameEvidenceBytes,GoWorldThreatFactsProtocolWire.GameEvidenceBytes),
+                        stored.GetProperty("HasNativeQualification").GetBoolean());
                     if(received?.Creation!=expectedCreation)continue;
                     check(stored.GetProperty("WorldRevision").GetUInt64()==actor.GetProperty("WorldFactsAck").GetProperty("WorldRevision").GetUInt64(),
                         "Go evidence and ACK belong to the same committed revision");
                     result["Go_received_Game_evidence"]=new{world_revision=stored.GetProperty("WorldRevision").GetUInt64(),
-                        source=source.Clone(),creation=received.Creation,native_selection_qualified=false};
+                        source=source.Clone(),creation=received.Creation,received.UnmodifiedDamageHistory,received.NativeIdentityDamage,
+                        native_multisource_runtime_activated=false};
+                    check(received.UnmodifiedDamageHistory&&received.NativeIdentityDamage&&received.Creation.UnmodifiedDamageInput,
+                        "actual fresh ungrouped3497 proves cumulative unmodified Damage and no unsupported owner history");
                     return true;
                 }
             }
