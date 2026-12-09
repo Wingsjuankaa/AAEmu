@@ -230,7 +230,8 @@ public sealed partial class GoZoneBackendOwner
                 {
                     birth.Npc = created;
                     if (created.IsOffGround) throw new InvalidOperationException("Flying/swimming backend profile not admitted");
-                    birth.Source = created.AttachGameAggroFacts(new(_reservation.Options.OutboxCapacity, _reservation.Options.MaxRows));
+                    birth.Source = created.AttachGameAggroFacts(new(_reservation.Options.OutboxCapacity, _reservation.Options.MaxRows,
+                        CaptureAdditionEvidence: Ticket.ActorAssignment.Profile == GoActorProfile.SceneV6));
                     birth.Stream = birth.Source.Summary.StreamId;
                 });
             if (npc.IsOffGround) throw new InvalidOperationException("Flying/swimming backend profile not admitted");

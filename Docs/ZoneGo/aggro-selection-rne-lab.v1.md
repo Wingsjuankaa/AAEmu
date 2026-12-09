@@ -54,3 +54,40 @@ original de regreso, ambos guardias y las cuatro sesiones SQL/EOF en
 run-20261209T211835374213Z. No es una prueba de combate entre dos jugadores
 ni de ahorro funcional equivalente de RAM. Ver PROGRESS y el contrato privado
 selection-source-contract.v1.json para procedencia y fronteras.
+
+## Captura del productor Game — unidad138
+
+`GameAggroFactsOptions.CaptureAdditionEvidence` conserva, únicamente cuando se
+solicita, los inputs de la mutación real de `AddUnitAggroObserved`. SceneV6 lo
+solicita; los perfiles anteriores conservan el valor predeterminado desactivado.
+La fila mantiene una referencia opcional a valores inmutables: creación, última
+adición y última entrada Game no cero. No acumula una lista por golpe ni conserva
+referencias nuevas a actores. Los snapshots siguen sujetos a los límites de filas
+y outbox existentes; componentes y evidencia se leen bajo el mismo lock de fila.
+
+Se conservan el tipo de adición, importe de entrada, importe tras los dos
+truncados existentes y los bits f32 de los multiplicadores realmente leídos.
+Para Heal, el importe aplicado es la entrada al componente, anterior al factor
+0.6 de `Aggro.AddAggro`; no se etiqueta como delta final. Una entrada no cero
+cuyo importe aplicado sea cero sigue siendo una entrada no cero. Los inputs
+signed de Game tampoco se reinterpretan como componentes nativos unsigned sin
+cerrar esa correspondencia. No se cambian la aritmética ni los eventos originales.
+
+Las poses se obtienen en esa mutación mediante el validador existente de
+observaciones y quedan separadas del H4 posterior. Ausencia, scope inválido o
+geometría no finita producen pose desconocida, nunca posición cero por defecto.
+Las poses son raíces World de Game: todavía no prueban la media de grupo nativa.
+El identificador de captura dura lo que la fuente; el contador registra orden de
+adiciones Game y no pretende representar la ordenación del vector nativo.
+Resync cambia el stream de transporte sin inventar una nueva creación de fila.
+
+Copiar componentes, adoptar una relación preexistente, resetear componentes o
+escribir por la API pública sin esta captura deja su historial desconocido.
+Una adición posterior no reconstruye ese pasado. Retirar la fila retira también
+su evidencia; otra relación con el mismo ObjId tiene otra creación. Los valores
+de snapshots anteriores permanecen inmutables.
+
+Esta captura no amplía H3 ni activa selección multifuente. Sigue pendiente
+calificar el mapeo de factor/stat, la referencia de grupo, la prioridad y el
+orden/actualizaciones del vector. No calcular el ratio nativo a partir de la
+última pose disponible ni tratar este contador como un desempate.

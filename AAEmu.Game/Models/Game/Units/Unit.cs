@@ -2421,8 +2421,11 @@ public partial class Unit : BaseUnit, IUnit
         if (kind == AggroKind.Damage)
             CharacterTagging.AddTagger(unit, amount);
 
-        amount = (int)(amount * (unit.AggroMul / 100.0f));
-        amount = (int)(amount * (IncomingAggroMul / 100.0f));
+        var inputAmount = amount;
+        var sourceMultiplier = unit.AggroMul;
+        amount = (int)(amount * (sourceMultiplier / 100.0f));
+        var incomingMultiplier = IncomingAggroMul;
+        amount = (int)(amount * (incomingMultiplier / 100.0f));
 
         Aggro aggro;
         bool missingRow;
@@ -2432,17 +2435,18 @@ public partial class Unit : BaseUnit, IUnit
                 (!AggroTable.TryGetValue(expectedRelationship.Owner.ObjId, out var expectedCurrent) ||
                  !ReferenceEquals(expectedCurrent, expectedRelationship))) return false;
             missingRow = !AggroTable.TryGetValue(unit.ObjId, out aggro);
+            var addition = GameAggroFacts?.CaptureAddition(unit, kind, inputAmount, amount, sourceMultiplier, incomingMultiplier);
             if (!missingRow)
             {
                 if (!ReferenceEquals(aggro.Owner, unit))
                     GameAggroFacts?.MarkUnsynced("source-reference-collision");
-                aggro.AddAggro(kind, amount);
+                aggro.AddAggroObserved(kind, amount, ReferenceEquals(aggro.Owner, unit) ? addition : null, false);
                 isNewAggro = true;
             }
             else
             {
                 aggro = new Aggro(unit);
-                aggro.AddAggro(kind, amount);
+                aggro.AddAggroObserved(kind, amount, addition, true);
                 if (AggroTable.TryAdd(unit.ObjId, aggro))
                     SubscribeGameAggroRelationship(aggro);
             }

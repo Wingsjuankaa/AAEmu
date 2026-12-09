@@ -92,6 +92,12 @@ static partial class ApplicationBootstrap
             {
                 check(npc.AggroTable.Count==1&&components.Damage>0&&components.Heal==0&&components.Direct==0,
                     "reactive target retains only authentic Game Damage without fabricated Direct");
+                var captured=row!.GetFacts();
+                check(captured.Components==components && captured.Evidence is { } evidence &&
+                    evidence.Creation.Kind==AggroKind.Damage && evidence.Creation.InputAmount>0 &&
+                    evidence.Creation.OwnerPose!=null && evidence.Creation.SourcePose!=null,
+                    "actual original CS damage retains its mutation-time Game inputs and validated poses");
+                result["Game_addition_evidence"]=captured.Evidence;
                 damageSeen=true;
             }
             if(ReferenceEquals(npc.CurrentTarget,player)&&ReferenceEquals(npc.CurrentAggroTarget,player)&&npc.IsInBattle)

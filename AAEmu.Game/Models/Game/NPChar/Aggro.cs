@@ -1,6 +1,7 @@
 ﻿using AAEmu.Game.Models.Game.Units;
 
 namespace AAEmu.Game.Models.Game.NPChar;
+#nullable enable
 
 public readonly record struct AggroComponents(int Damage, int Heal, int Direct)
 {
@@ -10,6 +11,7 @@ public readonly record struct AggroComponents(int Damage, int Heal, int Direct)
 public class Aggro
 {
     private readonly object _lock = new();
+    private GameAggroRowEvidenceLab? _additionEvidence;
 
     public Aggro(Unit owner)
     {
@@ -75,9 +77,19 @@ public class Aggro
     }
 
     public void AddAggro(AggroKind kind, int amount)
+        => AddAggroObserved(kind, amount, null, false);
+
+    internal void AddAggroObserved(AggroKind kind, int amount, GameAggroAdditionLab? addition, bool newRow)
     {
         lock (_lock)
         {
+            if (addition is { } value && (kind is AggroKind.Damage or AggroKind.Heal or AggroKind.Etc) &&
+                value.Kind == kind && value.AppliedAmount == amount &&
+                (newRow || (_additionEvidence is { } old && old.Creation.CaptureId == value.CaptureId &&
+                    old.Latest.Sequence < value.Sequence)))
+                _additionEvidence = new(newRow ? value : _additionEvidence!.Creation, value,
+                    value.InputAmount != 0 ? value : newRow ? null : _additionEvidence!.LastNonzeroInput);
+            else _additionEvidence = null; // Bypass/adopted/reset/copy history cannot be reconstructed.
             if (kind == AggroKind.Damage)
                 _damageAggro += amount;
             else if (kind == AggroKind.Heal)
@@ -103,6 +115,7 @@ public class Aggro
     {
         lock (_lock)
         {
+            _additionEvidence = null;
             if (selectDamage)
                 _damageAggro = applyValue;
             if (selectHeal)
@@ -113,4 +126,9 @@ public class Aggro
     }
 
     public void RemoveAggro(AggroKind kind, int amount) => AddAggro(kind, -amount);
+
+    public (AggroComponents Components, GameAggroRowEvidenceLab? Evidence) GetFacts()
+    {
+        lock (_lock) return (new(_damageAggro, _healAggro, _directAggro), _additionEvidence);
+    }
 }

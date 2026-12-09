@@ -5,8 +5,10 @@ using AAEmu.Game.Models.Game.NPChar;
 
 namespace AAEmu.Game.Models.Game.Units;
 
-public sealed record GameAggroFactsOptions(int OutboxCapacity = 16, int MaxRows = 128);
-public readonly record struct GameAggroFactsRow(Unit Source, uint SourceObjId, int Damage, int Heal, int Direct);
+public sealed record GameAggroFactsOptions(int OutboxCapacity = 16, int MaxRows = 128,
+    bool CaptureAdditionEvidence = false);
+public readonly record struct GameAggroFactsRow(Unit Source, uint SourceObjId, int Damage, int Heal, int Direct,
+    GameAggroRowEvidenceLab? AdditionEvidence = null);
 public sealed record GameAggroFactsSnapshot(Unit Owner, uint OwnerObjId, ulong StreamId,
     ulong WorldRevision, bool Baseline, bool OwnerDead, ReadOnlyCollection<GameAggroFactsRow> Rows);
 public readonly record struct GameAggroFactsSummary(ulong StreamId, ulong WorldRevision, bool OwnerDead,
@@ -16,7 +18,7 @@ public readonly record struct GameAggroFactsSummary(ulong StreamId, ulong WorldR
 /// Pull-only absolute World facts. Unit references identify the original objects; components and IDs
 /// are detached values. This is not a Go life binding, ACK, scheduler or gameplay authority transfer.
 /// </summary>
-public sealed class GameAggroFactsSource : IDisposable
+public sealed partial class GameAggroFactsSource : IDisposable
 {
     private static long _nextStream;
     private readonly Unit _owner;
@@ -36,6 +38,7 @@ public sealed class GameAggroFactsSource : IDisposable
         _ownerId = owner.ObjId;
         _options = options;
         _stream = NextStream();
+        _additionCaptureId = _stream;
         _death = (_, args) => { if (ReferenceEquals(args.Victim, _owner)) ObserveDeath(); };
         owner.AdoptGameAggroRelationships();
         // Observe before optional gameplay subscribers which may throw. No gameplay is invoked here.
@@ -279,8 +282,9 @@ public sealed class GameAggroFactsSource : IDisposable
             if (rows.Count == _options.MaxRows) { Unsync("row-capacity"); return; }
             var source = entry.Value.Owner;
             if (source == null || source.ObjId != entry.Key) { Unsync("source-identity-changed"); return; }
-            var value = entry.Value.GetComponents();
-            rows.Add(new(source, source.ObjId, value.Damage, value.Heal, value.Direct));
+            var (value, evidence) = entry.Value.GetFacts();
+            rows.Add(new(source, source.ObjId, value.Damage, value.Heal, value.Direct,
+                _options.CaptureAdditionEvidence && evidence?.Creation.CaptureId == _additionCaptureId ? evidence : null));
         }
         rows.Sort(static (left, right) => left.SourceObjId.CompareTo(right.SourceObjId));
         ++_revision;

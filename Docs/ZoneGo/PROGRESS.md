@@ -5198,3 +5198,42 @@ Se mantienen59 archivos ajenos intactos y CI deshabilitado. El padre exacto
 sigue en78533663d9ca93dc4aa610c088359312f91f4293. Continúan activos el objetivo
 global, las20tareas, la integración multifuente y la medición de RAM equivalente.
 Un principal, sin auxiliar nuevo; ningún servicio de jugadores operado.
+
+## Unidad138 — inputs de aggro en la mutación original de Game
+
+La escena original3497 conserva ahora la evidencia del golpe canónico en su
+productor real: Damage19, multiplicadores Game100/100 y poses validadas del
+NPC/jugador en ese instante. Sigue completando persecución, Basic y regreso
+sin asignar HP, nivel, daño o pose al NPC. No se activa todavía selección entre
+varios atacantes: faltan los productores nativos de prioridad, factor, referencia
+de grupo y orden/historial. El siguiente paso cierra esos datos antes de ampliar
+el contrato actual; no los reemplaza por un H4 posterior o un default.
+
+La captura opt-in de SceneV6 conserva creación, última adición y última entrada
+Game no cero, bajo el lock de componentes y sin otra tabla ni referencias de
+actores. No añade historial por golpe. Resync conserva la vida de captura;
+reset, copia, adopción de filas y escrituras sin captura invalidan su historia.
+La retirada elimina la evidencia y reutilizar ObjId crea otra relación.
+Los importes y multiplicadores son los de Game, sin atribuirles automáticamente
+semántica nativa. H3, el worker Go y los perfiles previos no se amplían.
+
+El suplemento existente pasa140comprobaciones, incluidas las74de elegibilidad,
+en run-20261209T213727846964Z. Cubre snapshots inmutables, cero frente a
+truncado a cero, multiplicadores, reducción signed, Heal, resync, retirada/reuso,
+reset/copia/adopción y pose inválida sin interrumpir la adición numérica.
+El primer intento llegó a las aserciones finales y falló al serializar un Unit
+en el informe Tool; se corrigió a campos separados y se repitió, sin aceptar
+aquel intento ni cambiar mecánicas para obtener un positivo.
+
+La aceptación real run-20261209T213851326161Z pasa con Program.Main y los
+loaders originales:26pasos de regreso confirmados,2.2581499m, ambas escenas8172
+y cuatro sesiones canónicas SQL/EOF. Al cerrar, Births/Live/Pending0 en ambos
+propietarios, capturas1581/1581 y1610/1610 sin timeout, worker/World exit0;
+se conservan12housings. Se reutiliza el ELF137, verificando sus451fuentes contra
+el commit publicado; no se repiten sus379pruebas sin un cambio Go.
+
+El dossier ai-skill-lists-138 conserva freeze, comandos y aceptación. Siguen
+intactos59archivos ajenos, el padre exacto78533663 y ambos workflows desactivados.
+Un principal, sin auxiliares ni operaciones sobre servicios de jugadores.
+El objetivo global y las20tareas siguen activos; aún no se declara ahorro de
+RAM con mecánicas equivalentes ni paridad completa de AI13/física nativa.

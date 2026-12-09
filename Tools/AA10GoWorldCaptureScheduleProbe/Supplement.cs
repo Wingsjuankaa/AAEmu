@@ -4,7 +4,9 @@ static partial class Probe
 {
     static async Task RunSupplement(string binary, string output, string mode, string sourceSlice)
     {
-        await using var s = new Scene(output); await s.Open(binary, 8);
+        await using var s = new Scene(output);
+        AdditionEvidenceControls(s.Data.First, output);
+        await s.Open(binary, 8);
         var first = await s.Spawn(s.First, 0, 1); await s.Spawn(s.First, 1, 2);
         await s.Spawn(s.Second, 0, 1); await s.Spawn(s.Second, 1, 2);
         if (mode == "eligibility")
