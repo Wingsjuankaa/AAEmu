@@ -821,3 +821,65 @@ Native de 511 unidades antes de aceptar el ahorro objetivo. Reutilizar ese
 baseline y examinar su cohorte/carga efectiva; no extrapolar estas escenas,
 eliminar entidades, forzar GC o introducir otro laboratorio para aparentar
 el ahorro. ZG-008 sigue pendiente y se mantienen las veinte tareas globales.
+
+## Incremento 124 — población equivalente y aritmética de roaming (2026-12-09)
+
+Se verificó el contador del baseline en su commit original
+`59fa0ea75eeadf93057b1e919f553841af3d444c`: las 511 unidades del API son
+`ZoneConnection.Units.Count` en World. No son un censo completo de objetos
+del motor ni un número enviado en el cuerpo del heartbeat. Las capturas de
+memoria inspeccionadas no incluyen el roster completo para cotejar identidades.
+
+Se reutilizó la prueba anterior `scheduled-clock-proof-latest.json`, sin
+relanzar servicios: Go solicitó 559 nacimientos, World creó 511 y rechazó 48;
+se retiraron los 511 sin huérfanos. Esto ya cubría población/horarios, no AI,
+movimiento o colisión. Por tanto, el bloqueo no consiste en recrear un contador.
+El plan inicial original tiene 527 actores, 146 plantillas y 47 modelos:
+
+| Familia de AI | Actores iniciales |
+| --- | ---: |
+| roaming (13) | 231 |
+| hold_position (15) | 157 |
+| big_monster_roaming (20) | 70 |
+| wild_boar_roaming (24) | 44 |
+| big_monster_hold_position (19) | 8 |
+| flytrap (18) | 7 |
+| almighty_npc (27) | 5 |
+| dummy (25) | 5 |
+
+Estas son cuentas del plan inicial, no el roster de las 511 unidades nativas.
+La escena funcional actual admite sólo 8172/AI27 y hasta128 slots; no se amplió
+esa admisión sin contratos. Se extrajeron por lectura dispersa 26 scripts Lua/
+Bin64, 94.910 bytes en total, con MD5 por entrada y estabilidad del paquete.
+Se reutilizó el lector estático Lua51 para comprobar las instrucciones de
+normalización y desplazamiento de `x2ai.alb`; el tag254 se conserva como
+estructura int64 de esos archivos, sin afirmar una implementación completa de
+la VM ni ejecutar scripts o DLL.
+
+Se incorporaron a `entity/roaming_source_lab.go` la normalización original
+(min1/max6 por defecto, clamp del mínimo antes del máximo) y el desplazamiento
+por eje `(draw-0.5)*(max-min)`, restando min si es negativo y sumándolo en otro
+caso. Con min1/max6 resulta -3,5 para draw0, +1 para draw0,5 y +3,5 para draw1.
+No es una muestra circular ni un radio uniforme hasta6. X/Y requerirán llamadas
+separadas. Se preservó el orden de redondeo de las operaciones y el salto
+estricto en el punto medio; el generador aleatorio y sus extremos no se dan por
+reconstruidos. Números desconocidos/no finitos se rechazan.
+
+Fuentes exactas: `game/scripts/ai/logic/x2ai.lua`, SHA-256
+`8397a54fd767a682e55468e2da660c08e62433839b073ab62ef30ebf30d0c61e`,
+y Bin64 `x2ai.alb`, SHA-256
+`2eed7bd4932787afc86712a619a47b2154fc2e37fbf7c90ab9f160f1150fe908`.
+Validación: 335 pruebas Go focales, vet y suite del módulo en el build Docker;
+413 entradas de fuente idénticas entre prueba e imagen. No se repitieron los
+recorridos reales del123: sus411 fuentes no cambiaron y estas dos funciones
+nuevas aún no tienen un consumidor en el runtime. Imagen local
+`aaemu10-zonego:increment124`; no se operaron zonas de jugadores.
+
+**Pendiente concreto:** conectar el roaming original al propietario autoritativo,
+resolviendo sus goals/temporizadores y las consultas de terreno/agua/formación.
+El candidato humano3497 comparte modelo10 y skill2, pero usa `use_range_mod=true`,
+aún rechazado por la percepción actual: cerrar su consumer de fórmula5 antes
+de admitirlo, sin copiar la política8172. Conservar adquisición, combate,
+retorno e identidad del guardia ya aceptado. No se acepta todavía equivalencia
+Native, ahorro funcional de RAM ni el objetivo global. Evidencia privada:
+`artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-124`.

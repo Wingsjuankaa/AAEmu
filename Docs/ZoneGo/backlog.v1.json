@@ -2342,6 +2342,41 @@
       "functional_RAM_saving_accepted": false,
       "full_goal_complete": false,
       "next": "Inspect existing Native511-unit baseline population/load and current Go cohort support to close equivalent-workload gate; reuse accepted scenes and profiles, no invented performance/Native-equivalence claim or new harness"
+    },
+    "population_equivalence_roaming_increment124": {
+      "Native_counter": "World ZoneConnection.Units.Count; not entire Native engine object census nor heartbeat body",
+      "reused_scheduled_original_Go": {
+        "requested": 559,
+        "created": 511,
+        "rejected": 48,
+        "removed": 511,
+        "orphans": 0
+      },
+      "initial_source_actors": 527,
+      "initial_NPC_templates": 146,
+      "initial_models": 47,
+      "initial_AI_family_counts": {
+        "13": 231,
+        "15": 157,
+        "20": 70,
+        "24": 44,
+        "19": 8,
+        "18": 7,
+        "27": 5,
+        "25": 5
+      },
+      "new_source_arithmetic_only": true,
+      "new_runtime_AI_family_admitted": false,
+      "original_Lua_Bin64_source_reads_bytes": 94910,
+      "new_Go_source_files": 2,
+      "Go_focal_tests": 335,
+      "Go_tested_image_inputs": 413,
+      "image_tag": "aaemu10-zonego:increment124",
+      "next": "Close roaming goal-pipe/terrain and formula5 use_range_mod=true for source candidate3497 before admitting AI13 in same authoritative scene; retain8172 regression, no new harness",
+      "Native_equivalence_accepted": false,
+      "ZG008_cost_gate_passed": false,
+      "functional_RAM_saving_accepted": false,
+      "full_goal_complete": false
     }
   }
 }
