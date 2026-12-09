@@ -69,22 +69,19 @@ func (o *Owner) requestScenePairAction(t Ticket, npc, target entity.GoActorRef, 
 	if len(o.sceneSlots) == 0 || npc.Kind != wire.GoActorNPC || target.Kind != wire.GoActorCharacter || target.ID == npc.ID {
 		return wire.Frame{}, ErrOwner
 	}
-	a, rev, npcDigest, err := o.sceneBaseline(npc)
+	pair, err := o.CaptureScenePairLab(t, npc, target)
 	if err != nil {
 		return wire.Frame{}, err
 	}
-	b, targetRev, targetDigest, err := o.sceneBaseline(target)
-	if err != nil {
-		return wire.Frame{}, err
-	}
+	witness := pair.Witness()
 	if kind == wire.SceneActionUseBasicSkill {
 		current, ok := o.SceneTarget(npc)
 		if !ok || current != target {
 			return wire.Frame{}, fmt.Errorf("%w: exact acknowledged scene target required", ErrOwner)
 		}
 	}
-	r := wire.ZoneActionRequest{Ticket: t.actionTicket(), Sequence: o.actionSequence + 1, Kind: kind, Life: actorWireLife(a), BaselineRevision: rev,
-		BaselineDigest: wire.ScenePairBaselineDigest(npcDigest, targetDigest), Target: wire.SceneActionTarget{Token: b.Context.Token, ID: target.ID, Kind: target.Kind, ObservationRevision: targetRev, SkillID: skill}}
+	r := wire.ZoneActionRequest{Ticket: t.actionTicket(), Sequence: o.actionSequence + 1, Kind: kind, Life: witness.Caster, BaselineRevision: witness.CasterRevision,
+		BaselineDigest: witness.PairBaselineDigest, Target: wire.SceneActionTarget{Token: witness.Target.Token, ID: target.ID, Kind: target.Kind, ObservationRevision: witness.TargetRevision, SkillID: skill}}
 	return o.freezeAction(r, target, now)
 }
 

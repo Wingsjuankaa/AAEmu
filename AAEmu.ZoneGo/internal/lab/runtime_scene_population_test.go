@@ -31,6 +31,10 @@ type populationFixture struct {
 }
 
 func newPopulationFixture(t testing.TB, enabled bool) *populationFixture {
+	return newPopulationFixtureProfile(t, enabled, wire.GoActorProfileWorldActionsV5, wire.GoActorWorldActionsFeaturesV5)
+}
+
+func newPopulationFixtureProfile(t testing.TB, enabled bool, profile wire.GoActorProfile, features uint32) *populationFixture {
 	t.Helper()
 	c := actionsTestConfig()
 	z := c.Zones[0]
@@ -43,8 +47,8 @@ func newPopulationFixture(t testing.TB, enabled bool) *populationFixture {
 		t.Fatal(err)
 	}
 	ticket := RuntimeTicket{RuntimeMapping: z.RuntimeMapping, NormalSessionID: 19, Generation: 10, ControlSerial: 31, ActorEpoch: 77}.ownerTicket()
-	hello := wire.GoActorHello{Kind: 1, Profile: wire.GoActorProfileWorldActionsV5, ZoneID: z.ZoneID,
-		InstanceID: z.ActorInstanceID, Features: wire.GoActorWorldActionsFeaturesV5}
+	hello := wire.GoActorHello{Kind: 1, Profile: profile, ZoneID: z.ZoneID,
+		InstanceID: z.ActorInstanceID, Features: features}
 	ack := hello
 	ack.Kind, ack.Epoch = 2, ticket.ActorEpoch
 	o, err := runtimeowner.New(runtimeowner.Options{Ticket: ticket, Request: hello, Ack: ack, Content: content,

@@ -270,3 +270,50 @@ implementa `AISkillRaycastLab` ni activa AI/Use/damage. App/H5 no se reejecutaro
 y no se operaron Zones de jugadores. Evidencia privada:
 `ai-skill-lists-110/go-proof/proof-latest.json`,
 `go-staticpart-tests.v1.json` y `source-contract.v1.json`.
+
+## Incremento111: candidato asociado al par vigente de vidas/H4
+
+`runtimeowner.CaptureScenePairLab` resuelve los GoActorRef completos NPC/Player
+y sus últimas observaciones H4 aceptadas. Congela sólo ticket, referencias y
+un testigo por valor: Available, ambos WorldThreatLife completos, revisiones
+y digest ordenado del par. No conserva punteros a actores ni otro almacén.
+`BindScenePairWitnessLab` contrasta los campos que ya entrega la capacidad
+in-process World99 antes de fijar las referencias locales; no reconstruye
+session/generation por ObjID. `CurrentScenePairLab` vuelve a resolver TODO
+al usar el vínculo y rechaza revisión nueva aunque pose/HP sean iguales.
+
+La ruta existente SetTarget/UseBasicSkill reutiliza esta captura del par para
+construir su mismo baseline/solicitud. Mantiene formato/digest de protocolo
+y autorización World/Game. Clear de counterpart retirado conserva su ruta
+especial previa. Leer el par no consume secuencia de acciones ni asigna target.
+La observación es la última aceptada por Go: no equivale a confirmación World
+ni demuestra que World no haya cambiado después de capturarla.
+
+`runtimeSceneStaticPart.pairCandidate` verifica el vínculo antes y después
+del candidato110, y devuelve por valor ambos refs/observaciones/testigo junto
+al candidato. Registra los dos refs Go exactos que excluir en un proveedor
+completo; el almacén estático no contiene cuerpos de actores. No afirma por
+ello excluir punteros físicos nativos ni cubrir las otras unidades del World.
+Fallos de parte, par o vigencia no publican candidato ni snapshot parcial.
+
+Pasan309 tests habituales+vet/397 inputs, con cuatro tests nuevos del owner
+y uno de enlace en lab, sin saltos. Comprueban testigos/roles/hash/ticket,
+revisión con valores iguales, retirada/reutilización de ObjID, otra sesión
+local con ticket World igual, cierre, datos detached y lectura sin asignaciones
+en el caso medido. La prueba de enlace usa el mismo owner semántico canónico
+y geometría original110: un rayo posicional RAW controlado da candidato con
+provenance del par; al avanzar H4 o retirar Player, se rechaza. Ese rayo no
+se presenta como GetAimSphere nativo. Se reutilizan los fixtures/helpers, sin
+otro transporte, harness, servicio o Zones de jugadores.
+
+La geometría56 de110 se reutiliza por hashes fuente idénticos; no se atribuye
+esa ejecución al ELF nuevo. App/H5 no se reejecutan ni se repiten campañas fuzz.
+Evidencia privada: `ai-skill-lists-111/source-contract.v1.json`,
+`go-proof/proof-latest.json` y `validation-author.v1.json`.
+
+Falta llevar los hechos Aim actuales del capability World99 al consumidor
+de esta consulta y contrastarlos con ESTE mismo baseline; el vínculo de
+identidad no valida coordenadas arbitrarias como un rayo de Aim. Siguen
+separados modificadores/rango/ángulo, clipping/filtros/selección World restantes
+y cobertura/exclusiones físicas. No se implementa por ello AISkillRaycastLab,
+ni se concede hit/clear World, AI/Use/damage o ahorro funcional de una Zone.

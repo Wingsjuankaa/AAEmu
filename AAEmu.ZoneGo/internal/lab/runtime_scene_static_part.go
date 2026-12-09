@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/geometry"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/runtimeowner"
 )
@@ -82,4 +83,37 @@ func (p *runtimeSceneStaticPart) candidate(ticket runtimeowner.Ticket, q geometr
 		return geometry.FreshStaticMeshPartCandidateLab{}, false, fmt.Errorf("stale or absent scene part owner")
 	}
 	return p.lease.Candidate(p.scope, q)
+}
+
+type runtimeScenePairStaticCandidate struct {
+	Pair      runtimeowner.ScenePairSnapshotLab
+	Candidate geometry.FreshStaticMeshPartCandidateLab
+	//Exact Go lives to exclude when a complete physics provider is installed.
+	//This static-only candidate store contains no actor bodies. These values
+	//do NOT prove native entity-pointer exclusion or complete World coverage.
+	ExcludedActors [2]entity.GoActorRef
+}
+
+// pairCandidate fences both actor lives/H4 baselines before AND after the
+// current part query. The caller still owns qualification of the raw ray (for
+// example its native Aim-sphere origin/delta); merely binding identity cannot
+// make arbitrary supplied ray coordinates an actual Actor Aim query. No AI ray
+// outcome, action, target change or damage authority is created by this method.
+func (p *runtimeSceneStaticPart) pairCandidate(owner *runtimeowner.Owner, ticket runtimeowner.Ticket, pair runtimeowner.ScenePairBindingLab, q geometry.FreshStaticMeshPartQueryLab) (runtimeScenePairStaticCandidate, bool, error) {
+	before, err := owner.CurrentScenePairLab(ticket, pair)
+	if err != nil {
+		return runtimeScenePairStaticCandidate{}, false, err
+	}
+	candidate, found, err := p.candidate(ticket, q)
+	if err != nil {
+		return runtimeScenePairStaticCandidate{}, false, err
+	}
+	after, err := owner.CurrentScenePairLab(ticket, pair)
+	if err != nil || before != after {
+		if err == nil {
+			err = fmt.Errorf("Scene pair changed during static candidate query")
+		}
+		return runtimeScenePairStaticCandidate{}, false, err
+	}
+	return runtimeScenePairStaticCandidate{Pair: after, Candidate: candidate, ExcludedActors: [2]entity.GoActorRef{after.Caster, after.Target}}, found, nil
 }

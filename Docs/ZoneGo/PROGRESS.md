@@ -4083,3 +4083,26 @@ el bloqueo del NPC. No repetir jerarquía/pose/scalar/BV o crear otras variantes
 La instalación Go probada no es todavía bloqueo World demostrado. Siguen
 abiertos AI, Leap, ahorro funcional y el objetivo completo con20 tareas.
 Un principal, sin auxiliares; no se operan Zones de jugadores.
+
+## Incremento111: vidas y revisiones del par cercadas antes de consultar (2026-12-09)
+
+El candidato estático ya puede asociarse al par exacto NPC/Player del owner
+actual. Comprueba ambas vidas y hashes BEGIN, refs locales completos, dos
+revisiones H4 y digest ordenado antes y después de la consulta. Una revisión
+nueva invalida el vínculo aunque no cambie posición/HP; tampoco se reasigna
+una vida retirada al reutilizar el mismo ObjID. La captura se comparte con
+las propuestas SetTarget/Use existentes, conservando protocolo y autoridad.
+
+Pasan309 habituales+vet/397 inputs con cinco tests nuevos, sin saltos. El
+owner semántico canónico y el obstáculo original demuestran candidato con
+provenance del par y rechazo tras avanzar H4 o retirar Player. Son actores
+y rayo RAW controlados: no se afirma GetAimSphere nativo, captura World real
+ni exclusión de entidades físicas. Se reutilizan helpers/runner y geometría
+110 sin cambios por hashes; no se repiten56 pruebas geométricas, App/H5 o fuzz.
+
+Siguiente: consumir los hechos Aim actuales del capability World ya existente
+con ese mismo baseline del par y cerrar los filtros World necesarios para
+el testigo de bloqueo. No validar un rayo arbitrario sólo porque tenga refs
+correctos. No repetir fuente/pose/scalar/BV/lease ni abrir otro harness/censo.
+El bloqueo del NPC, hit/clear World, AI, Leap y ahorro funcional siguen
+pendientes; objetivo completo y20 tareas activos, un principal sin auxiliares.
