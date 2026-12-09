@@ -5237,3 +5237,36 @@ intactos59archivos ajenos, el padre exacto78533663 y ambos workflows desactivado
 Un principal, sin auxiliares ni operaciones sobre servicios de jugadores.
 El objetivo global y las20tareas siguen activos; aún no se declara ahorro de
 RAM con mecánicas equivalentes ni paridad completa de AI13/física nativa.
+
+## Unidad139 — productores de los operandos de selección
+
+Se cierra la procedencia de `row+18`: cero al crear, lectura raw32 del reloj
+al provocar y cero al cancelar, con dirty de tabla. El inicio/final de buff
+confirma los flags y un gate TauntBuffFinder==1 antes de cancelar; no sustituir
+ese historial por «tiene sólo Damage», por un bool o por máximo daño+1. La
+comparación unsigned del núcleo137 sigue siendo la requerida.
+
+También queda cerrada la base0 de los atributos nativos62/90 y su clamp
+predeterminado -2e9..2e9, frente a los getters Game que empiezan en100. El
+original guarda el factor entrante para puntuar; Game ya lo usa al acumular.
+Aplicarlo de nuevo duplicaría el efecto. Se conservarán componentes y operandos
+calificados como representaciones distintas. La fórmula usa conversión signed32
+a f32, ADDSS100 y DIVSS100 separados, no una conversión del total ya escalado.
+No se declara una traducción general de bonuses/cachés por restar100.
+
+Se verifican la inicialización del ID de grupo y el fallback a raíz cuando no
+se resuelve grupo, conservando la media de grupo como camino distinto. Esto
+no habilita cambios de grupo no reconstruidos. El [contrato de selección](aggro-selection-rne-lab.v1.md)
+recoge los consumidores y límites; dossier privado ai-skill-lists-139,
+selection-producers-contract.v1.json.15funciones/1693instrucciones/6530bytes
+nuevos se anclan al PE original, reutilizando los exports y verificadores
+existentes, sin ejecutar DLL, crear índices ni copiar clientes/runtimes.
+
+El siguiente cambio de código debe trasladar los operandos calificados al
+recorrido3497 con dos jugadores canónicos, mantener el historial de cabeza en
+Go y permitir retarget/retirada de una fuente sin borrar el crédito de la otra.
+No se activa multifuente con defaults. Sigue vigente la aceptación integrada138;
+no hay cambios de código ejecutable y se reutilizan sus pruebas, sin otra build
+o harness. Se conservan59archivos ajenos, los workflows desactivados y un solo
+principal. El objetivo completo, sus20tareas y la medición equivalente de RAM
+permanecen activos; no se operaron servicios de jugadores.

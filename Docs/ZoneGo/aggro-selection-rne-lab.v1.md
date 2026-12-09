@@ -91,3 +91,61 @@ Esta captura no amplía H3 ni activa selección multifuente. Sigue pendiente
 calificar el mapeo de factor/stat, la referencia de grupo, la prioridad y el
 orden/actualizaciones del vector. No calcular el ratio nativo a partir de la
 última pose disponible ni tratar este contador como un desempate.
+
+## Productores nativos calificados — unidad139
+
+El word `row+18` es una lectura de reloj de provocación. El constructor3931f040
+lo inicia en cero. `TauntedBy`39320fe0 encuentra o crea la fila, lee el proveedor
+`(*(3d8b0ee0)+28).vtable+20` con EDX0, copia EAX a ese word y marca sucio
+`table+74`. Su tercer argumento activa además CopyTopAggro3931fe00: no convierte
+la prioridad en «máximo daño +1». `CancelTauntedBy`3931f710 puede crear la fila
+ausente, escribe cero y marca sucio. La comparación unsigned32 de137 ya admite
+estos words; no reinterpretarlos como bool ni como comparación temporal que
+corrige wrap. La unidad139 no añade una función espejo para asignar enteros.
+
+El consumidor de inicio de buff3944feb0 usa `descriptor+46e` bit0x10 para
+provocar y bit0x20 para solicitar CopyTopAggro. El final394501e0 busca buffs
+mediante TauntBuffFinder y sólo llama CancelTauntedBy cuando la búsqueda da1.
+Conservar ese gate de solapamiento. Un snapshot de buffs actuales, o el hecho
+de que Damage sea la única componente positiva, no demuestra todo ese historial.
+La adaptación de esos eventos a Go sigue pendiente; no heredar sin más los
+comentarios/decisiones de `TauntRules` del backend anterior.
+
+Los getters nativos de atributos62/90 pasan por39258cc0 →39bf6c20. La selección
+del propietario NPC usa39d46070 y la del jugador39d44a60; ambas remiten esos
+IDs al caso default0 de39bf7150. Es la base nativa, anterior a modificadores,
+cachés y límites, no el porcentaje absoluto de Game. El cargador39b2ea30
+inicia los límites de atributos válidos en -2000000000..2000000000 y luego
+aplica unit_attribute_limits. La SQLite autoritativa confirma incoming_aggro_mul62
+y aggro_mul90 sin filas de límites específicas. El clamp39b2e220 se aplica
+antes del retorno del getter; el consumidor toma EAX como signed32.
+
+3931cf00 y39321340 limpian R8D antes de leer62/90. Siguen MOVD/CVTDQ2PS,
+ADDSS100 y DIVSS100 separados: convertir el signed32 a f32, sumar100 con
+redondeo f32 y dividir por100 con otro redondeo. El primero suministra el
+factor guardado de la fila; el segundo escala cada componente de entrada del
+origen. Constructor y UpdateAggro conservan el factor; no lo recalculan como
+un porcentaje nuevo al comparar la cabeza.
+
+39bf3380 combina acumuladores desofuscados de base/flat y porcentajes, realiza
+el escalado double/truncado y aplica el clamp. No se han cerrado aquí todos
+los productores de esos acumuladores; este consumer no autoriza convertir
+cualquier lista de bonuses de Game a un operando nativo restando100.
+Game empieza sus getters en100 y aplica IncomingAggroMul al acumular; el
+original conserva ese factor para el score. Aplicarlo otra vez a componentes
+Game ya escalados duplicaría el efecto. El transporte debe preservar componentes
+y operandos calificados sin mezclar ambas representaciones ni adivinar identidad.
+
+3931ef20 inicia el ID de grupo de la tabla con3a606298. El PE lo sitúa en la
+parte de .data que el cargador rellena con ceros; la consulta acotada sólo tiene
+referencias READ, sin escritura o dirección escapada observada. Esto prueba la
+inicialización, no todas las mutaciones posteriores de grupo.3931d650/3931d6f0
+usan la media virtual+38 cuando el grupo se resuelve; el sentinel o lookup
+fallido usa la raíz del propietario. No habilitar grupos dinámicos como si esa
+media fuera siempre la pose NPC.
+
+La fuente está en ai-skill-lists-139/selection-producers-contract.v1.json:
+15funciones/1693instrucciones/6530bytes nuevos verificados contra el PE, más
+los exports137 y de creación reutilizados. No se ejecutó la DLL ni se copió un
+índice/cliente. Este cierre cambia los requisitos de integración, sin activar
+otro selector, alterar H3 o repetir la prueba138 con código idéntico.
