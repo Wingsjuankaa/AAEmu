@@ -104,6 +104,7 @@ public sealed partial class GoPrivateActorFrontend
         }
         private void WithdrawObservation(GoWorldDirectLifeHandle life, List<Action> actions)
         {
+            WithdrawMobility(life, actions);
             if (!GoActorProfiles.WorldState(_ticket.Profile)) return;
             if (_observationBooks.TryGetValue(life, out var book)) book.State = GoWorldThreatSyncState.Unsynced;
             if (_lastObservationAck is { } last && FactsHandle(last.Life) == life) _lastObservationAck = null;

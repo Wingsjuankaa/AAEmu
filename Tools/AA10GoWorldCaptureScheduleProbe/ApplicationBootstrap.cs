@@ -165,7 +165,11 @@ static partial class ApplicationBootstrap
             // original data load already consumed116s in the combat run; using
             // its180s startup token also cut off a progressing original return.
             // Keep the75s per-phase journey guards and the unchanged host joins.
-            var consumerSeconds = deathRespawn ? 600 : skillFamilies ? 300 : repeatGuard ? 180 : 90;
+            // The same reactive3497 control now walks its canonical Player out
+            // along a qualified destination before EOF, requiring a translated
+            // NPC return. This is only its isolated test deadline, not AI time.
+            var longReturn3497 = roaming3497 && Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REACTIVE_ROAMING3497") == "1";
+            var consumerSeconds = deathRespawn ? 600 : skillFamilies ? 300 : repeatGuard ? 180 : longReturn3497 ? 150 : 90;
             using var consumer = new CancellationTokenSource(TimeSpan.FromSeconds(consumerSeconds));
             facts["canonical_consumer_timeout_seconds_after_ApplicationStarted"] = consumerSeconds;
             facts["startup_seconds"] = watch.Elapsed.TotalSeconds;

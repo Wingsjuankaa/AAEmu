@@ -5102,3 +5102,65 @@ calificada para que el NPC deba trasladarse después de ClearTarget. No sustitui
 el caso por un cambio manual de pose ni abrir otro harness. Continúan abiertos
 la migración completa, la equivalencia funcional de RAM y los demás dominios.
 Un principal; ningún auxiliar nuevo.
+
+
+## Incremento 136 — regreso largo y capturas coherentes para las decisiones
+
+La prueba extendida identificó un rechazo real: Move pedía revisión841 cuando
+World ya confirmaba842. Se conserva la validación exacta. World confirma ahora
+el H4 del lote acotado completo antes de publicar movilidad, incluido el jugador;
+publicarlo después de la decisión provocaba también rechazos de SetTarget.
+Go da al NPC de esa vida una oportunidad de decisión antes de devolver el eco
+privado144. Si necesita Aim/Level, mantiene una única captura pendiente hasta
+consumir esas respuestas bajo el mismo H4. La acción se escribe antes del eco,
+sin esperar su resultado: así reserva su posición antes de la próxima captura,
+sin bloquear la cola que debe ejecutarla. No hay otro almacén de actores,
+timer por NPC ni cambio de reglas nativas. Se preservan revisión, digest, vida,
+CC/controlador, CanTurn, postura, velocidad y cadencia World. Ambos extremos
+privados deben actualizarse juntos; el protocolo Game externo no cambia.
+
+Las tentativas fallidas se conservaron. El primer lector de ACK ocultó H3/H4
+porque comparten longitud144; se corrigió el dispatch por opcode. Liberar el eco
+antes de consumir Aim invalidaba la lectura; publicarlo antes del H4 del jugador
+invalidaba adquisiciones. La tormenta de rechazos agotó el registro Tool; tras
+corregir la publicación, se mantiene su límite original32MiB/32768 eventos.
+No se amplió el ring de producción. No se atribuye una causa no observada a
+cada tentativa anterior sin desplazamiento.
+
+Se separan dos controles del mismo harness: el predeterminado ejercita backoff,
+strafe y regreso corto; --reactive-roaming3497-return-only ejercita el regreso
+largo. En este último el jugador camina mediante CS hacia un destino calificado
+y deja de avanzar cuando el NPC supera4m del ancla observada. Exige al menos3
+ACK con traslado y más de0,5m después de ClearTarget, además de Stop/H4/EOF.
+El control actual usa CSChangeTarget0 para detener el autoataque del jugador
+tras el golpe inicial. No cambia HP, nivel, velocidad, daño, agresividad,
+poses NPC ni duración nativa0,5s del backoff; conserva Damage canónico sin
+Heal/Direct y autoridad World/Game.
+
+Aceptación del regreso: run-20261209T203709935878Z,26 traslados,2,254915m
+recorridos después del clear; separación observada inicial4,2510834m y final
+1,9979699m. Aceptación del backoff: run-20261209T204535077538Z, componente
+hacia atrás -0,7979893m y orientación hacia el jugador dot0,9989324, con
+CanTurn/movimiento permitidos y sin CC/controlador en las muestras World.
+Ambas aplicaciones originales pasan también las dos escenas8172 y las cuatro
+sesiones canónicas con SQL/EOF: propietarios Births/Live/Pending0 y worker exit0.
+Capturas1610/1610+1640/1640 y1437/1437+1469/1469, sin timeouts;9855 y8726
+observaciones completas, bajo32MiB. Cada ejecución conserva las12 viviendas.
+
+Go375, vet y módulo pasan con ELF
+fee1ef68a484a2718e94016706f3cc314e33f5c7115f08c87bae8a22ad85d66c.
+La regresión de elegibilidad91 pasó en run-20261209T203709345010Z.
+Imagen local aaemu10-zonego:increment136, scratch65532:65532:
+sha256:8afbd12cd5bf15c0170d4395a86c785d07947a0d2951e37b12f261520bf74d82.
+Sus448 fuentes coinciden con las probadas; código/datos ELF cargables coinciden
+con el ejecutable probado (la imagen elimina símbolos). El transporte aislado
+pasa; no representa por sí solo una Zone funcional.
+
+Dossier: detection-consumer-frontier/ai-skill-lists-136/checkpoint.v1.json.
+Se preservan los59 archivos ajenos; no se operaron servicios de jugadores ni
+se copiaron clientes, índices o runtimes completos. El objetivo global y sus20
+tareas siguen activos: esta aceptación no prueba AI13 completa, física/pose
+nativa general, ranking multifuente ni ahorro funcional equivalente de RAM.
+Siguiente frontera acotada: establecer el contrato original de selección con
+más de una fuente para este mismo NPC, antes de extender el caso a dos
+jugadores. Un principal; ningún auxiliar nuevo.

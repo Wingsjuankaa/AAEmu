@@ -85,9 +85,13 @@ public sealed partial class GoZoneBackendOwner
     private bool SceneMoveAllowed(Birth birth, Npc npc, GoZoneActionRequest request, out bool translation, out long now)
     {
         translation = false; now = Stopwatch.GetTimestamp();
-        if (!TryCaptureSceneMobility(npc, request.Life, request.BaselineRevision, request.BaselineDigest, out var fresh) ||
-            (fresh.Flags & GoNpcMobilityFlags.MovementAllowed) == 0 || request.Move.Stance != fresh.Stance || request.Move.Alertness != fresh.Alertness ||
-            ((request.Move.Flags & 8) != 0) != ((fresh.Flags & GoNpcMobilityFlags.InBattle) != 0)) return false;
+        if (!TryCaptureSceneMobility(npc, request.Life, request.BaselineRevision, request.BaselineDigest, out var fresh))
+        { RecordSceneMoveDecision(request,"missing-mobility"); return false; }
+        if ((fresh.Flags & GoNpcMobilityFlags.MovementAllowed) == 0) { RecordSceneMoveDecision(request,"movement-ineligible"); return false; }
+        if (request.Move.Stance != fresh.Stance) { RecordSceneMoveDecision(request,"stance"); return false; }
+        if (request.Move.Alertness != fresh.Alertness) { RecordSceneMoveDecision(request,"alertness"); return false; }
+        if (((request.Move.Flags & 8) != 0) != ((fresh.Flags & GoNpcMobilityFlags.InBattle) != 0))
+        { RecordSceneMoveDecision(request,"battle-state"); return false; }
         var p = npc.Transform.World.Position;
         var m = request.Move;
         if ((fresh.Flags & GoNpcMobilityFlags.TurnFactsKnown) != 0 && (fresh.Flags & GoNpcMobilityFlags.CanTurn) == 0)
@@ -96,24 +100,30 @@ public sealed partial class GoZoneBackendOwner
             // A current no-turn fact permits preserving the exact current yaw,
             // never applying a stale body-facing proposal based on an old grant.
             var currentRotation = npc.Transform.World.ToRollPitchYawSBytesMovement();
-            if (m.RotationX != currentRotation.Item1 || m.RotationY != currentRotation.Item2 || m.RotationZ != currentRotation.Item3) return false;
+            if (m.RotationX != currentRotation.Item1 || m.RotationY != currentRotation.Item2 || m.RotationZ != currentRotation.Item3)
+            { RecordSceneMoveDecision(request,"turn-ineligible"); return false; }
         }
         try { GoZoneActionProtocolWire.ValidateMove(m with { Flags = 4, X = p.X, Y = p.Y, Z = p.Z, WireBody = default }); }
-        catch (GoActorProtocolException) { return false; } // Never quantize an unrepresentable current pose into another location.
+        catch (GoActorProtocolException) { RecordSceneMoveDecision(request,"unrepresentable-pose"); return false; }
         if ((m.Flags & 7) == 4)
         {
-            if (m.VelX != 0 || m.VelY != 0 || m.VelZ != 0 || m.DeltaX != 0 || m.DeltaY != 0 || m.DeltaZ != 0) return false;
+            if (m.VelX != 0 || m.VelY != 0 || m.VelZ != 0 || m.DeltaX != 0 || m.DeltaY != 0 || m.DeltaZ != 0)
+            { RecordSceneMoveDecision(request,"stop-motion"); return false; }
             var writer = new PacketStream(); writer.WritePosition(p.X, p.Y, p.Z);
             var reader = new PacketStream(writer.GetBytes()) { StrictReads = true }; var q = reader.ReadPosition();
-            return BitConverter.SingleToUInt32Bits(m.X) == BitConverter.SingleToUInt32Bits(q.Item1) &&
+            var same = BitConverter.SingleToUInt32Bits(m.X) == BitConverter.SingleToUInt32Bits(q.Item1) &&
                 BitConverter.SingleToUInt32Bits(m.Y) == BitConverter.SingleToUInt32Bits(q.Item2) &&
                 BitConverter.SingleToUInt32Bits(m.Z) == BitConverter.SingleToUInt32Bits(q.Item3);
+            if (!same) RecordSceneMoveDecision(request,"stop-pose");
+            return same;
         }
         var dx = (double)m.X - p.X; var dy = (double)m.Y - p.Y; var dz = (double)m.Z - p.Z;
         var squared = dx * dx + dy * dy + dz * dz;
         var limit = (double)BitConverter.UInt32BitsToSingle(fresh.EffectiveSpeedBits) * .05d;
-        if (squared > limit * limit) return false;
+        if (squared > limit * limit) { RecordSceneMoveDecision(request,"travel-budget"); return false; }
         translation = squared > 0;
-        return !translation || !birth.HasSceneTranslation || (double)(now - birth.LastSceneTranslation) / Stopwatch.Frequency >= .05d;
+        var due = !translation || !birth.HasSceneTranslation || (double)(now - birth.LastSceneTranslation) / Stopwatch.Frequency >= .05d;
+        if (!due) RecordSceneMoveDecision(request,"translation-cadence");
+        return due;
     }
 }

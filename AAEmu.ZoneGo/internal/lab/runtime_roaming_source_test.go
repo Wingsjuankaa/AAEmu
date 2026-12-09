@@ -113,9 +113,59 @@ func TestRuntimeOriginalGroundRoaming3497SourceLab(t *testing.T) {
 		}
 		reports = append(reports, map[string]any{"Draws": draws, "Reference": candidate.Reference, "Evidence": evidence, "QualifiedSegments": qualified})
 	}
+	// Explicit canonical Player stimulus for the SAME scene's long-return
+	// regression. This is not a roaming RNG draw or an NPC pose assignment.
+	pullRequest := request
+	pullRequest.WorldGoal = geometry.Vec2{X: idle[0] + 10, Y: idle[1]}
+	pull, err := planner.Plan(pullRequest)
+	if err != nil {
+		t.Fatalf("long-return Player destination lacks source route: %v", err)
+	}
+	var pullPoints [][3]float32
+	for i := 0; i < pull.PointCount(); i++ {
+		point, e := pull.Point(i)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if i > 0 {
+			previous := pullPoints[i-1]
+			a, b := geometry.Vec2{X: previous[0], Y: previous[1]}, geometry.Vec2{X: point[0], Y: point[1]}
+			if scene.SeparateSegmentForQueryLab(scene.Identity(), a, b, pull.Agent().Radius, geometry.StaticMotionEntityMaskLab) != geometry.StaticEnclosuresSeparatedLab ||
+				scene.SeparateSegmentForQueryLab(scene.Identity(), b, a, pull.Agent().Radius, geometry.StaticMotionEntityMaskLab) != geometry.StaticEnclosuresSeparatedLab {
+				t.Fatal("long-return Player destination route lacks bidirectional physical separation")
+			}
+		}
+		pullPoints = append(pullPoints, point)
+	}
+	// Recorded original-App136 EOF positions. Only proposal/geometry math is
+	// exercised here; no simulated pose is claimed to be a World observation.
+	returnRequest := request
+	returnRequest.Stance = 0
+	returnRequest.WorldStart = [3]float32{15156.908, 14863.381, 151.8208}
+	returnRequest.WorldGoal = geometry.Vec2{X: 15153.0625, Y: 14863.756}
+	returnRoute, err := planner.Plan(returnRequest)
+	if err != nil {
+		t.Fatalf("recorded original136 return source route: %v", err)
+	}
+	returnPoint, returnNext, returnSteps := returnRequest.WorldStart, 1, 0
+	returnGoal := [3]float32{15153.0625, 14863.756, 151.5267}
+	for sceneDistance(returnPoint, returnGoal) > 2 && returnSteps < 128 {
+		step, e := returnRoute.StepFromWorldLab(returnPoint, returnNext, float32(float32(1.8)*float32(.05)))
+		if e != nil || step.Arrived {
+			t.Fatalf("recorded return stopped outside bound at%v next%d: arrived%v err%v", returnPoint, returnNext, step.Arrived, e)
+		}
+		returnPoint, returnNext = step.WorldPosition, step.NextPoint
+		returnSteps++
+	}
+	if returnSteps == 0 || sceneDistance(returnPoint, returnGoal) > 2 {
+		t.Fatal("recorded source return geometry did not reach Stop distance", returnPoint)
+	}
 	witness := map[string]any{"schema": "source3497-original-roaming-ground-routes-v1", "SpawnerID": 27103, "SpawnerType": 3394, "TemplateID": 3497,
 		"Idle": idle, "ZoneOrigin": [2]int{14336, 13312}, "PathBlock": [2]int{59, 58}, "TerrainCell": [2]int{14, 14},
-		"StaticSceneSHA": sha, "PartSelectionProfile": geometry.StaticMotionAuxiliaryProfileLab, "Reports": reports, "ObservedActorsOrWorldEncounter": false, "NativeRNGReplay": false, "GameplayReady": false}
+		"StaticSceneSHA": sha, "PartSelectionProfile": geometry.StaticMotionAuxiliaryProfileLab, "Reports": reports,
+		"PlayerReturnPull":               map[string]any{"Purpose": "canonical CS Player input only, no NPC relocation or original roaming draw", "Points": pullPoints, "Evidence": pull.Evidence(), "BidirectionalStaticSeparation": true},
+		"Recorded136ReturnProposalMath":  map[string]any{"Evidence": returnRoute.Evidence(), "Steps": returnSteps, "StopPoint": returnPoint, "WorldExecutionClaimed": false},
+		"ObservedActorsOrWorldEncounter": false, "NativeRNGReplay": false, "GameplayReady": false}
 	if path := os.Getenv("ZONEGO_ROAMING_RESULT"); path != "" {
 		data, e := json.Marshal(witness)
 		if e != nil {

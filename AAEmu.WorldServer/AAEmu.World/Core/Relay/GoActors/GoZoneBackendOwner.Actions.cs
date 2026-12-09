@@ -6,8 +6,19 @@ using AAEmu.World.Core.Relay;
 
 namespace AAEmu.World.Core.Relay.GoActors;
 
+// One bounded operator value per owner; never a movement grant or Unit graph.
+public readonly record struct GoSceneMoveDecisionReport(ulong Sequence, GoWorldThreatLife Life,
+    ulong RequestedRevision, ulong CurrentRevision, string Reason);
+
 public sealed partial class GoZoneBackendOwner
 {
+    private GoSceneMoveDecisionReport _lastSceneMoveDecision;
+    public GoSceneMoveDecisionReport LastSceneMoveDecision { get { lock (_gate) return _lastSceneMoveDecision; } }
+    private void RecordSceneMoveDecision(GoZoneActionRequest request, string reason, ulong currentRevision = 0)
+    {
+        if (Ticket.ActorAssignment.Profile != GoActorProfile.SceneV6) return;
+        lock (_gate) _lastSceneMoveDecision = new(request.Sequence, request.Life, request.BaselineRevision, currentRevision, reason);
+    }
     private IDisposable? _actionSubscription;
     private TaskCompletionSource<GoZoneActionAck>? _actionCompletion;
     private ulong _lastActionSequence;
@@ -195,26 +206,31 @@ public sealed partial class GoZoneBackendOwner
                 { result = ExecuteSceneTargetAction(birth, npc, request, hash); return; }
                 var currentPose = CaptureActionPose(npc);
                 result = ActionAck(request, hash, GoZoneActionStatus.RejectedBeforeCommit, currentPose.Position, currentPose.X, currentPose.Y, currentPose.Z);
-                if (!MovementRelay.SupportsExactWorldUnitMove(npc) || request.BaselineRevision == 0 ||
-                    !_directory.TryGetActorObservationSync(birth.Life, out var sync) || sync.State != GoWorldThreatSyncState.Confirmed || sync.WorldStateRevision != request.BaselineRevision) return;
+                if (!MovementRelay.SupportsExactWorldUnitMove(npc)) { RecordSceneMoveDecision(request,"unsupported-relay"); return; }
+                if (request.BaselineRevision == 0) { RecordSceneMoveDecision(request,"missing-baseline"); return; }
+                if (!_directory.TryGetActorObservationSync(birth.Life, out var sync)) { RecordSceneMoveDecision(request,"missing-observation"); return; }
+                if (sync.State != GoWorldThreatSyncState.Confirmed) { RecordSceneMoveDecision(request,"unconfirmed-observation",sync.WorldStateRevision); return; }
+                if (sync.WorldStateRevision != request.BaselineRevision) { RecordSceneMoveDecision(request,"observation-revision",sync.WorldStateRevision); return; }
                 GoActorObservationValue sample;
                 try { sample = CaptureActionObservation(npc, Ticket.Mapping); }
-                catch (InvalidOperationException) { return; } // Unsupported physical state, finite response pose already captured.
+                catch (InvalidOperationException) { RecordSceneMoveDecision(request,"unsupported-observation",sync.WorldStateRevision); return; }
                 var baseline = GoZoneActionProtocolWire.BaselineDigest(Ticket.ActorAssignment.Epoch, Ticket.ActorAssignment.Endpoint, request.Life, request.BaselineRevision, sample);
-                if (baseline != request.BaselineDigest) return;
+                if (baseline != request.BaselineDigest) { RecordSceneMoveDecision(request,"observation-digest",sync.WorldStateRevision); return; }
                 var scene = Ticket.ActorAssignment.Profile == GoActorProfile.SceneV6;
                 var translation = false;
                 try
                 {
                     if (scene ? !SceneMoveAllowed(birth, npc, request, out translation, out _) : !AutonomousMovementAllowed(npc, request.Move)) return;
                 }
-                catch (InvalidOperationException) { return; } // Unsupported fresh autonomous state; manual owner never captures these getters.
+                catch (InvalidOperationException) { RecordSceneMoveDecision(request,"unsupported-mobility",sync.WorldStateRevision); return; }
                 ValidateActionUnit(birth, npc);
                 MovementRelay.ApplyExactWorldUnitMove(npc, request.Move, status =>
                 {
                     ValidateActionUnit(birth, npc);
                     var pose = CaptureActionPose(npc);
                     result = ActionAck(request, hash, status, pose.Position, pose.X, pose.Y, pose.Z);
+                    RecordSceneMoveDecision(request,status == GoZoneActionStatus.Applied ? "applied" :
+                        status == GoZoneActionStatus.NoChange ? "no-change" : "relay-rejected",sync.WorldStateRevision);
                     lock (_gate)
                     {
                         if (_revoking || _closed) throw new GoPrivateActorClosedException("action lost owner during commit");

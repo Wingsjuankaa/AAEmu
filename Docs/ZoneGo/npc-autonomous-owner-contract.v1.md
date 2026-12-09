@@ -899,3 +899,38 @@ Esto no extiende cobertura a colisión dinámica o terreno no soportado.
 La planificación precede la lectura Aim en adquisición; la lectura real y sus
 fences vigentes siguen siendo obligatorios antes de adquirir/atacar cuando
 existe la fuente estática instalada. Ningún resultado de ruta autoriza Move/Use.
+
+
+### Confirmación de consumo de movilidad (incremento136)
+
+La movilidad privada SceneV6 usa el mismo cuerpo144 AA10ZMF1 en ambos
+sentidos. Go devuelve el valor exacto después de dar al NPC de esa vida una
+oportunidad de decisión. Si necesita lecturas Aim/Level asíncronas, conserva
+una única captura pendiente hasta consumir sus respuestas bajo el mismo H4;
+no avanza ni usa una lectura de otra revisión. Si propone una acción, escribe
+primero esa solicitud y después el eco, sin esperar el resultado de la acción. El receptor reserva
+la acción en la cola del propietario antes de liberar la captura que esperaba
+el eco. Esperar el resultado antes del eco bloquearía esa misma cola.
+
+World confirma primero el H4 de todos los actores del lote acotado, incluido
+el jugador, y sólo después publica movilidad y espera decisiones. Así una
+adquisición no queda detrás de una captura del jugador que el mismo pump
+todavía debía publicar. Las lecturas y commits conservan su par exacto.
+
+World mantiene un único recibo pendiente por productor serializado, con vida,
+asignación, revisión y valor exactos; utiliza el plazo y barrido de recibos
+existentes. Desconexión, retirada incompatible o cierre resuelven la espera con
+error y retiran sus referencias. No se crean timers por NPC ni snapshots de
+Unit. Las decisiones de escena se ejecutan al consumir la movilidad de esa
+vida, independientes del cursor de otro NPC, antes de confirmar su consumo.
+
+El eco no confirma desplazamiento ni concede autoridad. Cada Move conserva las
+validaciones World de revisión/digest actuales, vida, CC/controlador, postura,
+CanTurn y velocidad/cadencia. Los cambios externos aún pueden rechazar una
+propuesta. Este orden es una decisión del protocolo privado Go/World, no una
+regla atribuida al motor original; requiere actualizar ambos extremos juntos.
+Los ACK H3/H4 también tienen cuerpo144: el lector debe distinguir sus opcodes.
+El Game wire externo conserva sus bytes. Las dos aceptaciones originales
+(backoff y regreso largo), con ambos guardias y las cuatro sesiones/SQL/EOF,
+pasaron por separado sobre los mismos binarios de producción. Consultar
+PROGRESS para evidencia, límites y el alcance del protocolo privado.

@@ -475,6 +475,47 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 		}
 		return observeRuntime(observe, RuntimeEvent{Profile: c.Profile, Kind: "population", ZoneID: z.ZoneID, NormalInstanceID: z.NormalInstanceID, ActorInstanceID: z.ActorInstanceID, ActorEpoch: epoch, Ticket: &ticket, Population: detail})
 	}
+	// A decision may need bounded asynchronous World reads before proposing an
+	// action. Keep this ONE producer fence until those reads are consumed under
+	// the same H4; releasing it after the query would invalidate every response.
+	var fenceObservation runtimeowner.NPCObservation
+	var fenceAck wire.Frame
+	var fenceWaiting uint16
+	fenceActive := false
+	advanceFence := func() error {
+		current, present := owner.SceneObservation(fenceObservation.Ref)
+		if !present || current != fenceObservation.Observation {
+			return errors.New("scene mobility fence lost its exact current H4")
+		}
+		frame, out, detail, e := sceneRun.stepCaptured(owner, ticket.ownerTicket(), fenceObservation, time.Since(started))
+		if e != nil {
+			return e
+		}
+		if out {
+			if e = write(actor, frame); e != nil {
+				return e
+			}
+		}
+		if e = emitScene(detail); e != nil {
+			return e
+		}
+		if out && frame.Opcode == wire.AimPairRequestOpcodeLab {
+			fenceWaiting = wire.AimPairResponseOpcodeLab
+			return nil
+		}
+		if out && frame.Opcode == wire.LevelPairRequestOpcodeLab {
+			fenceWaiting = wire.LevelPairResponseOpcodeLab
+			return nil
+		}
+		// Action admission must precede the echo. Never await its result here:
+		// that action runs AFTER this capture leaves World's owner FIFO.
+		if e = write(actor, fenceAck); e != nil {
+			return e
+		}
+		fenceActive, fenceWaiting = false, 0
+		fenceObservation, fenceAck = runtimeowner.NPCObservation{}, wire.Frame{}
+		return nil
+	}
 	started = time.Now()
 	heartbeat := time.NewTicker(time.Second)
 	defer heartbeat.Stop()
@@ -507,18 +548,8 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			if e = emitPopulation(population); e != nil {
 				return e
 			}
-			frame, out, detail, e := sceneRun.step(owner, ticket.ownerTicket(), time.Since(started))
-			if e != nil {
-				return e
-			}
-			if out {
-				if e = write(actor, frame); e != nil {
-					return e
-				}
-			}
-			if e = emitScene(detail); e != nil {
-				return e
-			}
+			// Scene decisions run at the exact mobility fence below. A free
+			// decision here can race the producer's already-started next H4.
 		}
 		select {
 		case <-ctx.Done():
@@ -610,6 +641,13 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			if err != nil {
 				return err
 			}
+			if step.MobilityObservation.HasObservation {
+				if fenceActive || !step.HasOutbound || step.Outbound.Side != runtimeowner.SideActor {
+					return errors.New("overlapping or missing scene mobility fence")
+				}
+				fenceObservation, fenceAck, fenceActive = step.MobilityObservation, step.Outbound.Frame, true
+				step.HasOutbound = false // Emitted only after this decision completes.
+			}
 			if step.HasOutbound {
 				var destination net.Conn
 				switch step.Outbound.Side {
@@ -672,6 +710,11 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 					read.Snapshot = &snapshot
 				}
 				if err = emitLevelRead(read, nil); err != nil {
+					return err
+				}
+			}
+			if fenceActive && (step.MobilityObservation.HasObservation || next.frame.Opcode == fenceWaiting) {
+				if err = advanceFence(); err != nil {
 					return err
 				}
 			}

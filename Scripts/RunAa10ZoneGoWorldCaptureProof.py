@@ -560,6 +560,7 @@ def main():
     parser.add_argument('--roaming3497-inputs', type=Path)
     parser.add_argument('--roaming3497-sha256')
     parser.add_argument('--reactive-roaming3497', action='store_true')
+    parser.add_argument('--reactive-roaming3497-return-only', action='store_true', help='same canonical scene; reuse prior backoff evidence and stop Player input after NPC displacement exceeds4m')
     parser.add_argument('--second-zone-source', type=Path)
     parser.add_argument('--second-zone-sha256')
     parser.add_argument('--second-zone-motion-manifest', type=Path)
@@ -585,6 +586,7 @@ def main():
     args = parser.parse_args()
     assert bool(args.roaming3497_inputs) == bool(args.roaming3497_sha256)
     assert not args.reactive_roaming3497 or args.roaming3497_inputs
+    assert not args.reactive_roaming3497_return_only or args.reactive_roaming3497
     assert not args.level_read_control or (args.application_bootstrap_only and args.application_bootstrap and args.mode == 'guard-main-world' and not any((args.multi_guard, args.repeat_guard, args.continuous_combat, args.skill_families)))
     assert not args.go_runtime_diagnostics or (args.application_bootstrap_only and args.application_bootstrap and not args.reuse_application_bootstrap_proof)
     assert not args.application_bootstrap or args.mode == 'guard-main-world'
@@ -1274,6 +1276,7 @@ def main():
     manifest['declared_dependency_EOL_only_differences'] = dependency_eol_only
     manifest['private_input_sha256'] = private_inputs
     manifest['scene_transcript_budgets'] = {'frames_per_channel': 16384, 'bytes_per_channel': 4 * 1024 * 1024, 'worker_events': 32768 if args.reactive_roaming3497 else 16384, 'worker_bytes': (32 if args.reactive_roaming3497 else 16) * 1024 * 1024} if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world') else None
+    manifest['reactive3497_return_only'] = args.reactive_roaming3497_return_only
     manifest['mode_group'] = args.mode if args.mode in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world') else ('supplement' if args.supplement else 'producer')
     manifest['additional_csharp_freeze_sha256'] = {str(p): H(b) for p, b in freeze_inputs[1:]}
     manifest['catalog_input_sha256'] = catalog_expected
@@ -1398,7 +1401,8 @@ cat /out/application-bootstrap/run.log
         if roaming3497 is not None:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 ',
                 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_ROAMING3497=1 ' +
-                ('AAEMU_ZONEGO_REACTIVE_ROAMING3497=1 ' if args.reactive_roaming3497 else ''))
+                ('AAEMU_ZONEGO_REACTIVE_ROAMING3497=1 ' if args.reactive_roaming3497 else '') +
+                ('AAEMU_ZONEGO_REACTIVE_ROAMING3497_RETURN_ONLY=1 ' if args.reactive_roaming3497_return_only else ''))
         if args.level_read_control:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 ', 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_LEVEL_READ_CONTROL=1 ')
         if args.application_bootstrap_only:
@@ -1746,6 +1750,14 @@ cat /out/application-bootstrap/run.log
                             reactive.get('return_completed') and reactive.get('Player_EOF_joined') and
                             reactive.get('manual_pose_HP_target_aggro_skill_or_level_assignment') is False)
                         proof['passed']=proof['passed'] and proof['original3497_reactive_accepted']
+                        if args.reactive_roaming3497_return_only:
+                            proof['original3497_long_return_accepted'] = bool(proof['original3497_reactive_accepted'] and
+                                reactive.get('return_only_control') is True and
+                                reactive.get('before_EOF_distance_to_observed_attack_position_m', 0) > 3 and
+                                reactive.get('translated_return_steps_after_ClearTarget', 0) >= 3 and
+                                reactive.get('translated_return_distance_after_ClearTarget_m', 0) > .5 and
+                                reactive.get('observed_return_displacement_m', 0) > .5)
+                            proof['passed'] = proof['passed'] and proof['original3497_long_return_accepted']
 
                 # A failed application can stop before publishing the aggregate.
                 # Preserve that terminal/primary and missing evidence in proof,

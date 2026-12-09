@@ -109,7 +109,10 @@ func TestSceneMobilityUsesSameSlotLifeAndConfirmedRevision(t *testing.T) {
 	f := mobilityFrame(t, m)
 	for i := 0; i < 2; i++ {
 		step, err := o.Handle(o.ticket, SideActor, f, 0)
-		if err != nil || step.Kind != "npc_mobility" || step.HasOutbound {
+		if err != nil || step.Kind != "npc_mobility" || !step.HasOutbound || step.Outbound.Side != SideActor ||
+			step.Outbound.Frame.Opcode != f.Opcode || string(step.Outbound.Frame.Body) != string(f.Body) ||
+			step.MobilityObservation.Ref != a.Ref || !step.MobilityObservation.HasObservation ||
+			step.MobilityObservation.Observation.WorldStateRevision != m.ObservationRevision {
 			t.Fatal(step, err)
 		}
 	}

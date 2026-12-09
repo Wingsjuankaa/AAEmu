@@ -55,7 +55,13 @@ func (o *Owner) receiveMobility(frame wire.Frame) (Step, error) {
 	}
 	prior.mobility = m
 	o.sceneSlots[slot] = prior
-	return Step{Kind: "npc_mobility"}, nil
+	// Echo the validated envelope only after the runtime gives THIS life its
+	// decision opportunity. World holds its producer FIFO until that echo; any
+	// proposal written first is admitted ahead of the next capture. The echo
+	// certifies consumption, never movement or permission to bypass commit gates.
+	return Step{Kind: "npc_mobility", HasOutbound: true,
+		Outbound:            Outbound{Side: SideActor, Frame: frame},
+		MobilityObservation: NPCObservation{Slot: slot, Ref: a.Ref, Observation: obs, HasObservation: true}}, nil
 }
 
 // Mobility is usable only with the currently accepted H4 revision. World still

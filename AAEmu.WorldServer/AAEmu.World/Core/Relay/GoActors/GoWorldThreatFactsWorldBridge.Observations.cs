@@ -113,16 +113,26 @@ public sealed partial class GoWorldThreatFactsWorldBridge
                     !_directory.TryGetActorObservationSync(binding.Life, out var sync) || sync.State != GoWorldThreatSyncState.Confirmed ||
                     sync.WorldStateRevision != revision || sync.Sequence != ack.Sequence || sync.ObservationSha256 != ack.ObservationSha256)
                     throw new GoActorProtocolException("actor observation confirmation withdrawn or mismatched");
-                if (confirmed != null)
-                {
-                    await confirmed(binding.Unit, binding.Life, revision, value).ConfigureAwait(false);
-                    if (MembershipInterrupted(membership)) break;
-                    Validate(binding, binding.ObjId);
-                }
                 lock (_gate)
                 {
                     if (_closed || _membershipSerial != membership) break;
                     acknowledged++;
+                }
+            }
+            // Publish the complete bounded H4 batch BEFORE any decision fence.
+            // Otherwise a proposal using the current Player revision is queued
+            // behind this pump, which then advances that Player before commit.
+            // Exact pair checks correctly reject every such acquisition.
+            if (confirmed != null)
+            {
+                foreach (var item in captured)
+                {
+                    if (MembershipInterrupted(membership)) break;
+                    var binding = item.Binding;
+                    Validate(binding, binding.ObjId);
+                    await confirmed(binding.Unit, binding.Life, item.Revision, item.Value).ConfigureAwait(false);
+                    if (MembershipInterrupted(membership)) break;
+                    Validate(binding, binding.ObjId);
                 }
             }
         }

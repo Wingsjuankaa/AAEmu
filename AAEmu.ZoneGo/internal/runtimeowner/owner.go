@@ -90,9 +90,11 @@ type Step struct {
 	// Value-only lifecycle metadata is emitted even with Diagnostics disabled.
 	// Scheduling must not depend on an optional observer or rescan a later tick.
 	ObservedRef, BirthRef entity.GoActorRef
-	HasObservation        bool
-	RejectedBirthSlot     int
-	HasRejectedBirth      bool
+	// Exact value input for a bounded decision before the mobility fence ACK.
+	MobilityObservation NPCObservation
+	HasObservation      bool
+	RejectedBirthSlot   int
+	HasRejectedBirth    bool
 }
 
 // BirthCommitReceipt binds local control metadata to the exact matched request.

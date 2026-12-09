@@ -150,7 +150,15 @@ func (s *runtimeSceneOwner) step(o *runtimeowner.Owner, ticket runtimeowner.Tick
 	if err != nil || count == 0 || !scratch[0].HasObservation {
 		return wire.Frame{}, false, nil, err
 	}
-	v := scratch[0]
+	return s.stepCaptured(o, ticket, scratch[0], now)
+}
+
+// The producer's mobility fence names an exact life, independent of the fair
+// scanner cursor. Do not defer that life behind another NPC and ACK early.
+func (s *runtimeSceneOwner) stepCaptured(o *runtimeowner.Owner, ticket runtimeowner.Ticket, v runtimeowner.NPCObservation, now time.Duration) (wire.Frame, bool, *RuntimeSceneEvent, error) {
+	if s == nil {
+		return wire.Frame{}, false, nil, nil
+	}
 	if v.Slot < 0 || v.Slot >= len(s.slots) || v.Ref.Kind != wire.GoActorNPC {
 		return wire.Frame{}, false, nil, fmt.Errorf("scene observation slot/life outside configured cohort")
 	}
