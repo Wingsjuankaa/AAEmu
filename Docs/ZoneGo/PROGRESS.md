@@ -5022,3 +5022,35 @@ proyección actual. Se conserva explícita la frontera de materialización NULL
 del descriptor strafe y el ranking multifuente pendiente. No se acepta AI13
 completa, ahorro funcional de RAM ni el objetivo global. Un principal; el único
 auxiliar puntual entregó y quedó inactivo.
+
+## Incremento 134 — terminación original de Basic2 contrastada
+
+Se cierra la duda pendiente del incremento133 sin alterar el runtime aceptado.
+La cadena exacta de tablas y callbacks distingue STARTED, FIRED y ENDED y filtra
+tipo e instancia de habilidad en los objetivos que esperan esas notificaciones.
+Sin embargo, CGame.virtual378→392a9620→39cecb70 reconoce los tipos originales
+2/3/4: para Basic2, COPUseSkill310df568 envía la solicitud a World, hace Reset y
+devuelve éxito directamente. No entra en los estados4/5 de espera ni demora.
+No corresponde añadir una espera fija o exigir una notificación ENDED para
+este NPC. El3497 original conserva base_skill_delay0, strafe verdadero y Basic2
+sin casting/channel/plot, tanto en SQLite autoritativa como runtime.
+
+La revisión del adaptador muestra que Applied ya espera la Completion de la
+lease original, que une Use, ApplyAndEnd y limpieza de Stop fuera del FIFO.
+Basic2 aplica inline en el perfil actual. No se cambian acciones, daños,
+temporizadores, ACKs ni protocolo; se conserva la prueba integrada133, sin
+repetir builds o escenarios idénticos. Las observaciones HP siguen siendo
+evidencia de daño, no permiso para ejecutar ni puerta de terminación nativa.
+
+Los ocho exports dirigidos se comprobaron contra bytes de los módulos AA10,
+con índices existentes de sólo lectura y sin ejecutar las DLL. Dossier:
+detection-consumer-frontier/ai-skill-lists-134/completion-source-contract.v1.json.
+Se conservaron los59 archivos ajenos y no se operaron servicios de jugadores.
+
+**Siguiente bloqueo acotado:** cerrar productor de la tabla de velocidades y
+stance efectiva del mismo3497 para contrastar la velocidad propuesta durante
+persecución/retroceso. Reutilizar el getter31169b4c y la aplicación133; no abrir
+otro harness ni ampliar perfiles. La pose física/AI completa, otras habilidades,
+ranking multifuente y equivalencia funcional de RAM continúan pendientes.
+El objetivo global de20 tareas permanece activo; un principal y, sólo si
+desbloquea de forma clara una parte independiente, un auxiliar puntual.
