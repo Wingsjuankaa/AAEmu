@@ -4010,3 +4010,26 @@ a las vidas/exclusiones vigentes. La pose numérica no es un collider instalado
 ni una demostración de bloqueo del NPC. No se acepta impacto/miss World, AI,
 Leap o ahorro funcional de RAM; objetivo completo y20 tareas activos.
 Un principal, sin auxiliares y sin operar Zones de jugadores.
+
+## Incremento108: rayo numérico sobre el obstáculo original colocado (2026-12-09)
+
+El original ya alimenta el recorrido CGF→proxy compartido→pose padre/hijo→
+frame del brush137→bbox/scalar del loader→control de hoja→rayo World numérico.
+La caja viene del nodo raíz COBB original, conservando su orientación; no se
+sustituye por bounds de vértices o metadata opaca. El valor scalar3b42d3dc
+y control37144600 coinciden con la derivación racional independiente. Un
+rayo de prueba80m a través de la colocación real devuelve dos candidatos
+al agotar1724 triángulos. No es aún un hit de World con NPC/jugador vigente.
+
+Pasan tres tests nuevos y47 regresiones sin saltos,301 habituales+vet/388
+inputs. Se preservan las barreras f32 del máximo aritmético del loader, los
+words raw y la lectura compartida sin asignaciones en el caso medido. Una
+consulta dirigida obtiene el getter42 instrucciones/180B íntegros; el loader
+previo se reexporta idéntico. Índices sólo lectura y cero DLL ejecutadas.
+Detalles en [el contrato de rayo](framed-mesh-ray-ieee-lab.v1.md#incremento108-bbox-y-scalar-del-cobb-original-antes-de-consultar-la-escena).
+
+Pendiente: instalación en la escena existente, identidad/epoch, flags actuales
+y filtros/culling necesarios, luego enlace con vidas/exclusiones del par. No
+rehacer los datos, frame o scalar aceptados ni abrir otro harness/censo.
+No se acepta impacto/miss World, AI, Leap o ahorro de una Zone funcional.
+Objetivo completo y20 tareas activos; un principal, sin auxiliares.

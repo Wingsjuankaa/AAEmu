@@ -131,3 +131,42 @@ World antes de la hoja. Usa el nuevo `ScanMeshWorldPrimitiveRayIEEELab` y su
 distancia de3519a380; no se sustituye por esta proyección inversa a local.
 Ambas rutas conservan sus dominios y límites explícitos. Véase
 [el contrato genérico](native-physical-ray-kernels.v1.md#incremento105-primitivas-world-del-recorrido-genérico).
+
+## Incremento108: bbox y scalar del COBB original, antes de consultar la escena
+
+El virtual COBBTree351f3008+10 apunta a35194210; +b0 a35192510. El loader
+conserva los nodos72B y el getter copia del nodo raíz basis/centro/half al
+Box64 local, fijando oriented=1. No calcula la caja desde extremos de vértices
+ni usa los64B de metadata del stream como collider. El getter nuevo cubre sus
+180B `.pdata` completos; se reexportó el loader previo330B y sus instrucciones
+son idénticas. Ambos exports dobles coinciden y se anclaron a PE. No se
+ejecutaron DLL ni se alteraron índices, Java o servicios de jugadores.
+
+`COBBMeshLoadShapeIEEELab` lee esa raíz compartida y devuelve Box64 por valor
+y el scalar10 calculado por351d83b0. `MeshLoadScalarIEEELab` conserva las
+barreras f32 de `(abs(a-b)+(a+b))*.5`, primero halfX/Y y luego halfZ, y el
+producto por bits3951b717. No lo sustituye por Math.Max;1+1ulp frente a1
+produce1 en esta reducción, caso comprobado. Los words no consumidos por
+el scalar se copian raw; sólo entradas/intermedios consumidos no finitos
+producen error atómico. Otros árboles y modos permanecen fuera del perfil.
+
+El original conserva su raíz en offset25757 del blob. La derivación racional
+independiente obtiene scalar10 bits3b42d3dc y el control genérico ray/mesh
+37144600 con scalar del rayo1. El escáner105 recibe ese control y el frame
+real del brush137 derivado en107: un rayo de prueba numérico de80m a través
+del obstáculo produce dos candidatos y agota sus1724 triángulos. Es una
+prueba con el asset original y su colocación, no una captura del juego ni
+un par de actores vigente. No concede collider instalado, hit/miss World,
+selección nativa/BVH/material o autorización de daño.
+
+Pasan tres tests nuevos y47 regresiones focales sin saltos,301 habituales+vet
+y388 inputs idénticos. Incluyen caja original/scalar/control/rayo numérico,
+copy raw sin alias, redondeo, rechazos atómicos y lectura compartida sin
+asignaciones en el caso medido. Evidencia privada:
+`ai-skill-lists-108/bbox-scalar-source-pe.v1.json`,
+`derived-obstacle-bbox.v1.json`, `go-cobb-tests.v1.json`.
+
+Siguiente: instalar la pieza en la escena existente con identidad/epoch y
+flags vigentes; cerrar el filtro/culling requerido y enlazar las vidas y
+exclusiones del par. No hace falta repetir jerarquía, frame o scalar ya
+aceptados. El objetivo completo, AI, Leap y ahorro funcional siguen abiertos.
