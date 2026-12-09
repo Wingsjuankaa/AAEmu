@@ -3960,3 +3960,30 @@ El modelo real requiere conservar proxy/LOD/parents y sus matrices; el perfil
 compound de identidad no debe ampliarse por tanteo. Se reutilizará la escena
 actual para ese enlace. No se acepta todavía impacto/miss World, AI, Leap o
 ahorro funcional de RAM. Objetivo completo activo y20 tareas, un principal.
+
+## Incremento106: enlace real proxy/LOD al stream físico compartido (2026-12-09)
+
+La jerarquía fuente ahora lee el CGF original del obstáculo sin exigir que todos
+sus hijos tengan física o que sus matrices sean identidad exacta. Conserva
+raíz, proxy y dos LOD, los16 words de cada matriz, propiedades y parents. El
+proxy35/Mesh34 enlaza explícitamente slot0/chunk33 y su blob110301B compartido;
+los LOD no reciben una copia de esa geometría. El perfil compound previo sigue
+intacto. No se amplían sus gates para aceptar el nuevo caso.
+
+La misma pieza original alcanza la proyección de material104, con efectos0 y
+breakable−1. Las referencias, raíz, counts y ciclos se comprueban antes de
+publicar, y el acceso devuelve valores/lecturas copiadas. El CGF se conserva
+una vez por vista fuente; no hay arrays World o geometría duplicada por nodo.
+Detalles en [la jerarquía fuente](portable-cgf-compiled-compound-node.v1.md#incremento106-jerarquía-fuente-real-de-la-pieza-del-obstáculo).
+
+Pasan cinco tests nuevos y37 regresiones focales sin saltos, incluidos el archivo
+original y los corpus previos, más301 habituales+vet/384 inputs. Se verifican
+orden fuente frente a IDs, propiedades/matrices raw, rechazo atómico, alias de
+un blob y getters sin asignaciones. No se repiten App/H5 ni fuzz sin cambios
+que lo requieran; no se operan Zones de jugadores ni se crea otro harness.
+
+Siguiente: instalar esta pieza con identidad/epoch vigente y hechos de flags,
+frame y bbox/scalar verificados; luego conectar el rayo World105 al par actual
+de actores. La vista de datos por sí sola no concede NativeEligibility, hit,
+miss o readiness. AI, Leap, impacto World y ahorro funcional de RAM continúan
+pendientes; objetivo completo y20 tareas activos, un principal sin auxiliares.

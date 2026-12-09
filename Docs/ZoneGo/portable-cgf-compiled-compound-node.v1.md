@@ -49,3 +49,48 @@ AutorHEAD50b7d8444b72d063a1ba4e52b969a5cc14f58742ca+exactamente2overlays propios
 Historial conserva fallos de fixtures: IDs cruzados del budget, edición incompleta de ese fixture y count viejo del hijo al ampliar subsetcompartido; también la pasada anterior al gate childSubsets. No son capturas/fallos del motor.
 
 No se modifica singletonV1/V2, formatos previos, catálogos/Scene/World, masks, runtime materiales/surfaces ni collider readiness. Fresh compiledload exitoso, configuración/fallback/defaultCGF/cache/LOD/streaming y callbacks renderer pendientes siguen siendo precondiciones/fronteras. ElegibilidadUnknown. Ledger/payload/catálogo/escena compuestos se integran por separado.
+
+## Incremento106: jerarquía fuente real de la pieza del obstáculo
+
+El CGF `cliff_rock_a_big.cgf` no cumple el perfil anterior: conserva pequeñas
+rotaciones en sus matrices y dos LOD sin física. `CGFPartHierarchyLab` añade una
+lectura explícita de datos; el importer compound de identidad sigue rechazando
+ese archivo y no se cambian sus contratos, formatos ni consumidores.
+
+La lectura por SHA completo conserva todos los Node823 en orden de tabla
+fuente, sus nombres raw,16 words de matriz, rango completo de propiedades y
+referencias Node→Mesh→slot→chunk físico y Node→material. Retiene índices de4B
+por nodo y comparte el CGF inmutable y un descriptor por chunk físico único.
+Dos bindings al mismo chunk devuelven el mismo PhysicalBlob; no se copian sus
+vértices/índices por nodo ni se materializan vértices World al cargarlo.
+
+La prueba original obtiene raíz25/Mesh24, proxy35/Mesh34 y LOD44/53. Las cuatro
+matrices conservan sus words pequeños no nulos, y sus propiedades tienen0B.
+El proxy referencia slot0/chunk33, stream110301B SHA
+`d6bdf9c857078488b3cef2376df4b33cc490eedcd7b096bbdfdcfe8821c3f5f8`.
+Los LOD conservan slots archivados0; no se les asigna la física del proxy.
+Ese blob compartido alimenta la proyección de material104 y produce efectos0,
+breakable−1 con el MTL/surfaces originales. El CGF234440B tiene SHA
+`359c957cfe8c4c5d99bca34b7d8e39b0d5664efc7ef9e5247bc12101d63067f8`.
+Se leyó del paquete sólo a RAM, sin guardar otro CGF.
+
+El constructor valida raíz única, referencias, tamaños, terminadores, counts
+de hijos y ausencia de ciclos/ancestros faltantes. Rechaza física no referida,
+slots negativos fuera del perfil, blobs inválidos y truncaciones antes de
+publicar una jerarquía. El límite explícito es1024 nodos; este perfil exige
+Mesh/material positivos por nodo, y blobs físicos de tipos ya admitidos0/1.
+Los demás tipos requieren otro consumer; no se descartan como NoCollision.
+
+Los words de matriz y propiedades son datos: pueden conservar NaN/−0 sin que
+eso conceda una pose utilizable. Los getters devuelven valores y lecturas
+copiadas; no exponen buffers mutables. No se clasifica un nombre `$LOD` como
+partID runtime ni se interpreta un slot0 vacío como ausencia física universal.
+La instalación, flags actuales, frames/bbox/scalar y lifecycle siguen siendo
+obligaciones separadas del dueño de la escena.
+
+Pasan cinco tests nuevos,37 regresiones focales y301 habituales+vet/384 inputs,
+sin saltos. Incluyen el original, orden diferente de IDs, propiedades opacas,
+NaN raw, errores atómicos y dos nodos compartiendo el mismo blob. Los getters
+medidos no asignan; el constructor sí conserva el CGF y usa temporales acotados.
+No se declara ahorro de RAM de una Zone funcional. Evidencia privada:
+`ai-skill-lists-106/source-contract.v1.json` y `validation-author.v1.json`.
