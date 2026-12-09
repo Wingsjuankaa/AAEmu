@@ -269,3 +269,59 @@ inputs. Los atributos de fixtures se corrigieron tras el check de whitespace,
 con idéntico Go/XML/MTL y ELF antes/después; el proof final v2 fija todo el contexto.
 No se repitieron App/H5 ni campañas fuzz sin cambios en sus fuentes. No se activa
 AI/Leap, no se acepta ray World ni se cierra el paso geométrico o el objetivo.
+
+## Incremento104: efectos del mesh y flags de la pieza compound
+
+Se reutiliza una instancia tipo1 del mismo modelo: ROW137 de015014 enlaza
+directamente StatObj18 y material16 con `cliff_rock_a_big.cgf` y `cliff_rock_a`.
+El registro original tiene SHA `b3cf1150eb9105f1c94819d9321655b0ddec79cf1e646f09bff1d0d484c45675`;
+su word raw+20 es20000008. Así se evita necesitar el join global de vegetación
+de ROW197, que la evidencia anterior seguía calificando como no confirmado.
+Se conserva esa evidencia condicional; no se convierte el ID XML1507 en un
+índice runtime demostrado. Esto sólo cambia el candidato del estímulo existente.
+
+El modelo tiene raíz, proxy y dos LODs. Su parte física pertenece al Node35,
+mesh34, chunk33, slot0: no se aplica el default de brush simple al hijo compound.
+`ProjectMeshMaterialEffectsLab` recorre sus bytes físicos compartidos, resuelve
+la tabla102 y proyecta los bits80/100 y máximo breakable−1 de300400d0. Consume
+PhysicsFlags sólo de entradas usadas; un byte ausente/negativo o un word
+desconocido falla sin publicar un resultado parcial. No crea copias por cara.
+
+`ProjectCompoundPrimaryPartFlagsLab` conserva las ramas de300442f0: flag previo
+cuando la configuración desactiva breakage, detección exacta de colltype_player,
+bit80 de StatObj+1d8, bit400 de Model+1d4 y OR800000. Distingue petición y valor
+almacenado por AddGeometry35055ff0, que aplica ANDfffdffff. El word previo inicial
+del bucle compound es1fdff; no se sustituye universalmente por18fff.
+
+`ProjectBrushMaterialPartFlagsLab` conserva3010f9e0 y el bulk seleccionado de
+3506ef20: primero AND0/ORa si brush14/400000, después AND40 o ANDffffffff según bit8
+de **todas** las entradas del override. Una surface no usada por el mesh sí
+puede alterar ese AND. El setter30110b30, resuelto por CBrush.virtual1b0, obtiene
+el bit2000 de los flags del material runtime para cambiar brush14/400000.
+`RootFlagsRaw` conserva el word XML validado y su presencia; no afirma conocer
+flags adicionales de creación o recarga.3010fa23 escribe un qword0xa: limpia
+también el word AND superior, por lo que reinicia flags a0xa. No es un OR que
+conserve el valor anterior. Se mantienen explícitos los hechos
+runtime que debe aportar el dueño de una pieza.
+
+3514a950, IGeomManager+60, queda cerrado: libera su mapping anterior, copia una
+tabla int32 propia en descriptor+40 y guarda count en+48, o instala NULL con el
+count recibido. Sus149B abarcan tres fragmentos `.pdata`; no es un constructor
+de grids.351c0d80 agrupa componentes conectados, tampoco construye el grid1dc.
+La physicalización CVegetation30103dc0 aporta5974B de instrucciones verificadas;
+su cadena5977B tiene tres bytesCC no exportados. Se conservan esos límites, sin
+declarar cobertura byte a byte completa. La escena usa ahora la alternativa
+brush; no se generaliza a vegetación por compartir un modelo.
+
+El pase focal104 prueba el CGF original234440B leído sólo en RAM por SHA completo.
+Su blob110301B,967 vértices y1724 caras tiene efectos0/breakable−1 con el material
+original; bajo controles explícitos del resto de flags, conserva el bit2 que
+exige0x2048f. Esto no prueba ModelFlags actuales ni instalación exitosa. Pasan
+cinco tests nuevos,23 regresiones con los dos corpus originales,301 habituales
+y vet sobre380 inputs, sin saltos. Se rechazan errores tardíos sin efectos
+parciales y se comprueba que el recorrido no asigna por triángulo.
+
+Sigue pendiente ligar la pieza instalada y sus hechos actuales, la selección
+efectiva del contacto CTriMesh y exclusiones/vidas. El material no sustituye
+esas condiciones. No se acepta aún un impacto o despejado World, AI o ahorro
+funcional de RAM. Evidencia privada: `ai-skill-lists-104/source-contract.v2.json`.

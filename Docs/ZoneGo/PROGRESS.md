@@ -3895,3 +3895,36 @@ es calificar registro/flags actuales y camino efectivo de la pieza del obstácul
 ROW197, reutilizando la escena existente. No se abre otro harness ni se activa
 AI. Leap, ahorro funcional de RAM y escena completa siguen pendientes; se
 conservan20 tareas y el objetivo global activo. Un principal, sin auxiliares.
+
+## Incremento104: material físico y flags del hijo real del obstáculo (2026-12-09)
+
+Se identifica ROW137, brush del mismo CGF/material, con enlace directo de tablas
+locales. Evita depender del join de grupo global aún no demostrado para ROW197;
+reutiliza los assets y la escena. El modelo es compuesto: raíz, proxy y LODs.
+La proyección Go nueva sigue los efectos del material del mesh, las ramas de
+flags del hijo compound, la máscara de almacenamiento AddGeometry y el orden
+reinicio→AND del override. El store qword0xa limpia también el word AND;
+la revisión de instrucciones corrigió la primera versión que sólo hacía OR.
+Conserva las tablas y geometría compartidas, sin arrays
+nuevos por triángulo ni por instancia.
+
+Con la malla original de1724 caras y el MTL original, se obtiene efectos0 e
+índice breakable−1. Los controles de integración distinguen las ramas que
+conservan o retiran bit2 del raycast. Los otros flags de modelo/instalación no
+se dan por conocidos sólo por haber leído el CGF. El componente aún no concede
+NativeEligibility ni acepta un ray World. Detalles en
+[el contrato de material y flags](native-physical-material-mapping.v1.md#incremento104-efectos-del-mesh-y-flags-de-la-pieza-compound).
+
+Pasan cinco tests nuevos y23 regresiones focales sin saltos, incluidos los dos
+corpus originales de geometría; también301 habituales+vet/380 inputs. El CGF
+234440B se lee del paquete a RAM; no se guarda otra copia del asset. Se revalida
+la cadena nativa ya disponible y se cierran sólo sus métodos ausentes. App/H5
+previos siguen siendo evidencia previa; sus fuentes C# no cambian y no se
+presentan como nuevas ejecuciones ni como el ELF104.
+
+Siguiente: vincular los flags de modelo y la pieza actual, y calificar su ruta
+efectiva de contacto usando los readers/scanners existentes. Los helpers de
+mapping y componentes conectados examinados no activan el grid CTriMesh; no
+se fuerza ese camino para obtener un positivo. Continúan pendientes el impacto
+World, AI, Leap y ahorro funcional de RAM. Se conservan20 tareas, objetivo
+global activo y un único principal, sin auxiliares ni nuevo harness.

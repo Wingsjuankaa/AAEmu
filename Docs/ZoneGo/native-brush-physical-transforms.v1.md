@@ -29,7 +29,7 @@ Evidencia conservada en `artifacts/zonego/native-navigation/brush-physical-trans
 | consumer de celda del rayo World | `351ac640` / `1ac640` | 869 / 4190 | compone y entrega el marco de parte |
 | consulta geométrica genérica | `3514fd70` / `14fd70` | 1440 / 7322 | copia marcos a contextos |
 
-Todos esos rangos `.pdata` están cubiertos salvo ocho bytes de AddGeometry: `35056d48..35056d50`, `0f1f840000000000`, un NOP de ocho bytes confirmado también con GNU objdump. No hay una instrucción de cálculo omitida en ese hueco. Se reutiliza además el tramo de 2000 instrucciones de CTriMesh `351c9910`; la calificación parcial del dossier anterior se conserva. La cobertura de su intervalo `.pdata` observado no demuestra por sí sola cierre de todos los caminos/callees de la consulta.
+Todos esos rangos `.pdata` están cubiertos salvo ocho bytes de AddGeometry: `35056d48..35056d50`, `0f1f840000000000`, un NOP de ocho bytes confirmado también con GNU objdump. No hay una instrucción de cálculo omitida en ese hueco. Se reutilizan además las2000 instrucciones de CTriMesh `351c9910`: el incremento103 verificó que cubren íntegramente sus9474B y corrigió la inferencia anterior de un recorte. La cobertura del cuerpo no demuestra por sí sola cierre de todos los caminos/callees de la consulta.
 
 ## Matriz archivada y origen de celda
 

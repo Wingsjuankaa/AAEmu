@@ -42,6 +42,7 @@ type SourceMaterialSurfacesLab struct {
 	catalog *FreshSurfaceCatalogLab
 	ids     [32]uint16
 	count   uint8
+	flags   uint32
 }
 
 func LoadSourceMaterialSurfacesLab(path, expectedSHA string, catalog *FreshSurfaceCatalogLab) (*SourceMaterialSurfacesLab, error) {
@@ -75,7 +76,7 @@ func LoadSourceMaterialSurfacesLab(path, expectedSHA string, catalog *FreshSurfa
 	if len(rows) > 32 {
 		return nil, fmt.Errorf("%w: material table budget", ErrFreshSurfaceFlagsLab)
 	}
-	result := &SourceMaterialSurfacesLab{catalog: catalog, count: uint8(len(rows))}
+	result := &SourceMaterialSurfacesLab{catalog: catalog, count: uint8(len(rows)), flags: uint32(flags)}
 	digest, _ := hex.DecodeString(expectedSHA)
 	copy(result.sha[:], digest)
 	for i, row := range rows {
@@ -122,6 +123,15 @@ func (m *SourceMaterialSurfacesLab) Count() int {
 		return 0
 	}
 	return int(m.count)
+}
+
+// RootFlagsRaw returns the validated source MtlFlags word. Additional runtime
+// creation flags, reloads and overrides are not inferred from this source word.
+func (m *SourceMaterialSurfacesLab) RootFlagsRaw() (uint32, bool) {
+	if m == nil || m.count == 0 {
+		return 0, false
+	}
+	return m.flags, true
 }
 
 func (m *SourceMaterialSurfacesLab) Surface(slot int) (FreshSurfaceFlagsLab, bool) {
