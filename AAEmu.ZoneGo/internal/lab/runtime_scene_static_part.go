@@ -97,6 +97,7 @@ type runtimeScenePairStaticCandidate struct {
 type runtimeSceneAimStaticCandidate struct {
 	Aim                    runtimeowner.SceneAimPairSnapshotLab
 	Geometry               entity.AISphereGeometryResultLab
+	Outcome                entity.AISkillRayOutcomeLab
 	Query                  entity.AISkillRayQueryLab
 	Static                 runtimeScenePairStaticCandidate
 	HasQuery, HasCandidate bool
@@ -128,13 +129,8 @@ func (p *runtimeSceneStaticPart) aimGeometryCandidate(owner *runtimeowner.Owner,
 	out.Geometry, err = entity.EvaluateAISphereGeometryLab(input, func(q entity.AISkillRayQueryLab) (entity.AISkillRayOutcomeLab, error) {
 		out.Query = q
 		out.HasQuery = true
-		query := geometry.FreshStaticMeshPartQueryLab{Ray: geometry.PhysicalRayIEEE{Origin: geometry.Vec3{X: q.Origin[0], Y: q.Origin[1], Z: q.Origin[2]}, Delta: geometry.Vec3{X: q.Delta[0], Y: q.Delta[1], Z: q.Delta[2]}}, RayFlags: q.RayFlags, RetainedDistance32: retainedDistance, TriangleBudget: budget}
-		var e error
-		out.Static, out.HasCandidate, e = p.pairCandidate(owner, ticket, pair, query)
-		if e == nil && out.HasCandidate && out.Static.Candidate.Selection.Opaque && out.Static.Candidate.Route.Length > 0 && q.EntityMask&1 != 0 && q.MaxHits == 1 && q.ExcludeSourceAndTarget {
-			return entity.AISkillRayBlockedLab, nil
-		}
-		return entity.AISkillRayUnknownLab, e
+		out.Static, out.HasCandidate, out.Outcome, err = p.pairRayCandidate(owner, ticket, pair, q, retainedDistance, budget)
+		return out.Outcome, err
 	})
 	if _, e := owner.CurrentSceneAimPairLab(ticket, binding); e != nil {
 		return runtimeSceneAimStaticCandidate{}, e
@@ -164,4 +160,42 @@ func (p *runtimeSceneStaticPart) pairCandidate(owner *runtimeowner.Owner, ticket
 		return runtimeScenePairStaticCandidate{}, false, err
 	}
 	return runtimeScenePairStaticCandidate{Pair: after, Candidate: candidate, ExcludedActors: [2]entity.GoActorRef{after.Caster, after.Target}}, found, nil
+}
+
+// aimSurfaceCandidate consumes the original surface ray independently of skill
+// modifiers. It supplies only a source-scoped veto; a miss is still Unknown.
+func (p *runtimeSceneStaticPart) aimSurfaceCandidate(owner *runtimeowner.Owner, ticket runtimeowner.Ticket, binding runtimeowner.SceneAimPairBindingLab) (runtimeSceneAimStaticCandidate, error) {
+	var out runtimeSceneAimStaticCandidate
+	aim, err := owner.CurrentSceneAimPairLab(ticket, binding)
+	if err != nil {
+		return out, err
+	}
+	pair, err := owner.BindScenePairWitnessLab(ticket, aim.Pair.Witness)
+	if err != nil {
+		return out, err
+	}
+	out.Aim = aim
+	out.Query, out.HasQuery, err = entity.BuildAIAimSurfaceRayLab(aim.Source, aim.Target, false)
+	if err != nil {
+		return out, err
+	}
+	if out.HasQuery {
+		// Exact admitted source137 has1724 triangles. This bounds source work,
+		// not native World coverage. Retained distance is the native fresh value.
+		out.Static, out.HasCandidate, out.Outcome, err = p.pairRayCandidate(owner, ticket, pair, out.Query, geometry.InitialSkillRayRetainedDistanceIEEELab(), 1724)
+	}
+	if _, e := owner.CurrentSceneAimPairLab(ticket, binding); e != nil {
+		return runtimeSceneAimStaticCandidate{}, e
+	}
+	return out, err
+}
+
+func (p *runtimeSceneStaticPart) pairRayCandidate(owner *runtimeowner.Owner, ticket runtimeowner.Ticket, pair runtimeowner.ScenePairBindingLab, q entity.AISkillRayQueryLab, retainedDistance float32, budget int) (runtimeScenePairStaticCandidate, bool, entity.AISkillRayOutcomeLab, error) {
+	query := geometry.FreshStaticMeshPartQueryLab{Ray: geometry.PhysicalRayIEEE{Origin: geometry.Vec3{X: q.Origin[0], Y: q.Origin[1], Z: q.Origin[2]}, Delta: geometry.Vec3{X: q.Delta[0], Y: q.Delta[1], Z: q.Delta[2]}}, RayFlags: q.RayFlags, RetainedDistance32: retainedDistance, TriangleBudget: budget}
+	result, found, err := p.pairCandidate(owner, ticket, pair, query)
+	outcome := entity.AISkillRayUnknownLab
+	if err == nil && found && result.Candidate.Selection.Opaque && result.Candidate.Route.Length > 0 && q.EntityMask&1 != 0 && q.MaxHits == 1 && q.ExcludeSourceAndTarget {
+		outcome = entity.AISkillRayBlockedLab
+	}
+	return result, found, outcome, err
 }

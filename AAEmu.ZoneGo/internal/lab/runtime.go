@@ -605,6 +605,7 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 				birth = &step.Birth
 			}
 			if step.HasAimPairRead {
+				sceneRun.acceptAimRead(step.AimPairRead)
 				read := RuntimeAimReadEvent{Witness: step.AimPairRead.Witness, Available: step.AimPairRead.Available}
 				if read.Available {
 					snapshot, e := owner.CurrentSceneAimPairLab(ticket.ownerTicket(), step.AimPairRead.Binding)

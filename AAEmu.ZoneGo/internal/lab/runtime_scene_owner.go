@@ -50,6 +50,10 @@ func (s *runtimeSceneOwner) close() {
 			s.staticPart.close()
 			s.staticPart = nil
 		}
+		for _, state := range s.states {
+			state.clearAimRead()
+			state.staticPart = nil
+		}
 		clear(s.states)
 		clear(s.slots)
 		s.environment, s.planner, s.spawns = nil, nil, nil
@@ -64,10 +68,16 @@ func (s *runtimeSceneOwner) forget(ref entity.GoActorRef) {
 		return
 	}
 	if state := s.states[ref]; state != nil {
+		state.clearAimRead()
 		if s.slots[state.slot] == ref {
 			s.slots[state.slot] = entity.GoActorRef{}
 		}
 		delete(s.states, ref)
+	}
+	for _, state := range s.states {
+		if state.target == ref || state.aimTarget == ref {
+			state.clearAimRead()
+		}
 	}
 }
 
@@ -132,10 +142,73 @@ func (s *runtimeSceneOwner) bindObservation(v runtimeowner.NPCObservation, actor
 	}
 	state := s.states[v.Ref]
 	if state == nil {
-		state = &runtimeSceneRun{env: s.environment, planner: s.planner, spawn: s.spawns[v.Slot],
+		state = &runtimeSceneRun{env: s.environment, staticPart: s.staticPart, planner: s.planner, spawn: s.spawns[v.Slot],
 			slot: v.Slot, snapshotSHA: actor.Context.SnapshotSHA256, npc: v.Ref,
 			home: v.Observation.State.WorldPosition, homeRotation: v.Observation.State.WorldRotationRadians, phase: "idle"}
 		s.states[v.Ref] = state
 	}
 	return state, nil
+}
+
+// A response is delivered inside the same Owner.Handle loop. Match the frozen
+// full witness already requested by a controller, never rebuild a life by ID.
+func (s *runtimeSceneOwner) acceptAimRead(read runtimeowner.SceneAimPairReadLab) {
+	if s == nil {
+		return
+	}
+	for _, state := range s.states {
+		if state.aimRequested.Available && state.aimRequested == read.Witness {
+			state.aimRead = read
+			state.aimChecked, state.aimBlocked = false, false
+			return
+		}
+	}
+}
+
+func (s *runtimeSceneRun) clearAimRead() {
+	s.aimTarget = entity.GoActorRef{}
+	s.aimRead = runtimeowner.SceneAimPairReadLab{}
+	s.aimRequested = runtimeowner.ScenePairWitnessLab{}
+	s.aimChecked, s.aimBlocked = false, false
+}
+
+// Read at acquisition and before a nearby attack proposal, not on every move.
+// One bounded cache per life is revalidated on EVERY use, including identical
+// poses with newer H4. An unavailable read waits for a new pair revision; it
+// never retries the same failed witness forever or supplies zeroed shapes.
+func (s *runtimeSceneRun) prepareAim(o *runtimeowner.Owner, ticket runtimeowner.Ticket, target entity.GoActorRef, now time.Duration) (wire.Frame, bool, bool, bool, error) {
+	if s.staticPart == nil {
+		return wire.Frame{}, false, true, false, nil
+	}
+	pair, err := o.CaptureScenePairLab(ticket, s.npc, target)
+	if err != nil {
+		s.clearAimRead()
+		return wire.Frame{}, false, false, false, nil
+	}
+	w := pair.Witness()
+	if s.aimRequested == w {
+		if s.aimRead.Witness != w || !s.aimRead.Available {
+			return wire.Frame{}, false, false, false, nil
+		}
+		if _, err := o.CurrentSceneAimPairLab(ticket, s.aimRead.Binding); err != nil {
+			s.clearAimRead()
+			return wire.Frame{}, false, false, false, nil
+		}
+		if !s.aimChecked {
+			result, err := s.staticPart.aimSurfaceCandidate(o, ticket, s.aimRead.Binding)
+			if err != nil {
+				return wire.Frame{}, false, false, false, err
+			}
+			s.aimBlocked = result.Outcome == entity.AISkillRayBlockedLab
+			s.aimChecked = true
+		}
+		return wire.Frame{}, false, true, s.aimBlocked, nil
+	}
+	s.clearAimRead()
+	frame, err := o.RequestSceneAimPairLab(ticket, pair, now)
+	if err != nil {
+		return wire.Frame{}, false, false, false, err
+	}
+	s.aimRequested, s.aimTarget = w, target
+	return frame, true, false, false, nil
 }

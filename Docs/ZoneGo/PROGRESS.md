@@ -4205,3 +4205,32 @@ recorrido Scene/App existente con actores reales y posiciones transitables de
 la geometría original, hasta persecución/ataque/retorno. No abrir otro harness,
 censo o variante ni repetir fuente/material/BV/Aim ya aceptados. Objetivo completo
 activo; un principal, sin auxiliares ni Zones de jugadores operadas.
+
+
+## Incremento116: controlador Scene conectado a Aim y a la fuente instalada
+
+El controlador existente solicita y consume sus lecturas World Aim, sin control
+externo para cada lectura. Un positivo opaco veta la propuesta; el alcance básico
+no se amplía y World/Game conserva la aplicación de habilidades/daño. El binding
+se invalida por nuevas revisiones, retirada o cierre. La construcción de rayo se
+reutiliza separada del pretest completo, con los mismos redondeos originales.
+
+Pasan318 comprobaciones habituales y vet con406 inputs; se reutilizan las62
+geométricas115 porque sus fuentes no cambian. La prueba con CGF añade el recorrido
+solicitud/respuesta/consumo del controlador y sus negativos, sin confundir sus
+observaciones controladas con un encuentro real. El runner App existente ahora
+instala137 desde bytes originales verificados sólo en RAM.
+
+El auxiliar puntual terminó:060_058 cubre ambos lados de137, pero la ruta candidata
+solapa cuatro enclosures conservadores del conjunto580. Resolver ese corredor es
+el siguiente bloqueo funcional; no abrir un inventario general ni otro harness.
+La escena completa ante el obstáculo y el objetivo global siguen pendientes.
+
+App ejecutado con el ELF116: run-20261209T075005076937Z, passed; startup,
+adquisición/persecución, daño World/Game, EOF y retorno confirmados. La fuente137
+está instalada; el gate del controlador requiere la lectura automática antes
+de adquirir/atacar. No se conserva una traza TCP cruda ni conteo separado de reads.
+El recorrido mantiene la ubicación original del guardia, lejos de137: no prueba
+el encuentro ante ese obstáculo. Cierre con0 births/live/pending/sesiones, worker0,
+listeners detenidos y hooks restaurados; sin errores de limpieza. Los servicios
+de jugadores permanecen intactos. Evidencia: ai-skill-lists-116/validation-author.v1.json.

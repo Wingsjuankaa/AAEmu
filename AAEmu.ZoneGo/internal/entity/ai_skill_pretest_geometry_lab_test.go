@@ -222,3 +222,26 @@ func TestAISphereGeometryActualWorldFramesStillRequireModifierAndRayFactsLab(t *
 		}
 	}
 }
+
+func TestAIAimSurfaceRayIndependentOfSkillRangeLab(t *testing.T) {
+	in := aiSphereGeometryFixtureLab()
+	in.Definition.CheckObstacle = true
+	in.RangeWords.Maximum32 = 2
+	// The full skill rejects at distance4; the standalone surface-ray helper
+	// has no effective-range argument and cannot fabricate skill eligibility.
+	aiGeometryCodeLab(t, in, 0x0f)
+	q, hasRay, err := BuildAIAimSurfaceRayLab(in.Source, in.Target, false)
+	if err != nil || !hasRay || q.Delta != [3]float32{5, 0, 0} || q.RayFlags != 0x2048f {
+		t.Fatal(q, hasRay, err)
+	}
+	q, hasRay, err = BuildAIAimSurfaceRayLab(in.Source, in.Source, false)
+	if err != nil || hasRay || q != (AISkillRayQueryLab{}) {
+		t.Fatal("inside-target shortcut must not claim a ray", q, hasRay, err)
+	}
+	for _, target := range []AIAimSphereLab{{Radius: -1}, {Center: [3]float32{float32(math.NaN())}}, {Center: [3]float32{.0001, 0, 0}, Radius: .00001}} {
+		q, hasRay, err = BuildAIAimSurfaceRayLab(AIAimSphereLab{}, target, false)
+		if !errors.Is(err, ErrAISequenceUnsupportedLab) || hasRay || q != (AISkillRayQueryLab{}) {
+			t.Fatal("unqualified ray became available", q, hasRay, err)
+		}
+	}
+}

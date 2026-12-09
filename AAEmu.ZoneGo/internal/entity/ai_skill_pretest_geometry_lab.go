@@ -107,37 +107,12 @@ func EvaluateAISphereGeometryLab(in AISphereGeometryInputLab, raycast AISkillRay
 	if !definition.CheckObstacle {
 		return resolved(0)
 	}
-	var delta [3]float32
-	for i := range delta {
-		delta[i] = float32(float64(in.Target.Center[i]) - float64(in.Source.Center[i]))
+	query, hasRay, err := BuildAIAimSurfaceRayLab(in.Source, in.Target, definition.CheckTerrain)
+	if err != nil {
+		return out, err
 	}
-	xx, yy, zz := float32(delta[0]*delta[0]), float32(delta[1]*delta[1]), float32(delta[2]*delta[2])
-	squared := float32(float32(xx+yy) + zz)
-	targetSquared := float32(in.Target.Radius * in.Target.Radius)
-	if !finiteNumber(squared) || !finiteNumber(targetSquared) {
-		return unsupported("ray distance overflow")
-	}
-	if squared <= targetSquared {
+	if !hasRay {
 		return resolved(0)
-	} // Original inside-target shortcut, no ray.
-	// The original tiny-vector branch reads a mutable global fallback vector.
-	// Its live value is not qualified by this host profile. Do not guess zero.
-	if squared <= math.Float32frombits(0x34000000) {
-		return unsupported("tiny ray fallback vector")
-	}
-	inverse := float32(float32(1) / float32(math.Sqrt(float64(squared))))
-	query := AISkillRayQueryLab{Origin: in.Source.Center, EntityMask: 7, RayFlags: 0x2048f, MaxHits: 1, ExcludeSourceAndTarget: true}
-	if definition.CheckTerrain {
-		query.EntityMask |= 0x100
-	}
-	for i := range delta {
-		direction := float32(delta[i] * inverse)
-		offset := float32(direction * in.Target.Radius)
-		end := float32(float64(in.Target.Center[i]) - float64(offset))
-		query.Delta[i] = float32(end - in.Source.Center[i]) //3925b9d0 recomputes the f32 delta.
-		if !finiteNumber(query.Delta[i]) {
-			return unsupported("ray endpoint overflow")
-		}
 	}
 	out.RayQueryKnown, out.RayQuery = true, query
 	if raycast == nil {
@@ -155,4 +130,47 @@ func EvaluateAISphereGeometryLab(in AISphereGeometryInputLab, raycast AISkillRay
 	default:
 		return unsupported("qualified ray result missing/invalid")
 	}
+}
+
+// BuildAIAimSurfaceRayLab factors only the original39ce6c20 sphere surface ray.
+// It does not test effective skill range, height, angle, perception or eligibility.
+// A false result is the original inside-target shortcut, NOT World clearance.
+// The caller must qualify current shapes and interpret physics coverage itself.
+func BuildAIAimSurfaceRayLab(source, target AIAimSphereLab, checkTerrain bool) (AISkillRayQueryLab, bool, error) {
+	if !validAIAimSphereLab(source) || !validAIAimSphereLab(target) {
+		return AISkillRayQueryLab{}, false, fmt.Errorf("%w: geometry sphere words", ErrAISequenceUnsupportedLab)
+	}
+	var delta [3]float32
+	for i := range delta {
+		delta[i] = float32(float64(target.Center[i]) - float64(source.Center[i]))
+	}
+	xx, yy, zz := float32(delta[0]*delta[0]), float32(delta[1]*delta[1]), float32(delta[2]*delta[2])
+	squared := float32(float32(xx+yy) + zz)
+	targetSquared := float32(target.Radius * target.Radius)
+	if !finiteNumber(squared) || !finiteNumber(targetSquared) {
+		return AISkillRayQueryLab{}, false, fmt.Errorf("%w: geometry %s", ErrAISequenceUnsupportedLab, "ray distance overflow")
+	}
+	if squared <= targetSquared {
+		return AISkillRayQueryLab{}, false, nil
+	} // Original inside-target shortcut, no ray.
+	// The original tiny-vector branch reads a mutable global fallback vector.
+	// Its live value is not qualified by this host profile. Do not guess zero.
+	if squared <= math.Float32frombits(0x34000000) {
+		return AISkillRayQueryLab{}, false, fmt.Errorf("%w: geometry %s", ErrAISequenceUnsupportedLab, "tiny ray fallback vector")
+	}
+	inverse := float32(float32(1) / float32(math.Sqrt(float64(squared))))
+	query := AISkillRayQueryLab{Origin: source.Center, EntityMask: 7, RayFlags: 0x2048f, MaxHits: 1, ExcludeSourceAndTarget: true}
+	if checkTerrain {
+		query.EntityMask |= 0x100
+	}
+	for i := range delta {
+		direction := float32(delta[i] * inverse)
+		offset := float32(direction * target.Radius)
+		end := float32(float64(target.Center[i]) - float64(offset))
+		query.Delta[i] = float32(end - source.Center[i]) //3925b9d0 recomputes the f32 delta.
+		if !finiteNumber(query.Delta[i]) {
+			return AISkillRayQueryLab{}, false, fmt.Errorf("%w: geometry %s", ErrAISequenceUnsupportedLab, "ray endpoint overflow")
+		}
+	}
+	return query, true, nil
 }

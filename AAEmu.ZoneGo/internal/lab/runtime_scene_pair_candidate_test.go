@@ -95,7 +95,15 @@ func TestRuntimeStaticPartCandidateFencesCanonicalActorPairLab(t *testing.T) {
 	}
 	// Same canonical owner and original installed obstacle; the World response
 	// below is an explicit controlled transport fixture, not a live capture.
-	readFrame, err := f.owner.RequestSceneAimPairLab(f.ticket, pair, 0)
+	state := &runtimeSceneRun{npc: npc.Ref, staticPart: f.scene.staticPart}
+	f.scene.states = map[entity.GoActorRef]*runtimeSceneRun{npc.Ref: state}
+	readFrame, sent, ready, blocked, err := state.prepareAim(f.owner, f.ticket, player.Ref, 0)
+	if err != nil || !sent || ready || blocked || readFrame.Opcode != wire.AimPairRequestOpcodeLab {
+		t.Fatal("controller must request the actual World Aim pair", sent, ready, blocked, err)
+	}
+	if _, sent, ready, blocked, err := state.prepareAim(f.owner, f.ticket, player.Ref, 0); err != nil || sent || ready || blocked {
+		t.Fatal("controller duplicated its pending read", sent, ready, blocked, err)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,6 +123,16 @@ func TestRuntimeStaticPartCandidateFencesCanonicalActorPairLab(t *testing.T) {
 	step, err := f.owner.Handle(f.ticket, runtimeowner.SideActor, wire.Frame{Opcode: wire.AimPairResponseOpcodeLab, Body: responseBytes[:]}, 0)
 	if err != nil || !step.HasAimPairRead || !step.AimPairRead.Available {
 		t.Fatal(step, err)
+	}
+	f.scene.acceptAimRead(step.AimPairRead)
+	for i := 0; i < 2; i++ {
+		_, sent, ready, blocked, err := state.prepareAim(f.owner, f.ticket, player.Ref, 0)
+		if err != nil || sent || !ready || !blocked || !state.aimChecked {
+			t.Fatal("controller must consume the positive without inventing skill range", sent, ready, blocked, err)
+		}
+	}
+	if _, pending := f.owner.ActionDeadline(); pending {
+		t.Fatal("read/query issued a gameplay action")
 	}
 	// Controlled effective range/angle, not inferred from a template. A bogus
 	// caller shape must not replace the qualified read's exact sphere values.
@@ -146,6 +164,29 @@ func TestRuntimeStaticPartCandidateFencesCanonicalActorPairLab(t *testing.T) {
 	if result, found, err := f.scene.staticPart.pairCandidate(f.owner, f.ticket, pair, q); err == nil || found || result != (runtimeScenePairStaticCandidate{}) {
 		t.Fatal("stale pair published a candidate", result, found, err)
 	}
+	// A newer H4 invalidates even an unchanged pose and cached positive.
+	newRead, sent, ready, blocked, err := state.prepareAim(f.owner, f.ticket, player.Ref, 0)
+	if err != nil || !sent || ready || blocked || state.aimBlocked {
+		t.Fatal("controller reused an older positive", sent, ready, blocked, err)
+	}
+	newRequest, err := wire.DecodeAimPairRequestLab(newRead.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unavailableBytes, err := wire.EncodeAimPairResponseLab(wire.AimPairResponseLab{Request: newRequest, RequestSHA256: sha256.Sum256(newRead.Body)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	unavailable, err := f.owner.Handle(f.ticket, runtimeowner.SideActor, wire.Frame{Opcode: wire.AimPairResponseOpcodeLab, Body: unavailableBytes[:]}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.scene.acceptAimRead(unavailable.AimPairRead)
+	for i := 0; i < 2; i++ {
+		if _, sent, ready, blocked, err := state.prepareAim(f.owner, f.ticket, player.Ref, 0); err != nil || sent || ready || blocked {
+			t.Fatal("unavailable read must wait for a new witness", sent, ready, blocked, err)
+		}
+	}
 	current, err := f.owner.CaptureScenePairLab(f.ticket, npc.Ref, player.Ref)
 	if err != nil {
 		t.Fatal(err)
@@ -157,6 +198,10 @@ func TestRuntimeStaticPartCandidateFencesCanonicalActorPairLab(t *testing.T) {
 	}
 	if _, err = f.owner.Handle(f.ticket, runtimeowner.SideActor, wire.Frame{Opcode: wire.GoActorContextOpcode, Body: cbytes[:]}, 0); err != nil {
 		t.Fatal(err)
+	}
+	f.scene.forget(player.Ref)
+	if state.aimRequested.Available || state.aimTarget != (entity.GoActorRef{}) || state.aimRead.Available || state.aimBlocked {
+		t.Fatal("retired target retained its Aim read")
 	}
 	if result, found, err := f.scene.staticPart.pairCandidate(f.owner, f.ticket, current, q); err == nil || found || result != (runtimeScenePairStaticCandidate{}) {
 		t.Fatal("retired counterpart produced a candidate", result, found, err)

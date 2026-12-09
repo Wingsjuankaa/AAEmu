@@ -117,11 +117,18 @@ type RuntimeSceneEvent struct {
 	DamageObserved           bool   `json:"damage_observed"`
 	DamageObservations       int    `json:"damage_observations"`
 	ConfiguredStaticSegments int    `json:"configured_static_segments"`
+	SourceStaticBlocked      bool   `json:"source_static_blocked,omitempty"`
 	// This is not global collision, native flag/AI/clock or gameplay readiness.
 }
 
 type runtimeSceneRun struct {
 	env                                   *runtimeSceneEnvironment
+	staticPart                            *runtimeSceneStaticPart
+	aimTarget                             entity.GoActorRef
+	aimRead                               runtimeowner.SceneAimPairReadLab
+	aimRequested                          runtimeowner.ScenePairWitnessLab
+	aimChecked                            bool
+	aimBlocked                            bool
 	planner                               *entity.GroundRoutePlannerLab
 	spawn                                 entity.Spawn
 	slot                                  int
@@ -182,7 +189,7 @@ func (s *runtimeSceneRun) event(revision uint64) *RuntimeSceneEvent {
 		return nil
 	}
 	s.lastEmitted = s.phase
-	return &RuntimeSceneEvent{Phase: s.phase, Encounter: s.encounter, CompletedEncounters: s.completedEncounters, NPC: s.npc, Target: s.target, NPCRevision: revision, SkillAttempts: s.attempts, DamageObserved: s.damage, DamageObservations: s.damageObservations, ConfiguredStaticSegments: s.segments}
+	return &RuntimeSceneEvent{Phase: s.phase, Encounter: s.encounter, CompletedEncounters: s.completedEncounters, NPC: s.npc, Target: s.target, NPCRevision: revision, SkillAttempts: s.attempts, DamageObserved: s.damage, DamageObservations: s.damageObservations, ConfiguredStaticSegments: s.segments, SourceStaticBlocked: s.aimBlocked}
 }
 func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 	if s == nil {
@@ -245,6 +252,7 @@ func (s *runtimeSceneRun) resetEncounter() {
 	// Preserve full life, immutable home/rotation/spawn, global observation
 	// revision and last attempt clock. No reset creates World HP, pose or time.
 	s.target, s.route, s.routeScale, s.next = entity.GoActorRef{}, nil, 0, 0
+	s.clearAimRead()
 	s.skillTargetRevision, s.beforeHP, s.skillReceiptAt = 0, 0, 0
 	s.attempts, s.acceptedSkills, s.segments = 0, 0, 0
 	s.damageObservations = 0
@@ -387,6 +395,9 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 		if s.completedEncounters >= wire.GoActorMaxCounter {
 			return wire.Frame{}, false, event, fmt.Errorf("scene encounter correlation exhausted")
 		}
+		if frame, out, ready, _, e := s.prepareAim(o, t, ref, now); e != nil || out || !ready {
+			return frame, out, event, e
+		}
 		if e = s.plan(a, obs, m, target.State.WorldPosition); e != nil {
 			return wire.Frame{}, false, event, e
 		}
@@ -430,7 +441,17 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 		p := obs.State.WorldPosition
 		goal := target.State.WorldPosition
 		clear := s.env.scene.SeparateSegment(s.env.scene.Identity(), geometry.Vec2{X: p[0], Y: p[1]}, geometry.Vec2{X: goal[0], Y: goal[1]}, 0) == geometry.StaticEnclosuresSeparatedLab
-		if sceneDistance(p, goal) <= float64(s.env.config.BasicMaxRange)-.01 && clear {
+		near := sceneDistance(p, goal) <= float64(s.env.config.BasicMaxRange)-.01
+		if near && clear {
+			frame, out, ready, blocked, e := s.prepareAim(o, t, current, now)
+			if e != nil || out || !ready {
+				return frame, out, event, e
+			}
+			// A qualified source hit vetoes a proposal; a source miss is not
+			// global clearance. World/Game still validates every Skill.Use.
+			clear = !blocked
+		}
+		if near && clear {
 			if !s.basicProposalReady(now) {
 				return wire.Frame{}, false, event, nil
 			}

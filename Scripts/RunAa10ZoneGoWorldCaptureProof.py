@@ -833,6 +833,40 @@ def main():
         runtime = read(runtime_source)
         runtime['normal_endpoint'] = '127.0.0.1:38410'
         runtime['actor_endpoint'] = '127.0.0.1:38412'
+        static137_inputs = {}
+        if not args.skill_families:
+            # Install the accepted original source in the EXISTING Scene owner.
+            # Sparse reads are hash-checked and passed only in the RAM context;
+            # no game_pak copy, extra service or alternate worker is created.
+            static137 = {}
+            with pak.open('rb') as original:
+                for name, offset, size, digest in (
+                    ('obstacle.cgf', 37680892416, 234440, '359c957cfe8c4c5d99bca34b7d8e39b0d5664efc7ef9e5247bc12101d63067f8'),
+                    ('object.dat', 64744966656, 539137, '91270047979873596b7fb331a69d0724810d682d8a990b03fc746090d56e7871')):
+                    original.seek(offset)
+                    body = original.read(size)
+                    assert len(body) == size and H(body) == digest
+                    static137[name] = body
+                    static137_inputs[name] = dict(offset=offset, bytes=size, SHA256=digest)
+            for name, relative, digest in (
+                ('material.mtl', 'AAEmu.ZoneGo/internal/geometry/testdata/aa10-obstacle-material-source.mtl', 'f242cdc39dde57f02a32a059805188fc430ba7f7f4d7dad17e0f77a1c12d560b'),
+                ('surfaces.xml', 'AAEmu.ZoneGo/internal/geometry/testdata/aa10-obstacle-surface-source.xml', '806662e89eafa0d7abf9167bccdb52e8ed6a7ec969ad84e4b4fc56362ae4881a')):
+                source = repo_path(relative)
+                body = source.read_bytes()
+                assert H(body) == digest
+                static137[name] = body
+                private_inputs[str(source)] = digest
+                static137_inputs[name] = dict(source=relative, bytes=len(body), SHA256=digest)
+            source_context = io.BytesIO(context)
+            with tarfile.open(fileobj=source_context, mode='a') as target:
+                for name, body in static137.items():
+                    member = tarfile.TarInfo('inputs/static137/' + name)
+                    member.size, member.mode, member.mtime = len(body), 0o644, 0
+                    target.addfile(member, io.BytesIO(body))
+            context = source_context.getvalue()
+            assert len(context) <= 64 * 1024 * 1024
+            runtime['scene']['fresh_static_part137'] = dict(Cell='/src/inputs/static137/object.dat', CGF='/src/inputs/static137/obstacle.cgf',
+                Material='/src/inputs/static137/material.mtl', Surfaces='/src/inputs/static137/surfaces.xml')
         if args.skill_families:
             # The existing optional Scene configuration is absent for this
             # execution/lifecycle control. H4, original World and Game TCP stay
@@ -899,6 +933,8 @@ def main():
             isolated_new_database='zonego_full', login_server_or_authentication_claimed=False,
             configured_cohort='Main0 only; original config disables dungeon autocreate and four auxiliary spawn domains',
             source_load_bypasses=False, manual_World_or_manager_fixtures=False)
+        application['source137_RAM_inputs'] = static137_inputs
+        application['source137_actor_encounter_claimed'] = False # Current fixed guard route is far from137.
         if args.reuse_application_bootstrap_proof:
             prior_path = args.reuse_application_bootstrap_proof.resolve()
             assert prior_path.is_relative_to(OUT) and prior_path.name == 'proof.json'

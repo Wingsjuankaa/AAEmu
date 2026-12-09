@@ -426,3 +426,40 @@ Pasan317 habituales+vet/406 inputs y62 geométricos, con tres tests nuevos y
 regresiones de falta de parte/presupuesto. Evidencia privada115:
 selected-bv-route-source-contract.v1.json, go-proof-v3/proof-latest.json y
 go-staticpart-tests.v1.json. Las lecturas reales113 y frontend112 se reutilizan.
+
+## Incremento116: lectura automática en el controlador existente
+
+El mismo bucle Scene solicita Aim al adquirir un jugador y antes de proponer
+un ataque cercano. Consume sólo la respuesta del testigo solicitado; conserva
+refs completas y vuelve a comprobar ambas revisiones en cada uso. Una respuesta
+no disponible espera otro testigo, sin reintentos del mismo par; retirada y
+cierre eliminan el binding. La lectura no crea acciones ni modifica pose/HP.
+
+Se factoriza la construcción de rayo de39ce6c20, conservando sus redondeos,
+shortcut y rechazo del fallback mutable desconocido. El controlador reutiliza
+esa matemática sin fabricar un alcance/ángulo efectivo para consultar lejos.
+El pretest completo sigue rechazando por su alcance antes del obstáculo.
+Un positivo opaco de la fuente137 veta una propuesta; un miss continúa Unknown,
+y el gate estático previo y la autoridad World/Game de Use siguen aplicándose.
+
+El runner App existente instala137 una vez por owner con bytes originales
+verificados, lecturas sparse y contexto RAM; no guarda copias de CGF/celda.
+No se crea otro perfil, worker, servicio ni harness. La posición de la fuente
+permanece original. La prueba de owner con CGF verifica solicitud, consumo,
+positivo, invalidación por H4 y retirada, y ausencia de acciones durante el read.
+
+La investigación puntual acota el encuentro pendiente a060_058. El candidato
+(15576,14914)→(15600,14954) aún no está aceptado: la ruta analítica solapa
+los enclosures137/139/140/141 del conjunto580. Los tres últimos son kind2 y
+no acreditan joins físicos retail. No se retira ese gate ni se convierte su
+rechazo en Clear. Evidencia privada116: navigation-proposal.v1.json; no es una
+ruta Go/World demostrada. El auxiliar terminó y permanece inactivo.
+
+App ejecutado con el ELF116: run-20261209T075005076937Z, passed; startup,
+adquisición/persecución, daño World/Game, EOF y retorno confirmados. La fuente137
+está instalada; el gate del controlador requiere la lectura automática antes
+de adquirir/atacar. No se conserva una traza TCP cruda ni conteo separado de reads.
+El recorrido mantiene la ubicación original del guardia, lejos de137: no prueba
+el encuentro ante ese obstáculo. Cierre con0 births/live/pending/sesiones, worker0,
+listeners detenidos y hooks restaurados; sin errores de limpieza. Los servicios
+de jugadores permanecen intactos. Evidencia: ai-skill-lists-116/validation-author.v1.json.
