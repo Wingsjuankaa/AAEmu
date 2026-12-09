@@ -11,8 +11,12 @@ import (
 // Only bounded controller metadata. Actual pose, HP, mobility, threats and
 // actions remain in the existing Owner/World, with the same full-life fencing.
 type runtimeSceneRoamingRun struct {
-	backoffDue bool
-	backoff    *runtimeAttackBackoff
+	backoffDue          bool
+	backoff             *runtimeAttackBackoff
+	runGoal             entity.OriginalRunGoalLab
+	runGoalKnown        bool
+	lastAttackMove      RuntimeAttackMoveEvent
+	lastAttackMoveKnown bool
 
 	streams                                         *runtimeRoamingStreams
 	pipe                                            entity.OriginalRoamingPipeLab

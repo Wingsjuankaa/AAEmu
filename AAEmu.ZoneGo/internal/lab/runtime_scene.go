@@ -268,7 +268,8 @@ func prepareRuntimeSceneStaticSources(s *RuntimeSceneConfig) (*geometry.Compiled
 }
 
 type RuntimeSceneEvent struct {
-	Backoff *RuntimeAttackBackoffEvent `json:"attack_backoff,omitempty"`
+	LastAttackMove *RuntimeAttackMoveEvent    `json:"last_attack_move,omitempty"`
+	Backoff        *RuntimeAttackBackoffEvent `json:"attack_backoff,omitempty"`
 
 	Roaming                  *RuntimeSceneRoamingEvent `json:"roaming,omitempty"`
 	Phase                    string                    `json:"phase"`
@@ -364,7 +365,7 @@ func (s *runtimeSceneRun) event(revision uint64) *RuntimeSceneEvent {
 	if s.routeBlockReason != "" {
 		block = &RuntimeSceneRouteBlockEvent{Reason: s.routeBlockReason, Target: s.routeKey.target, Start: s.routeKey.start, Goal: s.routeKey.goal}
 	}
-	return &RuntimeSceneEvent{Backoff: s.backoffEvent(), Roaming: s.roaming.event(), Phase: s.phase, Encounter: s.encounter, CompletedEncounters: s.completedEncounters, NPC: s.npc, Target: s.target, NPCRevision: revision, SkillAttempts: s.attempts, DamageObserved: s.damage, DamageObservations: s.damageObservations, ConfiguredStaticSegments: s.segments, SourceStaticBlocked: s.aimBlocked, RouteBlock: block}
+	return &RuntimeSceneEvent{LastAttackMove: s.lastAttackMoveEvent(), Backoff: s.backoffEvent(), Roaming: s.roaming.event(), Phase: s.phase, Encounter: s.encounter, CompletedEncounters: s.completedEncounters, NPC: s.npc, Target: s.target, NPCRevision: revision, SkillAttempts: s.attempts, DamageObserved: s.damage, DamageObservations: s.damageObservations, ConfiguredStaticSegments: s.segments, SourceStaticBlocked: s.aimBlocked, RouteBlock: block}
 }
 func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 	if s == nil {
@@ -412,6 +413,7 @@ func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 			if s.roaming != nil {
 				s.roaming.backoff = nil
 				s.roaming.backoffDue = false
+				s.roaming.lastAttackMoveKnown = false
 			}
 			s.clearConfirmed = true
 			s.phase = "returning"
@@ -470,6 +472,8 @@ func (s *runtimeSceneRun) resetEncounter() {
 	if s.roaming != nil {
 		s.roaming.combat, s.roaming.suspended, s.roaming.active = false, false, false
 		s.roaming.backoffDue, s.roaming.backoff = false, nil
+		s.roaming.runGoal, s.roaming.runGoalKnown = entity.OriginalRunGoalLab{}, false
+		s.roaming.lastAttackMoveKnown = false
 		s.home, s.homeRotation = s.roaming.idleHome, s.roaming.idleRotation
 		s.phase = "roaming_idle"
 	}
@@ -790,6 +794,10 @@ func (s *runtimeSceneRun) moveAlongRoute(o *runtimeowner.Owner, t runtimeowner.T
 	if e != nil {
 		return wire.Frame{}, false, false, e
 	}
+	rotation, motion, ready, e := s.attackMoveFacing(o, obs, m, q, rotation, velocity)
+	if e != nil || !ready {
+		return wire.Frame{}, false, false, e
+	}
 	flags := uint8(2)
 	if m.Flags&wire.NPCMobilityInBattle != 0 {
 		flags |= 8
@@ -798,6 +806,9 @@ func (s *runtimeSceneRun) moveAlongRoute(o *runtimeowner.Owner, t runtimeowner.T
 	if e == nil {
 		s.issuedRevision = obs.WorldStateRevision
 		s.segments = incrementSceneCount(s.segments)
+		if s.roaming != nil && s.roaming.combat && reactiveRoaming3497(s.env.config) {
+			s.roaming.lastAttackMove, s.roaming.lastAttackMoveKnown = motion, true
+		}
 	}
 	return f, e == nil, false, e
 

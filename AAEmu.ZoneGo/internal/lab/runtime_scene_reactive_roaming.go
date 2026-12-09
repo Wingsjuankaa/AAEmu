@@ -41,11 +41,16 @@ func (s *runtimeSceneRun) acquireReactiveRoaming(o *runtimeowner.Owner, t runtim
 	if frame, out, ready, _, e := s.prepareAim(o, t, ref, now); e != nil || out || !ready {
 		return frame, out, event, e
 	}
+	runGoal, e := entity.CompileOriginalRunGoalLab(2, 0, 0)
+	if e != nil {
+		return wire.Frame{}, false, event, e
+	}
 	frame, e := o.RequestSceneTarget(t, s.npc, ref, now)
 	if e != nil {
 		return wire.Frame{}, false, event, e
 	}
 	s.roaming.combat, s.roaming.active = true, false
+	s.roaming.runGoal, s.roaming.runGoalKnown = runGoal, true
 	s.target, s.home, s.homeRotation = ref, obs.State.WorldPosition, obs.State.WorldRotationRadians
 	s.issuedRevision, s.encounter, s.phase = obs.WorldStateRevision, s.completedEncounters+1, "acquiring"
 	return frame, true, s.event(obs.WorldStateRevision), nil

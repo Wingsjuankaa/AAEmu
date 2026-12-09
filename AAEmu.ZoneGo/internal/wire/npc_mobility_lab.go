@@ -19,6 +19,8 @@ type NPCMobilityFlags uint16
 const (
 	NPCMobilityInBattle        NPCMobilityFlags = 1
 	NPCMobilityMovementAllowed NPCMobilityFlags = 2
+	NPCMobilityCanTurn         NPCMobilityFlags = 4
+	NPCMobilityTurnFactsKnown  NPCMobilityFlags = 8
 )
 
 type NPCMobility struct {
@@ -42,7 +44,8 @@ func mobilityBad(reason string) error {
 func (m NPCMobility) Validate() error {
 	if !goActorCounter(m.Epoch) || m.Life.Validate() != nil || m.Life.Kind != GoActorNPC ||
 		!goActorCounter(m.ObservationRevision) || m.ModelID == 0 || m.Stance < 0 ||
-		m.Flags & ^(NPCMobilityInBattle|NPCMobilityMovementAllowed) != 0 {
+		m.Flags & ^(NPCMobilityInBattle|NPCMobilityMovementAllowed|NPCMobilityCanTurn|NPCMobilityTurnFactsKnown) != 0 ||
+		(m.Flags&NPCMobilityCanTurn != 0 && m.Flags&NPCMobilityTurnFactsKnown == 0) {
 		return mobilityBad("identity/revision/model/stance/flags")
 	}
 	base, mul, effective := math.Float32frombits(m.BaseSpeedBits), math.Float32frombits(m.MultiplierBits), math.Float32frombits(m.EffectiveSpeedBits)

@@ -11,7 +11,16 @@ public readonly record struct GameNpcMovementEligibilityLabValue(uint ObjId, uin
     uint ActorModelId, uint StanceId, GameStanceType Stance, bool KnownActorModel, bool KnownStance,
     bool GroundModel, bool InBattle, bool Dead, bool LifeUnavailable, bool Stun, bool Sleep, bool Root,
     bool Knockdown, bool Fastened, bool Shackle, bool Snare, bool ControllerRunning,
-    float BaseMoveSpeed, float MoveSpeedMul, float EffectiveMoveSpeed);
+    float BaseMoveSpeed, float MoveSpeedMul, float EffectiveMoveSpeed)
+{
+    // Native39212f30/39258910: these are independent of the movement gate.
+    // An ended but still present controller is not controller absence.
+    public bool TurnFactsCaptured { get; init; }
+    public bool Psychokinesis { get; init; }
+    public bool ImpossibleRotate { get; init; }
+    public bool ControllerPresent { get; init; }
+    public bool CanTurn => TurnFactsCaptured && !Stun && !Sleep && !Psychokinesis && !ImpossibleRotate && !ControllerPresent;
+}
 
 // Caller owns a quiescent World scheduler, including buffs/models/template.
 // No refs escape, no mutations or global subscriptions. These are current
@@ -39,12 +48,14 @@ public static class GameNpcMovementEligibilityLab
         var baseSpeed = knownStance ? npc.BaseMoveSpeed : float.NaN;
         var multiplier = npc.MoveSpeedMul;
         var stun = false; var sleep = false; var root = false; var knockdown = false; var fastened = false;
+        var psychokinesis = false; var impossibleRotate = false;
         // One original owned effects snapshot; enumerate all relevant flags,
         // rather than allocating five snapshots or stopping at the first CC.
         foreach (var effect in buffs.GetEffectsMatchingCondition(static _ => true))
         {
             stun |= effect.Template.Stun; sleep |= effect.Template.Sleep; root |= effect.Template.Root;
             knockdown |= effect.Template.Knockdown; fastened |= effect.Template.Fastened;
+            psychokinesis |= effect.Template.Psychokinesis; impossibleRotate |= effect.Template.ImpossibleRotate;
         }
         var shackle = buffs.CheckBuffs(SkillManager.Instance.GetBuffsByTagId((uint)SkillConstants.Shackle));
         var snare = buffs.CheckBuffs(SkillManager.Instance.GetBuffsByTagId((uint)SkillConstants.Snare));
@@ -60,6 +71,10 @@ public static class GameNpcMovementEligibilityLab
         return new(before.ObjId, templateId, modelId, model?.Id ?? 0, stance?.Id ?? 0, stanceKind,
             knownModel, knownStance, model is { MovementId: 0 or 1 or 3, FlyMode: false, UnderwaterCreature: false } && !npc.IsOffGround,
             inBattle, before.Dead, lifeUnavailable, stun, sleep, root, knockdown, fastened, shackle, snare, running,
-            baseSpeed, multiplier, baseSpeed * multiplier);
+            baseSpeed, multiplier, baseSpeed * multiplier)
+        {
+            TurnFactsCaptured = true, Psychokinesis = psychokinesis, ImpossibleRotate = impossibleRotate,
+            ControllerPresent = controller != null
+        };
     }
 }

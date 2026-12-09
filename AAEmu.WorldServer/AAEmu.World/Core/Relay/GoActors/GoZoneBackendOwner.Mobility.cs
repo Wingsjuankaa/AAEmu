@@ -71,8 +71,10 @@ public sealed partial class GoZoneBackendOwner
         var projection = (float)raw;
         if (!double.IsFinite(raw) || !float.IsFinite(projection) || (double)projection != raw ||
             Math.Truncate(raw) != raw || projection < -2147483648f || projection >= 2147483648f) return false;
+        var turn = npc.TemplateId == 3497 && v.KnownActorModel && v.GroundModel && v.TurnFactsCaptured
+            ? GoNpcMobilityFlags.TurnFactsKnown | (v.CanTurn ? GoNpcMobilityFlags.CanTurn : 0) : GoNpcMobilityFlags.None;
         value = new(Ticket.ActorAssignment.Epoch, life, revision, digest, npc.ModelId, unchecked((sbyte)v.Stance), (byte)npc.CurrentAlertness,
-            (v.InBattle ? GoNpcMobilityFlags.InBattle : 0) | (SceneMovementAllowed(v) && MovementRelay.SupportsExactWorldUnitMove(npc) ? GoNpcMobilityFlags.MovementAllowed : 0),
+            turn | (v.InBattle ? GoNpcMobilityFlags.InBattle : 0) | (SceneMovementAllowed(v) && MovementRelay.SupportsExactWorldUnitMove(npc) ? GoNpcMobilityFlags.MovementAllowed : 0),
             BitConverter.SingleToUInt32Bits(v.BaseMoveSpeed), BitConverter.SingleToUInt32Bits(v.MoveSpeedMul), BitConverter.SingleToUInt32Bits(v.EffectiveMoveSpeed),
             BitConverter.SingleToUInt32Bits(projection), (int)projection);
         GoNpcMobilityProtocolWire.Validate(value); return true;
@@ -88,6 +90,14 @@ public sealed partial class GoZoneBackendOwner
             ((request.Move.Flags & 8) != 0) != ((fresh.Flags & GoNpcMobilityFlags.InBattle) != 0)) return false;
         var p = npc.Transform.World.Position;
         var m = request.Move;
+        if ((fresh.Flags & GoNpcMobilityFlags.TurnFactsKnown) != 0 && (fresh.Flags & GoNpcMobilityFlags.CanTurn) == 0)
+        {
+            // CC/controller may change without changing the H4 pose digest.
+            // A current no-turn fact permits preserving the exact current yaw,
+            // never applying a stale body-facing proposal based on an old grant.
+            var currentRotation = npc.Transform.World.ToRollPitchYawSBytesMovement();
+            if (m.RotationX != currentRotation.Item1 || m.RotationY != currentRotation.Item2 || m.RotationZ != currentRotation.Item3) return false;
+        }
         try { GoZoneActionProtocolWire.ValidateMove(m with { Flags = 4, X = p.X, Y = p.Y, Z = p.Z, WireBody = default }); }
         catch (GoActorProtocolException) { return false; } // Never quantize an unrepresentable current pose into another location.
         if ((m.Flags & 7) == 4)

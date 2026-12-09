@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 
 namespace AAEmu.World.Core.Relay.GoActors;
 
-[Flags] public enum GoNpcMobilityFlags : ushort { None = 0, InBattle = 1, MovementAllowed = 2 }
+[Flags] public enum GoNpcMobilityFlags : ushort { None = 0, InBattle = 1, MovementAllowed = 2, CanTurn = 4, TurnFactsKnown = 8 }
 public readonly record struct GoNpcMobility(ulong Epoch, GoWorldThreatLife Life, ulong ObservationRevision,
     GoActorDigest ObservationDigest, uint ModelId, sbyte Stance, byte Alertness, GoNpcMobilityFlags Flags,
     uint BaseSpeedBits, uint MultiplierBits, uint EffectiveSpeedBits, uint AggroRangeGetterBits, int AggroRangeGetterInt);
@@ -14,7 +14,9 @@ public static class GoNpcMobilityProtocolWire
     public static void Validate(GoNpcMobility m)
     {
         if (!Counter(m.Epoch) || !Counter(m.Life.Token) || m.Life.ObjId is 0 or > 0xffffff || m.Life.Kind != GoActorKind.Npc ||
-            !Counter(m.ObservationRevision) || m.ModelId == 0 || m.Stance < 0 || (m.Flags & ~(GoNpcMobilityFlags.InBattle | GoNpcMobilityFlags.MovementAllowed)) != 0)
+            !Counter(m.ObservationRevision) || m.ModelId == 0 || m.Stance < 0 ||
+            (m.Flags & ~(GoNpcMobilityFlags.InBattle | GoNpcMobilityFlags.MovementAllowed | GoNpcMobilityFlags.CanTurn | GoNpcMobilityFlags.TurnFactsKnown)) != 0 ||
+            ((m.Flags & GoNpcMobilityFlags.CanTurn) != 0 && (m.Flags & GoNpcMobilityFlags.TurnFactsKnown) == 0))
             Bad("mobility identity/flags");
         var b = BitConverter.UInt32BitsToSingle(m.BaseSpeedBits); var mul = BitConverter.UInt32BitsToSingle(m.MultiplierBits);
         var effective = BitConverter.UInt32BitsToSingle(m.EffectiveSpeedBits);

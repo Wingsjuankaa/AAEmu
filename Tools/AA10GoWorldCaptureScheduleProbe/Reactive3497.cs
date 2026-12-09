@@ -6,6 +6,7 @@ using AAEmu.Commons.Network;
 using AAEmu.Game.Core.Packets.C2G;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.NPChar;
+using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.Game.Units.Movements;
 using AAEmu.Game.Models.Game.World;
 using AAEmu.Game.Models.StaticValues;
@@ -145,6 +146,29 @@ static partial class ApplicationBootstrap
             a.GetProperty("Status").GetUInt16()==(ushort)GoZoneActionStatus.Applied),"World applies movement after the native backoff branch");
         var afterBackoffPosition=Read(Position);
         check(Vector3.Distance(beforeBackoffPosition,afterBackoffPosition)>.001f,"backoff produces a confirmed nonzero World position change");
+        var motionScenes=backoffScenes.Where(s=>s.TryGetProperty("last_attack_move",out var m)&&m.ValueKind==JsonValueKind.Object&&
+            m.GetProperty("can_turn").GetBoolean()&&m.GetProperty("strafe").GetBoolean()).ToArray();
+        check(motionScenes.Length>0&&motionScenes.Any(s=>{
+            var m=s.GetProperty("last_attack_move");var t=m.GetProperty("target");
+            return m.GetProperty("speed_column").GetUInt32()==3&&
+                BitConverter.SingleToUInt32Bits(m.GetProperty("run_urgency").GetSingle())==0x3fb33333&&
+                t.GetProperty("ID").GetUInt32()==playerLife.ObjId&&t.GetProperty("WorldToken").GetUInt64()==playerLife.Token&&
+                t.GetProperty("Generation").GetUInt64()>0&&t.GetProperty("LocalSession").GetUInt64()>0;
+        }),"same-life source run2/category3 and current CanTurn permit separate strafe body target");
+        var facing=Read(npc=>{
+            var n=Position(npc);var p=player.Transform.World.Position;var yaw=npc.Transform.World.Rotation.Z;
+            var forward=new Vector2(-MathF.Sin(yaw),MathF.Cos(yaw));var toPlayer=new Vector2(p.X-n.X,p.Y-n.Y);
+            check(toPlayer.Length()>.01f,"backoff leaves a nonzero Player-facing direction");
+            var toward=Vector2.Dot(forward,Vector2.Normalize(toPlayer));
+            var displacement=new Vector2(n.X-beforeBackoffPosition.X,n.Y-beforeBackoffPosition.Y);
+            var along=Vector2.Dot(forward,displacement);
+            var facts=GameNpcMovementEligibilityLab.Capture(npc,new(world.Id,npc.Transform.InstanceId,npc.Transform.ZoneId));
+            check(facts.TurnFactsCaptured&&facts.CanTurn&&!facts.ControllerPresent,"World independently confirms current original turn facts");
+            check(toward>.9f&&along<-.01f,"World confirms backward displacement while body remains toward the actual Player");
+            return new{yaw_radians=yaw,forward=new[]{forward.X,forward.Y},Player_direction_dot=toward,displacement_along_body=along,
+                source_turn_facts=facts,scope="World current-root/yaw projection; no native angular smoothing or animation parity"};
+        });
+        result["strafe_World_facing"]=facing;result["strafe_body_target_confirmed"]=true;
         result["backoff_World_positions"]=new{before=new[]{beforeBackoffPosition.X,beforeBackoffPosition.Y,beforeBackoffPosition.Z},
             after=new[]{afterBackoffPosition.X,afterBackoffPosition.Y,afterBackoffPosition.Z}};
         result["attack_backoff_scenes"]=backoffScenes;result["backoff_completed"]=true;

@@ -4962,3 +4962,63 @@ El descriptor strafe original conserva una frontera explícita de materializaci�
 NULL; no se inventa un descriptor por defecto. No se acepta aún AI13 completa
 ni ahorro funcional de RAM. Continúan las 20 tareas y el objetivo global,
 con un principal y como máximo un auxiliar puntual para un bloqueo independiente.
+
+
+## Incremento 133 — strafe y giro del 3497 en World (2026-12-09)
+
+El mismo 3497 original separa ahora la dirección de su ruta de la orientación
+del cuerpo cuando el candidato strafe lo permite. Se reutilizan el propietario,
+las capturas, la ruta/geometría y el escritor SDK existentes. El perfil conserva
+la proyección World de raíz/yaw; no acepta todavía posiciones AI/instancias de
+personaje, suavizado angular, animación o física nativa completos.
+
+El consumer original 3116b94c calcula strafe con comparaciones estrictas de
+distancia 3D y CanTurn; 3116ccbc consume el resultado para cuerpo/mirada.
+La rama implementada es la literal direct-distance 2/50/1 de attack_Base,
+acotada al 3497 actual. La cadena Server39212f30→39258910 exige ausencia
+de stun/sleep/psychokinesis/impossible_rotate; ActorUnitModel.virtual140
+392a4970 añade ausencia de SkillController. El auxiliar puntual cerró loader,
+copia, visitor, caché y sincronización contra bytes originales. Un controlador
+presente que no esté Running sigue impidiendo girar.
+
+World captura esos cuatro flags y presencia de controlador en el mismo snapshot
+de efectos que ya utilizaba el movimiento. La extensión privada conserva los
+144 bytes: bits 4 CanTurn y 8 TurnFactsKnown; Allowed sin Known es inválido.
+Los valores anteriores siguen representables; un lector antiguo rechaza los
+bits nuevos y necesita la pareja World/Go correspondiente. El protocolo público
+del juego no cambia. Los hechos de giro no son un permiso remoto: World vuelve
+a leerlos antes de aplicar una orientación distinta. El candidato preserva
+la orientación actual si el giro está bloqueado.
+
+El constructor 31171f8c prueba la tabla primaria 311eac50 y su getter298,
+31169b4c. run 2 se normaliza a 1,4 y selecciona la columna 3; no multiplica la
+velocidad física. Con distancia 0, 310d6e18 desactiva/limpia la rampa de proximidad.
+Los datos originales del modelo10 dan run=sprint en sus nueve stances;
+la stance Combat73 usada en la aplicación tiene ambos 5,4 m/s. Se conservó
+la velocidad World vigente. La producción completa de la tabla de movimiento,
+stance activa y curva de reducción al girar sigue abierta.
+
+La aplicación original pasó en run-20261209T180632825156Z: World confirmó
+unos 0,81 m de retroceso con orientación hacia el jugador (producto escalar 0,9993;
+desplazamiento sobre el eje del cuerpo -0,798 m), Stop, EOF real y retorno.
+También pasaron las dos escenas 8172. Las cuatro sesiones conservaron Save/SQL
+y EOF originales (HP 388/0/0/332); propietarios Births/Live/Pending 0,
+capturas 1133/1133 y 1334/1334, cero timeouts, worker exit 0 y 12 unidades ajenas.
+El observador retuvo 7259 eventos sin overrun.
+
+Go 374 + vet/module pasaron sobre 447 inputs. El control de elegibilidad existente
+pasó 91 comprobaciones, incluida presencia Created del controlador antes de
+Running y Root como condición distinta de CanTurn. La imagen scratch 65532:65532
+aaemu10-zonego:increment133 y su transporte aislado pasaron:
+sha256:950d6eec29a04779f820b9fd5643267f8dbe89b2ac333e27bf922c691681367c.
+Los 59 archivos ajenos mantienen sus hashes. Dossier:
+detection-consumer-frontier/ai-skill-lists-133.
+
+**Siguiente bloqueo funcional:** contrastar la terminación bloqueante de useskill
+y autoStick originales con el recibo World de aceptación; mantener este mismo
+recorrido y reutilizar el cierre 95. Después, cerrar productor de parámetros
+de movimiento/stance/curva y pose/rotación nativas que siguen fuera de la
+proyección actual. Se conserva explícita la frontera de materialización NULL
+del descriptor strafe y el ranking multifuente pendiente. No se acepta AI13
+completa, ahorro funcional de RAM ni el objetivo global. Un principal; el único
+auxiliar puntual entregó y quedó inactivo.

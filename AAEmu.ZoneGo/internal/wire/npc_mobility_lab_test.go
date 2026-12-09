@@ -37,6 +37,7 @@ func TestNPCMobilitySceneEnvelopeAndSpeedProduct(t *testing.T) {
 		func(v *NPCMobility) { v.ModelID = 0 },
 		func(v *NPCMobility) { v.Stance = -1 },
 		func(v *NPCMobility) { v.Flags |= 4 },
+		func(v *NPCMobility) { v.Flags |= 16 },
 		func(v *NPCMobility) { v.BaseSpeedBits = math.Float32bits(float32(math.Inf(1))) },
 		func(v *NPCMobility) { v.MultiplierBits = 0 },
 		func(v *NPCMobility) { v.EffectiveSpeedBits++ },
@@ -54,6 +55,31 @@ func TestNPCMobilitySceneEnvelopeAndSpeedProduct(t *testing.T) {
 	m.BaseSpeedBits, m.EffectiveSpeedBits, m.Flags = 0, 0, NPCMobilityInBattle
 	if _, err := EncodeNPCMobility(m); err != nil {
 		t.Fatal("blocked zero-speed sample", err)
+	}
+}
+
+func TestNPCMobilityTurnFactsAreIndependentAndCannotDefaultToPermission(t *testing.T) {
+	m := NPCMobility{Epoch: 7, Life: WorldThreatLife{Token: 19, ID: 3497, Kind: GoActorNPC}, ObservationRevision: 2, ModelID: 10,
+		BaseSpeedBits: math.Float32bits(5.4), MultiplierBits: math.Float32bits(1), EffectiveSpeedBits: math.Float32bits(5.4)}
+	// Old envelopes remain representable but convey no turn fact/grant. A
+	// current no-turn fact is distinct from both unknown and movement denial.
+	for _, flags := range []NPCMobilityFlags{0, NPCMobilityTurnFactsKnown, NPCMobilityTurnFactsKnown | NPCMobilityMovementAllowed, NPCMobilityTurnFactsKnown | NPCMobilityCanTurn} {
+		m.Flags = flags
+		b, e := EncodeNPCMobility(m)
+		if e != nil {
+			t.Fatal(flags, e)
+		}
+		got, e := DecodeNPCMobility(b[:])
+		if e != nil || got != m {
+			t.Fatal(flags, got, e)
+		}
+		if binary.LittleEndian.Uint16(b[118:]) != uint16(flags) {
+			t.Fatal("turn wire flags")
+		}
+	}
+	m.Flags = NPCMobilityCanTurn
+	if _, e := EncodeNPCMobility(m); e == nil {
+		t.Fatal("permission without known facts")
 	}
 }
 

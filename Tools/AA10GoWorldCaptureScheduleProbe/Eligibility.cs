@@ -171,6 +171,8 @@ static partial class Probe
                 Check(v.BaseMoveSpeed == 1.8f && BitConverter.SingleToInt32Bits(v.MoveSpeedMul) == 0x3f800000 && v.EffectiveMoveSpeed == 1.8f,
                     "original BaseMoveSpeed and MoveSpeedMul getters agree with DATA walk1.8 and raw+1");
                 Check(!v.Root && !v.ControllerRunning && !v.Dead && !v.InBattle, "clean helper positive is current World state");
+                Check(v.TurnFactsCaptured && v.CanTurn && !v.ControllerPresent,
+                    "clean actor captures independent original CanTurn inputs");
                 // Canonicalize ONLY the explicit fixture placement before any
                 // baseline/action: zero-displacement requests then preserve all
                 // pose bits despite the original movement coordinate codec.
@@ -209,7 +211,9 @@ static partial class Probe
                 root = new Buff(npc, npc, new SkillCasterUnit(npc.ObjId), template, null!, DateTime.UtcNow) { Passive = true };
                 npc.Buffs.AddBuff(root);
                 Check(root.InUse && ReferenceEquals(npc.Buffs.GetEffectByIndex(root.Index), root), "Root entered via original Buff constructor and Buffs.AddBuff");
-                Check(GameNpcMovementEligibilityLab.Capture(npc, scope).Root, "current helper observes real attached Root effect");
+                var rooted = GameNpcMovementEligibilityLab.Capture(npc, scope);
+                Check(rooted.Root, "current helper observes real attached Root effect");
+                Check(rooted.CanTurn, "Root alone is not one of the original four CanTurn flags");
             });
             await Apply("root-move-rejected", false, true, GoZoneActionStatus.RejectedBeforeCommit);
             await Apply("root-stop-rejected-NOT-idle", true, false, GoZoneActionStatus.RejectedBeforeCommit);
@@ -236,7 +240,11 @@ static partial class Probe
                 var template = new SkillControllerTemplate { KindId = 2, Value = [0, 4000, 3000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
                 controller = SkillController.CreateSkillController(template, npc, npc);
                 Check(controller is LeapSkillController && controller.State == SkillController.SCState.Created, "original controller factory constructs actual Leap controller");
-                npc.ActiveSkillController = controller; controller!.Execute(); // Original Execute; no Tick invoked while active.
+                npc.ActiveSkillController = controller;
+                var created = GameNpcMovementEligibilityLab.Capture(npc, scope);
+                Check(created.ControllerPresent && !created.ControllerRunning && !created.CanTurn,
+                    "Created controller presence blocks turn before Running; false Running is not absence");
+                controller!.Execute(); // Original Execute; no Tick invoked while active.
                 Check(controller.State == SkillController.SCState.Running && GameNpcMovementEligibilityLab.Capture(npc, scope).ControllerRunning,
                     "current helper observes original controller Running state");
             });
@@ -245,6 +253,7 @@ static partial class Probe
             await s.World.Dispatch(() => { controller!.End(); controller = null; TickManager.Instance.OnTick.Invoke();
                 Check(npc.ActiveSkillController == null && !GameNpcMovementEligibilityLab.Capture(npc, scope).ControllerRunning,
                     "original End clears controller; inactive handler drains queued subscribe/unsubscribe without moving the NPC");
+                Check(GameNpcMovementEligibilityLab.Capture(npc, scope).CanTurn, "original controller removal restores turn eligibility");
                 foreach (var field in new[] { "_eventList", "_eventsToAdd", "_eventsToRemove" })
                     Check(((System.Collections.ICollection)EligibilityDataField<object>(TickManager.Instance.OnTick, field)).Count == 0,
                         "controller cleanup leaves no callback owner retention: " + field); });
