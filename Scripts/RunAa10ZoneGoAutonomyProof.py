@@ -62,7 +62,11 @@ def main():
         inputs = [("inputs/static-part.cgf", 37680892416, 234440,
                    "359c957cfe8c4c5d99bca34b7d8e39b0d5664efc7ef9e5247bc12101d63067f8"),
                   ("inputs/static-part-cell.dat", 64744966656, 539137,
-                   "91270047979873596b7fb331a69d0724810d682d8a990b03fc746090d56e7871")]
+                   "91270047979873596b7fb331a69d0724810d682d8a990b03fc746090d56e7871"),
+                  ("inputs/route137/netmission0.bai",67195799552,238716,
+                   "3d96b098c8cfb072cb1f9edf8590cfcd175a3c62c7ac8e81da72150a0580b8c8"),
+                  ("inputs/route137/vertsmission0.bai",67196038656,20520,
+                   "9241f45e471989b5f65056a41787b00ccb3dd5c16adfc2a04847f3b97ca36ceb")]
         stream = io.BytesIO(payload)
         with pak.open("rb") as source, tarfile.open(fileobj=stream, mode="a") as archive:
             source.seek(-512, 2)
@@ -74,12 +78,24 @@ def main():
                 entry = tarfile.TarInfo(name)
                 entry.size, entry.mode = size, 0o644
                 archive.addfile(entry, io.BytesIO(data))
+            static_source = ROOT / "artifacts/zonego/npc-autonomous-owner-frontier/cell-015014-lot2/route-static-enclosure-admission.v1.json"
+            body = static_source.read_bytes()
+            assert hashlib.sha256(body).hexdigest() == "ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b"
+            entry = tarfile.TarInfo("inputs/route137/static.json")
+            entry.size, entry.mode = len(body), 0o644
+            archive.addfile(entry, io.BytesIO(body))
+            height_source=ROOT / "artifacts/zonego/assets-179/extracted/game/worlds/main_world/cells/015_014/client/terrain/heightmap.dat"
+            height_body=height_source.read_bytes()
+            assert hashlib.sha256(height_body).hexdigest()=="a84ba94deddb4d742af000139c6684879b62d7b071aa9171d986eedf5e27cec5"
+            entry=tarfile.TarInfo("inputs/route137/heightmap.dat")
+            entry.size,entry.mode=len(height_body),0o644
+            archive.addfile(entry,io.BytesIO(height_body))
         after = pak.stat()
         assert (before.st_size, before.st_mtime_ns) == (after.st_size, after.st_mtime_ns)
         payload = stream.getvalue()
         static_fixture = dict(inputs={name: expected for name, _, _, expected in inputs},
                               payload_SHA256=hashlib.sha256(payload).hexdigest(),
-                              raw_assets_saved_to_disk=False, package_metadata_stable=True)
+                              raw_assets_saved_to_disk=False, package_metadata_stable=True, route137_static_SHA256=hashlib.sha256(body).hexdigest(), route137_height_SHA256=hashlib.sha256(height_body).hexdigest())
     registry = REPO / "AAEmu.ZoneGo/scripts/test.sh"
     declared = []
     for p in manifest["source_sha256"]:
@@ -106,7 +122,7 @@ sha256sum /out/zoneworker
 """
     geometry_scene_tests = "AAEmu.ZoneGo/internal/geometry/static_scene_lab.go" in manifest["source_sha256"]
     if geometry_scene_tests:
-        shell = shell.replace("go vet ./...", "go test ./internal/geometry -run '^Test(CompiledStaticScene|SharedQuery|QueryReuses|IndexedQueue|WorkspaceAllocation|IndependentQueries|StaticMeshProjection)' -count=1 -v\ngo vet ./...")
+        shell = shell.replace("go vet ./...", "go test ./internal/geometry -run '^Test(CompiledStaticScene|SharedQuery|QueryReuses|IndexedQueue|WorkspaceAllocation|IndependentQueries|StaticMeshProjection|MixedProfile|RejectUnsupportedTopology|RouteGoesAroundHoleWithoutCrossingItsBoundary)' -count=1 -v\ngo vet ./...")
     (run / "run.sh").write_text(shell, encoding="utf-8", newline="\n")
     command = ["docker", "run", "--rm", "-i", "--pull", "never", "--network", "none", "--read-only",
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--cpus", "2", "--memory", "1g", "--pids-limit", "128",
@@ -122,7 +138,9 @@ sha256sum /out/zoneworker
     if static_fixture:
         at = command.index("--entrypoint")
         command[at:at] = ["-e", "ZONEGO_OBSTACLE_CGF=/src/inputs/static-part.cgf",
-                         "-e", "ZONEGO_STATIC_PART_CELL=/src/inputs/static-part-cell.dat"]
+                         "-e", "ZONEGO_STATIC_PART_CELL=/src/inputs/static-part-cell.dat",
+                         "-e", "ZONEGO_ROUTE137_INPUTS=/src/inputs/route137",
+                         "-e", "ZONEGO_ROUTE137_RESULT=/out/route137.json"]
     started = dt.datetime.now(dt.timezone.utc).isoformat()
     with (run / "execution.log").open("wb") as log:
         result = subprocess.run(command, input=payload, stdout=log, stderr=subprocess.STDOUT, timeout=240)
@@ -133,7 +151,16 @@ sha256sum /out/zoneworker
     passed = [n.decode() for n in re.findall(rb"^--- PASS: (Test\w+)", log, re.M)]
     skipped = [n.decode() for n in re.findall(rb"^--- SKIP: (\w+)", log, re.M)]
     ok = result.returncode == 0 and stable and not skipped and b"go version go1.27.4 linux/amd64" in log
-    proof = dict(schema_version=1, succeeded=ok, source_base_commit=base,
+    corridor_result=None
+    if static_fixture and result.returncode==0:
+        corridor=run / "route137.json"
+        parsed=json.loads(corridor.read_text(encoding="utf-8"))
+        assert parsed["schema"]=="source137-scene-corridor-v1" and parsed["ConfiguredStaticSetSeparated"] and parsed["Source137OpaquePositive"]
+        assert not parsed["ObservedActorsOrWorldEncounter"] and parsed["AcquisitionDistance"]<=25
+        assert parsed["Evidence"]["Route"]["Distance"]<=100 and parsed["ReturnRoute"]["Distance"]<=100
+        assert sha(static_source)==static_fixture["route137_static_SHA256"] and sha(height_source)==static_fixture["route137_height_SHA256"]
+        corridor_result=dict(file="route137.json",SHA256=sha(corridor),actual_actor_encounter=False)
+    proof = dict(source137_corridor_result=corridor_result,schema_version=1, succeeded=ok, source_base_commit=base,
         static_part_fixture=static_fixture,
         geometry_scene_tests_included=geometry_scene_tests,
         started_utc=started, completed_utc=dt.datetime.now(dt.timezone.utc).isoformat(),

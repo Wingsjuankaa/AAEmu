@@ -26,6 +26,7 @@ type RouteQuery struct {
 	storage                     []uint32
 	via, stamp, position, queue []uint32
 	bytes, peak                 int
+	staticWorkspace             *RouteQuery // Lazy portal labels shared by this serial caller, not per actor.
 }
 
 func (m *NavMesh) NewQuery() *RouteQuery {
@@ -79,6 +80,9 @@ func (q *RouteQuery) ScratchBytes() int {
 	if q == nil {
 		return 0
 	}
+	if q.staticWorkspace != nil {
+		return q.bytes + q.staticWorkspace.bytes
+	}
 	return q.bytes
 }
 func (q *RouteQuery) Route(start, end Vec2, policy RoutePolicy) (Route2D, error) {
@@ -91,6 +95,28 @@ func (q *RouteQuery) Route(start, end Vec2, policy RoutePolicy) (Route2D, error)
 // RouteOnMesh reuses this workspace only for a registered immutable mesh.
 // Generations isolate row labels and stale heap entries across different graphs.
 func (q *RouteQuery) RouteOnMesh(mesh *NavMesh, start, end Vec2, policy RoutePolicy) (Route2D, error) {
+	return q.routeOnMesh(mesh, start, end, policy, nil)
+}
+
+// RouteOnMeshSeparatedLab searches for an alternative around the SAME configured
+// static enclosures used by the caller's final movement checks. A rejected edge
+// cannot become a straight fallback. Coordinates become WORLD exactly once via
+// the explicit registered block origin; source Unknown/overlap both reject.
+// This is conservative Go planning policy, not native physical/AI equivalence.
+func (q *RouteQuery) RouteOnMeshSeparatedLab(mesh *NavMesh, start, end Vec2, policy RoutePolicy, scene *CompiledStaticSceneLab, origin Vec2) (Route2D, error) {
+	if scene == nil || scene.Identity() == [32]byte{} || !finite(origin.X) || !finite(origin.Y) {
+		return Route2D{}, ErrGeometry
+	}
+	identity := scene.Identity()
+	admit := func(a, b Vec2) bool {
+		a.X, a.Y = float32(a.X+origin.X), float32(a.Y+origin.Y)
+		b.X, b.Y = float32(b.X+origin.X), float32(b.Y+origin.Y)
+		return scene.SeparateSegment(identity, a, b, policy.Radius) == StaticEnclosuresSeparatedLab
+	}
+	return q.routeOnMesh(mesh, start, end, policy, admit)
+}
+
+func (q *RouteQuery) routeOnMesh(mesh *NavMesh, start, end Vec2, policy RoutePolicy, admit func(Vec2, Vec2) bool) (Route2D, error) {
 	if q == nil || mesh == nil || mesh.graph == nil || len(q.cost) < mesh.graph.NodeCount() {
 		return Route2D{}, ErrGeometry
 	}
@@ -105,6 +131,17 @@ func (q *RouteQuery) RouteOnMesh(mesh *NavMesh, start, end Vec2, policy RoutePol
 		return Route2D{}, ErrQueryBusy
 	}
 	defer q.busy.Store(false)
+	if admit != nil {
+		if q.staticWorkspace == nil {
+			n := 0
+			for i := 0; i < q.meshCount; i++ {
+				n = max(n, q.registered[i].graph.LinkCount()*3+1)
+			}
+			q.staticWorkspace = &RouteQuery{}
+			q.staticWorkspace.allocate(n)
+		}
+		return mesh.routeViaPortalsLab(start, end, policy, q.staticWorkspace, admit)
+	}
 	return mesh.route(start, end, policy, q)
 }
 func (q *RouteQuery) reset() {

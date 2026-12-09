@@ -41,7 +41,7 @@ type CompiledStaticSceneLab struct {
 	min, max       Vec2
 	radius, margin float64
 	parts          []staticPartLab
-	projection     *StaticMeshProjectionLab
+	projections    [2]*StaticMeshProjectionLab
 }
 
 // ContainsSourcePartLab checks a configured source-set edge at installation.
@@ -92,12 +92,12 @@ func LoadCompiledStaticSceneLab(path string, spec StaticSceneSpecLab) (*Compiled
 	return LoadCompiledStaticSceneWithProjectionsLab(path, spec, nil)
 }
 
-// LoadCompiledStaticSceneWithProjectionsLab attaches at most one explicitly
-// verified ROW197 projection before publication. The original source identity,
+// LoadCompiledStaticSceneWithProjectionsLab attaches the explicitly verified
+// ROW197 projection and/or the fresh source137 projection before publication. The original source identity,
 // complete part coverage and all other AABB tests remain mandatory. It does not
 // mutate an already shared scene or replace a part based on row/physical alone.
 func LoadCompiledStaticSceneWithProjectionsLab(path string, spec StaticSceneSpecLab, projections []*StaticMeshProjectionLab) (*CompiledStaticSceneLab, error) {
-	if len(projections) > 1 {
+	if len(projections) > 2 {
 		return nil, fmt.Errorf("static projection count budget")
 	}
 	if spec.Records < 1 || spec.Records > 4096 || spec.Parts < 1 || spec.Parts > 16384 ||
@@ -170,11 +170,12 @@ func LoadCompiledStaticSceneWithProjectionsLab(path string, spec StaticSceneSpec
 	if len(scene.parts) != spec.Parts {
 		return nil, fmt.Errorf("static physical binding count mismatch")
 	}
-	if len(projections) == 1 {
-		p := projections[0]
-		if p == nil || p.scene != scene.identity || p.binding != [5]uint32{197, 33, 35, 34, 0} {
+	seenProjections := make(map[[5]uint32]bool, len(projections))
+	for i, p := range projections {
+		if p == nil || p.scene != scene.identity || (p.binding != [5]uint32{197, 33, 35, 34, 0} && p.binding != [5]uint32{137, 33, 35, 34, 0}) || seenProjections[p.binding] {
 			return nil, fmt.Errorf("static projection source mismatch")
 		}
+		seenProjections[p.binding] = true
 		found := false
 		for _, part := range scene.parts {
 			if [5]uint32{part.row, part.physical, part.node, part.mesh, part.slot} == p.binding {
@@ -189,7 +190,7 @@ func LoadCompiledStaticSceneWithProjectionsLab(path string, spec StaticSceneSpec
 		if !found {
 			return nil, fmt.Errorf("static projection binding absent")
 		}
-		scene.projection = p
+		scene.projections[i] = p
 	}
 	return scene, nil
 }
@@ -224,14 +225,20 @@ func (s *CompiledStaticSceneLab) SeparateSegment(identity [32]byte, from, to Vec
 		if hiX < float64(part.min.X) || loX > float64(part.max.X) || hiY < float64(part.min.Y) || loY > float64(part.max.Y) {
 			continue
 		}
-		if p := s.projection; p != nil && p.binding == [5]uint32{part.row, part.physical, part.node, part.mesh, part.slot} {
-			result := p.separateSegment(from, to, inflation)
-			if result == StaticEnclosuresSeparatedLab {
-				continue
+		separated := false
+		for _, p := range s.projections {
+			if p != nil && p.binding == [5]uint32{part.row, part.physical, part.node, part.mesh, part.slot} {
+				result := p.separateSegment(from, to, inflation)
+				if result != StaticEnclosuresSeparatedLab {
+					return result
+				}
+				separated = true
+				break
 			}
-			return result
 		}
-		return StaticEnclosureOverlapLab
+		if !separated {
+			return StaticEnclosureOverlapLab
+		}
 	}
 	return StaticEnclosuresSeparatedLab
 }

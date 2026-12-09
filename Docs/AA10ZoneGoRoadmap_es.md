@@ -538,3 +538,25 @@ Autor: `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontie
 El paso geométrico completo sigue abierto: consulta normal mask7/flags0x2048f,
 cobertura/exclusiones reales y hechos vivos antes de integrar el selector.
 Se mantienen el alcance global, Leap pendiente y mediciones funcionales.
+
+
+## Incremento117: encuentro integrado con positivo físico original (2026-12-09)
+
+La aplicación original Main0/owner179 completa el encuentro ante la fuente137:
+Aim World→Go del par vivo, positivo opaco en adquisición, rodeo por060_058,
+Use World/Game con HP388→0, EOF y retorno del mismo NPC a1,980m. No hay cambios
+directos de pose/HP tras crear actores. Se conserva la separación580 y la
+identidad completa; el cierre termina sin vidas, sesiones o capturas pendientes.
+La regresión del encuentro previo con movimiento CS pasa con el mismo ELF.
+
+La búsqueda usa los portales originales y un scratch compartido por owner;
+excluye dos representantes fuera de sus triángulos como barreras. La proyección137
+procede de su fuente/frame verificados, sin asumir el join197/global1507. Se
+unifica la preparación estática utilizada por runtime y regresión. No se afirma
+física nativa global, AI completa, login ni ahorro funcional equivalente de RAM.
+
+La escena mínima queda aceptada en esta cohorte; las20 tareas y el objetivo
+completo permanecen vigentes. Siguiente riesgo medido: una ruta no disponible
+propaga un error y termina el worker experimental. Tratar ese bloqueo sin
+mutar ni reutilizar una ruta vieja, conservando errores fatales de contrato/config.
+Evidencia: `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-117/validation-author.v1.json`.

@@ -888,7 +888,7 @@
       ]
     }
   ],
-  "updated": "2026-12-08",
+  "updated": "2026-12-09",
   "current_evidence": {
     "progress": "PROGRESS.md",
     "accepted_increment": 98,
@@ -2196,6 +2196,16 @@
       ],
       "decoder_source_normalization": "utf8-lf",
       "LF_CRLF_compilations_identical": true
+    },
+    "original_source137_integrated_scene_increment117": {
+      "accepted": true,
+      "actual_app": "run-20261209T085720405299Z",
+      "original_CS_regression": "run-20261209T090506458565Z",
+      "behavior": "Actual World-Go Aim current pair -> fresh original137 opaque acquisition -> original-nav detour -> World/Game skill and observedHP388->0 -> exactlife EOF/return1.9797165m -> clean shutdown. No live actor pose/HP overrides.",
+      "authority": "Docs/ZoneGo/PROGRESS.md increment117 and private validation-author.v1.json",
+      "scope": "Configured original static source and conservative580 set; no global native physics/fullAI/login/functionalRAM equivalence acceptance.",
+      "next_measured_risk": "Ordinary route failure currently stops experimental worker; preserve rejection without owner loss/stale-route reuse.",
+      "full_goal_complete": false
     }
   }
 }

@@ -276,6 +276,7 @@ static class ApplicationBootstrap
             Save("metrics-Character-start");
             var repeatProgress = new Dictionary<string, object?> { ["passed"] = false, ["completed_sessions"] = 0 };
             if (repeatGuard) facts["repeated_guard_lifecycle_progress"] = repeatProgress;
+            var source137Cohort = !skillFamilies && !repeatGuard && !multiGuard ? ReadSource137ApplicationCohort("/guard-route.json", check) : null;
             var canonical = skillFamilies
                 ? await RunSkillFamilyCharactersAsync(output, game, backend, mainWorld!, birth, workerView, consumer.Token, check).ConfigureAwait(false)
                 : repeatGuard
@@ -283,9 +284,32 @@ static class ApplicationBootstrap
                 : multiGuard
                 ? await RunMultiGuardCharactersAsync(output, game, backend, mainWorld!, births.ToArray(), workerView, consumer.Token, check).ConfigureAwait(false)
                 : await CanonicalCharacterSession.RunAsync(output, game, backend, mainWorld!, birth, consumer.Token, check,
-                    workerView, "/guard-route.json", continuousCombat: continuousCombat).ConfigureAwait(false);
+                    workerView, "/guard-route.json", cohort: source137Cohort, continuousCombat: continuousCombat).ConfigureAwait(false);
             check(canonical["passed"] is true, "canonical Character entry, configured combat journey and actual EOF completed through the original consumers");
             facts["canonical_character"] = canonical;
+            if (source137Cohort != null)
+            {
+                var events = workerView.Events;
+                var blockedIndex = Array.FindIndex(events, e => e.TryGetProperty("scene", out var scene) &&
+                    scene.GetProperty("phase").GetString() == "acquiring" &&
+                    scene.TryGetProperty("source_static_blocked", out var blocked) && blocked.GetBoolean());
+                check(blockedIndex >= 0, "actual source137 geometry blocks the initial acquired Actor pair");
+                var readIndex = Enumerable.Range(0, blockedIndex).Where(i => events[i].TryGetProperty("aim_read", out var read) &&
+                    read.GetProperty("Available").GetBoolean() && read.TryGetProperty("snapshot", out _)).DefaultIfEmpty(-1).Last();
+                check(readIndex >= 0, "source137 blocker follows an accepted real World Aim read through the existing worker");
+                var snapshot = events[readIndex].GetProperty("aim_read").GetProperty("snapshot");
+                var pair = snapshot.GetProperty("Pair"); var blockedScene = events[blockedIndex].GetProperty("scene");
+                check(Probe.SameCanonicalGoRef(pair.GetProperty("Caster"), blockedScene.GetProperty("NPC")) &&
+                    Probe.SameCanonicalGoRef(pair.GetProperty("Target"), blockedScene.GetProperty("Target")),
+                    "the actual static blocker and preceding World read retain both exact full lives");
+                check(snapshot.GetProperty("CasterFacts").GetProperty("ModelID").GetUInt32() == 10 &&
+                    snapshot.GetProperty("TargetFacts").GetProperty("ModelID").GetUInt32() == 18,
+                    "the actual setup preserves the original NPC/Player model definitions without a shape override");
+                facts["source137_actual_acquisition"] = new { passed = true, source_setup = "/guard-route.json",
+                    accepted_World_Go_Aim_read = events[readIndex], source_blocked_acquisition = events[blockedIndex],
+                    full_life_pair_matched = true, actor_poses_from_original_factory_and_character_entry = true,
+                    global_native_physics_or_full_AI_claimed = false };
+            }
             facts["Character_provisioned"] = true;
             if (!corpseStop)
             {
@@ -1259,5 +1283,24 @@ static class ApplicationBootstrap
             rows[table] = Convert.ToInt64(command.ExecuteScalar());
         }
         return new { database, tables, rows, read_only_diagnostics = true, manually_seeded_or_deleted = false };
+    }
+    // Source geometry witness for the same existing application Scene. It only
+    // provisions the canonical Character before Save/Load/entry; gameplay and
+    // movement remain the original production owner/World/Game operations.
+    static CanonicalCharacterSession.Cohort? ReadSource137ApplicationCohort(string routePath, Action<bool, string> check)
+    {
+        const string sourceStaticSha = "ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b";
+        var bytes = File.ReadAllBytes(routePath);
+        using var document = JsonDocument.Parse(bytes); var root = document.RootElement;
+        if (!root.TryGetProperty("schema", out var schema) || schema.GetString() != "source137-scene-corridor-v1") return null;
+        var input = root.GetProperty("Input"); var goal = input.GetProperty("Goal");
+        check(root.GetProperty("ConfiguredStaticSetSeparated").GetBoolean() && root.GetProperty("Source137OpaquePositive").GetBoolean() &&
+            !root.GetProperty("ObservedActorsOrWorldEncounter").GetBoolean() && root.GetProperty("AcquisitionDistance").GetDouble() <= 25 &&
+            input.GetProperty("TemplateID").GetUInt32() == 8172 && input.GetProperty("ModelID").GetUInt32() == 10 &&
+            input.GetProperty("StaticSceneSHA").GetString() == sourceStaticSha,
+            "source137 setup is admitted original-source data, not a claim of already-observed Actors");
+        return new(0, 0, 0x7f000001, "Probehero", new Vector2(goal[0].GetSingle(), goal[1].GetSingle()),
+            Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), sourceStaticSha, false,
+            (_, _) => Task.CompletedTask, () => Task.CompletedTask, () => Task.CompletedTask, 0) { ExpectedEncounter = 1 };
     }
 }

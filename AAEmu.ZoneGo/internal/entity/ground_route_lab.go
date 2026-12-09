@@ -22,6 +22,7 @@ type GroundRouteRequestLab struct {
 	WorldStart                             [3]float32
 	WorldGoal                              geometry.Vec2
 	MaxDistance                            float64
+	StaticScene                            *geometry.CompiledStaticSceneLab // Optional immutable configured source; no actor state.
 }
 
 // GroundRouteCandidateLab owns only route metadata and references shared source
@@ -79,9 +80,15 @@ func (p *GroundRoutePlannerLab) Plan(request GroundRouteRequestLab) (*GroundRout
 	goal := request.WorldGoal
 	// Source vertices may extend outside a nominal block. Only this explicitly
 	// bound mesh admits both endpoints; never bridge or guess another mesh.
-	route, err := p.query.RouteOnMesh(block.mesh, geometry.Vec2{X: start.X - block.origin.X, Y: start.Y - block.origin.Y},
-		geometry.Vec2{X: goal.X - block.origin.X, Y: goal.Y - block.origin.Y},
-		geometry.RoutePolicy{Radius: props.Radius, MaxVisited: block.coverage.TriangleNodes})
+	localStart := geometry.Vec2{X: start.X - block.origin.X, Y: start.Y - block.origin.Y}
+	localGoal := geometry.Vec2{X: goal.X - block.origin.X, Y: goal.Y - block.origin.Y}
+	policy := geometry.RoutePolicy{Radius: props.Radius, MaxVisited: block.coverage.TriangleNodes}
+	var route geometry.Route2D
+	if request.StaticScene != nil {
+		route, err = p.query.RouteOnMeshSeparatedLab(block.mesh, localStart, localGoal, policy, request.StaticScene, block.origin)
+	} else {
+		route, err = p.query.RouteOnMesh(block.mesh, localStart, localGoal, policy)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("spawner %d: same registered navigation mesh required: %w", request.SpawnerID, err)
 	}

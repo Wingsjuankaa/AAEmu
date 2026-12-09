@@ -270,3 +270,19 @@ func (p *FreshStaticMeshPartLeaseLab) Candidate(scope [32]byte, q FreshStaticMes
 	result.Progress = progress
 	return result, found, nil
 }
+
+// StaticProjectionLab refines only this exact verified original137 source.
+// The qualified installed frame is used directly; there is no ROW197/global
+// group join, external pose witness or caller-supplied geometry/transform.
+// XY separation remains conservative for every height and raw material face.
+func (s *FreshStaticMeshPartSourceLab) StaticProjectionLab(sceneSHA256 string) (*StaticMeshProjectionLab, error) {
+	if s == nil || s.blob == nil || s.info.RecordRow != 137 {
+		return nil, ErrFreshStaticMeshPartLab
+	}
+	scene, err := staticProjectionDigest(sceneSHA256)
+	if err != nil || scene == [32]byte{} {
+		return nil, ErrFreshStaticMeshPartLab
+	}
+	frame := s.info.Frame
+	return compileStaticMeshProjectionLab(s.blob, [4]PhysicalFrameIEEE{frame, frame, frame, frame}, scene, [5]uint32{137, 33, 35, 34, 0})
+}

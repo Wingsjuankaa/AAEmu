@@ -74,21 +74,7 @@ func prepareRuntimeScene(c *RuntimeConfig, content *entity.Content) error {
 			return err
 		}
 	}
-	if len(s.MeshProjections) > 1 {
-		return fmt.Errorf("only the explicit second-guard static binding is admitted")
-	}
-	projections := make([]*geometry.StaticMeshProjectionLab, 0, len(s.MeshProjections))
-	for _, input := range s.MeshProjections {
-		if input.CGF.SHA256 != input.Spec.CGFSHA256 || input.Frames.SHA256 != input.Spec.FrameSourceSHA256 || input.Spec.SceneSHA256 != s.StaticSpec.SHA256 {
-			return fmt.Errorf("scene projection source identity disagreement")
-		}
-		projection, err := geometry.LoadStaticMeshProjectionLab(input.CGF.Path, input.Frames.Path, input.Spec)
-		if err != nil {
-			return err
-		}
-		projections = append(projections, projection)
-	}
-	static, err := geometry.LoadCompiledStaticSceneWithProjectionsLab(s.StaticSource.Path, s.StaticSpec, projections)
+	static, staticRaySource, err := prepareRuntimeSceneStaticSources(s)
 	if err != nil {
 		return err
 	}
@@ -96,15 +82,47 @@ func prepareRuntimeScene(c *RuntimeConfig, content *entity.Content) error {
 	if err != nil {
 		return err
 	}
-	var staticRaySource *geometry.FreshStaticMeshPartSourceLab
-	if s.FreshStaticPart137 != nil {
-		staticRaySource, err = geometry.LoadFreshStaticMeshPart137Lab(*s.FreshStaticPart137)
-		if err != nil {
-			return err
-		}
-	}
+
 	c.sceneEnvironment = &runtimeSceneEnvironment{config: s, scene: static, populationRules: populationRules, staticRaySource: staticRaySource}
 	return nil
+}
+
+// One construction path for the production Scene and its original-source test.
+// Load the exact installed source BEFORE compiling its matching XY refinement.
+// Neither the current lease nor its footprint may silently omit the other.
+func prepareRuntimeSceneStaticSources(s *RuntimeSceneConfig) (*geometry.CompiledStaticSceneLab, *geometry.FreshStaticMeshPartSourceLab, error) {
+	if s == nil || s.StaticSource.SHA256 != s.StaticSpec.SHA256 || len(s.MeshProjections) > 1 {
+		return nil, nil, fmt.Errorf("scene static source scope/count")
+	}
+	projections := make([]*geometry.StaticMeshProjectionLab, 0, len(s.MeshProjections)+1)
+	for _, input := range s.MeshProjections {
+		if input.CGF.SHA256 != input.Spec.CGFSHA256 || input.Frames.SHA256 != input.Spec.FrameSourceSHA256 || input.Spec.SceneSHA256 != s.StaticSpec.SHA256 {
+			return nil, nil, fmt.Errorf("scene projection source identity disagreement")
+		}
+		projection, err := geometry.LoadStaticMeshProjectionLab(input.CGF.Path, input.Frames.Path, input.Spec)
+		if err != nil {
+			return nil, nil, err
+		}
+		projections = append(projections, projection)
+	}
+	var source *geometry.FreshStaticMeshPartSourceLab
+	if s.FreshStaticPart137 != nil {
+		var err error
+		source, err = geometry.LoadFreshStaticMeshPart137Lab(*s.FreshStaticPart137)
+		if err != nil {
+			return nil, nil, err
+		}
+		projection, err := source.StaticProjectionLab(s.StaticSpec.SHA256)
+		if err != nil {
+			return nil, nil, err
+		}
+		projections = append(projections, projection)
+	}
+	scene, err := geometry.LoadCompiledStaticSceneWithProjectionsLab(s.StaticSource.Path, s.StaticSpec, projections)
+	if err != nil {
+		return nil, nil, err
+	}
+	return scene, source, nil
 }
 
 type RuntimeSceneEvent struct {
@@ -296,7 +314,7 @@ func (s *runtimeSceneRun) observeSkillDamage(target entity.GoActorObservationVie
 }
 
 func (s *runtimeSceneRun) plan(a entity.GoActorView, obs entity.GoActorObservationView, m wire.NPCMobility, goal [3]float32) error {
-	p, err := s.planner.Plan(entity.GroundRouteRequestLab{UnitID: a.Ref.ID, SpawnerID: s.spawn.SpawnerID, TemplateID: a.NPC.TemplateID, ModelID: m.ModelID, Scale: obs.State.Scale, Stance: byte(m.Stance), WorldStart: obs.State.WorldPosition, WorldGoal: geometry.Vec2{X: goal[0], Y: goal[1]}, MaxDistance: s.env.config.MaxRouteDistance})
+	p, err := s.planner.Plan(entity.GroundRouteRequestLab{UnitID: a.Ref.ID, SpawnerID: s.spawn.SpawnerID, TemplateID: a.NPC.TemplateID, ModelID: m.ModelID, Scale: obs.State.Scale, Stance: byte(m.Stance), WorldStart: obs.State.WorldPosition, WorldGoal: geometry.Vec2{X: goal[0], Y: goal[1]}, MaxDistance: s.env.config.MaxRouteDistance, StaticScene: s.env.scene})
 	if err != nil {
 		return err
 	}

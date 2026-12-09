@@ -294,7 +294,7 @@ func TestMixedProfileReportsUnsupportedNodesAndLinks(t *testing.T) {
 		t.Fatal("strict profile silently accepted mixed graph")
 	}
 	m, report, e := NewTriangleProfile(g, verts)
-	if e != nil || report != (TriangleProfile{2, 1, 2, 1}) {
+	if e != nil || report != (TriangleProfile{TriangleNodes: 2, ExcludedType4Nodes: 1, DirectedLinks: 2, ExcludedLinks: 1}) {
 		t.Fatalf("coverage %+v %v", report, e)
 	}
 	if _, ok := m.Locate(Vec2{20, 20}); ok {
@@ -340,5 +340,49 @@ func TestPortalMidpointDoesNotOverflowFiniteCoordinates(t *testing.T) {
 	p := m.portal(0, link)
 	if !finite(p.X) || !finite(p.Y) || p.X < 2e38 || p.X > 3e38 || p.Y != 5 {
 		t.Fatalf("invalid midpoint %+v", p)
+	}
+}
+
+func TestMixedProfileInvalidCenterIsBarrierAndSourceUnchanged(t *testing.T) {
+	b, v := squareBytes()
+	// Keep both original triangles valid; only the first representative lies
+	// outside its own triangle. Do not move that point or invent new geometry.
+	binary.LittleEndian.PutUint32(b[32+28:], math.Float32bits(20))
+	g, err := parseNetMission(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	verts, err := parseVertices(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = NewNavMesh(g, verts); err != ErrGeometry {
+		t.Fatal("strict profile changed", err)
+	}
+	m, report, err := NewTriangleProfile(g, verts)
+	if err != nil || report.TriangleNodes != 1 || report.ExcludedInvalidCenters != 1 || report.DirectedLinks != 0 || report.ExcludedLinks != 2 {
+		t.Fatal(report, err)
+	}
+	n, _ := g.Node(0)
+	if n.Pos.X != 20 || !m.centerExcluded(0) || m.centerExcluded(1) {
+		t.Fatal("raw representative changed or another face excluded")
+	}
+	if _, ok := m.Locate(Vec2{8, 2}); ok {
+		t.Fatal("excluded face is traversable")
+	}
+	if _, ok := m.Locate(Vec2{2, 8}); !ok {
+		t.Fatal("valid remaining face disappeared")
+	}
+	if _, err = m.Route(Vec2{8, 2}, Vec2{2, 8}, RoutePolicy{.2, 1}); err != ErrNoRoute {
+		t.Fatal("crossed an excluded face", err)
+	}
+	if _, err = m.Route(Vec2{2, 8}, Vec2{3, 8}, RoutePolicy{.2, 1}); err != nil {
+		t.Fatal("valid face cannot be traversed", err)
+	}
+	// An invalid edge/ref is not a center exclusion. Whole source must reject.
+	binary.LittleEndian.PutUint32(b[32+44:], 999)
+	g, _ = parseNetMission(b)
+	if _, _, err = NewTriangleProfile(g, verts); err != ErrGeometry {
+		t.Fatal("invalid vertices became a barrier profile", err)
 	}
 }

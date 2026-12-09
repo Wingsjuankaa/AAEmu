@@ -215,3 +215,59 @@ func TestSharedQueryRegistrationBoundsAndBusyAreFailClosed(t *testing.T) {
 		t.Fatal("default Route contract", err)
 	}
 }
+
+func TestSharedQuerySearchesAroundConfiguredStaticBlockerLab(t *testing.T) {
+	b, v := meshBytes([]Vec2{{0, 0}, {10, 0}, {10, 10}, {0, 10}, {4, 4}, {6, 4}, {6, 6}, {4, 6}}, [][3]int32{{0, 1, 5}, {0, 5, 4}, {1, 2, 6}, {1, 6, 5}, {2, 3, 7}, {2, 7, 6}, {3, 0, 4}, {3, 4, 7}})
+	m := fixtureMesh(t, b, v)
+	q := m.NewQuery()
+	policy := RoutePolicy{.2, 8}
+	origin := Vec2{1000, 2000}
+	scene := &CompiledStaticSceneLab{identity: [32]byte{1}, min: Vec2{999, 1999}, max: Vec2{1011, 2011}, radius: 1,
+		parts: []staticPartLab{{min: Vec2{1000, 2006.5}, max: Vec2{1010, 2010}}}}
+	start, end := Vec2{2, 5}, Vec2{8, 5}
+	baseline, err := q.Route(start, end, policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	separated := func(a, b Vec2) bool {
+		return scene.SeparateSegment(scene.Identity(), Vec2{a.X + origin.X, a.Y + origin.Y}, Vec2{b.X + origin.X, b.Y + origin.Y}, policy.Radius) == StaticEnclosuresSeparatedLab
+	}
+	hit := false
+	for i := 1; i < len(baseline.Points); i++ {
+		hit = hit || !separated(baseline.Points[i-1], baseline.Points[i])
+	}
+	if !hit {
+		t.Fatal("fixture shortest route must meet the extra static blocker")
+	}
+	route, err := q.RouteOnMeshSeparatedLab(m, start, end, policy, scene, origin)
+	if err != nil {
+		t.Fatal("failed to search the other side of the hole", err)
+	}
+	for i := 1; i < len(route.Points); i++ {
+		if !separated(route.Points[i-1], route.Points[i]) || !m.boundaryClear(route.Points[i-1], route.Points[i], policy.Radius) {
+			t.Fatal("alternative crossed a configured obstacle")
+		}
+	}
+	before := append([]Vec2(nil), route.Points...)
+	for _, bad := range []struct {
+		scene  *CompiledStaticSceneLab
+		origin Vec2
+	}{{nil, origin}, {scene, Vec2{}}, {scene, Vec2{float32(math.NaN()), 0}}} {
+		if got, err := q.RouteOnMeshSeparatedLab(m, start, end, policy, bad.scene, bad.origin); err == nil || len(got.Points) != 0 {
+			t.Fatal("unknown scope became a route", got, err)
+		}
+	}
+	if _, err = q.RouteOnMeshSeparatedLab(m, start, end, RoutePolicy{.2, 1}, scene, origin); err != ErrSearchLimit {
+		t.Fatal("lost search budget", err)
+	}
+	if _, err = q.RouteOnMeshSeparatedLab(m, Vec2{8, 8}, Vec2{7, 8}, policy, scene, origin); err != ErrNoRoute {
+		t.Fatal("same-triangle shortcut skipped the static gate", err)
+	}
+	if !reflect.DeepEqual(route.Points, before) || q.ScratchBytes() != 24*(m.graph.NodeCount()+m.graph.LinkCount()*3+1) {
+		t.Fatal("gate mutated a returned route or expanded workspace")
+	}
+	again, err := q.RouteOnMeshSeparatedLab(m, start, end, policy, scene, origin)
+	if err != nil || !reflect.DeepEqual(route, again) {
+		t.Fatal("rejected search contaminated the next route", err)
+	}
+}

@@ -560,6 +560,15 @@ def main():
         assert p.resolve().is_relative_to(ROOT / 'artifacts/zonego') and p.is_file() and p.stat().st_size <= 128 * 1024
         assert H(p.read_bytes()) == 'd5ddc9b7ef94b795b86c6b69af4cf3366c1d4ef259ab8c02e9603e296a287cb9'
         private_inputs = {str(p.resolve()): H(p.read_bytes())}
+    source137_setup = None
+    source137_setup_sha = None
+    if args.mode == 'guard-main-world' and args.application_bootstrap_only and not any((args.multi_guard,args.repeat_guard,args.continuous_combat,args.skill_families)):
+        setup = read(args.route_witness)
+        if setup.get('schema') == 'source137-scene-corridor-v1':
+            source137_setup,source137_setup_sha = setup,H(args.route_witness.read_bytes())
+            assert setup['ConfiguredStaticSetSeparated'] and setup['Source137OpaquePositive'] and not setup['ObservedActorsOrWorldEncounter']
+            assert setup['Input']['StaticSceneSHA']=='ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b'
+            assert setup['Input']['TemplateID']==8172 and setup['Input']['ModelID']==10 and setup['Input']['SpawnerID']==100200
     catalog_path = REPO / 'AAEmu.ZoneGo/internal/entity/testdata/content.zgpack'
     catalog_expected = CATALOG_SHA
     guard_mounts = []
@@ -577,7 +586,7 @@ def main():
             args.combat_sync.resolve(): '9467bfbc2dc0d18af45fe33c891f691685238af18a506859f618bf0100a301f4',
             args.guard_catalog.resolve(): '3eec314ea7ada8265fc44b37a0c2d7e662b7ff28cd8857195174305bb00147b7',
             args.movement_catalog.resolve(): 'ad8e9c4483a7817c51452b6e4b5a83a91451aa4a42845cc66de61418b5f61d61',
-            args.route_witness.resolve(): ('e82f208668867db2dd5f491943f8d003b93c3c8501c884bd687848923a9c1bca' if args.mode in ('guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world') else '7264f91dcd49ae71cb9bb76170a656ff3c057c904a7950c25daf5d22c2bf0c1c'),
+            args.route_witness.resolve(): (source137_setup_sha or ('e82f208668867db2dd5f491943f8d003b93c3c8501c884bd687848923a9c1bca' if args.mode in ('guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world') else '7264f91dcd49ae71cb9bb76170a656ff3c057c904a7950c25daf5d22c2bf0c1c')),
         }
         if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world'):
             assert args.scene_static
@@ -646,6 +655,10 @@ def main():
         assert worker['source_base_commit'] == BASE
     assert Path(worker['run_relative']).name == worker['run_relative']
     binary_directory = go_proof.parent if go_proof.parent.name == worker['run_relative'] else go_proof.parent / worker['run_relative']
+    if source137_setup is not None:
+        setup_record=worker['source137_corridor_result']
+        assert setup_record['file']=='route137.json' and setup_record['SHA256']==source137_setup_sha and not setup_record['actual_actor_encounter']
+        assert (binary_directory/setup_record['file']).resolve()==args.route_witness.resolve()
     binary = binary_directory / 'zoneworker'
     assert binary.resolve().is_relative_to(ROOT / 'artifacts/zonego')
     assert H(binary.read_bytes()) == worker['CLI_ELF_SHA256']
@@ -842,7 +855,9 @@ def main():
             with pak.open('rb') as original:
                 for name, offset, size, digest in (
                     ('obstacle.cgf', 37680892416, 234440, '359c957cfe8c4c5d99bca34b7d8e39b0d5664efc7ef9e5247bc12101d63067f8'),
-                    ('object.dat', 64744966656, 539137, '91270047979873596b7fb331a69d0724810d682d8a990b03fc746090d56e7871')):
+                    ('object.dat', 64744966656, 539137, '91270047979873596b7fb331a69d0724810d682d8a990b03fc746090d56e7871'),
+                    ('netmission0.bai',67195799552,238716,'3d96b098c8cfb072cb1f9edf8590cfcd175a3c62c7ac8e81da72150a0580b8c8'),
+                    ('vertsmission0.bai',67196038656,20520,'9241f45e471989b5f65056a41787b00ccb3dd5c16adfc2a04847f3b97ca36ceb')):
                     original.seek(offset)
                     body = original.read(size)
                     assert len(body) == size and H(body) == digest
@@ -867,6 +882,18 @@ def main():
             assert len(context) <= 64 * 1024 * 1024
             runtime['scene']['fresh_static_part137'] = dict(Cell='/src/inputs/static137/object.dat', CGF='/src/inputs/static137/obstacle.cgf',
                 Material='/src/inputs/static137/material.mtl', Surfaces='/src/inputs/static137/surfaces.xml')
+        if source137_setup is not None:
+            setup_input=source137_setup['Input']
+            assert setup_input['PathBlock']==[60,58] and setup_input['TerrainCell']==[15,14] and setup_input['ZoneOrigin']==[14336,13312,0]
+            nav=runtime['scene']['navigation']
+            nav['netmission']=dict(path='/src/inputs/static137/netmission0.bai',sha256=setup_input['NetSHA'])
+            nav['vertices']=dict(path='/src/inputs/static137/vertsmission0.bai',sha256=setup_input['VertexSHA'])
+            nav['path_block']=[60,58]
+            nav['goals']=[dict(spawner_id=100200,X=setup_input['Goal'][0],Y=setup_input['Goal'][1])]
+            assert len(runtime['zones'])==1 and len(runtime['zones'][0]['expected_npc_spawns'])==1
+            desc=runtime['zones'][0]['expected_npc_spawns'][0]
+            desc.update(x=setup_input['Start'][0]-14336,y=setup_input['Start'][1]-13312,z=setup_input['Start'][2])
+            assert desc['template_id']==8172 and desc['scale']==setup_input['Scale']
         if args.skill_families:
             # The existing optional Scene configuration is absent for this
             # execution/lifecycle control. H4, original World and Game TCP stay
@@ -934,7 +961,7 @@ def main():
             configured_cohort='Main0 only; original config disables dungeon autocreate and four auxiliary spawn domains',
             source_load_bypasses=False, manual_World_or_manager_fixtures=False)
         application['source137_RAM_inputs'] = static137_inputs
-        application['source137_actor_encounter_claimed'] = False # Current fixed guard route is far from137.
+        application['source137_actor_encounter_setup'] = source137_setup_sha # Acceptance requires actual read/block/chase/damage/return below.
         if args.reuse_application_bootstrap_proof:
             prior_path = args.reuse_application_bootstrap_proof.resolve()
             assert prior_path.is_relative_to(OUT) and prior_path.name == 'proof.json'
@@ -1427,6 +1454,13 @@ cat /out/application-bootstrap/run.log
                 proof['routing_scope'] = 'One actual MainWorld0 and existing owner179 using the installed original Program relay callbacks and existing configured static source; no mixed Native/Go routing or global physics acceptance.'
                 canonical_path = run / 'application-bootstrap/canonical-character-session.json'
                 canonical = (app.get('canonical_character') if app else None) or (read(canonical_path) if canonical_path.is_file() else {})
+                if source137_setup is not None:
+                    actual_source137 = (app or {}).get('source137_actual_acquisition') or {}
+                    proof['source137_actual_acquisition'] = actual_source137
+                    proof['source137_actual_encounter_accepted'] = bool(actual_source137.get('passed') and (canonical.get('combat_journey') or {}).get('passed'))
+                    proof['passed'] = proof['passed'] and proof['source137_actual_encounter_accepted']
+                    proof['scope'] = 'Same actual Program/GameService/Main0 Scene: explicit original-source setup before NPC factory/Character Save, real World-Go Aim and source137 opaque acquisition, original geometry detour, World/Game Basic damage, canonical EOF and return. No live pose/HP/shape override, login/global native physics/full AI/RAM claim.'
+                    proof['player_input_scope'] = 'Original canonical Create/Save/LoadAccount and TCP Select/Spawn/Notify/Completed/KeepAlive/EOF; static Player source goal, no Move stimulus or Login/RSA claim.'
                 if args.skill_families:
                     control = canonical.get('skill_families_control') or {}
                     proof['skill_families_control'] = control

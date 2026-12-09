@@ -463,3 +463,59 @@ El recorrido mantiene la ubicación original del guardia, lejos de137: no prueba
 el encuentro ante ese obstáculo. Cierre con0 births/live/pending/sesiones, worker0,
 listeners detenidos y hooks restaurados; sin errores de limpieza. Los servicios
 de jugadores permanecen intactos. Evidencia: ai-skill-lists-116/validation-author.v1.json.
+
+## Incremento117: corredor original con consulta durante la búsqueda
+
+El bloque060_058 conserva1248 triángulos transitables. Los representantes de
+los nodos36/168 caen fuera de sus triángulos y quedan excluidos con todos sus
+links; se conservan sus bordes como barreras y no se corrigen bytes originales.
+Tipos desconocidos, referencias inválidas, degeneración y topología ambigua
+siguen rechazándose. El perfil estricto NewNavMesh conserva su rechazo previo.
+
+La búsqueda estática distingue entradas por portal y tres puntos derivados del
+mismo borde original: centro y extremos con margen de radio. Cada segmento pasa
+el gate de frontera y el conjunto580; no hay recta de respaldo. Una única consulta serializada
+por owner comparte entre sus NPC el scratch de portales, acotado por los links
+registrados, con labels/cola, presupuesto y generaciones. No se copian datos por NPC.
+Los centros de triángulo dentro de una envolvente ya no cierran otra entrada válida.
+
+La proyección precisa137 se compila desde el blob/frame ya verificados de la
+fuente instalada. No usa la unión197/global1507 ni un pose aportado por el caller.
+Puede coexistir con la proyección197 previa, sin alterar las otras envolventes.
+No prueba flags de entidades retail, cobertura dinámica ni cápsula nativa.
+
+Caso fijo de origen: NPC(15572,14918,148.62347), Player(15582,14920,146.6076).
+El rayo derivado de definiciones originales tiene positivo opaco en321; ida y
+vuelta admitidas de47,034m, con10,395m entre pies. El límite de adquisición es25m:
+61 es el ID del atributo. Se descartó la primera posición porque el regreso
+cruzaba el link479→478 con radio−1. No se fuerza su paso ni se elimina el gate.
+El setup fijo y ambas direcciones se exportan por la prueba existente; son datos
+de preparación, todavía separados de la observación de actores en el App.
+
+Pasan324 comprobaciones habituales+vet y62 geométricas, sin saltos. Evidencia
+privada117: go-proof-v14/proof-latest.json, route137.json del mismo run y
+go-staticpart-tests.v1.json. El ELF no incorpora código de búsqueda del setup;
+el caso final está fijado. No se añade otro perfil, CLI, servicio ni harness.
+
+La primera ejecución real detectó que el setup de prueba adjuntaba la proyección
+pero la preparación de Scene no la adjuntaba. Se corrigió con una única función
+prepareRuntimeSceneStaticSources, utilizada por ambos consumidores; la regresión
+comprueba que el punto inicial requiere y recibe ese refinamiento y que un SHA
+incoherente no publica geometría parcial. Se conserva el fallo real; no se
+presenta la prueba de fuente como sustituto del recorrido World/Game.
+
+La ejecución real run-20261209T085720405299Z pasó con el ELF117: lectura Aim
+World→Go aceptada, mismo par completo NPC268/token1 y Player269/token2 y positivo
+opaco en la adquisición. El World observó182 poses distintas y un rodeo hasta
+Y14897,412; Use original entró y el HP del jugador bajó388→0. Tras EOF, Clear y
+retorno del mismo NPC a1,980m, terminó con0 births/live/pending/sesiones, worker0,
+listeners detenidos y hooks restaurados, sin errores. El recorrido duró34,339s.
+No se asignaron poses/HP de actores vivos ni se operaron Zones de jugadores.
+Se conserva el alcance completo de migración: esto acepta la escena acotada,
+no login, física nativa global, selección AI completa ni ahorro funcional de RAM.
+
+La regresión del recorrido anterior con movimiento CS original también pasó
+(run-20261209T090506458565Z), con el mismo ELF, daño/EOF/retorno y cierre limpio.
+El siguiente riesgo operativo medido es el cierre del worker ante ErrNoRoute:
+conservar el rechazo de movimiento y tratar la ruta bloqueada sin perder el
+owner ni reutilizar un camino obsoleto. No sustituye el alcance global.

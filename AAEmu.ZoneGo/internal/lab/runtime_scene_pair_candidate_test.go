@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
@@ -205,5 +206,150 @@ func TestRuntimeStaticPartCandidateFencesCanonicalActorPairLab(t *testing.T) {
 	}
 	if result, found, err := f.scene.staticPart.pairCandidate(f.owner, f.ticket, current, q); err == nil || found || result != (runtimeScenePairStaticCandidate{}) {
 		t.Fatal("retired counterpart produced a candidate", result, found, err)
+	}
+}
+
+// Original source preparation only, not observed actors or World movement.
+// The actual application must recapture Aim/height and retain its normal gates.
+func TestRuntimeSceneOriginal137CorridorLab(t *testing.T) {
+	root := os.Getenv("ZONEGO_ROUTE137_INPUTS")
+	if root == "" {
+		t.Skip("optional original137 corridor sources not supplied")
+	}
+	g, err := geometry.LoadNetMission(filepath.Join(root, "netmission0.bai"), "3d96b098c8cfb072cb1f9edf8590cfcd175a3c62c7ac8e81da72150a0580b8c8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	vertices, err := geometry.LoadVertices(filepath.Join(root, "vertsmission0.bai"), "9241f45e471989b5f65056a41787b00ccb3dd5c16adfc2a04847f3b97ca36ceb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mesh, coverage, err := geometry.NewTriangleProfile(g, vertices)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if coverage.TriangleNodes != 1248 || coverage.ExcludedInvalidCenters != 2 {
+		t.Fatal(coverage)
+	}
+	staticSHA := "ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b"
+	staticConfig := &RuntimeSceneConfig{StaticSource: entity.NavigationAsset{Path: filepath.Join(root, "static.json"), SHA256: staticSHA}, StaticSpec: geometry.StaticSceneSpecLab{SHA256: staticSHA, Records: 580, Parts: 1024, WorldMin: geometry.Vec2{X: 15360, Y: 14336}, WorldMax: geometry.Vec2{X: 16384, Y: 15360}}, FreshStaticPart137: &geometry.FreshStaticMeshPartFilesLab{Cell: os.Getenv("ZONEGO_STATIC_PART_CELL"), CGF: os.Getenv("ZONEGO_OBSTACLE_CGF"), Material: "../geometry/testdata/aa10-obstacle-material-source.mtl", Surfaces: "../geometry/testdata/aa10-obstacle-surface-source.xml"}}
+	scene, source, err := prepareRuntimeSceneStaticSources(staticConfig)
+	if err != nil {
+		t.Fatal("actual Scene source preparation failed", err)
+	}
+	if source == nil || scene.SeparateSegment(scene.Identity(), geometry.Vec2{X: 15572, Y: 14918}, geometry.Vec2{X: 15572, Y: 14918}, .5775) != geometry.StaticEnclosuresSeparatedLab {
+		t.Fatal("actual Scene omitted its installed source footprint")
+	}
+	bad := *staticConfig
+	bad.StaticSpec.SHA256 = "bad"
+	if sc, src, e := prepareRuntimeSceneStaticSources(&bad); e == nil || sc != nil || src != nil {
+		t.Fatal("source mismatch published partial geometry")
+	}
+
+	heights, err := geometry.LoadHeightmap(filepath.Join(root, "heightmap.dat"), "a84ba94deddb4d742af000139c6684879b62d7b071aa9171d986eedf5e27cec5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	terrain, err := geometry.NewTerrainSurface(heights)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := [32]byte{1}
+	lease, err := geometry.NewFreshStaticMeshPartLeaseLab(source, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Close()
+	origin := geometry.Vec2{X: 15360, Y: 14848}
+	q := mesh.NewQuery()
+	foundRoute := false
+	// Fixed original source pair: both directed corridors are admitted.
+	pairs := [][2]geometry.Vec2{{{X: 15572, Y: 14918}, {X: 15582, Y: 14920}}}
+	positiveCount := 0
+	for _, pair := range pairs {
+		a, b := pair[0], pair[1]
+		ah, aok := terrain.At(a.X-15360, a.Y-14336)
+		bh, bok := terrain.At(b.X-15360, b.Y-14336)
+		if !aok || !bok {
+			t.Fatal("candidate terrain unavailable", pair)
+		}
+		// Definitions1.5/.55 and scales1.05/1 are the original World captures113;
+		// these derived setup spheres are NOT claimed as a live actor read.
+		modelHeight := float32(float64(float32(1.5)) * float64(float32(1.05)))
+		caster := entity.AIAimSphereLab{Center: [3]float32{a.X, a.Y, float32(float64(modelHeight) + float64(ah.Height))}, Radius: float32(float32(.55) * float32(1.05))}
+		target := entity.AIAimSphereLab{Center: [3]float32{b.X, b.Y, bh.Height + 1.5}, Radius: .55}
+		ray, hasRay, re := entity.BuildAIAimSurfaceRayLab(caster, target, false)
+		if re != nil || !hasRay {
+			t.Fatal(ray, hasRay, re)
+		}
+		hit, positive, he := lease.Candidate(scope, geometry.FreshStaticMeshPartQueryLab{Ray: geometry.PhysicalRayIEEE{Origin: geometry.Vec3{X: ray.Origin[0], Y: ray.Origin[1], Z: ray.Origin[2]}, Delta: geometry.Vec3{X: ray.Delta[0], Y: ray.Delta[1], Z: ray.Delta[2]}}, RayFlags: ray.RayFlags, RetainedDistance32: geometry.InitialSkillRayRetainedDistanceIEEELab(), TriangleBudget: 1724})
+		if he != nil {
+			t.Fatal(he)
+		}
+		if !positive {
+			continue
+		}
+		route, pe := q.RouteOnMeshSeparatedLab(mesh, geometry.Vec2{X: a.X - origin.X, Y: a.Y - origin.Y}, geometry.Vec2{X: b.X - origin.X, Y: b.Y - origin.Y}, geometry.RoutePolicy{Radius: .5775, MaxVisited: coverage.TriangleNodes}, scene, origin)
+		if positive {
+			positiveCount++
+			t.Logf("positive candidate=%v heights=%g/%g triangle=%d route=%g/%v nodes=%v points=%v", pair, ah.Height, bh.Height, hit.Contact.Candidate.Triangle, route.Distance, pe, route.NodeIDs, route.Points)
+		}
+		feetDistance := sceneDistance([3]float32{a.X, a.Y, ah.Height}, [3]float32{b.X, b.Y, bh.Height})
+		if pe == nil && route.Distance <= 100 && positive && he == nil && feetDistance <= 25 {
+			if !hit.Selection.Opaque || hit.Route.Length == 0 || hit.Contact.Candidate.Triangle != 321 {
+				t.Fatal("original static positive changed", hit)
+			}
+			back, err := q.RouteOnMeshSeparatedLab(mesh, geometry.Vec2{X: b.X - origin.X, Y: b.Y - origin.Y}, geometry.Vec2{X: a.X - origin.X, Y: a.Y - origin.Y}, geometry.RoutePolicy{Radius: .5775, MaxVisited: coverage.TriangleNodes}, scene, origin)
+			if err != nil || back.Distance > 100 {
+				t.Fatal("fixed original return corridor not admitted", back.Distance, err)
+			}
+			worldRoute := func(route geometry.Route2D) (geometry.Route2D, [][3]float32, []int, []int) {
+				var grounded [][3]float32
+				for i := range route.Points {
+					p := &route.Points[i]
+					p.X += origin.X
+					p.Y += origin.Y
+					h, ok := terrain.At(p.X-15360, p.Y-14336)
+					if !ok {
+						t.Fatal("route leaves supported original terrain")
+					}
+					grounded = append(grounded, [3]float32{p.X, p.Y, h.Height})
+				}
+				var forward, reverse []int
+				for i := 1; i < len(route.Points); i++ {
+					f := scene.SeparateSegment(scene.Identity(), route.Points[i-1], route.Points[i], .5775)
+					r := scene.SeparateSegment(scene.Identity(), route.Points[i], route.Points[i-1], .5775)
+					if f != geometry.StaticEnclosuresSeparatedLab || r != geometry.StaticEnclosuresSeparatedLab {
+						t.Fatal("WORLD rounding invalidated corridor", i, f, r)
+					}
+					forward = append(forward, int(f))
+					reverse = append(reverse, int(r))
+				}
+				return route, grounded, forward, reverse
+			}
+			world, grounded, forward, reverse := worldRoute(route)
+			returnWorld, returnGrounded, _, _ := worldRoute(back)
+			witness := map[string]any{
+				"schema":   "source137-scene-corridor-v1",
+				"Input":    map[string]any{"Start": [3]float32{a.X, a.Y, ah.Height}, "Goal": [3]float32{b.X, b.Y, bh.Height}, "Radius": float32(.5775), "Height": modelHeight, "Scale": float32(1.05), "TemplateID": 8172, "ModelID": 10, "SpawnerID": 100200, "PathBlock": [2]int{60, 58}, "TerrainCell": [2]int{15, 14}, "ZoneOrigin": [3]int{14336, 13312, 0}, "StaticSceneSHA": "ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b", "NetSHA": "3d96b098c8cfb072cb1f9edf8590cfcd175a3c62c7ac8e81da72150a0580b8c8", "VertexSHA": "9241f45e471989b5f65056a41787b00ccb3dd5c16adfc2a04847f3b97ca36ceb", "TerrainSHA": "a84ba94deddb4d742af000139c6684879b62d7b071aa9171d986eedf5e27cec5"},
+				"Evidence": map[string]any{"Route": world, "Coverage": coverage}, "ReturnRoute": returnWorld, "TerrainPoints": grounded, "ReturnTerrainPoints": returnGrounded, "Forward": forward, "Reverse": reverse,
+				"ConfiguredStaticSetSeparated": true, "Source137OpaquePositive": true, "Source137Triangle": hit.Contact.Candidate.Triangle, "Source137Query": ray, "AcquisitionDistance": feetDistance,
+				"ObservedActorsOrWorldEncounter": false, "GameplayReady": false,
+			}
+			if output := os.Getenv("ZONEGO_ROUTE137_RESULT"); output != "" {
+				data, err := json.Marshal(witness)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err = os.WriteFile(output, append(data, '\n'), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			foundRoute = true
+			break
+		}
+	}
+	if !foundRoute {
+		t.Fatalf("fixed original137 corridor not admitted: pairs=%d positives=%d", len(pairs), positiveCount)
 	}
 }

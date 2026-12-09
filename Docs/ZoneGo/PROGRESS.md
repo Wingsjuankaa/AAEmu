@@ -4234,3 +4234,39 @@ El recorrido mantiene la ubicación original del guardia, lejos de137: no prueba
 el encuentro ante ese obstáculo. Cierre con0 births/live/pending/sesiones, worker0,
 listeners detenidos y hooks restaurados; sin errores de limpieza. Los servicios
 de jugadores permanecen intactos. Evidencia: ai-skill-lists-116/validation-author.v1.json.
+
+
+## Incremento117: navegación acotada alrededor de la fuente original137
+
+La misma Scene usa el bloque original060_058 y la fuente137 ya reconstruida.
+La búsqueda ahora evalúa la separación durante el recorrido y conserva entradas
+por portal, con puntos derivados de los bordes originales. No hay ruta recta de
+respaldo ni retirada del conjunto580. Los dos representantes fuera de triángulo
+quedan como barreras con sus links; el perfil estricto no cambia. Una proyección
+precisa del137 usa exclusivamente su blob/frame verificados; no resuelve ni
+supone un join de los vecinos kind2.
+
+La preparación estática de runtime y prueba comparte implementación. Se fijó
+un caso con positivo opaco321 y rutas de ida/vuelta47,034m, dentro del alcance
+original25m; 61 es un ID de atributo. Se descartó la ubicación que obligaba a
+regresar por un link original con radio−1. No se cambian poses de actores vivos:
+el App existente consume ese testigo antes de la factory NPC y del Save/entrada
+del Character. Go324+vet y62 geométricas pasan; el recorrido real se valida por
+separado y conserva los fallos de integración observados. No se ha aceptado por
+ello ahorro de RAM, cobertura física global ni el objetivo completo.
+
+La ejecución real run-20261209T085720405299Z pasó con el ELF117: lectura Aim
+World→Go aceptada, mismo par completo NPC268/token1 y Player269/token2 y positivo
+opaco en la adquisición. El World observó182 poses distintas y un rodeo hasta
+Y14897,412; Use original entró y el HP del jugador bajó388→0. Tras EOF, Clear y
+retorno del mismo NPC a1,980m, terminó con0 births/live/pending/sesiones, worker0,
+listeners detenidos y hooks restaurados, sin errores. El recorrido duró34,339s.
+No se asignaron poses/HP de actores vivos ni se operaron Zones de jugadores.
+Se conserva el alcance completo de migración: esto acepta la escena acotada,
+no login, física nativa global, selección AI completa ni ahorro funcional de RAM.
+
+La regresión del recorrido anterior con movimiento CS original también pasó
+(run-20261209T090506458565Z), con el mismo ELF, daño/EOF/retorno y cierre limpio.
+El siguiente riesgo operativo medido es el cierre del worker ante ErrNoRoute:
+conservar el rechazo de movimiento y tratar la ruta bloqueada sin perder el
+owner ni reutilizar un camino obsoleto. No sustituye el alcance global.

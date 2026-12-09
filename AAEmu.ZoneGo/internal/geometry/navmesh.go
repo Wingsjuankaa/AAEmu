@@ -17,11 +17,12 @@ type adjacency struct{ target, link uint32 }
 // immutable inputs and builds compact adjacency; it does not interpret unknown
 // node/link flags or claim static-model/dynamic collision parity.
 type NavMesh struct {
-	graph    *NetMission
-	vertices *Vertices
-	offsets  []uint32
-	arcs     []adjacency
-	boundary [][2]uint32
+	graph           *NetMission
+	vertices        *Vertices
+	offsets         []uint32
+	arcs            []adjacency
+	boundary        [][2]uint32
+	excludedCenters []uint64 // Lazy immutable bitset, shared; raw graph stays unchanged.
 }
 
 func xy(v Vec3) Vec2 { return Vec2{v.X, v.Y} }
@@ -51,8 +52,10 @@ func NewNavMesh(g *NetMission, v *Vertices) (*NavMesh, error) {
 
 // TriangleProfile reports the exact coverage retained from a mixed graph.
 // Type-4 nodes and every link touching them are unsupported barriers, not
-// silently accepted traversal. Unknown types still fail construction.
-type TriangleProfile struct{ TriangleNodes, ExcludedType4Nodes, DirectedLinks, ExcludedLinks int }
+// silently accepted traversal. Type2 nodes whose representative XY lies outside
+// its valid triangle are also excluded, never repaired or used for traversal.
+// Unknown types, invalid vertices, degenerate or ambiguous topology still fail.
+type TriangleProfile struct{ TriangleNodes, ExcludedType4Nodes, DirectedLinks, ExcludedLinks, ExcludedInvalidCenters int }
 
 func NewTriangleProfile(g *NetMission, v *Vertices) (*NavMesh, TriangleProfile, error) {
 	return newNavMesh(g, v, true)
@@ -70,7 +73,6 @@ func newNavMesh(g *NetMission, v *Vertices, mixed bool) (*NavMesh, TriangleProfi
 			report.ExcludedType4Nodes++
 			continue
 		}
-		report.TriangleNodes++
 		if n.Type != 2 {
 			return nil, report, ErrGeometry
 		} // Observed triangle topology profile, not a guessed enum name.
@@ -80,8 +82,20 @@ func newNavMesh(g *NetMission, v *Vertices, mixed bool) (*NavMesh, TriangleProfi
 			}
 		}
 		p := m.triangle(row)
-		if math.Abs(cross(p[0], p[1], p[2])) < 1e-8 || !inside(xy(n.Pos), p[0], p[1], p[2]) {
+		if math.Abs(cross(p[0], p[1], p[2])) < 1e-8 {
 			return nil, report, ErrGeometry
+		}
+		if !inside(xy(n.Pos), p[0], p[1], p[2]) {
+			if !mixed {
+				return nil, report, ErrGeometry
+			}
+			if m.excludedCenters == nil {
+				m.excludedCenters = make([]uint64, (g.NodeCount()+63)/64)
+			}
+			m.excludedCenters[row/64] |= uint64(1) << uint(row%64)
+			report.ExcludedInvalidCenters++
+		} else {
+			report.TriangleNodes++
 		}
 		for i := 0; i < 3; i++ {
 			a, b := uint32(n.Obstacles[i]), uint32(n.Obstacles[(i+1)%3])
@@ -119,7 +133,9 @@ func newNavMesh(g *NetMission, v *Vertices, mixed bool) (*NavMesh, TriangleProfi
 				return nil, report, ErrGeometry
 			}
 		}
-		if end-at == 1 {
+		// Excluded centers retain their original edges as barriers; topology
+		// checks above still cover every valid source triangle.
+		if end-at == 1 || end-at == 2 && (m.centerExcluded(int(edges[at].row)) || m.centerExcluded(int(edges[at+1].row))) {
 			m.boundary = append(m.boundary, [2]uint32{edges[at].low, edges[at].high})
 		}
 		at = end
@@ -130,7 +146,7 @@ func newNavMesh(g *NetMission, v *Vertices, mixed bool) (*NavMesh, TriangleProfi
 		dst, _ := g.FindNode(int32(link.Target))
 		s, _ := g.Node(src)
 		t, _ := g.Node(dst)
-		if mixed && (s.Type == 4 || t.Type == 4) {
+		if mixed && (s.Type == 4 || t.Type == 4 || m.centerExcluded(src) || m.centerExcluded(dst)) {
 			report.ExcludedLinks++
 			continue
 		}
@@ -168,7 +184,7 @@ func newNavMesh(g *NetMission, v *Vertices, mixed bool) (*NavMesh, TriangleProfi
 		dst, _ := g.FindNode(int32(link.Target))
 		s, _ := g.Node(src)
 		t, _ := g.Node(dst)
-		if mixed && (s.Type == 4 || t.Type == 4) {
+		if mixed && (s.Type == 4 || t.Type == 4 || m.centerExcluded(src) || m.centerExcluded(dst)) {
 			continue
 		}
 		m.arcs[next[src]] = adjacency{uint32(dst), uint32(row)}
@@ -179,14 +195,20 @@ func newNavMesh(g *NetMission, v *Vertices, mixed bool) (*NavMesh, TriangleProfi
 	}
 	return m, report, nil
 }
-func (m *NavMesh) IndexBytes() int { return len(m.offsets)*4 + len(m.arcs)*8 + len(m.boundary)*8 }
+func (m *NavMesh) IndexBytes() int {
+	return len(m.offsets)*4 + len(m.arcs)*8 + len(m.boundary)*8 + len(m.excludedCenters)*8
+}
+func (m *NavMesh) centerExcluded(row int) bool {
+	return len(m.excludedCenters) > 0 && m.excludedCenters[row/64]&(uint64(1)<<uint(row%64)) != 0
+}
+
 func (m *NavMesh) Locate(p Vec2) (int, bool) {
 	if !finite(p.X) || !finite(p.Y) {
 		return 0, false
 	}
 	for row := 0; row < m.graph.NodeCount(); row++ {
 		n, _ := m.graph.Node(row)
-		if n.Type != 2 {
+		if n.Type != 2 || m.centerExcluded(row) {
 			continue
 		}
 		t := m.triangle(row)
