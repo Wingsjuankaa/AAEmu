@@ -32,3 +32,58 @@ Las pruebas cubren offsets no alineados y mezcla preorder, identidad de metadata
 El test de corpus usa ZONEGO_WATER_ROAD_VECTORS y ZONEGO_WATER_ROAD_VECTORS_SHA. Sin ese recurso externo se omite solamente esa prueba opcional; el pase autor y la integración deben suministrarlo para exigir los 12 registros/270 triples. Los negativos y fuzz no usan tamaños extraídos de inputs hostiles para construir fixtures expandidos.
 
 Este cierre certifica framing y conservación del archivo. Quedan fuera la activación de agua/caminos, las variantes de callbacks, la materialización de geometría, los flags físicos, cualquier resolución global o equivalencia con el World nativo. La aceptación de bits no finitos es conservación de bytes, no admisión numérica para una consulta física.
+
+## Canal de movimiento de la fuente142 — incremento121
+
+El framing anterior se conserva. Para la escena fresca014_014 se distingue
+la ausencia de streams de colisión de la exclusión por clase; no se deriva
+geometría del bbox archivado ni se aprueba por distancia al jugador.
+
+En Physics SHA `b558cd33b93177d3163ecf483368e3c7a0612507257ad73bc87a73ee872e2e20`,
+base35000000, el constructor CPhysArea35042150 escribe clase5 en+47
+(`3504224f:c6414705`). El área de agua tipo2 llega por Engine300f5e90,
+virtual PhysicsWorld+298→35047c80. Registro35041a30 llama35080a00, que copia
+`(entity[47]&7)<<20` a los bits20..22 del registro espacial. Los consumidores
+originales ya cerrados351ac640/rayo y35084680/primitivas comprueban esa clase
+contra entityMask. La máscara AI de suelo/paso10107 no contiene bit5: excluye
+estas áreas con independencia del PCA y sus bounds. Esas áreas siguen existiendo;
+no se declaran NoGeometry ni se elimina su futura mecánica de flotación.
+
+La secuencia inicial de Engine consulta GetParams1 por virtual48→3504ee60 y
+aplica SetParams12 por38→35045b50 y SetParams11 por delegación35076920. Esos
+caminos concretos no cambian clase5. El tag4 de35076920 **sí puede cambiarla**;
+esos overrides, objetos reutilizados y otros canales quedan fuera del perfil.
+No hace falta reconstruir PCA global para esta exclusión concreta.
+
+En Engine SHA `5e22f8338d6e146939f4f22fc0531d78c7c2313547a1863cadb2cb5e3b8d3caf`,
+base30000000, road302391a0 inicializa+a0/+a8 a cero. Physicalize+190 apunta al
+stub30020ad0, `RET imm16=0`: no se atribuye un valor de retorno. SetVertices
+30239660 encola por302389d0;301afcc0 consume y llama302398f0. Este último lee
+altura/normales y genera buffers/malla, recalcula bounds y contiene limpieza de
+la referencia física antigua+a0. La inicialización fresca no aporta un stream
+archivado ni un productor físico nuevo en esa secuencia. El perfil propio de
+archivo compilado no implementa callbacks externos de renderer/materiales ni
+geometría procedural alternativa. No es una prueba universal de ausencia de
+colisión para cualquier estado de un camino. Se reutiliza3013ede0 de la clausura
+brush; el GetRenderType de road3023c040 devuelve13, no las ramas2/19.
+
+El documento `aa10-compiled-static-motion-enclosure-v2` enumera cada fila fuente,
+retiene todos los brushes/vegetación y distingue las referencias9/11/13. Exige
+perfil fresco `aa10-initial-water2-road13-v1`, máscara10107 en fuente y spec,
+clase5/tipo2 para agua y estados precisos por tipo. No permite que una referencia
+agua/camino suplante un binding CGF, ni que un brush omita partes por clase.
+`SeparateSegmentForQueryLab` exige la misma máscara; la API sin canal retorna
+Unknown para v2. La ruta y la Scene declaran ese canal expresamente. Fuentes v1
+con todos sus bounds conservan su comportamiento.
+
+[BuildAa10ZoneGoStaticMotionSource.py](../../Scripts/BuildAa10ZoneGoStaticMotionSource.py)
+combina únicamente inputs SHA-pinned ya calificados; verifica el join completo,
+conserva identidad archivada y rechaza filas faltantes/extra, tipos no admitidos,
+referencias no finitas o máscara/fuente distinta. El catálogo142 contiene1757
+filas/2858partes y1102302B; no carga CGF ni DLL en runtime. Las pruebas negativas
+incluyen cambio de máscara que incorpora bit5 y uso de la API sin canal.
+
+Evidencia privada: `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-121`;
+el frontier120 se conserva. Esto cierra el canal de la fuente estática propia,
+no la paridad NativeWorld, AI completa, agua navegable ni ahorro funcional RAM.
+La aceptación integrada World/Game se registra separadamente en PROGRESS.

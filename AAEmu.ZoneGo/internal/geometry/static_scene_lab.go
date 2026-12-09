@@ -16,7 +16,12 @@ type StaticSceneSpecLab struct {
 	SHA256             string
 	Records, Parts     int
 	WorldMin, WorldMax Vec2
+	QueryEntityMask    uint32
 }
+
+// StaticMotionEntityMaskLab is the original AI ground ray/primitive entity
+// mask. A source qualified for this channel cannot clear another channel.
+const StaticMotionEntityMaskLab uint32 = 0x10107
 
 type StaticSeparationLab uint8
 
@@ -37,11 +42,12 @@ type staticPartLab struct {
 // Separation is sufficient for this configured static set, not CanWalk, ground
 // contact, native capsule parity or permission to ignore other World geometry.
 type CompiledStaticSceneLab struct {
-	identity       [32]byte
-	min, max       Vec2
-	radius, margin float64
-	parts          []staticPartLab
-	projections    [2]*StaticMeshProjectionLab
+	identity        [32]byte
+	min, max        Vec2
+	radius, margin  float64
+	parts           []staticPartLab
+	projections     [2]*StaticMeshProjectionLab
+	queryEntityMask uint32
 }
 
 // ContainsSourcePartLab checks a configured source-set edge at installation.
@@ -59,15 +65,19 @@ func (s *CompiledStaticSceneLab) ContainsSourcePartLab(row, physical, node, mesh
 }
 
 type staticSceneDocumentLab struct {
-	Schema     string `json:"schema"`
-	SourceRows int    `json:"source_records"`
-	Records    []struct {
-		Row    uint32 `json:"record_row"`
-		Kind   int    `json:"kind"`
-		Key    string `json:"key"`
-		Status string `json:"status"`
-		All    bool   `json:"all_helpers_and_slots_retained"`
-		Parts  []struct {
+	Schema            string `json:"schema"`
+	SourceRows        int    `json:"source_records"`
+	QueryEntityMask   uint32 `json:"query_entity_mask"`
+	ActivationProfile string `json:"activation_profile"`
+	Records           []struct {
+		Row           uint32 `json:"record_row"`
+		Kind          int    `json:"kind"`
+		Key           string `json:"key"`
+		Status        string `json:"status"`
+		All           bool   `json:"all_helpers_and_slots_retained"`
+		ExcludedClass uint32 `json:"excluded_physical_class"`
+		VolumeType    uint32 `json:"volume_type"`
+		Parts         []struct {
 			Physical uint32     `json:"physical_id"`
 			Node     uint32     `json:"node_id"`
 			Mesh     uint32     `json:"mesh_id"`
@@ -114,27 +124,63 @@ func LoadCompiledStaticSceneWithProjectionsLab(path string, spec StaticSceneSpec
 	if err := json.Unmarshal(body, &document); err != nil {
 		return nil, err
 	}
-	if document.Schema != "aa10-cell015014-route-static-enclosure-admission-v1" ||
+	legacy := document.Schema == "aa10-cell015014-route-static-enclosure-admission-v1"
+	motion := document.Schema == "aa10-compiled-static-motion-enclosure-v2"
+	if (!legacy && !motion) ||
 		document.SourceRows != spec.Records || len(document.Records) != spec.Records ||
 		len(document.Errors) != 0 || document.Conditional != 0 || document.Unknown != 0 ||
 		!sceneFinite(document.Margin) || document.Margin < 0.01 || document.Margin > 1 {
 		return nil, fmt.Errorf("incomplete static source coverage")
+	}
+	if (legacy && (document.QueryEntityMask != 0 || spec.QueryEntityMask != 0)) ||
+		(motion && (document.QueryEntityMask != StaticMotionEntityMaskLab || spec.QueryEntityMask != document.QueryEntityMask ||
+			document.ActivationProfile != "aa10-initial-water2-road13-v1")) {
+		return nil, fmt.Errorf("static source query channel mismatch")
 	}
 	radius := float64(math.Float32frombits(document.RadiusBits))
 	if !sceneFinite(radius) || radius <= 0 || radius > 100 {
 		return nil, fmt.Errorf("invalid certified static radius")
 	}
 	scene := &CompiledStaticSceneLab{min: spec.WorldMin, max: spec.WorldMax,
-		radius: radius, margin: document.Margin, parts: make([]staticPartLab, 0, spec.Parts)}
+		radius: radius, margin: document.Margin, parts: make([]staticPartLab, 0, spec.Parts), queryEntityMask: document.QueryEntityMask}
 	digest, _ := hex.DecodeString(spec.SHA256) // asset.Read already checked exact SHA width/encoding.
 	copy(scene.identity[:], digest)
 	rows := make(map[uint32]bool, spec.Records)
 	bindings := make(map[[5]uint32]bool, spec.Parts)
-	for _, row := range document.Records {
-		if rows[row.Row] || row.Key == "" || len(row.Key) > 1024 || (row.Kind != 1 && row.Kind != 2) {
+	for index, row := range document.Records {
+		if rows[row.Row] || row.Key == "" || len(row.Key) > 1024 ||
+			(motion && row.Row != uint32(index)) ||
+			(row.Kind != 1 && row.Kind != 2 && (!motion || (row.Kind != 9 && row.Kind != 11 && row.Kind != 13))) {
 			return nil, fmt.Errorf("ambiguous static source record")
 		}
 		rows[row.Row] = true
+		if motion && row.Kind != 1 && row.Kind != 2 {
+			if len(row.Parts) != 0 {
+				return nil, fmt.Errorf("non-CGF reference cannot impersonate a physical part")
+			}
+			switch row.Kind {
+			case 9:
+				if row.Status != "RenderDecalOutsideCompiledCollisionProfile" || row.ExcludedClass != 0 || row.VolumeType != 0 {
+					return nil, fmt.Errorf("unqualified decal source")
+				}
+			case 11:
+				// Original fresh CPhysArea+47=5 is packed into grid bits20..22;
+				// the original ray/primitive enumerators exclude it for10107.
+				// This says nothing about buoyancy or a mask including class5.
+				if row.Status != "PhysicalAreaExcludedByMotionEntityMask" || row.ExcludedClass != 5 || row.VolumeType != 2 ||
+					document.QueryEntityMask&(uint32(1)<<row.ExcludedClass) != 0 {
+					return nil, fmt.Errorf("unqualified water query-class exclusion")
+				}
+			case 13:
+				if row.Status != "NoArchivedRoadCollision_FreshCompiledProfile" || row.ExcludedClass != 0 || row.VolumeType != 0 {
+					return nil, fmt.Errorf("unqualified fresh road source")
+				}
+			}
+			continue
+		}
+		if row.ExcludedClass != 0 || row.VolumeType != 0 {
+			return nil, fmt.Errorf("CGF physical source cannot use a query-class exclusion")
+		}
 		if len(row.Parts) == 0 {
 			// No fallback renderer/procedural geometry is implemented by this
 			// compiled-archive loader. This is not global NoCollision evidence.
@@ -208,7 +254,14 @@ func (s *CompiledStaticSceneLab) Identity() [32]byte {
 // Z/height are irrelevant only for a proven disjoint XY projection. Unknown or
 // overlap cannot be used as movement clearance, and other scene gates still apply.
 func (s *CompiledStaticSceneLab) SeparateSegment(identity [32]byte, from, to Vec2, radius float32) StaticSeparationLab {
+	return s.SeparateSegmentForQueryLab(identity, from, to, radius, 0)
+}
+
+// SeparateSegmentForQueryLab binds class exclusions to the exact qualified
+// channel. The older unqualified API deliberately returns Unknown for v2.
+func (s *CompiledStaticSceneLab) SeparateSegmentForQueryLab(identity [32]byte, from, to Vec2, radius float32, entityMask uint32) StaticSeparationLab {
 	if s == nil || identity != s.identity || !sceneFinite(float64(radius)) || radius < 0 || float64(radius) > s.radius ||
+		(s.queryEntityMask != 0 && entityMask != s.queryEntityMask) ||
 		!sceneFinite(float64(from.X)) || !sceneFinite(float64(from.Y)) ||
 		!sceneFinite(float64(to.X)) || !sceneFinite(float64(to.Y)) {
 		return StaticSeparationUnknownLab

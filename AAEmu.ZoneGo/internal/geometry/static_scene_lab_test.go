@@ -29,7 +29,7 @@ func staticFixture() map[string]any {
 	}
 }
 
-func loadStaticFixture(t *testing.T, fixture map[string]any, parts int) (*CompiledStaticSceneLab, error) {
+func loadStaticFixture(t *testing.T, fixture map[string]any, parts int, masks ...uint32) (*CompiledStaticSceneLab, error) {
 	t.Helper()
 	data, err := json.Marshal(fixture)
 	if err != nil {
@@ -40,8 +40,87 @@ func loadStaticFixture(t *testing.T, fixture map[string]any, parts int) (*Compil
 		t.Fatal(err)
 	}
 	digest := sha256.Sum256(data)
-	return LoadCompiledStaticSceneLab(path, StaticSceneSpecLab{SHA256: hex.EncodeToString(digest[:]), Records: 2, Parts: parts,
-		WorldMin: Vec2{0, 0}, WorldMax: Vec2{10, 10}})
+	var mask uint32
+	if len(masks) != 0 {
+		mask = masks[0]
+	}
+	return LoadCompiledStaticSceneLab(path, StaticSceneSpecLab{SHA256: hex.EncodeToString(digest[:]), Records: len(fixture["records"].([]any)), Parts: parts,
+		WorldMin: Vec2{0, 0}, WorldMax: Vec2{10, 10}, QueryEntityMask: mask})
+}
+
+func staticMotionFixture() map[string]any {
+	d := staticFixture()
+	d["schema"] = "aa10-compiled-static-motion-enclosure-v2"
+	d["query_entity_mask"] = StaticMotionEntityMaskLab
+	d["activation_profile"] = "aa10-initial-water2-road13-v1"
+	rows := d["records"].([]any)
+	rows[0].(map[string]any)["record_row"] = 0
+	rows[1].(map[string]any)["record_row"] = 1
+	d["records"] = append(rows,
+		map[string]any{"record_row": 2, "kind": 9, "key": "original-decal-reference", "status": "RenderDecalOutsideCompiledCollisionProfile"},
+		map[string]any{"record_row": 3, "kind": 11, "key": "original-water2-reference", "status": "PhysicalAreaExcludedByMotionEntityMask", "excluded_physical_class": 5, "volume_type": 2},
+		map[string]any{"record_row": 4, "kind": 13, "key": "original-road13-reference", "status": "NoArchivedRoadCollision_FreshCompiledProfile"})
+	d["source_records"] = 5
+	return d
+}
+
+func TestCompiledStaticMotionSourceBindsExclusionsToExactQueryChannel(t *testing.T) {
+	scene, err := loadStaticFixture(t, staticMotionFixture(), 1, StaticMotionEntityMaskLab)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, from, to := scene.Identity(), (Vec2{1, 1}), (Vec2{9, 1})
+	if scene.SeparateSegment(id, from, to, .5) != StaticSeparationUnknownLab {
+		t.Fatal("channel-qualified exclusions escaped through the unqualified API")
+	}
+	for _, mask := range []uint32{0, StaticMotionEntityMaskLab | 1<<5, StaticMotionEntityMaskLab ^ 1} {
+		if scene.SeparateSegmentForQueryLab(id, from, to, .5, mask) != StaticSeparationUnknownLab {
+			t.Fatalf("unqualified mask%x became clearance", mask)
+		}
+	}
+	if scene.SeparateSegmentForQueryLab(id, from, to, .5, StaticMotionEntityMaskLab) != StaticEnclosuresSeparatedLab ||
+		scene.SeparateSegmentForQueryLab(id, to, from, .5, StaticMotionEntityMaskLab) != StaticEnclosuresSeparatedLab {
+		t.Fatal("qualified forward/reverse source separation failed")
+	}
+	if scene.SeparateSegmentForQueryLab(id, Vec2{1, 5.5}, Vec2{9, 5.5}, .5, StaticMotionEntityMaskLab) != StaticEnclosureOverlapLab {
+		t.Fatal("query class exclusion also removed an unrelated compiled part")
+	}
+	if _, err := loadStaticFixture(t, staticMotionFixture(), 1); err == nil {
+		t.Fatal("v2 source installed without an explicit caller query channel")
+	}
+	legacy, err := loadStaticFixture(t, staticFixture(), 1)
+	if err != nil || legacy.SeparateSegmentForQueryLab(legacy.Identity(), from, to, .5, StaticMotionEntityMaskLab) != StaticEnclosuresSeparatedLab {
+		t.Fatal("legacy all-part enclosure source no longer supports its motion caller", err)
+	}
+}
+
+func TestCompiledStaticMotionSourceRejectsUnqualifiedReferencesAndMissingRows(t *testing.T) {
+	changes := []func(map[string]any){
+		func(d map[string]any) { d["activation_profile"] = "arbitrary-world" },
+		func(d map[string]any) { d["query_entity_mask"] = StaticMotionEntityMaskLab | 1<<5 },
+		func(d map[string]any) { d["records"].([]any)[3].(map[string]any)["excluded_physical_class"] = 4 },
+		func(d map[string]any) { d["records"].([]any)[3].(map[string]any)["volume_type"] = 1 },
+		func(d map[string]any) { d["records"].([]any)[3].(map[string]any)["status"] = "NoGeometry" },
+		func(d map[string]any) { d["records"].([]any)[3].(map[string]any)["record_row"] = 4 },
+		func(d map[string]any) {
+			d["records"].([]any)[4].(map[string]any)["status"] = "unknown_deferred_consumer"
+		},
+		func(d map[string]any) { d["records"].([]any)[4].(map[string]any)["kind"] = 14 },
+		func(d map[string]any) { d["records"].([]any)[2].(map[string]any)["status"] = "unknown" },
+		func(d map[string]any) { d["records"].([]any)[0].(map[string]any)["excluded_physical_class"] = 5 },
+		func(d map[string]any) { d["records"] = d["records"].([]any)[:4] },
+		func(d map[string]any) {
+			rows := d["records"].([]any)
+			rows[3].(map[string]any)["parts"] = rows[0].(map[string]any)["parts"]
+		},
+	}
+	for index, change := range changes {
+		d := staticMotionFixture()
+		change(d)
+		if scene, err := loadStaticFixture(t, d, 1, StaticMotionEntityMaskLab); err == nil || scene != nil {
+			t.Fatalf("unqualified motion source%d published", index)
+		}
+	}
 }
 
 func TestCompiledStaticSceneUsesAllEnclosuresAndRejectsUnknownScope(t *testing.T) {

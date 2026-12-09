@@ -567,7 +567,7 @@ static class OriginalGuardData
     }
 
     // Invoke ONLY on the provisioned World dispatcher, before any movement.
-    internal static object Describe(Npc npc)
+    internal static object Describe(Npc npc, uint expectedSpatialZone = ZoneId)
     {
         var effects = npc.Buffs.GetEffectsMatchingCondition(_ => true).Select(b => b.Template.Id).Order().ToArray();
         var equipment = npc.Equipment.Items.Where(i => i != null).Select(i => new { i.TemplateId, i.Slot, i.Grade, type = i.Template.GetType().Name }).ToArray();
@@ -596,7 +596,7 @@ static class OriginalGuardData
                 native_bonus_composition_equivalence_claimed = false },
             current_stance = (byte)npc.CurrentGameStance, npc.IsInBattle,
             movement_eligibility = GameNpcMovementEligibilityLab.Capture(npc,
-                new(npc.ParentWorld.Id, npc.Transform.InstanceId, ZoneId)),
+                new(npc.ParentWorld.Id, npc.Transform.InstanceId, expectedSpatialZone)),
             no_fight = npc.Buffs.CheckBuffTag((uint)TagsEnum.NoFight), returning = npc.Buffs.CheckBuffTag((uint)TagsEnum.Returning),
             live_buffs = effects, equipment,
             has_passive3590 = effects.Contains(3590u),

@@ -90,7 +90,7 @@ static partial class Probe
                 check(owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life,
                     "World sample identifies the original NPC life");
                 return new { label, timestamp_ticks = Stopwatch.GetTimestamp(), timestamp_frequency = Stopwatch.Frequency, utc = DateTime.UtcNow,
-                    NPC_life = birth.Life, NPC_actor_ref = birth.ActorRef, NPC = OriginalGuardData.Describe(npc), Player = playerPresent ? PlayerState(player) : null,
+                    NPC_life = birth.Life, NPC_actor_ref = birth.ActorRef, NPC = OriginalGuardData.Describe(npc, ticket.Mapping.SpatialZoneId), Player = playerPresent ? PlayerState(player) : null,
                     target_id = npc.CurrentAggroTarget?.ObjId ?? 0,
                     aggro = npc.AggroTable.Select(x => new { id = x.Key, owner_id = x.Value.Owner.ObjId,
                         components = x.Value.GetComponents() }).ToArray(), source = npc.GameAggroFacts?.Summary,
@@ -502,7 +502,7 @@ static partial class Probe
                 npc.CurrentTarget == null && npc.CurrentAggroTarget == null && !npc.IsInBattle && npc.AggroTable.IsEmpty &&
                 npc.GameAggroFacts is { } source && !source.Summary.Unsynced,
                 "same original NPC returns within2m and clears scene target/aggro/battle with synchronized canonical source");
-            return new { NPC = OriginalGuardData.Describe(npc), life, home = Bits(home), distance = Vector3.Distance(npc.Transform.World.Position, home),
+            return new { NPC = OriginalGuardData.Describe(npc, ticket.Mapping.SpatialZoneId), life, home = Bits(home), distance = Vector3.Distance(npc.Transform.World.Position, home),
                 source = npc.GameAggroFacts!.Summary, scene = Phase("returned") }; });
         Capture("returned-after-original-EOF", playerPresent: false);
         if (cohort != null) await cohort.AfterReturn().ConfigureAwait(false);

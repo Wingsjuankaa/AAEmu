@@ -1371,6 +1371,9 @@ static class ApplicationBootstrap
         var secondBirth=await other.RequestInitialNpcAsync(0,token).ConfigureAwait(false);
         check(secondBirth.Life!=firstBirth.Life && secondBirth.ObjId!=firstBirth.ObjId,
             "zone-local slot0 publishes separate canonical NPC lives");
+        if(Environment.GetEnvironmentVariable("AAEMU_ZONEGO_SECOND_SCENE")=="1")
+            return await RunTwoQualifiedZoneScenesAsync(output,game,root,other,world,firstBirth,secondBirth,view,first,
+                token,check).ConfigureAwait(false);
         var entered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var damage=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var eofDone=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1425,6 +1428,65 @@ static class ApplicationBootstrap
             return primary;
         }
         catch {stop.Cancel();if(secondary!=null){try{await secondary.ConfigureAwait(false);}catch{}}throw;}
+    }
+
+    // Reuse the same canonical combat journey for BOTH original source scopes.
+    // Neither actor pose/HP nor relationship/skill methods are assigned here.
+    static async Task<Dictionary<string,object?>> RunTwoQualifiedZoneScenesAsync(string output, Server game,
+        GoZoneBackendHost root, GoZoneBackendHost other, WorldInstance world, GoZoneBackendHostBirth firstBirth,
+        GoZoneBackendHostBirth secondBirth, HostedWorkerView view, CanonicalCharacterSession.Cohort first,
+        CancellationToken ct, Action<bool,string> check)
+    {
+        using var stop=CancellationTokenSource.CreateLinkedTokenSource(ct);var token=stop.Token;
+        using var route=JsonDocument.Parse(File.ReadAllBytes("/guard-route-zone142.json"));
+        using var runtime=JsonDocument.Parse(File.ReadAllBytes("/out/application-inputs/runtime.json"));
+        var input=route.RootElement.GetProperty("Input");var goal=input.GetProperty("Goal");
+        var source=input.GetProperty("StaticSceneSHA").GetString()!;
+        var installed=runtime.RootElement.GetProperty("zones")[1].GetProperty("scene");
+        check(route.RootElement.GetProperty("schema").GetString()=="source142-scene-motion-corridor-v1" &&
+            installed.GetProperty("static_source").GetProperty("sha256").GetString()==source &&
+            installed.GetProperty("static_spec").GetProperty("QueryEntityMask").GetUInt32()==0x10107,
+            "second canonical journey uses the actual installed channel-qualified original static source and Go route");
+        var entered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstDamage=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondDone=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        GoWorldDirectLifeHandle firstPlayer=default,secondPlayer=default;
+        GoWorldThreatLife Life(GoWorldDirectLifeHandle life)=>new(life.Token,life.ObjId,life.Kind,life.SnapshotSha256);
+        var second=new CanonicalCharacterSession.Cohort(0,0,0x7f000003,"Probezoned",
+            new Vector2(goal[0].GetSingle(),goal[1].GetSingle()),
+            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes("/guard-route-zone142.json"))).ToLowerInvariant(),source,false,
+            (player,life)=>{secondPlayer=life;check(player.Transform.ZoneId==142 && life.Assignment==secondBirth.Life.Assignment,
+                "second original Character enters its exact142 owner before both canonical journeys");entered.TrySetResult();return Task.CompletedTask;},
+            async()=>{await firstDamage.Task.WaitAsync(token).ConfigureAwait(false);WorldMutationGate.Run(world,()=>{
+                var a=root.Owner.LastSceneSkill;var b=other.Owner.LastSceneSkill;
+                check(root.Registry.PlayerSessionCount==2 && a.Available && b.Available &&
+                    a.Caster==Life(firstBirth.Life) && a.Target==Life(firstPlayer) &&
+                    b.Caster==Life(secondBirth.Life) && b.Target==Life(secondPlayer) &&
+                    a.Outcome.UseAccepted && a.Outcome.BodyEntered && b.Outcome.UseAccepted && b.Outcome.BodyEntered,
+                    "both original World skill reports retain their own exact caster/target pair while both canonical sessions coexist");
+            });},()=>Task.CompletedTask,1) {EventStart=view.Events.Length};
+        Task<Dictionary<string,object?>>? running=null;
+        try
+        {
+            async Task<Dictionary<string,object?>> RunSecond(){try{return await CanonicalCharacterSession.RunAsync(
+                Path.Combine(output,"zone142"),game,other,world,secondBirth,token,check,view,"/guard-route-zone142.json",second).ConfigureAwait(false);}
+                finally{secondDone.TrySetResult();}}
+            running=RunSecond();await entered.Task.WaitAsync(token).ConfigureAwait(false);
+            var before=first.BeforeEOF;var afterEntry=first.AfterEntry;
+            first=first with {EntryOrder=1,AfterEntry=async(player,life)=>{firstPlayer=life;await afterEntry(player,life).ConfigureAwait(false);},
+                BeforeEOF=async()=>{await before().ConfigureAwait(false);firstDamage.TrySetResult();await secondDone.Task.WaitAsync(token).ConfigureAwait(false);}};
+            var primary=await CanonicalCharacterSession.RunAsync(output,game,root,world,firstBirth,token,check,view,"/guard-route.json",first).ConfigureAwait(false);
+            var secondary=await running.ConfigureAwait(false);
+            check(primary["passed"] is true && secondary["passed"] is true && root.Registry.PlayerSessionCount==0 && !root.Worker.HasExited,
+                "both source scenes complete their original movement/damage/EOF/return/SQL through one live worker");
+            primary["secondary_zone_character"]=secondary;
+            primary["two_zone_composition"]=new {passed=true,same_Main0=true,same_worker=true,root.Worker.ProcessId,owner_count=2,
+                keys=root.ZoneHosts.Select(z=>z.Plan.Key).ToArray(),independent_EOF=true,primary_original137_chase_World_damage_return=true,
+                secondary_Scene_enabled=true,two_original_source_scenes_executed=true,secondary_motion_entity_mask=0x10107,
+                secondary_static_source_sha256=source,full_native_AI_physics_or_functional_RAM_equivalence=false};
+            return primary;
+        }
+        catch {stop.Cancel();if(running!=null){try{await running.ConfigureAwait(false);}catch{}}throw;}
     }
 
     // Same original application and controller. The first canonical Character

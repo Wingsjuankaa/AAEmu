@@ -39,6 +39,9 @@ def main():
     parser.add_argument("--source-freeze", required=True, type=Path)
     parser.add_argument("--base-commit", default=BASE)
     parser.add_argument("--with-static-part-fixture", action="store_true")
+    parser.add_argument("--second-zone-assets", type=Path)
+    parser.add_argument("--second-zone-static", type=Path)
+    parser.add_argument("--second-zone-static-sha256")
     parser.add_argument("--output", type=Path, default=ROOT / "artifacts/zonego/autonomous-owner-go-proof")
     args = parser.parse_args()
     output = args.output.resolve()
@@ -49,6 +52,18 @@ def main():
     assert len(base) == 40 and all(c in "0123456789abcdef" for c in base)
     assert freeze["base_head"] == base and sha(FACT_VECTOR) == FACT_SHA and sha(RNE_VECTOR) == RNE_SHA
     overlays = freeze["source_hashes"]
+    second_sources = {}
+    assert bool(args.second_zone_assets) == bool(args.second_zone_static) == bool(args.second_zone_static_sha256)
+    if args.second_zone_assets:
+        assert args.with_static_part_fixture
+        second_root = args.second_zone_assets.resolve()
+        second_static = args.second_zone_static.resolve()
+        assert second_root.is_relative_to(ROOT / "artifacts/zonego") and second_static.is_relative_to(ROOT / "artifacts/zonego")
+        second_sources = {second_root / "056_058/netmission0.bai": "2e79f6470321fec5c1ecc4a827d1802fd41b3731be8126530244376225119df8",
+                          second_root / "056_058/vertsmission0.bai": "84a9b8c7ccb20e722ef5b47eac6f5b2c74c06b25bddb0320152907a75e4fcccd",
+                          second_root / "014_014/heightmap.dat": "9f5e5041a37ae877f8d2aa59a9967eb860530f0b34307b3ec524d407bf8348e0",
+                          second_static: args.second_zone_static_sha256}
+        assert all(path.is_file() and path.stat().st_size <= 2 << 20 and sha(path) == expected for path, expected in second_sources.items())
     assert 1 <= len(overlays) <= 48
     assert all(p.startswith("AAEmu.ZoneGo/") and sha(REPO / p) == h for p, h in overlays.items())
     payload, manifest = source_context(list(overlays))
@@ -122,7 +137,9 @@ sha256sum /out/zoneworker
 """
     geometry_scene_tests = "AAEmu.ZoneGo/internal/geometry/static_scene_lab.go" in manifest["source_sha256"]
     if geometry_scene_tests:
-        shell = shell.replace("go vet ./...", "go test ./internal/geometry -run '^Test(CompiledStaticScene|SharedQuery|QueryReuses|IndexedQueue|WorkspaceAllocation|IndependentQueries|StaticMeshProjection|MixedProfile|RejectUnsupportedTopology|RouteGoesAroundHoleWithoutCrossingItsBoundary)' -count=1 -v\ngo vet ./...")
+        shell = shell.replace("go vet ./...", "go test ./internal/geometry -run '^Test(CompiledStaticScene|CompiledStaticMotion|SharedQuery|QueryReuses|IndexedQueue|WorkspaceAllocation|IndependentQueries|StaticMeshProjection|MixedProfile|RejectUnsupportedTopology|RouteGoesAroundHoleWithoutCrossingItsBoundary)' -count=1 -v\ngo vet ./...")
+    if not second_sources:
+        shell = shell.replace("./cmd/zoneworker -count=1 -v", "./cmd/zoneworker -skip '^TestRuntimeSceneOriginal142MotionCorridorLab$' -count=1 -v")
     (run / "run.sh").write_text(shell, encoding="utf-8", newline="\n")
     command = ["docker", "run", "--rm", "-i", "--pull", "never", "--network", "none", "--read-only",
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--cpus", "2", "--memory", "1g", "--pids-limit", "128",
@@ -145,6 +162,14 @@ sha256sum /out/zoneworker
                          "-e", "ZONEGO_STATIC_PART_CELL=/src/inputs/static-part-cell.dat",
                          "-e", "ZONEGO_ROUTE137_INPUTS=/src/inputs/route137",
                          "-e", "ZONEGO_ROUTE137_RESULT=/out/route137.json"]
+    if second_sources:
+        at = command.index("--entrypoint")
+        command[at:at] = ["--mount", f"type=bind,source={second_root},target=/inputs/second-zone-assets,readonly",
+                         "--mount", f"type=bind,source={second_static},target=/inputs/second-static.json,readonly",
+                         "-e", "ZONEGO_ROUTE142_INPUTS=/inputs/second-zone-assets",
+                         "-e", "ZONEGO_ROUTE142_STATIC=/inputs/second-static.json",
+                         "-e", "ZONEGO_ROUTE142_STATIC_SHA="+args.second_zone_static_sha256,
+                         "-e", "ZONEGO_ROUTE142_RESULT=/out/route142.json"]
     started = dt.datetime.now(dt.timezone.utc).isoformat()
     with (run / "execution.log").open("wb") as log:
         result = subprocess.run(command, input=payload, stdout=log, stderr=subprocess.STDOUT, timeout=240)
@@ -152,10 +177,20 @@ sha256sum /out/zoneworker
     stable = (all(sha(REPO / p) == h for p, h in manifest["source_sha256"].items()) and
               all(sha(REPO / p) == h for p, h in overlays.items()) and
               sha(FACT_VECTOR) == FACT_SHA and sha(RNE_VECTOR) == RNE_SHA)
+    stable = stable and all(sha(path) == expected for path, expected in second_sources.items())
     passed = [n.decode() for n in re.findall(rb"^--- PASS: (Test\w+)", log, re.M)]
     skipped = [n.decode() for n in re.findall(rb"^--- SKIP: (\w+)", log, re.M)]
     ok = result.returncode == 0 and stable and not skipped and b"go version go1.27.4 linux/amd64" in log
     corridor_result=None
+    second_corridor_result=None
+    if second_sources and result.returncode == 0:
+        second_corridor = run / "route142.json"
+        parsed = json.loads(second_corridor.read_text(encoding="utf-8"))
+        assert parsed["schema"] == "source142-scene-motion-corridor-v1" and parsed["ConfiguredStaticSetSeparated"]
+        assert parsed["QueryEntityMask"] == 0x10107 and not parsed["ObservedActorsOrWorldEncounter"]
+        assert parsed["Input"]["StaticSceneSHA"] == args.second_zone_static_sha256
+        assert parsed["Evidence"]["Route"]["Distance"] <= 100 and parsed["ReturnRoute"]["Distance"] <= 100
+        second_corridor_result = dict(file="route142.json", SHA256=sha(second_corridor), actual_actor_encounter=False)
     if static_fixture and result.returncode==0:
         corridor=run / "route137.json"
         parsed=json.loads(corridor.read_text(encoding="utf-8"))
@@ -164,7 +199,9 @@ sha256sum /out/zoneworker
         assert parsed["Evidence"]["Route"]["Distance"]<=100 and parsed["ReturnRoute"]["Distance"]<=100
         assert sha(static_source)==static_fixture["route137_static_SHA256"] and sha(height_source)==static_fixture["route137_height_SHA256"]
         corridor_result=dict(file="route137.json",SHA256=sha(corridor),actual_actor_encounter=False)
-    proof = dict(source137_corridor_result=corridor_result,schema_version=1, succeeded=ok, source_base_commit=base,
+    proof = dict(source137_corridor_result=corridor_result, source142_corridor_result=second_corridor_result,
+        second_zone_sources={str(path): expected for path, expected in second_sources.items()},
+        optional_second_zone_test_not_executed=not bool(second_sources), schema_version=1, succeeded=ok, source_base_commit=base,
         static_part_fixture=static_fixture,
         geometry_scene_tests_included=geometry_scene_tests,
         started_utc=started, completed_utc=dt.datetime.now(dt.timezone.utc).isoformat(),

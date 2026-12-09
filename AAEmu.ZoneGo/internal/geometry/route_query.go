@@ -111,7 +111,7 @@ func (q *RouteQuery) RouteOnMeshSeparatedLab(mesh *NavMesh, start, end Vec2, pol
 	admit := func(a, b Vec2) bool {
 		a.X, a.Y = float32(a.X+origin.X), float32(a.Y+origin.Y)
 		b.X, b.Y = float32(b.X+origin.X), float32(b.Y+origin.Y)
-		return scene.SeparateSegment(identity, a, b, policy.Radius) == StaticEnclosuresSeparatedLab
+		return scene.SeparateSegmentForQueryLab(identity, a, b, policy.Radius, StaticMotionEntityMaskLab) == StaticEnclosuresSeparatedLab
 	}
 	return q.routeOnMesh(mesh, start, end, policy, admit)
 }

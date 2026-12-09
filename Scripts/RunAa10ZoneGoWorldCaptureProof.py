@@ -543,6 +543,8 @@ def main():
     parser.add_argument('--two-zones', action='store_true')
     parser.add_argument('--second-zone-source', type=Path)
     parser.add_argument('--second-zone-sha256')
+    parser.add_argument('--second-zone-motion-manifest', type=Path)
+    parser.add_argument('--second-zone-motion-sha256')
     parser.add_argument('--repeat-guard', action='store_true')
     parser.add_argument('--npc-death-respawn', action='store_true')
     parser.add_argument('--npc-corpse-stop', action='store_true')
@@ -579,6 +581,8 @@ def main():
     assert not args.application_bootstrap_only or (args.application_bootstrap and not args.reuse_application_bootstrap_proof)
     assert not args.two_zones or (args.application_bootstrap_only and args.application_bootstrap and args.mode=='guard-main-world' and not any((args.multi_guard,args.repeat_guard,args.continuous_combat,args.skill_families)))
     assert args.two_zones == bool(args.second_zone_source) == bool(args.second_zone_sha256)
+    assert bool(args.second_zone_motion_manifest) == bool(args.second_zone_motion_sha256)
+    assert not args.second_zone_motion_manifest or args.two_zones
     BASE = args.base_commit
     assert len(BASE) == 40 and all(c in '0123456789abcdef' for c in BASE)
     assert subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO).decode().strip() == BASE
@@ -643,6 +647,7 @@ def main():
             '--mount', f'type=bind,source={args.route_witness.resolve()},target=/guard-route.json,readonly',
             '--mount', f'type=bind,source={args.movement_catalog.resolve()},target=/movement.zgpack,readonly',
         ]
+    second_motion = None
     if args.two_zones:
         second_zone_path=args.second_zone_source.resolve()
         assert second_zone_path.is_relative_to(ROOT/'artifacts/zonego') and second_zone_path.is_file() and second_zone_path.stat().st_size<=128*1024
@@ -654,6 +659,31 @@ def main():
         assert second_zone['full_cell_reference_decoder']['physical_enclosures_or_clearance_accepted'] is False
         private_inputs[str(second_zone_path)]=args.second_zone_sha256
         guard_mounts+=['--mount',f'type=bind,source={second_zone_path},target=/guard-second-zone.json,readonly']
+        if args.second_zone_motion_manifest:
+            motion_manifest = args.second_zone_motion_manifest.resolve()
+            assert motion_manifest.is_relative_to(ROOT/'artifacts/zonego') and motion_manifest.stat().st_size <= 128*1024
+            assert H(motion_manifest.read_bytes()) == args.second_zone_motion_sha256
+            second_motion = read(motion_manifest)
+            assert second_motion['schema'] == 'source142-motion-scene-inputs-v1'
+            private_inputs[str(motion_manifest)] = args.second_zone_motion_sha256
+            targets = {'static':'/guard-static142.json', 'route':'/guard-route-zone142.json',
+                       'net':'/guard-net142.bai', 'vertices':'/guard-vertices142.bai', 'terrain':'/guard-height142.dat'}
+            fixed142 = {'net':'2e79f6470321fec5c1ecc4a827d1802fd41b3731be8126530244376225119df8',
+                        'vertices':'84a9b8c7ccb20e722ef5b47eac6f5b2c74c06b25bddb0320152907a75e4fcccd',
+                        'terrain':'9f5e5041a37ae877f8d2aa59a9967eb860530f0b34307b3ec524d407bf8348e0'}
+            assert set(second_motion['files']) == set(targets)
+            for key, target in targets.items():
+                source = Path(second_motion['files'][key]['path']).resolve()
+                expected = second_motion['files'][key]['sha256']
+                assert source.is_relative_to(ROOT/'artifacts/zonego') and source.is_file() and source.stat().st_size <= 2<<20
+                assert H(source.read_bytes()) == expected and (key not in fixed142 or expected == fixed142[key])
+                private_inputs[str(source)] = expected
+                guard_mounts += ['--mount',f'type=bind,source={source},target={target},readonly']
+            second_query = read(Path(second_motion['files']['route']['path']))
+            assert second_query['schema']=='source142-scene-motion-corridor-v1' and second_query['ConfiguredStaticSetSeparated']
+            assert not second_query['ObservedActorsOrWorldEncounter'] and second_query['QueryEntityMask']==0x10107
+            assert second_query['Input']['StaticSceneSHA']==second_motion['files']['static']['sha256']
+            assert second_query['Input']['Goal'][:2]==second_zone['Player'][:2]
     if args.multi_guard:
         second_root = (args.second_nav_root or ROOT / 'artifacts/zonego/npc-minimal-integrated-scene/second-guard-100203-geometry').resolve()
         assert second_root.is_relative_to(ROOT / 'artifacts/zonego') and second_root.is_dir()
@@ -702,6 +732,11 @@ def main():
         setup_record=worker['source137_corridor_result']
         assert setup_record['file']=='route137.json' and setup_record['SHA256']==source137_setup_sha and not setup_record['actual_actor_encounter']
         assert (binary_directory/setup_record['file']).resolve()==args.route_witness.resolve()
+    if second_motion is not None:
+        second_record = worker['source142_corridor_result']
+        assert second_record['file']=='route142.json' and not second_record['actual_actor_encounter']
+        assert second_record['SHA256']==second_motion['files']['route']['sha256']
+        assert (binary_directory/second_record['file']).resolve()==Path(second_motion['files']['route']['path']).resolve()
     binary = binary_directory / 'zoneworker'
     assert binary.resolve().is_relative_to(ROOT / 'artifacts/zonego')
     assert H(binary.read_bytes()) == worker['CLI_ELF_SHA256']
@@ -975,6 +1010,20 @@ def main():
             pos=second_zone['NPC_local_descriptor']
             second_descriptor.update(spawner_id=100203,x=pos[0],y=pos[1],z=pos[2])
             second_assignment['expected_npc_spawns']=[second_descriptor]
+            if second_motion is not None:
+                second_scene = json.loads(json.dumps(runtime['zones'][0]['scene']))
+                second_scene.pop('fresh_static_part137', None)
+                second_scene.pop('static_mesh_projections', None)
+                second_scene['static_source'] = dict(path='/guard-static142.json',sha256=second_motion['files']['static']['sha256'])
+                second_scene['static_spec'] = dict(SHA256=second_motion['files']['static']['sha256'],Records=1757,Parts=2858,
+                    WorldMin=dict(X=14336,Y=14336),WorldMax=dict(X=15360,Y=15360),QueryEntityMask=0x10107)
+                navigation = second_scene['navigation']
+                navigation.update(netmission=dict(path='/guard-net142.bai',sha256=second_motion['files']['net']['sha256']),
+                    vertices=dict(path='/guard-vertices142.bai',sha256=second_motion['files']['vertices']['sha256']),
+                    terrain=dict(path='/guard-height142.dat',sha256=second_motion['files']['terrain']['sha256']),
+                    path_block=[56,58],terrain_cell=[14,14],goals=[dict(spawner_id=100203,X=second_query['Input']['Goal'][0],Y=second_query['Input']['Goal'][1])])
+                navigation.pop('additional_blocks',None)
+                second_assignment['scene']=second_scene
             runtime['zones'].append(second_assignment)
         boot_inputs = run / 'application-inputs'
         boot_inputs.mkdir()
@@ -1174,6 +1223,7 @@ def main():
         manifest['actual_factory_Main0_scene'] = True
         manifest['planned_World_count'] = 1
         manifest['planned_owner_count'] = 2 if args.two_zones else 1
+        manifest['planned_second_scene_enabled'] = second_motion is not None
         manifest['planned_backend_composition'] = 'GoZoneBackendHost owns process, private listeners, registry, player factory and periodic capture; Program/GameService compile only'
     manifest['selected_mode'] = args.mode
     manifest['application_bootstrap'] = application
@@ -1257,6 +1307,9 @@ cat /out/application-bootstrap/run.log
         if args.two_zones:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 dotnet',
                 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_TWO_ZONES=1 dotnet')
+            if second_motion is not None:
+                bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_TWO_ZONES=1 dotnet',
+                    'AAEMU_ZONEGO_TWO_ZONES=1 AAEMU_ZONEGO_SECOND_SCENE=1 dotnet')
         if args.multi_guard:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 dotnet',
                 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_MULTI_GUARD=1 '
@@ -1571,6 +1624,15 @@ cat /out/application-bootstrap/run.log
                     proof['two_zone_composition_accepted']=bool(composition.get('passed') and composition.get('same_Main0') and composition.get('same_worker') and composition.get('independent_EOF'))
                     proof['passed']=proof['passed'] and proof['two_zone_composition_accepted']
                     proof['scope']='Actual single Program/GameService/Main0 and ONE Go worker, owners179/142, original canonical Players and independent EOF/SQL/capture/cleanup.179 retains original137 movement/World damage;142 is birth/H4/Player authority ONLY with Scene absent pending original static geometry admission. No two-zone AI/physics equivalence, RAM saving, Login or scale acceptance.'
+                    if second_motion is not None:
+                        second_canonical=(app or {}).get('secondary_zone_character') or {}
+                        second_combat=second_canonical.get('combat_journey') or {}
+                        proof['second_zone_combat_journey']=second_combat
+                        proof['two_original_source_scenes_accepted']=bool(composition.get('two_original_source_scenes_executed') and
+                            composition.get('secondary_Scene_enabled') and second_canonical.get('passed') and second_combat.get('passed') and
+                            second_combat.get('manual_NPC_movement_skill_or_HP') is False)
+                        proof['passed']=proof['passed'] and proof['two_original_source_scenes_accepted']
+                        proof['scope']='Actual single Program/GameService/Main0 and one Go worker with owners179/142: both qualified original source Scenes run canonical Players, movement, World/Game Basic damage, exact EOF/SQL and return.142 source motion channel10107 excludes fresh native area class5; initial compiled-archive road profile, no arbitrary callbacks/class overrides. No full native AI/physics, buoyancy, Login, scale or functional RAM saving acceptance.'
                 proof['canonical_combat_journey'] = canonical.get('combat_journey')
                 proof['canonical_combat_journey_executed'] = bool(canonical.get('combat_journey'))
                 proof['canonical_CharacterSelect_leave80_reexecuted'] = False

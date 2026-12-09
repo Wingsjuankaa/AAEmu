@@ -4373,3 +4373,37 @@ es cerrar ese soporte/canal original y admitirlo en el consumidor actual antes
 de probar ambas Scenes reales. Se conservan las20 tareas, un principal y como
 máximo un auxiliar puntual justificado, CI deshabilitada y Zones de jugadores
 sin operar. Evidencia: `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-120/validation-author.v1.json`.
+
+## Incremento121: dos escenas originales activas en un worker (2026-12-09)
+
+Main0/Program/GameService ejecutaron simultáneamente las Scenes179 y142 con
+un único worker Go. Cada NPC8172 detectó y persiguió a su Character canónico,
+aplicó Basic2 mediante World/Game original (HP388→0), limpió su Player mediante
+EOF/SQL y regresó con la misma vida a menos de2m:1,9797m/1,9296m. Los reportes
+World conservan los pares caster/target de cada owner mientras ambas sesiones
+coexisten. No hay asignaciones de pose/HP/target ni ejecución DLL desde el probe.
+179 también conserva el control NoRoute y el recorrido con obstáculo137.
+
+La fuente142 enumera1757 filas y2858 partes físicas; incluye explícitamente
+las referencias9/11/13. El cierre del agua se basa en clase física5 y filtro
+AI10107, no en su bbox o distancia. Se limita al perfil inicial propio de archivo
+compilado y rechaza máscaras distintas. Se conservan registros, identidades y
+provenance. Contrato: [compiled-water-road-references.v1.md](compiled-water-road-references.v1.md).
+El lector sin canal devuelve Unknown para esa fuente; el planificador real
+admite ida/vuelta sobre nav194 y verifica los segmentos WORLD redondeados.
+
+Go329+vet y cuatro pruebas Linux del compilador pasan. El primer App falló porque
+el diagnóstico Describe exigía179 para el NPC142; se preserva esa evidencia.
+Ahora recibe la zona declarada por el ticket y mantiene la comprobación de
+identidad. El App posterior pasa en178,897s, ambos owners terminan con0 births/
+live/pending y capturas unidas sin timeout; worker0, listeners cerrados y World
+Main0 dispuesto/desindexado, sin errores de limpieza. Código Game/World de
+producción sin cambios C#; se modifican los probes existentes, no otro harness.
+
+Esto acepta dos recorridos de la cohorte con fuentes originales, no NativeWorld,
+AI completa, flotación ni ahorro funcional de RAM. La medición Linux conservada
+separa worker, aplicación C# y MySQL; aún falta comparar1/2 escenas con repetición
+y baseline equivalente. ZG-008 y las20 tareas siguen activos. Sólo trabaja el
+principal; auxiliares anteriores inactivos, CI deshabilitada y Zones de jugadores
+sin operar. Evidencia: `artifacts/zonego/world-capture-schedule-probe/run-20261209T110902751385Z/proof.json`
+y la validación de autor del incremento121.

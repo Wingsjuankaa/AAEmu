@@ -2250,6 +2250,36 @@
       "blocker": "4water+4road activation/support semantics remain unqualified; no Clear/Scene/AI142 or functional RAM acceptance",
       "next": "Close exact native water/road spatial support or applicable query channel; admit in existing consumer, then actual two-Scene World/Game run",
       "full_goal_complete": false
+    },
+    "two_original_source_scenes_increment121": {
+      "accepted_component": "Actual Program/Main0/GameService, one Go worker, two original configured179/142 Scenes; canonical movement, own World/Game Basic damage, EOF/SQL, return and cleanup",
+      "actual_run": "run-20261209T110902751385Z",
+      "owners": [
+        179,
+        142
+      ],
+      "actual_Worlds": 1,
+      "actual_Go_workers": 1,
+      "both_Player_HP": [
+        388,
+        0
+      ],
+      "return_distances_m": [
+        1.9797165,
+        1.929632
+      ],
+      "secondary_scene_enabled": true,
+      "source142_query_entity_mask": 65799,
+      "source142_records": 1757,
+      "source142_parts": 2858,
+      "Go_tests": 329,
+      "Go_vet": true,
+      "compiler_Linux_tests": 4,
+      "scope": "Fresh own compiled-archive motion source. Original area class5 excluded by exact10107 channel, initial road profile; no class overrides/callback mutations/full NativeWorld/AI/buoyancy claim.",
+      "failed_first_app_preserved": "run-20261209T110405700628Z diagnostic fixed179 expected scope; corrected by declared owner ticket142, no validation bypass",
+      "next_required_work": "Comparable repeated1/2 configured functional Scene costs with current ELF, then equivalent Native baseline/heap/CPU and full acceptance. No memory-saving extrapolation from one run.",
+      "functional_RAM_equivalence_accepted": false,
+      "full_goal_complete": false
     }
   }
 }

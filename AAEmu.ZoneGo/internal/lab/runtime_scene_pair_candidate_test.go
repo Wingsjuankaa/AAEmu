@@ -212,6 +212,98 @@ func TestRuntimeStaticPartCandidateFencesCanonicalActorPairLab(t *testing.T) {
 
 // Original source preparation only, not observed actors or World movement.
 // The actual application must recapture Aim/height and retain its normal gates.
+func TestRuntimeSceneOriginal142MotionCorridorLab(t *testing.T) {
+	root := os.Getenv("ZONEGO_ROUTE142_INPUTS")
+	if root == "" {
+		// This existing proof runner supplies the original second sources when
+		// their opt-in scene is under validation; ordinary source-free tests do not.
+		t.Skip("optional original142 motion source not supplied")
+	}
+	staticSHA := os.Getenv("ZONEGO_ROUTE142_STATIC_SHA")
+	config := &RuntimeSceneConfig{StaticSource: entity.NavigationAsset{Path: os.Getenv("ZONEGO_ROUTE142_STATIC"), SHA256: staticSHA},
+		StaticSpec: geometry.StaticSceneSpecLab{SHA256: staticSHA, Records: 1757, Parts: 2858,
+			WorldMin: geometry.Vec2{X: 14336, Y: 14336}, WorldMax: geometry.Vec2{X: 15360, Y: 15360}, QueryEntityMask: geometry.StaticMotionEntityMaskLab}}
+	scene, raySource, err := prepareRuntimeSceneStaticSources(config)
+	if err != nil || raySource != nil || scene == nil {
+		t.Fatal("actual second Scene source preparation", err)
+	}
+	c, err := catalog.Load(os.Getenv("ZONEGO_GUARD_CATALOG"), "3eec314ea7ada8265fc44b37a0c2d7e662b7ff28cd8857195174305bb00147b7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, err := entity.NewContent(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nav := &entity.NavigationConfig{
+		NetMission: entity.NavigationAsset{Path: filepath.Join(root, "056_058/netmission0.bai"), SHA256: "2e79f6470321fec5c1ecc4a827d1802fd41b3731be8126530244376225119df8"},
+		Vertices:   entity.NavigationAsset{Path: filepath.Join(root, "056_058/vertsmission0.bai"), SHA256: "84a9b8c7ccb20e722ef5b47eac6f5b2c74c06b25bddb0320152907a75e4fcccd"},
+		Terrain:    entity.NavigationAsset{Path: filepath.Join(root, "014_014/heightmap.dat"), SHA256: "9f5e5041a37ae877f8d2aa59a9967eb860530f0b34307b3ec524d407bf8348e0"},
+		Models:     entity.NavigationAsset{Path: os.Getenv("ZONEGO_MOVEMENT_CATALOG"), SHA256: "ad8e9c4483a7817c51452b6e4b5a83a91451aa4a42845cc66de61418b5f61d61"},
+		Block:      [2]int{56, 58}, Cell: [2]int{14, 14}, Goals: []entity.NavigationGoal{{SpawnerID: 100203, X: 14461, Y: 14934}}}
+	motion := entity.LabMotion{Navigation: nav}
+	if err := motion.PrepareNavigation(content); err != nil {
+		t.Fatal(err)
+	}
+	planner, err := nav.NewGroundRoutePlannerLab()
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := entity.GroundRouteRequestLab{UnitID: 1, SpawnerID: 100203, TemplateID: 8172, ModelID: 10, Scale: 1.05, Stance: 1,
+		WorldStart: [3]float32{14451, 14934, 161.64755249023438}, WorldGoal: geometry.Vec2{X: 14461, Y: 14934}, MaxDistance: 100, StaticScene: scene}
+	forward, err := planner.Plan(request)
+	if err != nil {
+		t.Fatal("actual second Scene planner did not admit original source", err)
+	}
+	last, err := forward.Point(forward.PointCount() - 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backRequest := request
+	backRequest.WorldStart, backRequest.WorldGoal = last, (geometry.Vec2{X: request.WorldStart[0], Y: request.WorldStart[1]})
+	back, err := planner.Plan(backRequest)
+	if err != nil {
+		t.Fatal("actual second Scene return planner", err)
+	}
+	var grounded [][3]float32
+	for i := 0; i < forward.PointCount(); i++ {
+		p, err := forward.Point(i)
+		if err != nil {
+			t.Fatal(err)
+		}
+		grounded = append(grounded, p)
+	}
+	evidence, returned := forward.Evidence(), back.Evidence()
+	if len(evidence.Route.NodeIDs) == 0 || evidence.Route.Distance > 100 || returned.Route.Distance > 100 || evidence.Agent.Radius != float32(.5775) {
+		t.Fatal("second source route/agent mismatch", evidence, returned)
+	}
+	var f, b []int
+	for i := 1; i < len(evidence.Route.Points); i++ {
+		a, z := evidence.Route.Points[i-1], evidence.Route.Points[i]
+		ff := scene.SeparateSegmentForQueryLab(scene.Identity(), a, z, evidence.Agent.Radius, geometry.StaticMotionEntityMaskLab)
+		bb := scene.SeparateSegmentForQueryLab(scene.Identity(), z, a, evidence.Agent.Radius, geometry.StaticMotionEntityMaskLab)
+		if ff != geometry.StaticEnclosuresSeparatedLab || bb != ff {
+			t.Fatal("second source WORLD rounded segment unqualified", ff, bb)
+		}
+		f, b = append(f, int(ff)), append(b, int(bb))
+	}
+	witness := map[string]any{"schema": "source142-scene-motion-corridor-v1", "Input": map[string]any{
+		"Start": request.WorldStart, "Goal": last, "Radius": evidence.Agent.Radius, "TemplateID": 8172, "ModelID": 10, "SpawnerID": 100203,
+		"PathBlock": [2]int{56, 58}, "TerrainCell": [2]int{14, 14}, "ZoneOrigin": [3]int{12288, 13312, 0}, "StaticSceneSHA": staticSHA,
+		"NetSHA": nav.NetMission.SHA256, "VertexSHA": nav.Vertices.SHA256, "TerrainSHA": nav.Terrain.SHA256},
+		"Evidence": evidence, "ReturnRoute": returned.Route, "TerrainPoints": grounded, "Forward": f, "Reverse": b,
+		"ConfiguredStaticSetSeparated": true, "QueryEntityMask": geometry.StaticMotionEntityMaskLab, "ObservedActorsOrWorldEncounter": false, "GameplayReady": false}
+	if path := os.Getenv("ZONEGO_ROUTE142_RESULT"); path != "" {
+		data, err := json.Marshal(witness)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, append(data, '\n'), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestRuntimeSceneOriginal137CorridorLab(t *testing.T) {
 	root := os.Getenv("ZONEGO_ROUTE137_INPUTS")
 	if root == "" {

@@ -378,7 +378,7 @@ func (s *runtimeSceneRun) plan(a entity.GoActorView, obs entity.GoActorObservati
 		if e != nil {
 			return e
 		}
-		if s.env.scene.SeparateSegment(s.env.scene.Identity(), geometry.Vec2{X: a[0], Y: a[1]}, geometry.Vec2{X: b[0], Y: b[1]}, p.Agent().Radius) != geometry.StaticEnclosuresSeparatedLab {
+		if s.env.scene.SeparateSegmentForQueryLab(s.env.scene.Identity(), geometry.Vec2{X: a[0], Y: a[1]}, geometry.Vec2{X: b[0], Y: b[1]}, p.Agent().Radius, geometry.StaticMotionEntityMaskLab) != geometry.StaticEnclosuresSeparatedLab {
 			return errSceneRouteClearance
 		}
 	}
@@ -507,7 +507,7 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 		}
 		p := obs.State.WorldPosition
 		goal := target.State.WorldPosition
-		clear := s.env.scene.SeparateSegment(s.env.scene.Identity(), geometry.Vec2{X: p[0], Y: p[1]}, geometry.Vec2{X: goal[0], Y: goal[1]}, 0) == geometry.StaticEnclosuresSeparatedLab
+		clear := s.env.scene.SeparateSegmentForQueryLab(s.env.scene.Identity(), geometry.Vec2{X: p[0], Y: p[1]}, geometry.Vec2{X: goal[0], Y: goal[1]}, 0, geometry.StaticMotionEntityMaskLab) == geometry.StaticEnclosuresSeparatedLab
 		near := sceneDistance(p, goal) <= float64(s.env.config.BasicMaxRange)-.01
 		if near && clear {
 			frame, out, ready, blocked, e := s.prepareAim(o, t, current, now)
@@ -596,7 +596,7 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 		return wire.Frame{}, false, event, nil
 	}
 	p, q := obs.State.WorldPosition, step.WorldPosition
-	if s.env.scene.SeparateSegment(s.env.scene.Identity(), geometry.Vec2{X: p[0], Y: p[1]}, geometry.Vec2{X: q[0], Y: q[1]}, s.route.Agent().Radius) != geometry.StaticEnclosuresSeparatedLab {
+	if s.env.scene.SeparateSegmentForQueryLab(s.env.scene.Identity(), geometry.Vec2{X: p[0], Y: p[1]}, geometry.Vec2{X: q[0], Y: q[1]}, s.route.Agent().Radius, geometry.StaticMotionEntityMaskLab) != geometry.StaticEnclosuresSeparatedLab {
 		return wire.Frame{}, false, event, fmt.Errorf("quantized scene step not separated from configured static source")
 	}
 	goal, e := s.route.Point(s.next)
