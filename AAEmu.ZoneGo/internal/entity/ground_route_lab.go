@@ -49,6 +49,23 @@ func (n *NavigationConfig) NewGroundRoutePlannerLab() (*GroundRoutePlannerLab, e
 	return &GroundRoutePlannerLab{n.environment, query}, nil
 }
 
+// CurrentGroundAgentLab reads the SAME source model table without asking for
+// a route to a target. Backoff needs this current radius even when the target
+// endpoint itself is not navigable; no actor/model cache is created.
+func (p *GroundRoutePlannerLab) CurrentGroundAgentLab(template, model uint32, scale float32, stance byte) (GroundAgent, error) {
+	if p == nil || p.environment == nil || p.environment.models == nil {
+		return GroundAgent{}, fmt.Errorf("ground models unavailable")
+	}
+	agent, err := p.environment.models.Ground(template, scale, stance)
+	if err != nil {
+		return GroundAgent{}, err
+	}
+	if agent.ModelID != model {
+		return GroundAgent{}, fmt.Errorf("World model differs from current source agent")
+	}
+	return agent, nil
+}
+
 func (p *GroundRoutePlannerLab) Plan(request GroundRouteRequestLab) (*GroundRouteCandidateLab, error) {
 	if p == nil || p.environment == nil || p.query == nil || request.UnitID == 0 ||
 		math.IsNaN(request.MaxDistance) || math.IsInf(request.MaxDistance, 0) ||

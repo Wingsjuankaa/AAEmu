@@ -268,6 +268,8 @@ func prepareRuntimeSceneStaticSources(s *RuntimeSceneConfig) (*geometry.Compiled
 }
 
 type RuntimeSceneEvent struct {
+	Backoff *RuntimeAttackBackoffEvent `json:"attack_backoff,omitempty"`
+
 	Roaming                  *RuntimeSceneRoamingEvent `json:"roaming,omitempty"`
 	Phase                    string                    `json:"phase"`
 	Encounter                uint64                    `json:"encounter"`
@@ -362,7 +364,7 @@ func (s *runtimeSceneRun) event(revision uint64) *RuntimeSceneEvent {
 	if s.routeBlockReason != "" {
 		block = &RuntimeSceneRouteBlockEvent{Reason: s.routeBlockReason, Target: s.routeKey.target, Start: s.routeKey.start, Goal: s.routeKey.goal}
 	}
-	return &RuntimeSceneEvent{Roaming: s.roaming.event(), Phase: s.phase, Encounter: s.encounter, CompletedEncounters: s.completedEncounters, NPC: s.npc, Target: s.target, NPCRevision: revision, SkillAttempts: s.attempts, DamageObserved: s.damage, DamageObservations: s.damageObservations, ConfiguredStaticSegments: s.segments, SourceStaticBlocked: s.aimBlocked, RouteBlock: block}
+	return &RuntimeSceneEvent{Backoff: s.backoffEvent(), Roaming: s.roaming.event(), Phase: s.phase, Encounter: s.encounter, CompletedEncounters: s.completedEncounters, NPC: s.npc, Target: s.target, NPCRevision: revision, SkillAttempts: s.attempts, DamageObserved: s.damage, DamageObservations: s.damageObservations, ConfiguredStaticSegments: s.segments, SourceStaticBlocked: s.aimBlocked, RouteBlock: block}
 }
 func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 	if s == nil {
@@ -383,6 +385,15 @@ func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 		}
 		return
 	}
+	if s.roaming != nil && s.roaming.combat && a.Kind == wire.ZoneActionMove && s.phase == "attack_backoff_stopping" {
+		if ok {
+			s.stopObservationFloor = a.BaselineRevision
+			s.phase = "attack_backoff_confirming_stop"
+		} else {
+			s.phase = "attack_backoff_stop_retry"
+		}
+		return
+	}
 	switch a.Kind {
 	case wire.SceneActionSetTarget:
 		if ok {
@@ -398,6 +409,10 @@ func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 		}
 	case wire.SceneActionClearTarget:
 		if ok {
+			if s.roaming != nil {
+				s.roaming.backoff = nil
+				s.roaming.backoffDue = false
+			}
 			s.clearConfirmed = true
 			s.phase = "returning"
 			s.route = nil
@@ -405,6 +420,9 @@ func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 	case wire.SceneActionUseBasicSkill:
 		if a.Status == wire.ZoneActionApplied && a.Effects == wire.SceneActionSkillAccepted {
 			s.skillAck = true
+			if s.roaming != nil && s.roaming.combat {
+				s.roaming.backoffDue = true
+			}
 			s.acceptedSkills = incrementSceneCount(s.acceptedSkills)
 			s.skillReceiptAt = now
 			s.phase = "waiting_damage"
@@ -451,6 +469,7 @@ func (s *runtimeSceneRun) resetEncounter() {
 	s.phase = "idle"
 	if s.roaming != nil {
 		s.roaming.combat, s.roaming.suspended, s.roaming.active = false, false, false
+		s.roaming.backoffDue, s.roaming.backoff = false, nil
 		s.home, s.homeRotation = s.roaming.idleHome, s.roaming.idleRotation
 		s.phase = "roaming_idle"
 	}
@@ -461,6 +480,19 @@ func (s *runtimeSceneRun) resetEncounter() {
 // Keep the request-time HP baseline through a bounded observation grace period.
 // This timeout is lab policy, not a native skill duration or simulated damage.
 func (s *runtimeSceneRun) observeSkillDamage(target entity.GoActorObservationView, now time.Duration) error {
+	if s.roaming != nil && s.roaming.combat {
+		// Damage is an observation, not the completion gate of attack_Base.
+		// The original World application receipt already completed this Use.
+		// Retain its bounded HP witness while backoff/branch proceeds.
+		if s.skillAck && target.WorldStateRevision > s.skillTargetRevision && target.State.HP < s.beforeHP {
+			s.damage = true
+			s.damageObservations = incrementSceneCount(s.damageObservations)
+			s.skillAck = false
+		} else if s.skillAck && now-s.skillReceiptAt >= 2*time.Second {
+			s.skillAck = false
+		}
+		return nil
+	}
 	if s.phase == "damage_observed" {
 		// Preserve one observable damage event, then continue against the same
 		// living target. Fatal/invalid targets still follow exact Clear/return.
@@ -629,6 +661,12 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 			}
 			f, e := o.RequestSceneClearTarget(t, s.npc, current, now)
 			return issue(f, e, "clearing")
+		}
+		if s.roaming != nil && s.roaming.combat && (s.roaming.backoffDue || s.roaming.backoff != nil) {
+			f, sent, e, handled, err := s.stepAttackBackoff(o, t, a, obs, m, current, now)
+			if handled || err != nil {
+				return f, sent, e, err
+			}
 		}
 		if s.phase == "waiting_damage" {
 			return wire.Frame{}, false, event, nil

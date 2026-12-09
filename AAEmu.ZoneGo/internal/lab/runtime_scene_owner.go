@@ -130,9 +130,9 @@ func (s *runtimeSceneOwner) acknowledge(ref entity.GoActorRef, ack wire.ZoneActi
 	}
 	// ref is frozen when Owner issues the request. ACK lacks Go's local session
 	// and generation, so reconstructing ref from an ID after ABA is forbidden.
-	wasStopping := state.phase == "stopping_home" || state.phase == "roaming_stopping"
+	wasStopping := state.phase == "stopping_home" || state.phase == "roaming_stopping" || state.phase == "attack_backoff_stopping"
 	state.acknowledge(ack, now)
-	if wasStopping && (state.phase == "confirming_return" || state.phase == "roaming_confirming_stop") {
+	if wasStopping && (state.phase == "confirming_return" || state.phase == "roaming_confirming_stop" || state.phase == "attack_backoff_confirming_stop") {
 		// Require a capture newer than ALL H4 already consumed at Stop ACK.
 		// World increments observation revisions for every capture, including
 		// unchanged state. A pre-commit capture arriving before ACK cannot rearm.
@@ -222,7 +222,7 @@ func (s *runtimeSceneRun) clearAimRead() {
 // poses with newer H4. An unavailable read waits for a new pair revision; it
 // never retries the same failed witness forever or supplies zeroed shapes.
 func (s *runtimeSceneRun) prepareAim(o *runtimeowner.Owner, ticket runtimeowner.Ticket, target entity.GoActorRef, now time.Duration) (wire.Frame, bool, bool, bool, error) {
-	if s.staticPart == nil {
+	if s.staticPart == nil && s.roaming == nil {
 		return wire.Frame{}, false, true, false, nil
 	}
 	pair, err := o.CaptureScenePairLab(ticket, s.npc, target)
@@ -240,11 +240,14 @@ func (s *runtimeSceneRun) prepareAim(o *runtimeowner.Owner, ticket runtimeowner.
 			return wire.Frame{}, false, false, false, nil
 		}
 		if !s.aimChecked {
-			result, err := s.staticPart.aimSurfaceCandidate(o, ticket, s.aimRead.Binding)
-			if err != nil {
-				return wire.Frame{}, false, false, false, err
+			s.aimBlocked = false
+			if s.staticPart != nil {
+				result, err := s.staticPart.aimSurfaceCandidate(o, ticket, s.aimRead.Binding)
+				if err != nil {
+					return wire.Frame{}, false, false, false, err
+				}
+				s.aimBlocked = result.Outcome == entity.AISkillRayBlockedLab
 			}
-			s.aimBlocked = result.Outcome == entity.AISkillRayBlockedLab
 			s.aimChecked = true
 		}
 		return wire.Frame{}, false, true, s.aimBlocked, nil

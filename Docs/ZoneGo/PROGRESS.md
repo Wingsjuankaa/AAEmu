@@ -4911,3 +4911,54 @@ sin otro harness. El ranking multifuente sigue fuera del perfil. No se acepta
 todavía AI13 completa, paridad de scheduler/AI nativa, ahorro funcional de RAM
 ni el objetivo global; se mantiene un principal y como máximo un auxiliar
 puntual sólo ante un bloqueo independiente demostrado.
+
+
+## Incremento 132 — retroceso de ataque integrado del 3497 (2026-12-09)
+
+El mismo 3497 original reacciona a Damage auténtico y ejecuta ahora el candidato
+terrestre de backoff de attack_Base después del recibo Basic de World/Game.
+No se añade otro actor store, simulador, ticker ni harness. El objetivo, la HP,
+la pose y las decisiones de aplicación siguen bajo los propietarios existentes.
+
+Se enlazan attack.lua/ALB y X2AI con los consumers originales de los binarios
+r575: AI a740d58c, server 8936ce89 y CryAction a676fb8c. PushGoal5
+310f6574→310e8748→310eaf38 conserva flags 0x100800 y dirección por defecto8.
+La rama 3115aaa4/0x15 usa la distancia geométrica 392127e0→3925af80:
+mínimo entre centro y geometría cualificada, sin truncar solapamientos negativos.
+Distancia >0,3 vuelve a Use; igualdad permite Backoff. La separación final exige
+>0,5 y la duración exige estrictamente >0,5 s desde la admisión de la ruta,
+con los redondeos f32 y microticks del original.
+
+La referencia usa el objetivo actual, el doble del pass radius y NormalizeSafe
+original; conserva también la salida previa cuando la separación 3D del ancla
+supera la longitud corregida. Se probaron igualdad y el siguiente ULP f32.
+Una ruta desconocida/bloqueada no se sustituye por una recta. Cada paso pasa
+por el planner, la geometría estática, la cuantización y la validación World
+existentes. El Stop necesita ACK aplicado y H4 posterior a todos los ya consumidos.
+La retirada y el retorno descartan el estado por vida; una vida posterior no
+hereda ese retroceso.
+
+La aplicación original pasó en run-20261209T172358811804Z. El jugador usa el
+mismo TCP canónico y un CS de aproximación real, sin asignar poses/HP/aggro
+manualmente. World confirmó un desplazamiento de unos 0,537 m, terminación por
+duración, Stop y captura nueva, EOF real y retorno. También pasaron ambas escenas
+8172/137–142. Las cuatro sesiones conservaron EOF y Save/SQL originales
+(HP 388/0/0/302); los dos propietarios cerraron Births/Live/Pending0,
+capturas 986/986 y 1318/1318, cero timeouts, worker exit0 y 12 unidades ajenas
+conservadas. El observador retuvo 6943 eventos sin overrun.
+
+Go370 + vet/module y la imagen scratch 65532:65532 pasaron sobre los mismos
+444 inputs. Imagen local aaemu10-zonego:increment132,
+sha256:f8025b23754c6f8b6c1c73cdc4559986ed66f2742538e43e536f5d50cb1e1004.
+Se preservaron los 59 archivos ajenos. Evidencia, contratos, intentos y congelaciones
+en detection-consumer-frontier/ai-skill-lists-132; el primer intento detectó
+una expectativa aritmética incorrecta del test, corregida antes de la aceptación.
+
+**Siguiente bloqueo:** cerrar el consumer de movimiento strafe/run del mismo
+attack_Base y sus tiempos de integración. La proyección actual es World sin
+instancia nativa de personaje: no demuestra extrapolación de todos los tipos
+de attention object, física/scheduler nativos completos ni ranking multifuente.
+El descriptor strafe original conserva una frontera explícita de materialización
+NULL; no se inventa un descriptor por defecto. No se acepta aún AI13 completa
+ni ahorro funcional de RAM. Continúan las 20 tareas y el objetivo global,
+con un principal y como máximo un auxiliar puntual para un bloqueo independiente.

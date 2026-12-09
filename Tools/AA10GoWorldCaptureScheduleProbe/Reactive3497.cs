@@ -6,7 +6,9 @@ using AAEmu.Commons.Network;
 using AAEmu.Game.Core.Packets.C2G;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Models.Game.NPChar;
+using AAEmu.Game.Models.Game.Units.Movements;
 using AAEmu.Game.Models.Game.World;
+using AAEmu.Game.Models.StaticValues;
 using AAEmu.World.Core.Relay.GoActors;
 
 static partial class ApplicationBootstrap
@@ -20,7 +22,7 @@ static partial class ApplicationBootstrap
     {
         var eventStart=view.Events.Length;
         var result=new Dictionary<string,object?>{["passed"]=false,["NPC_life"]=birth.Life,["Player_life"]=playerLife,
-            ["scope"]="original3497 single canonical positive Damage source; original CS attack, World target/Basic/EOF/return; no multi-target ranking or native attack pipe/backoff parity",
+            ["scope"]="original3497 single canonical positive Damage source; original CS attack/movement, qualified ground backoff candidate and World target/Basic/Stop/EOF/return; full strafe/run/AI scheduler and multi-target ranking remain open",
             ["manual_pose_HP_target_aggro_skill_or_level_assignment"]=false};
         var samples=new List<object>();result["World_samples"]=samples;
         void Save()=>File.WriteAllText(Path.Combine(output,"reactive3497.json"),JsonSerializer.Serialize(result,Json));
@@ -89,6 +91,63 @@ static partial class ApplicationBootstrap
             return actions.Any(a=>a.GetProperty("Kind").GetUInt16()==(ushort)GoZoneActionKind.SetTarget&&a.GetProperty("Status").GetUInt16()==(ushort)GoZoneActionStatus.Applied)&&
                 actions.Any(a=>a.GetProperty("Kind").GetUInt16()==(ushort)GoZoneActionKind.UseBasicSkill&&a.GetProperty("Status").GetUInt16()==(ushort)GoZoneActionStatus.Applied);
         },"reactive target and original Basic both have applied Go action receipts").ConfigureAwait(false);
+        JsonElement[] Backoffs()=>view.Events.Skip(eventStart).Where(e=>e.TryGetProperty("scene",out var s)&&s.ValueKind==JsonValueKind.Object&&
+            Probe.SameCanonicalGoRef(s.GetProperty("NPC"),birth.ActorRef)&&s.TryGetProperty("attack_backoff",out var b)&&b.ValueKind==JsonValueKind.Object)
+            .Select(e=>e.GetProperty("scene").Clone()).ToArray();
+        bool MovingBackoff()=>Backoffs().Any(s=>s.GetProperty("attack_backoff").GetProperty("stage").GetString()=="moving");
+        var beforeBackoffPosition=Read(Position);
+        // Approach through the SAME canonical TCP socket, in small original CS
+        // steps. Never place the NPC, rewrite a shape or grant a skill. A hit
+        // at ordinary melee range alone need not execute attack_Base backoff.
+        var closeInputs=new List<object>();result["Player_close_range_CS"]=closeInputs;
+        var previousTick=Stopwatch.GetTimestamp();
+        for(var i=0;i<64&&!MovingBackoff();i++)
+        {
+            await Task.Delay(100,token).ConfigureAwait(false);
+            var prepared=Read(npc=>{
+                check(player.Hp>0&&!player.DisabledSetPosition&&player.Transform.Parent==null&&player.Transform.StickyParent==null,
+                    "close-range input retains the original live unparented canonical Player");
+                var p=player.Transform.World.Position;var n=Position(npc);
+                var delta=new Vector2(n.X-p.X,n.Y-p.Y);var distance=delta.Length();
+                var speed=player.BaseMoveSpeed*player.MoveSpeedMul;
+                check(float.IsFinite(speed)&&speed>0,"close-range input uses original Player speed");
+                var xy=new Vector2(p.X,p.Y);
+                if(distance>.15f)xy+=delta/distance*MathF.Min(distance-.15f,MathF.Min(.07f,speed*.04f));
+                var z=world.Template.GetHeight(xy.X,xy.Y);
+                check(float.IsFinite(z)&&z!=0,"close-range input uses the original terrain surface");
+                var move=new UnitMoveType{Type=MoveTypeEnum.Unit,Time=unchecked((uint)Environment.TickCount64),
+                    Flags=MoveTypeFlags.Moving,X=xy.X,Y=xy.Y,Z=z,ActorFlags=4,DeltaMovement=[0,0,0]};
+                var packet=new PacketStream();packet.WriteBc(player.ObjId);packet.Write((byte)MoveTypeEnum.Unit);packet.Write(move);
+                var raw=packet.GetBytes();var reader=new PacketStream(raw){StrictReads=true};
+                check(reader.ReadBc()==player.ObjId&&reader.ReadByte()==(byte)MoveTypeEnum.Unit,"close-range CS names the exact canonical Player");
+                var quantized=new UnitMoveType();quantized.Read(reader);var expected=new Vector3(quantized.X,quantized.Y,quantized.Z);
+                var now=Stopwatch.GetTimestamp();var elapsed=(double)(now-previousTick)/Stopwatch.Frequency;
+                check(raw.Length==36&&reader.LeftBytes==0&&Vector3.Distance(p,expected)<=speed*elapsed,
+                    "close-range quantized input stays within unchanged actual-elapsed XYZ budget");
+                return(raw,expected,now,distance);
+            });
+            var seq=await send(CSOffsets.CSMoveUnitPacket,new PacketStream(prepared.raw)).ConfigureAwait(false);
+            await Wait(()=>Read(_=>player.Transform.World.Position==prepared.expected),"original CS commits close-range Player movement").ConfigureAwait(false);
+            closeInputs.Add(new{sequence=seq,body_hex=Convert.ToHexString(prepared.raw),root_distance_before=prepared.distance,
+                expected_World=new[]{prepared.expected.X,prepared.expected.Y,prepared.expected.Z}});
+            previousTick=prepared.now;
+        }
+        await Wait(MovingBackoff,"original attack_Base executes backoff below its qualified geometric threshold").ConfigureAwait(false);
+        await Wait(()=>Backoffs().Any(s=>s.GetProperty("attack_backoff").GetProperty("goal_result").GetUInt32()==2&&s.GetProperty("phase").GetString()=="chasing"),
+            "backoff completes through its applied Stop and fresh World capture").ConfigureAwait(false);
+        var backoffScenes=Backoffs();
+        var encounterEvents=view.Events.Skip(eventStart).ToArray();
+        var firstMoving=Array.FindIndex(encounterEvents,e=>e.TryGetProperty("scene",out var s)&&s.ValueKind==JsonValueKind.Object&&
+            Probe.SameCanonicalGoRef(s.GetProperty("NPC"),birth.ActorRef)&&s.TryGetProperty("attack_backoff",out var b)&&b.ValueKind==JsonValueKind.Object&&
+            b.GetProperty("stage").GetString()=="moving");
+        check(firstMoving>=0&&encounterEvents.Skip(firstMoving+1).Any(e=>e.TryGetProperty("action_ack",out var a)&&a.ValueKind==JsonValueKind.Object&&
+            MatchesObservedNpcActionLife(a,birth)&&a.GetProperty("Kind").GetUInt16()==(ushort)GoZoneActionKind.Move&&
+            a.GetProperty("Status").GetUInt16()==(ushort)GoZoneActionStatus.Applied),"World applies movement after the native backoff branch");
+        var afterBackoffPosition=Read(Position);
+        check(Vector3.Distance(beforeBackoffPosition,afterBackoffPosition)>.001f,"backoff produces a confirmed nonzero World position change");
+        result["backoff_World_positions"]=new{before=new[]{beforeBackoffPosition.X,beforeBackoffPosition.Y,beforeBackoffPosition.Z},
+            after=new[]{afterBackoffPosition.X,afterBackoffPosition.Y,afterBackoffPosition.Z}};
+        result["attack_backoff_scenes"]=backoffScenes;result["backoff_completed"]=true;
         result["action_receipts_before_EOF"]=ReadActions();Save();
         await eof().ConfigureAwait(false);
         await Wait(()=>Read(npc=>{
