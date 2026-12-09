@@ -21,18 +21,18 @@ public sealed partial class GoZoneBackendHost
         _priorCorpseHandler = WorldIntegration.TryHandleGoZoneNpcCorpse;
         WorldIntegration.TryHandleGoZoneNpcCorpse = _corpseHandler;
         _corpseHandlerInstalled = true;
-        if (Plan.DeathRespawn)
+        foreach (var zone in _zoneHosts.Where(z => z.Plan.DeathRespawn))
         {
-            if (Owner.FullWorldRetirementObserver != null)
+            if (zone.Owner.FullWorldRetirementObserver != null)
                 throw new InvalidOperationException("Backend owner retirement observer is already claimed");
-            Owner.FullWorldRetirementObserver = _fullRetirementObserver;
-            _fullRetirementObserverInstalled = true;
+            zone.Owner.FullWorldRetirementObserver = zone._fullRetirementObserver;
+            zone._fullRetirementObserverInstalled = true;
         }
     }
 
     private void ValidateCorpseHandlerOwnership()
     {
-        if (_fullRetirementObserverInstalled && !ReferenceEquals(Owner.FullWorldRetirementObserver, _fullRetirementObserver))
+        if (_zoneHosts.Any(z => z._fullRetirementObserverInstalled && !ReferenceEquals(z.Owner.FullWorldRetirementObserver, z._fullRetirementObserver)))
             throw new InvalidOperationException("Backend retirement observer was replaced before registry detach");
         if (_corpseHandlerInstalled && !ReferenceEquals(WorldIntegration.TryHandleGoZoneNpcCorpse, _corpseHandler))
             throw new InvalidOperationException("Backend corpse handler was replaced before registry detach");
@@ -41,10 +41,10 @@ public sealed partial class GoZoneBackendHost
     private void RestoreCorpseHandler()
     {
         ValidateCorpseHandlerOwnership();
-        if (_fullRetirementObserverInstalled)
+        foreach (var zone in _zoneHosts.Where(z => z._fullRetirementObserverInstalled))
         {
-            Owner.FullWorldRetirementObserver = null;
-            _fullRetirementObserverInstalled = false;
+            zone.Owner.FullWorldRetirementObserver = null;
+            zone._fullRetirementObserverInstalled = false;
         }
         if (!_corpseHandlerInstalled) return;
         WorldIntegration.TryHandleGoZoneNpcCorpse = _priorCorpseHandler;
@@ -52,6 +52,15 @@ public sealed partial class GoZoneBackendHost
     }
 
     private bool HandleNpcCorpse(Npc npc, DateTime originalDeadline, bool deathCompleted)
+    {
+        if (ReferenceEquals(npc.ParentWorld, _world) && _zonesBySpatial.TryGetValue(npc.Transform.ZoneId, out var zone))
+            return zone.HandleZoneNpcCorpse(npc, originalDeadline, deathCompleted);
+        if (Registry.IsRuntimeScopeFenced(npc.Transform.ZoneId, npc.ParentWorld?.Id ?? npc.Transform.InstanceId))
+            throw new GoActorProtocolException("Fenced NPC corpse World changed");
+        return _priorCorpseHandler?.Invoke(npc, originalDeadline, deathCompleted) ?? false;
+    }
+
+    private bool HandleZoneNpcCorpse(Npc npc, DateTime originalDeadline, bool deathCompleted)
     {
         var world = npc.ParentWorld;
         if ((!ReferenceEquals(world, _world) || npc.Transform.ZoneId != Plan.Mapping.SpatialZoneId) &&
@@ -235,6 +244,17 @@ public sealed partial class GoZoneBackendHost
 
     private void ObserveWorkerEvent(JsonElement value)
     {
+        // A shared stdout ring is routed by exact owner key before inspecting a
+        // zone-local slot. Slot0 is independent for every admitted owner.
+        if (value.TryGetProperty("owner_zone_id", out var owner) &&
+            value.TryGetProperty("normal_instance_id", out var instance) &&
+            _zonesByKey.TryGetValue(new(owner.GetUInt32(), instance.GetUInt32()), out var zone))
+            zone.ObserveZoneWorkerEvent(value);
+        _eventObserver?.Invoke(value);
+    }
+
+    private void ObserveZoneWorkerEvent(JsonElement value)
+    {
         // Detached diagnostic input can wake an observer, not authorize World
         // mutation. Completed Game claim, full Life, ticket and raw publication
         // are checked independently before any receipt is published.
@@ -268,7 +288,6 @@ public sealed partial class GoZoneBackendHost
                     observed.TrySetResult(value.Clone());
             }
         }
-        _eventObserver?.Invoke(value);
     }
 
     private static bool SameObservedRef(JsonElement left, JsonElement right)

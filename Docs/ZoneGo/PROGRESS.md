@@ -4299,3 +4299,52 @@ MySQL; no son compromiso privado Windows ni una comparación funcional nativa.
 Las20 tareas y el objetivo completo permanecen activos, con un principal y como
 máximo un auxiliar puntual justificado, sin operar Zones de jugadores.
 Evidencia: `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-118/validation-author.v1.json`.
+
+
+## Incremento119: dos owners reales comparten Main0 y worker (2026-12-09)
+
+El host valida1..32 planes Main0 distintos antes de abrir recursos. Comparte
+un proceso Go, listeners, directorio, registro y hooks; cada Zone conserva
+owner/ticket, nacimientos y captura propios. Program valida todos los planes
+y pide el slot inicial de cada owner antes de abrir Game. `ZoneHosts`/`ForZone`
+exponen los controladores; Start/Stop/Dispose pertenecen únicamente al host raíz.
+El cierre cancela y une las operaciones de todos antes de desprender los recursos
+compartidos. Los eventos de nacimientos se enrutan por clave de owner antes del
+slot local: dos slots0 no son la misma población. Duplicar un scope, cambiar su
+runtime, vaciar spawns o superar el límite rechaza el conjunto antes del arranque.
+
+Go conserva la Scene por defecto y admite una fuente Scene explícita por
+assignment. Prepara todos los grupos antes de publicar entornos o conectar peers;
+no intercambia geometría/workspace entre owners. Los catálogos de movimiento de
+la misma fuente exacta se comparten desde Content, sin copiar filas por Scene.
+Las pruebas de preparación comprueban aislamiento de metas, fuentes inválidas,
+publicación atómica y compartición del catálogo; pasan326 comprobaciones y vet.
+
+La aplicación original aceptó owners179/142 en un único Main0 y worker
+(run-20261209T095427691463Z).179 mantiene bloqueo NoRoute, positivo137,
+persecución, daño World/Game, EOF y retorno.142 aporta NPC y Character originales,
+867 observaciones H4 durante la coexistencia, HP/pose intactos ante el ataque de
+la otra Zone y EOF/SQL independientes. Ambos owners acaban con0 births/live/
+pending/sesiones, capturas completadas sin timeout, worker0 y hooks restaurados.
+
+**Límite de esta aceptación:**142 todavía no ejecuta Scene/AI ni concede
+separación física. Su candidato terrestre usa nav056_058/terreno014_014 y se
+remuestrea con GetHeight/GetZoneId originales al crear actores. El decoder
+existente interpreta1757 placements completos; falta admitir modelos/frames y
+agua/caminos para el gate estático. No confundir el censo antiguo incompleto con
+una barrera del parser actual, ni convertir esa falta en Clear. Esta entrega
+cierra composición/identidad/lifecycle, no la comparación funcional de RAM entre
+dos Zones. ZG-008 y el objetivo completo siguen abiertos. La regresión vigente
+se identifica en la validación del incremento.
+Evidencia: `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-119/validation-author.v1.json`.
+
+
+Regresión119: el App original de un owner con movimiento CS y el laboratorio
+con controles de SHA inválido, cancelación del Hello H6 real, leases/Stop y
+1310 comprobaciones terminaron correctamente; frontend privado11639 también.
+El agregado original quedó rojo sólo por atribuir al App el PID del laboratorio
+posterior. Se conserva ese fallo y las muestras crudas. El clasificador ahora
+separa ventanas fuera del timeline terminal, conserva sus costes aparte y sigue
+rechazando un proceso/worker ajeno dentro del App. Cinco pruebas Linux y el
+reprocesado de ambos corpus pasan, sin repetir aplicación ni alterar evidencia.
+Esto corrige atribución, no demuestra ahorro RAM ni equivalencia funcional.

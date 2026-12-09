@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/catalog"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/geometry"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 )
@@ -184,11 +183,7 @@ func (m *LabMotion) PrepareNavigation(content *Content) error {
 	if err != nil {
 		return err
 	}
-	models, err := catalog.Load(n.Models.Path, n.Models.SHA256)
-	if err != nil {
-		return err
-	}
-	mm, err := NewMotionModels(content, models)
+	mm, err := content.loadMotionModels(n.Models)
 	if err != nil {
 		return err
 	}
@@ -210,7 +205,7 @@ func (m *LabMotion) PrepareNavigation(content *Content) error {
 	}
 	evidence := NavigationEvidence{NetCanonicalSHA256: first.evidence.NetCanonicalSHA256, VertexCanonicalSHA256: first.evidence.VertexCanonicalSHA256,
 		TerrainCanonicalSHA256: h.CanonicalSHA256(), NetNodes: first.evidence.NetNodes, Vertices: first.evidence.Vertices,
-		TerrainNodes: h.NodeCount(), TerrainSamples: samples, MotionCatalogBytes: models.Bytes(), Coverage: first.coverage}
+		TerrainNodes: h.NodeCount(), TerrainSamples: samples, MotionCatalogBytes: mm.catalog.Bytes(), Coverage: first.coverage}
 	for _, block := range blocks[1:] {
 		evidence.AdditionalBlocks = append(evidence.AdditionalBlocks, block.evidence)
 	}

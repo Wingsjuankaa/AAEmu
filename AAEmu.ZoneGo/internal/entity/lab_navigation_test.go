@@ -300,3 +300,27 @@ func translateNavigationFixture(t *testing.T, name string, dx float32) Navigatio
 	digest := sha256.Sum256(raw)
 	return NavigationAsset{Path: path, SHA256: hex.EncodeToString(digest[:])}
 }
+
+func TestSeparateZoneNavigationSharesMotionSourceWithoutSharingMutableGoals(t *testing.T) {
+	r, m := navigationRegistry(t, 1)
+	first := m.Navigation
+	second := *first
+	second.environment = nil
+	second.Goals = []NavigationGoal{{SpawnerID: 100200, X: 3, Y: 7}}
+	other := LabMotion{Navigation: &second}
+	if err := other.PrepareNavigation(r.content); err != nil {
+		t.Fatal(err)
+	}
+	if first.environment == second.environment || first.environment.models != second.environment.models || first.environment.models.catalog != second.environment.models.catalog || len(r.content.motionCatalogs) != 1 {
+		t.Fatal("zone navigation duplicated shared motion catalog or environment")
+	}
+	if first.environment.goals[100200] == second.environment.goals[100200] {
+		t.Fatal("separate zone goals were overwritten")
+	}
+	bad := second
+	bad.environment = nil
+	bad.Models.SHA256 = "bad"
+	if err := (&LabMotion{Navigation: &bad}).PrepareNavigation(r.content); err == nil || bad.environment != nil || len(r.content.motionCatalogs) != 1 {
+		t.Fatal("invalid source reused or partially entered shared cache")
+	}
+}

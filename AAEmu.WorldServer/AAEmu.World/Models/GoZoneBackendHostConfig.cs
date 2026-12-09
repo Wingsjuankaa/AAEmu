@@ -28,7 +28,15 @@ public sealed class GoZoneBackendHostConfig
     public int CorpseCapacity { get; set; } = 128;
     public int AutomaticBirthTimeoutMilliseconds { get; set; } = 60000;
 
+    // Single-plan callers retain an explicit scalar API. The resource host
+    // consumes ReadPlans, validates the whole set before publishing listeners.
     public GoZoneBackendHostPlan ReadPlan()
+    {
+        var plans = ReadPlans();
+        return plans.Count == 1 ? plans[0] : throw new InvalidOperationException("Multiple owners require ReadPlans");
+    }
+
+    public IReadOnlyList<GoZoneBackendHostPlan> ReadPlans()
     {
         if (!Enabled) throw new InvalidOperationException("Go backend host was not explicitly selected");
         if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("Go backend host requires a Linux container");
@@ -50,30 +58,39 @@ public sealed class GoZoneBackendHostConfig
         var actor = RequireEndpoint(root.GetProperty("actor_endpoint").GetString());
         if (normal.Equals(actor)) throw new InvalidOperationException("Go normal and actor transports must be distinct");
         var zones = root.GetProperty("zones");
-        if (zones.ValueKind != JsonValueKind.Array || zones.GetArrayLength() != 1)
-            throw new InvalidOperationException("The accepted host composition requires exactly one explicit Main0 owner");
-        var zone = zones[0];
-        // GetProperty requires every mapping member, including zero. Go remains
-        // the authoritative strict config/asset parser before any TCP handshake.
-        var owner = zone.GetProperty("owner_zone_id").GetUInt32();
-        var join = zone.GetProperty("normal_instance_id").GetUInt32();
-        var actorInstance = zone.GetProperty("actor_instance_id").GetUInt32();
-        var runtime = zone.GetProperty("runtime_world_id").GetUInt32();
-        var transform = zone.GetProperty("transform_instance_id").GetUInt32();
-        var spatial = zone.GetProperty("spatial_zone_id").GetUInt32();
-        var spawnRoute = zone.GetProperty("world_spawn_route_instance_id").GetUInt32();
-        var capacity = zone.GetProperty("capacity").GetInt32();
-        var spawns = zone.GetProperty("expected_npc_spawns");
-        if (owner is 0 or > int.MaxValue || spatial != owner || join != 0 || actorInstance != 0 || runtime != 0 ||
-            transform != 0 || spawnRoute != 0 || capacity is < 1 or > 128 || MaxActorsPerPump > capacity || CorpseCapacity < capacity ||
-            spawns.ValueKind != JsonValueKind.Array || spawns.GetArrayLength() < 1 || spawns.GetArrayLength() > capacity)
-            throw new InvalidOperationException("Go host requires coherent explicit Main0 mapping and bounded initial NPC slots");
-        var descriptors = spawns.EnumerateArray().Select(GoZoneBackendHostSpawn.Read).ToArray();
-        var deathRespawn = root.TryGetProperty("scene", out var scene) &&
-            scene.TryGetProperty("death_respawn", out var deathOption) && deathOption.GetBoolean();
-        return new(new(owner, join), new(owner, join, runtime, transform, spatial, spawnRoute), capacity,
-            descriptors.Length, normal, actor) { InitialNpcSpawns = Array.AsReadOnly(descriptors), CorpseCapacity = CorpseCapacity,
-                DeathRespawn = deathRespawn };
+        if (zones.ValueKind != JsonValueKind.Array || zones.GetArrayLength() is < 1 or > 32)
+            throw new InvalidOperationException("The host requires one to32 distinct explicit Main0 owners");
+        var plans = new List<GoZoneBackendHostPlan>(zones.GetArrayLength());
+        var keys = new HashSet<GoZoneBackendKey>();
+        var spatialScopes = new HashSet<uint>();
+        foreach (var zone in zones.EnumerateArray())
+        {
+            // GetProperty requires every mapping member, including zero. Go remains
+            // the authoritative strict config/asset parser before any TCP handshake.
+            var owner = zone.GetProperty("owner_zone_id").GetUInt32();
+            var join = zone.GetProperty("normal_instance_id").GetUInt32();
+            var actorInstance = zone.GetProperty("actor_instance_id").GetUInt32();
+            var runtime = zone.GetProperty("runtime_world_id").GetUInt32();
+            var transform = zone.GetProperty("transform_instance_id").GetUInt32();
+            var spatial = zone.GetProperty("spatial_zone_id").GetUInt32();
+            var spawnRoute = zone.GetProperty("world_spawn_route_instance_id").GetUInt32();
+            var capacity = zone.GetProperty("capacity").GetInt32();
+            var spawns = zone.GetProperty("expected_npc_spawns");
+            if (owner is 0 or > int.MaxValue || spatial != owner || join != 0 || actorInstance != 0 || runtime != 0 ||
+                transform != 0 || spawnRoute != 0 || capacity is < 1 or > 128 || MaxActorsPerPump > capacity || CorpseCapacity < capacity ||
+                spawns.ValueKind != JsonValueKind.Array || spawns.GetArrayLength() < 1 || spawns.GetArrayLength() > capacity)
+                throw new InvalidOperationException("Go host requires coherent explicit Main0 mapping and bounded initial NPC slots");
+            var descriptors = spawns.EnumerateArray().Select(GoZoneBackendHostSpawn.Read).ToArray();
+            var sceneOwner = zone.TryGetProperty("scene", out var overrideScene) && overrideScene.ValueKind != JsonValueKind.Null ? zone : root;
+            var deathRespawn = sceneOwner.TryGetProperty("scene", out var scene) &&
+                scene.TryGetProperty("death_respawn", out var deathOption) && deathOption.GetBoolean();
+            if (!keys.Add(new(owner, join)) || !spatialScopes.Add(spatial))
+                throw new InvalidOperationException("Duplicate backend key or spatial scope");
+            plans.Add(new(new(owner, join), new(owner, join, runtime, transform, spatial, spawnRoute), capacity,
+                descriptors.Length, normal, actor) { InitialNpcSpawns = Array.AsReadOnly(descriptors), CorpseCapacity = CorpseCapacity,
+                    DeathRespawn = deathRespawn });
+        }
+        return plans.AsReadOnly();
     }
 
     private static byte[] RequireFile(string path, string expected, int maxBytes)

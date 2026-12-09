@@ -43,3 +43,36 @@ Errores de callbacks/cleanup conservan el nacimiento/fuente/reserva en cuarenten
 Capacity1..10000, QueueCapacity1..16, OutboxCapacity/MaxRows1..128, registro de claves1..1024 y conexiones normales hasta1024. El dispatcher real es responsabilidad del llamador; no se presenta Task.Run como scheduler World. Los gates protegen ownership del perfil y no convierten los diccionarios ni callbacks de todo Game en un snapshot global atómico.
 
 El SDK conjunto debe usar managers/World/Npc originales y ambos canales TCP: dos instancias en el mismo listener, ambos órdenes de WZ2/H4, ACK retenido, población/churn y retirada real, pérdida de cada canal, referencias de generación vieja, IDs no liberados dos veces, Source antes de ACK y cleanup antes de borrar. El dossier debe distinguir ejecución actual de los históricos65. No se afirma AI, percepción, suelo/física, Native parity, World bootstrap productivo ni operación de todas las clases de spawn.
+
+
+## Composición del host compartido — incremento119
+
+`GoZoneBackendHostConfig.ReadPlans()` valida entre1 y32 scopes Main0 únicos,
+con el mapping explícito y límites anteriores. `ReadPlan()` conserva el API
+escalar sólo para un plan. Program y el host consumen el conjunto antes de
+publicar listeners. La validación World verifica cada key contra el Main0
+original. Un duplicado o segundo mapping inválido no puede iniciar parcialmente.
+
+El host raíz posee un worker, listeners, Registry/Directory y los hooks globales.
+`ZoneHosts` es una vista inmutable de controladores por Zone, seleccionables con
+`ForZone(spatialZoneId)`. Cada controlador expone su Plan, Owner, Reservation,
+CaptureSchedule y operaciones por slot; comparte Worker/Registry/Directory. Los
+controladores secundarios rechazan Start/Stop/Dispose: sólo la raíz gobierna esos
+recursos. No hay selector mutable de owner actual. Los nacimientos automáticos
+se distribuyen por key antes de leer el slot; observer/lease siguen siendo los
+de su owner exacto. La factory Player usa el registro compartido para seleccionar
+el scope; la de cuerpos/retirada elige el owner exacto por World/Zone y vida.
+
+El Stop raíz conserva el preflight de leases globales, cancela/une nacimientos y
+capturas de todos, termina el worker una vez, revoca/draina cada owner, y sólo
+entonces libera transportes/registro/hooks. Un owner sin cerrar conserva el fence
+global. El fallo inesperado del worker revoca todos sus owners y cierra sólo sus
+sesiones canónicas. Esto es un grupo de fallo compartido, no recuperación por Zone.
+
+El runtime Go puede asociar `zones[].scene` a fuentes propias; si se omite, usa
+la Scene raíz. Sin ambas no hay controlador autónomo para ese assignment. Los
+entornos se preparan antes de los peers, con workspace por owner. Content conserva
+una única instancia de cada catálogo de movimiento exacto (path/SHA), validada
+antes de publicar el cache. No equivale a compartir ya todos los meshes/celdas.
+La aceptación119 de142 es sólo composición/H4/Player/EOF: Scene ausente mientras
+se cierra su geometría física; ninguna aceptación AI/colisión ni ahorro RAM.

@@ -74,7 +74,7 @@ public static class Program
         {
             if (appConfig.GameBridge.Enabled || appConfig.ZoneHost.Enabled)
                 throw new InvalidOperationException("The explicit Go host cannot start with Native bridge or automatic ZoneHost orchestration");
-            appConfig.GoZones.ReadPlan(); // Exact files/limits before any listener is opened.
+            appConfig.GoZones.ReadPlans(); // Validate every exact owner before any listener is opened.
             if (WorldIntegration.PrepareWorldBackends != null ||
                 WorldIntegration.StartWorldBackendsBeforeGameListenersAsync != null ||
                 WorldIntegration.StopWorldBackendsAfterGameSessionsAsync != null)
@@ -84,7 +84,8 @@ public static class Program
             startGo = async (main, cancellation) =>
             {
                 await goHost.StartAsync(main, cancellation);
-                await goHost.RequestInitialNpcAsync(0, cancellation);
+                foreach (var zone in goHost.ZoneHosts)
+                    await zone.RequestInitialNpcAsync(0, cancellation);
                 // This accepted cohort is exclusively Go. The legacy Native
                 // index can replace a peer before its late reservation check;
                 // mixed-backend admission needs a separate pre-index fence.

@@ -7,6 +7,8 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using AAEmu.World.Models;
 using AAEmu.Commons.Network;
 using AAEmu.Commons.Network.Core;
 using AAEmu.Commons.Utils;
@@ -40,6 +42,7 @@ static class ApplicationBootstrap
         Directory.CreateDirectory(output);
         var continuousCombat = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_CONTINUOUS_COMBAT") == "1";
         var skillFamilies = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_SKILL_FAMILIES") == "1";
+        var twoZones = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_TWO_ZONES") == "1";
         var multiGuard = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_MULTI_GUARD") == "1";
         var repeatGuard = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REPEAT_GUARD") == "1";
         var deathRespawn = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_DEATH_RESPAWN") == "1";
@@ -73,6 +76,7 @@ static class ApplicationBootstrap
         }
         var facts = new Dictionary<string, object?> {
             ["scope"] = "actual World.Program -> Game.Program -> GameService, Linux isolated bootstrap",
+            ["two_zones"] = twoZones,
             ["ApplicationStarted"] = false, ["passed"] = false, ["multi_guard"] = multiGuard, ["repeat_guard"] = repeatGuard, ["npc_death_respawn"] = deathRespawn, ["npc_corpse_stop"] = corpseStop, ["npc_forced_retire_death"] = forcedRetireDeath, ["npc_live_retire_auto"] = liveRetireAuto,
             ["continuous_combat_enabled"] = continuousCombat,
             ["skill_families_control_enabled"] = skillFamilies,
@@ -145,6 +149,7 @@ static class ApplicationBootstrap
         {
             check(OperatingSystem.IsLinux(), "application bootstrap signal probe requires Linux");
             check(SingletonContainer.ServiceProvider == null, "fresh process has not installed fixture singleton services");
+            facts["host_plan_controls"]=ValidateHostPlanControls(check);
             Save("before-World.Program.Main");
             using var startup = new CancellationTokenSource(TimeSpan.FromSeconds(180));
             main = AAEmu.World.Program.Main([]);
@@ -295,7 +300,11 @@ static class ApplicationBootstrap
                     "unreachable route retained worker and joined original Character EOF/SQL");
                 source137Cohort = source137Cohort with { EventStart = workerView.Events.Length };
             }
-            var canonical = skillFamilies
+            var canonical = twoZones
+                ? (await RunTwoZoneCharactersAsync(output,game,backend,mainWorld!,birth,workerView,
+                    source137Cohort ?? throw new InvalidOperationException("Two-zone control requires the existing original137 setup"),
+                    consumer.Token,check).ConfigureAwait(false))
+                : skillFamilies
                 ? await RunSkillFamilyCharactersAsync(output, game, backend, mainWorld!, birth, workerView, consumer.Token, check).ConfigureAwait(false)
                 : repeatGuard
                 ? await RunRepeatedGuardCharactersAsync(output, game, backend, mainWorld!, birth, workerView, consumer.Token, check, repeatProgress, deathRespawn, corpseStop, forcedRetireDeath, liveRetireAuto).ConfigureAwait(false)
@@ -304,6 +313,12 @@ static class ApplicationBootstrap
                 : await CanonicalCharacterSession.RunAsync(output, game, backend, mainWorld!, birth, consumer.Token, check,
                     workerView, "/guard-route.json", cohort: source137Cohort, continuousCombat: continuousCombat).ConfigureAwait(false);
             check(canonical["passed"] is true, "canonical Character entry, configured combat journey and actual EOF completed through the original consumers");
+            if(twoZones)
+            {
+                facts["secondary_zone_character"]=canonical["secondary_zone_character"];
+                facts["two_zone_composition"]=canonical["two_zone_composition"];
+                canonical.Remove("secondary_zone_character");canonical.Remove("two_zone_composition");
+            }
             facts["canonical_character"] = canonical;
             if (source137Cohort != null)
             {
@@ -345,6 +360,7 @@ static class ApplicationBootstrap
             facts["capture_before_stop"] = backend.CaptureSchedule.Summary;
             facts["worker_pid"] = backend.Worker.ProcessId;
             facts["owner_before_stop"] = backend.Owner.Summary;
+            facts["zone_owners_before_stop"]=backend.ZoneHosts.Select(z=>new{z.Plan.Mapping,z.Plan.Key,owner=z.Owner.Summary,capture=z.CaptureSchedule.Summary}).ToArray();
             facts["SQL_before_stop"] = ReadSqlCounts();
             Save("observed-real-host-and-listeners-before-SIGTERM");
 
@@ -375,6 +391,7 @@ static class ApplicationBootstrap
                 try { exit = await main.ConfigureAwait(false); } catch (Exception error) { cleanup.Add(error); }
             try
             {
+                facts["zone_owners_after_stop"]=backend?.ZoneHosts.Select(z=>new{z.Plan.Mapping,z.IsStarted,z.IsStopped,owner=z.Owner.Summary,capture=z.CaptureSchedule.Summary}).ToArray();
                 facts["host_after_stop"] = backend == null ? null : new { backend.IsStarted, backend.IsStopped,
                     owner = backend.Owner?.Summary, player_session_count = backend.Registry?.PlayerSessionCount,
                     worker_completed = backend.Worker?.Completion.IsCompletedSuccessfully, worker_exit = backend.Worker?.ExitCode,
@@ -402,6 +419,10 @@ static class ApplicationBootstrap
                         capture.Summary is { Disposed: true, Closed: true, Busy: false, Timeouts: 0 } &&
                         capture.Summary.Started == capture.Summary.Completed,
                         "actual backend/process/readers/owner and session leases joined empty");
+                    check(backend!.ZoneHosts.All(z=>z.IsStopped && !z.IsStarted && z.Owner.Summary is {Births:0,Live:0,Pending:0,Closed:true} &&
+                        z.CaptureSchedule.Summary is {Disposed:true,Closed:true,Busy:false,Timeouts:0} &&
+                        z.CaptureSchedule.Summary.Started==z.CaptureSchedule.Summary.Completed),
+                        "all selected zones join exact owner/capture teardown before shared registry and hooks detach");
                     check(mainWorld is { IsDisposed: true, MutationGate: not null } && worlds!.GetWorlds().Length == 0 &&
                         !game!.IsStarted && !stream!.IsStarted, "original WorldManager.Stop disposed/index-cleared Main0 after listeners stopped");
                     check(ReferenceEquals(WorldIntegration.TryHandleGoZoneNpcCorpse, beforeCorpse) &&
@@ -1305,6 +1326,107 @@ static class ApplicationBootstrap
     // Source geometry witness for the same existing application Scene. It only
     // provisions the canonical Character before Save/Load/entry; gameplay and
     // movement remain the original production owner/World/Game operations.
+    static object ValidateHostPlanControls(Action<bool,string> check)
+    {
+        var original=File.ReadAllBytes("/out/application-inputs/runtime.json");
+        var path=Path.Combine(Path.GetTempPath(),"zonego-host-plan-controls.json");
+        var config=new GoZoneBackendHostConfig{Enabled=true,WorkerExecutable="/zoneworker",
+            WorkerSha256=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes("/zoneworker"))).ToLowerInvariant(),RuntimeConfigPath=path};
+        IReadOnlyList<GoZoneBackendHostPlan> Read(JsonNode root){var bytes=System.Text.Encoding.UTF8.GetBytes(root.ToJsonString());File.WriteAllBytes(path,bytes);
+            config.RuntimeConfigSha256=Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();return config.ReadPlans();}
+        var node=JsonNode.Parse(original)!;var plans=Read(node);
+        check(plans.Count==node["zones"]!.AsArray().Count,"all explicit owner plans validate before any shared resource is created");
+        var controls=new List<string>();
+        if(plans.Count==2)
+        {
+            foreach(var name in new[]{"duplicate_scope","wrong_runtime","empty_spawns","too_many_owners"})
+            {
+                var bad=JsonNode.Parse(original)!;var zones=bad["zones"]!.AsArray();
+                if(name=="duplicate_scope"){zones[1]!["owner_zone_id"]=plans[0].Key.OwnerZoneId;zones[1]!["spatial_zone_id"]=plans[0].Mapping.SpatialZoneId;}
+                if(name=="wrong_runtime")zones[1]!["runtime_world_id"]=7;
+                if(name=="empty_spawns")zones[1]!["expected_npc_spawns"]=new JsonArray();
+                if(name=="too_many_owners")while(zones.Count<33)zones.Add(zones[0]!.DeepClone());
+                var rejected=false;try{Read(bad);}catch(InvalidOperationException){rejected=true;}
+                check(rejected,"invalid second/aggregate plan rejected before any process, registry or hook");controls.Add(name);
+            }
+        }
+        File.Delete(path);
+        return new {passed=true,valid_owner_count=plans.Count,rejected=controls.ToArray(),no_runtime_resources_created=true};
+    }
+
+    static async Task<Dictionary<string,object?>> RunTwoZoneCharactersAsync(string output, Server game, GoZoneBackendHost root,
+        WorldInstance world, GoZoneBackendHostBirth firstBirth, HostedWorkerView view, CanonicalCharacterSession.Cohort first,
+        CancellationToken ct, Action<bool,string> check)
+    {
+        using var stop=CancellationTokenSource.CreateLinkedTokenSource(ct);var token=stop.Token;
+        using var setup=JsonDocument.Parse(File.ReadAllBytes("/guard-second-zone.json"));var data=setup.RootElement;
+        check(data.GetProperty("zone_key").GetUInt32()==142 && data.GetProperty("World").GetUInt32()==0 && root.ZoneHosts.Count==2,
+            "composition selects exactly original Main0 spatial179/142");
+        var other=root.ForZone(142);
+        check(ReferenceEquals(root.ForZone(179),root) && !ReferenceEquals(other,root) &&
+            ReferenceEquals(other.Worker,root.Worker) && ReferenceEquals(other.Registry,root.Registry) && ReferenceEquals(other.Directory,root.Directory) &&
+            !ReferenceEquals(other.Owner,root.Owner) && other.Owner.Ticket.ActorAssignment.Endpoint.ZoneId==142 &&
+            root.Owner.Ticket.ActorAssignment.Endpoint.ZoneId==179,
+            "two distinct exact owners share one productive worker/registry/directory");
+        var secondBirth=await other.RequestInitialNpcAsync(0,token).ConfigureAwait(false);
+        check(secondBirth.Life!=firstBirth.Life && secondBirth.ObjId!=firstBirth.ObjId,
+            "zone-local slot0 publishes separate canonical NPC lives");
+        var entered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var damage=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var eofDone=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var goal=data.GetProperty("Player");
+        var second=new CanonicalCharacterSession.Cohort(0,0,0x7f000003,"Probezoned",new Vector2(goal[0].GetSingle(),goal[1].GetSingle()),
+            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes("/guard-second-zone.json"))).ToLowerInvariant(),"",false,
+            (_,_)=>Task.CompletedTask,()=>Task.CompletedTask,()=>Task.CompletedTask,1) {
+            EntryControl=async(player,life,eof)=> {
+                int hp=0;Vector3 npcPose=default;
+                WorldMutationGate.Run(world,()=> {
+                    check(other.Owner.TryGetNpc(secondBirth.ObjId,out var npc,out var current) && current==secondBirth.Life &&
+                        !root.Owner.TryGetNpc(secondBirth.ObjId,out _,out _) && !other.Owner.TryGetNpc(firstBirth.ObjId,out _,out _) &&
+                        ReferenceEquals(npc.ParentWorld,world) && player.Transform.ZoneId==142 && life.Assignment==secondBirth.Life.Assignment,
+                        "same World actors retain separate zone authority and exact current assignments");
+                    hp=player.Hp;npcPose=npc.Transform.World.Position;
+                });
+                entered.TrySetResult();
+                await damage.Task.WaitAsync(token).ConfigureAwait(false);
+                WorldMutationGate.Run(world,()=> {
+                    check(root.Registry.PlayerSessionCount==2 && player.Hp==hp && hp>0 &&
+                        other.Owner.TryGetNpc(secondBirth.ObjId,out var npc,out var current) && current==secondBirth.Life &&
+                        npc.Transform.World.Position==npcPose && npc.CurrentTarget==null && npc.AggroTable.IsEmpty &&
+                        root.Owner.TryGetNpc(firstBirth.ObjId,out _,out var firstLife) && firstLife==firstBirth.Life,
+                        "179 World attack leaves142 Player HP/NPC pose and authority intact while both sessions coexist");
+                });
+                var events=view.Events.Where(e=>e.TryGetProperty("owner_zone_id",out var z)&&z.GetUInt32()==142).ToArray();
+                var h4=events.Where(e=>e.TryGetProperty("actor",out var a)&&a.TryGetProperty("HasObservation",out var h)&&h.GetBoolean()).ToArray();
+                check(h4.Length>=10 && !events.Any(e=>e.TryGetProperty("scene",out _)||e.TryGetProperty("action_ack",out _)),
+                    "142 has advancing original World observations with Scene explicitly absent pending static physics admission");
+                await eof().ConfigureAwait(false);
+                check(root.Registry.PlayerSessionCount==1 && !root.Worker.HasExited && root.Owner.Summary.Live==1 && other.Owner.Summary.Live==1,
+                    "142 canonical EOF releases only its Player while179 NPC/Player remain live");
+                return new Dictionary<string,object?>{["passed"]=true,["real_EOF_joined"]=true,["World_H4_observations"]=h4.Length,
+                    ["Player_HP_unchanged_through_other_zone_attack"]=true,["secondary_Scene_enabled"]=false,
+                    ["secondary_AI_or_collision_clearance_accepted"]=false,["NPC_life"]=secondBirth,["Player_life"]=life};
+            }};
+        Task<Dictionary<string,object?>>? secondary=null;
+        try {
+            secondary=RunSecond();
+            async Task<Dictionary<string,object?>> RunSecond(){try{return await CanonicalCharacterSession.RunAsync(Path.Combine(output,"zone142"),game,other,world,secondBirth,
+                token,check,view,"/guard-route.json",second).ConfigureAwait(false);}finally{eofDone.TrySetResult();}}
+            await entered.Task.WaitAsync(token).ConfigureAwait(false);
+            first=first with {EntryOrder=1,BeforeEOF=async()=>{damage.TrySetResult();await eofDone.Task.WaitAsync(token).ConfigureAwait(false);}};
+            var primary=await CanonicalCharacterSession.RunAsync(output,game,root,world,firstBirth,token,check,view,"/guard-route.json",first).ConfigureAwait(false);
+            var secondResult=await secondary.ConfigureAwait(false);
+            check(primary["passed"] is true && secondResult["passed"] is true,"both original canonical zone sessions and SQL/EOF complete");
+            primary["secondary_zone_character"]=secondResult;
+            primary["two_zone_composition"]=new {passed=true,same_Main0=true,same_worker=true,root.Worker.ProcessId,owner_count=2,
+                keys=root.ZoneHosts.Select(z=>z.Plan.Key).ToArray(),independent_EOF=true,
+                primary_original137_chase_World_damage_return=true,secondary_Scene_enabled=false,
+                two_zone_AI_physics_or_functional_RAM_equivalence=false};
+            return primary;
+        }
+        catch {stop.Cancel();if(secondary!=null){try{await secondary.ConfigureAwait(false);}catch{}}throw;}
+    }
+
     // Same original application and controller. The first canonical Character
     // is unreachable through the ORIGINAL directed mesh. Observe only; neither
     // actor pose/HP nor Game relationships are assigned by this control.

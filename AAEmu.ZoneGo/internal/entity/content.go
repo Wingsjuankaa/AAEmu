@@ -3,6 +3,7 @@ package entity
 import (
 	"fmt"
 	"sort"
+	"sync"
 
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/catalog"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
@@ -13,6 +14,8 @@ type memberRef struct{ spawner, row uint32 }
 // Content holds a single shared catalog and an eight-byte-per-member lookup,
 // without copying every NPC/spawner into a second object model.
 type Content struct {
+	motionMu                sync.Mutex
+	motionCatalogs          map[NavigationAsset]*MotionModels // Preflight-only shared immutable sources, not actor state.
 	catalog                 *catalog.Catalog
 	npcs, spawners, members *catalog.Table
 	index                   []memberRef

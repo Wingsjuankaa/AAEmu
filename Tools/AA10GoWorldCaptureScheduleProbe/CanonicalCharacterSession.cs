@@ -262,8 +262,8 @@ static class CanonicalCharacterSession
                 var x = cohort?.Goal.X ?? (skillFamilies ? acquisition.Home.X + 14f : view == null ? acquisition.Home.X + 64f : 15723.26171875f);
                 var y = cohort?.Goal.Y ?? (skillFamilies || view == null ? acquisition.Home.Y : 15086.3916015625f);
                 var z = world.Template.GetHeight(x, y);
-                check(float.IsFinite(z) && z != 0 && WorldManager.Instance.GetZoneId(world.Template, x, y) == 179,
-                    "canonical seed uses finite original World height and actual zone179 at the declared test offset");
+                check(float.IsFinite(z) && z != 0 && WorldManager.Instance.GetZoneId(world.Template, x, y) == backend.Plan.Mapping.SpatialZoneId,
+                    "canonical seed uses finite original World height and actual selected spatial zone at the declared test offset");
                 var squared = Vector3.DistanceSquared(acquisition.Home, new(x, y, z));
                 if (view == null)
                     check(squared > MathF.Max(acquisition.Base * acquisition.Base, acquisition.Effective * acquisition.Effective),
@@ -271,7 +271,7 @@ static class CanonicalCharacterSession
                 else if (!skillFamilies)
                     check(squared <= MathF.Min(acquisition.Base * acquisition.Base, acquisition.Effective * acquisition.Effective),
                         "canonical combat seed uses the admitted Goal inside the actual original NPC acquisition ranges");
-                seed.Transform.ApplyWorldSpawnPosition(new WorldSpawnPosition { WorldId = 0, ZoneId = 179, X = x, Y = y, Z = z, Yaw = 0 });
+                seed.Transform.ApplyWorldSpawnPosition(new WorldSpawnPosition { WorldId = 0, ZoneId = backend.Plan.Mapping.SpatialZoneId, X = x, Y = y, Z = z, Yaw = 0 });
                 facts[view == null ? "seed_precombat" : "seed_for_canonical_combat"] = new { x, y, z, race = (byte)race, distance_squared = squared,
                     acquisition.Base, acquisition.Effective, acquisition.Raw, acquisition.Source,
                     position_changed_only_before_original_Save_and_LoadAccount = true, no_post_Load_pose_correction = true,
@@ -292,7 +292,7 @@ static class CanonicalCharacterSession
             await Packet(SCOffsets.SCUnitStatePacket, spawn).ConfigureAwait(false);
             await Wait(() => ReferenceEquals(actualConnection.ActiveChar, selected) && actualConnection.State == GameState.World).ConfigureAwait(false);
             WorldMutationGate.Run(world, () => {
-                check(selected!.ObjId != 0 && selected.Transform.InstanceId == 0 && selected.Transform.ZoneId == 179 && ReferenceEquals(selected.ParentWorld, world) &&
+                check(selected!.ObjId != 0 && selected.Transform.InstanceId == 0 && selected.Transform.ZoneId == backend.Plan.Mapping.SpatialZoneId && ReferenceEquals(selected.ParentWorld, world) &&
                     selected.Level == requestedLevel && selected.AccessLevel == expectedAccess && selected.Slots.Length == Character.MaxActionSlots && ReferenceEquals(WorldManager.Instance.GetCharacterByObjId(selected.ObjId), selected),
                     "original 4C assigns and globally indexes the exact full-loaded Main0 Character");
                 check(actualConnection.BackendSession == null && backend.Registry.PlayerSessionCount == (cohort?.EntryOrder ?? 0) && !backend.Directory.TryGetLive(backend.Owner.Ticket.ActorAssignment.Endpoint, selected.ObjId, out _),

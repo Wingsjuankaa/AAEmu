@@ -171,3 +171,31 @@ func (m *MotionModels) Ground(template uint32, scale float32, wireStance byte) (
 	// min(walk,max), without scaling or claiming native animation/velocity parity.
 	return GroundAgent{modelID, actorID, stanceID, radius, height, min(walk, maxSpeed), wireStance}, nil
 }
+
+// A worker's shared Content owns each exact motion source once, even when
+// different zone scenes use different terrain/navigation. Publication follows
+// hash/schema validation; a failed source never enters the cache. Runtime
+// queries read immutable models and never take this preparation-only mutex.
+func (c *Content) loadMotionModels(asset NavigationAsset) (*MotionModels, error) {
+	if c == nil {
+		return nil, fmt.Errorf("missing shared content")
+	}
+	c.motionMu.Lock()
+	defer c.motionMu.Unlock()
+	if m := c.motionCatalogs[asset]; m != nil {
+		return m, nil
+	}
+	source, err := catalog.Load(asset.Path, asset.SHA256)
+	if err != nil {
+		return nil, err
+	}
+	m, err := NewMotionModels(c, source)
+	if err != nil {
+		return nil, err
+	}
+	if c.motionCatalogs == nil {
+		c.motionCatalogs = make(map[NavigationAsset]*MotionModels)
+	}
+	c.motionCatalogs[asset] = m
+	return m, nil
+}

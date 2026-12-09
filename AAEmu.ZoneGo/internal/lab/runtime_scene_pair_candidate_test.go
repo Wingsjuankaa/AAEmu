@@ -261,7 +261,7 @@ func TestRuntimeSceneOriginal137CorridorLab(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer lease.Close()
-	testOriginalSceneRouteFailureRecovery(t, root, scene, terrain)
+	testOriginalSceneRouteFailureRecovery(t, root, scene, terrain, staticConfig)
 	origin := geometry.Vec2{X: 15360, Y: 14848}
 	q := mesh.NewQuery()
 	foundRoute := false
@@ -359,7 +359,7 @@ func TestRuntimeSceneOriginal137CorridorLab(t *testing.T) {
 
 // Actual original catalogs/mesh/terrain and the same Scene planning path.
 // The controlled observations below are not a live World encounter claim.
-func testOriginalSceneRouteFailureRecovery(t *testing.T, root string, scene *geometry.CompiledStaticSceneLab, terrain *geometry.TerrainSurface) {
+func testOriginalSceneRouteFailureRecovery(t *testing.T, root string, scene *geometry.CompiledStaticSceneLab, terrain *geometry.TerrainSurface, staticConfig *RuntimeSceneConfig) {
 	c, err := catalog.Load(os.Getenv("ZONEGO_GUARD_CATALOG"), "3eec314ea7ada8265fc44b37a0c2d7e662b7ff28cd8857195174305bb00147b7")
 	if err != nil {
 		t.Fatal(err)
@@ -377,6 +377,56 @@ func testOriginalSceneRouteFailureRecovery(t *testing.T, root string, scene *geo
 	motion := entity.LabMotion{Navigation: n}
 	if err := motion.PrepareNavigation(content); err != nil {
 		t.Fatal(err)
+	}
+	// Preparation-only two assignments over the same real source; this is not
+	// proof of two distinct live spatial zones. Different scene scopes must not
+	// overwrite one another, while the motion source remains shared in Content.
+	firstConfig := *staticConfig
+	firstConfig.Navigation = n
+	firstConfig.Policy = "world-basic2-front-guard8172-lab-v1"
+	firstConfig.BasicSkillID = 2
+	firstConfig.BasicMaxRange = 4
+	firstConfig.MaxRouteDistance = 100
+	secondNav := *n
+	secondNav.Goals = []entity.NavigationGoal{{SpawnerID: 100200, X: 15572, Y: 14918}}
+	secondConfig := firstConfig
+	secondConfig.Navigation = &secondNav
+	spawn := entity.Spawn{SpawnerID: 100200, SpawnerType: 9075, TemplateID: 8172, Scale: 1.05}
+	config := RuntimeConfig{Profile: ZoneSceneProfile, Scene: &firstConfig, Zones: []RuntimeAssignment{
+		{RuntimeMapping: RuntimeMapping{ZoneID: 179, SpatialZoneID: 179, ActorInstanceID: 7, RuntimeWorldID: 7, TransformInstanceID: 7, WorldSpawnRouteInstanceID: 7}, Capacity: 2, Spawns: []entity.Spawn{spawn}},
+		{RuntimeMapping: RuntimeMapping{ZoneID: 179, SpatialZoneID: 179, ActorInstanceID: 8, RuntimeWorldID: 8, TransformInstanceID: 8, WorldSpawnRouteInstanceID: 8}, Capacity: 2, Spawns: []entity.Spawn{spawn}, Scene: &secondConfig}}}
+	if err := prepareRuntimeScene(&config, content); err != nil {
+		t.Fatal(err)
+	}
+	env0, env1 := config.Zones[0].sceneEnvironment, config.Zones[1].sceneEnvironment
+	if env0 == nil || env1 == nil || env0 == env1 || env0 != config.sceneEnvironment || env0.config != &firstConfig || env1.config != &secondConfig {
+		t.Fatal("per-assignment scene scope overwritten or omitted")
+	}
+	owner0, e := newRuntimeSceneOwner(env0, config.Zones[0])
+	if e != nil {
+		t.Fatal(e)
+	}
+	owner1, e := newRuntimeSceneOwner(env1, config.Zones[1])
+	if e != nil {
+		t.Fatal(e)
+	}
+	if owner0.planner == owner1.planner || owner0.environment == owner1.environment {
+		t.Fatal("per-owner workspace mixed")
+	}
+	owner0.close()
+	if owner1.environment == nil {
+		t.Fatal("closing one owner discarded the other environment")
+	}
+	owner1.close()
+	badSecond := secondConfig
+	badSecond.StaticSpec.SHA256 = "bad"
+	invalid := RuntimeConfig{Profile: ZoneSceneProfile, Scene: &firstConfig, Zones: append([]RuntimeAssignment(nil), config.Zones...)}
+	for i := range invalid.Zones {
+		invalid.Zones[i].sceneEnvironment = nil
+	}
+	invalid.Zones[1].Scene = &badSecond
+	if err := prepareRuntimeScene(&invalid, content); err == nil || invalid.sceneEnvironment != nil || invalid.Zones[0].sceneEnvironment != nil || invalid.Zones[1].sceneEnvironment != nil {
+		t.Fatal("invalid second source published a partial scene")
 	}
 	planner, err := n.NewGroundRoutePlannerLab()
 	if err != nil {

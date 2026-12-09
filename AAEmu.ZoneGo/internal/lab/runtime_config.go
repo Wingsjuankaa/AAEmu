@@ -34,8 +34,10 @@ type RuntimeMapping struct {
 
 type RuntimeAssignment struct {
 	RuntimeMapping
-	Capacity int            `json:"capacity"`
-	Spawns   []entity.Spawn `json:"expected_npc_spawns"`
+	Capacity         int                 `json:"capacity"`
+	Spawns           []entity.Spawn      `json:"expected_npc_spawns"`
+	Scene            *RuntimeSceneConfig `json:"scene,omitempty"`
+	sceneEnvironment *runtimeSceneEnvironment
 }
 
 type RuntimeConfig struct {
@@ -181,6 +183,9 @@ func decodeRuntimeConfig(data []byte) (c RuntimeConfig, err error) {
 	}
 	normalKeys, actorKeys := map[[2]uint32]bool{}, map[[2]uint32]bool{}
 	for _, z := range c.Zones {
+		if z.Scene != nil && c.Profile != ZoneSceneProfile {
+			return bad()
+		}
 		nk, ak := [2]uint32{uint32(z.ZoneID), z.NormalInstanceID}, [2]uint32{uint32(z.ZoneID), z.ActorInstanceID}
 		if runtimeActionProfile(c.Profile) && (z.TransformInstanceID != z.RuntimeWorldID || z.WorldSpawnRouteInstanceID != z.RuntimeWorldID ||
 			(z.NormalInstanceID != 0 && z.NormalInstanceID != z.RuntimeWorldID)) {

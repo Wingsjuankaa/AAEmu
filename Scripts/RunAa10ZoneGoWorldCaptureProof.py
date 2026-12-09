@@ -335,7 +335,7 @@ class OwnedRuntimeMetrics:
         return summary
 
 
-def summarize_runtime_metrics(run, rows, summary, app):
+def summarize_runtime_metrics(run, rows, summary, app, artifact_prefix="runtime-metrics"):
     """Absolute measured costs only. A functional Native baseline is absent."""
     def stamp(value):
         return dt.datetime.fromisoformat(value.replace('Z', '+00:00')).timestamp()
@@ -343,6 +343,11 @@ def summarize_runtime_metrics(run, rows, summary, app):
     timeline = sorted(app.get('timeline', []), key=lambda item: stamp(item['utc']))
     journey = app.get('canonical_character', {}).get('combat_journey', {})
     world = sorted(journey.get('World_samples', []), key=lambda item: stamp(item['utc']))
+    expected_pids = {item['process_id'] for item in timeline}
+    terminal = bool(timeline) and timeline[-1]['phase'] in ('completed', 'failed')
+    first_utc = stamp(timeline[0]['utc']) if timeline else float('inf')
+    final_utc = stamp(timeline[-1]['utc']) if terminal else float('inf')
+    identity_mismatches = []
     groups = {}
     cgroup_groups = {}
     prior_cgroup = {}
@@ -355,7 +360,11 @@ def summarize_runtime_metrics(run, rows, summary, app):
         # Portable BusyBox/GNU UTC uses seconds. Classify the WHOLE uncertainty
         # window conservatively; never pretend printed zero fractions are ns.
         end = stamp(snapshot['clock_end']['utc']) + snapshot['clock_end']['UTC_resolution_seconds']
+        within_application = bool(timeline) and now >= first_utc and end <= final_utc
+        outside_application = end < first_utc or now >= final_utc
         def phase_at(instant):
+            if terminal and instant >= final_utc:
+                return 'after-original-application'
             phases = [item for item in timeline if stamp(item['utc']) <= instant]
             return phases[-1]['phase'] if phases else 'SDK-build-before-application'
         begin_phase, end_phase = phase_at(now), phase_at(end)
@@ -390,15 +399,31 @@ def summarize_runtime_metrics(run, rows, summary, app):
             if single_phase and previous and previous[2] == phase and current[0] > previous[0] and current[1] >= previous[1]:
                 cg_group['CPU_percent_one_core'].append(100 * (current[1] - previous[1]) / 1_000_000 / (current[0] - previous[0]))
             prior_cgroup[row['container_id']] = (*current, phase if single_phase else None)
+        # The SDK can run the controlled Scene Tool after the real Program has
+        # exited. Keep those costs, but never attribute its distinct process to
+        # the completed application merely because the DLL name is identical.
+        def measured_role(process):
+            role = process['role']
+            if role not in ('application', 'go_worker'):
+                return role
+            if not within_application:
+                return role + ('_outside_application_timeline' if outside_application else '_timeline_boundary')
+            expected = expected_pids if role == 'application' else {app.get('worker_pid')}
+            if process['pid'] not in expected:
+                mismatch = dict(role=role, pid=process['pid'], container_id=row['container_id'],
+                    starttime_ticks=process['stat_after']['starttime_ticks'], command_SHA256=process['cmd_sha_after'])
+                if mismatch not in identity_mismatches:
+                    identity_mismatches.append(mismatch)
+            return role
         pair = [process for process in snapshot['processes'] if process['identity_valid'] and
-                process['role'] in ('application', 'go_worker') and process.get('PSS_bytes') is not None]
+                measured_role(process) in ('application', 'go_worker') and process.get('PSS_bytes') is not None]
         if row['scope'] == 'sdk' and sorted(process['role'] for process in pair) == ['application', 'go_worker']:
             row['SDK_application_and_worker_PSS_sum_bytes'] = sum(process['PSS_bytes'] for process in pair)
             cg_group['SDK_application_and_worker_PSS_sum_bytes'].append(row['SDK_application_and_worker_PSS_sum_bytes'])
         for process in snapshot['processes']:
             if not process['identity_valid']:
                 continue
-            key = (row['scope'], process['role'], phase)
+            key = (row['scope'], measured_role(process), phase)
             group = groups.setdefault(key, dict(scope=key[0], role=key[1], phase=key[2], samples=0,
                 RSS_bytes=[], PSS_bytes=[], private_resident_base_bytes=[], private_hugetlb_bytes=[],
                 swap_bytes=[], swap_PSS_bytes=[],
@@ -466,16 +491,18 @@ def summarize_runtime_metrics(run, rows, summary, app):
     application_pid_agrees = bool(timeline) and {item['process_id'] for item in timeline} == valid_main_pids
     summary.update(groups=result_groups, cgroup_groups=list(cgroup_groups.values()), missing_required_coverage=missing,
         application_PID_agrees_with_original_timeline=application_pid_agrees,
+        application_timeline_terminal=terminal, application_identity_mismatches=identity_mismatches,
+        classification_source_SHA256=H(Path(__file__).read_bytes()),
         timeline_dropped=app.get('timeline_dropped'),
         max_observer_roundtrip_seconds=max((row.get('observer_roundtrip_seconds', 0) for row in rows), default=None),
         sample_count=len(rows),
         measurement_accepted=bool(summary.get('collector_joined') and not summary.get('errors') and
-            not missing and application_pid_agrees and app.get('timeline_dropped') == 0))
+            not missing and application_pid_agrees and terminal and not identity_mismatches and app.get('timeline_dropped') == 0))
     # Annotated per-sample phase data remains separate from the compact summary.
-    with (run / 'runtime-metrics-phases.jsonl').open('w', encoding='utf-8', newline='\n') as output:
+    with (run / (artifact_prefix + '-phases.jsonl')).open('w', encoding='utf-8', newline='\n') as output:
         for row in rows:
             output.write(json.dumps(row, ensure_ascii=True) + '\n')
-    save(run / 'runtime-metrics-summary.json', summary)
+    save(run / (artifact_prefix + '-summary.json'), summary)
     return summary
 
 
@@ -513,6 +540,9 @@ def main():
     parser.add_argument('--movement-catalog', type=Path)
     parser.add_argument('--route-witness', type=Path)
     parser.add_argument('--multi-guard', action='store_true')
+    parser.add_argument('--two-zones', action='store_true')
+    parser.add_argument('--second-zone-source', type=Path)
+    parser.add_argument('--second-zone-sha256')
     parser.add_argument('--repeat-guard', action='store_true')
     parser.add_argument('--npc-death-respawn', action='store_true')
     parser.add_argument('--npc-corpse-stop', action='store_true')
@@ -547,6 +577,8 @@ def main():
     assert args.multi_guard or not (args.second_route_witness or args.second_route_sha256 or args.second_nav_root)
     assert not args.reuse_application_bootstrap_proof or args.application_bootstrap
     assert not args.application_bootstrap_only or (args.application_bootstrap and not args.reuse_application_bootstrap_proof)
+    assert not args.two_zones or (args.application_bootstrap_only and args.application_bootstrap and args.mode=='guard-main-world' and not any((args.multi_guard,args.repeat_guard,args.continuous_combat,args.skill_families)))
+    assert args.two_zones == bool(args.second_zone_source) == bool(args.second_zone_sha256)
     BASE = args.base_commit
     assert len(BASE) == 40 and all(c in '0123456789abcdef' for c in BASE)
     assert subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO).decode().strip() == BASE
@@ -611,6 +643,17 @@ def main():
             '--mount', f'type=bind,source={args.route_witness.resolve()},target=/guard-route.json,readonly',
             '--mount', f'type=bind,source={args.movement_catalog.resolve()},target=/movement.zgpack,readonly',
         ]
+    if args.two_zones:
+        second_zone_path=args.second_zone_source.resolve()
+        assert second_zone_path.is_relative_to(ROOT/'artifacts/zonego') and second_zone_path.is_file() and second_zone_path.stat().st_size<=128*1024
+        assert len(args.second_zone_sha256)==64 and H(second_zone_path.read_bytes())==args.second_zone_sha256
+        second_zone=read(second_zone_path)
+        assert second_zone['schema']=='second-original-zone-source-candidate-v1' and second_zone['zone_key']==142 and second_zone['World']==0
+        assert second_zone['world_XML_SHA256']=='83b94752055ff1750a3af8cb49fd5c57a5ac0afca8a82c419655904e6665005b'
+        assert second_zone['zone_origin']==[12288,13312,0] and second_zone['template']==8172 and second_zone['scale']==1.05
+        assert second_zone['full_cell_reference_decoder']['physical_enclosures_or_clearance_accepted'] is False
+        private_inputs[str(second_zone_path)]=args.second_zone_sha256
+        guard_mounts+=['--mount',f'type=bind,source={second_zone_path},target=/guard-second-zone.json,readonly']
     if args.multi_guard:
         second_root = (args.second_nav_root or ROOT / 'artifacts/zonego/npc-minimal-integrated-scene/second-guard-100203-geometry').resolve()
         assert second_root.is_relative_to(ROOT / 'artifacts/zonego') and second_root.is_dir()
@@ -919,6 +962,20 @@ def main():
                     FrameSourceSHA256=second_frame_sha, Binding=[197, 33, 35, 34, 0], Vertices=967, Triangles=1724))]
         if args.npc_death_respawn:
             runtime['scene']['death_respawn'] = True
+        if args.two_zones:
+            assert source137_setup is not None and len(runtime['zones'])==1
+            # Composition/authority prerequisite only:142 has real original
+            # World poses/H4 but NO Scene until its static source is qualified.
+            # Its missing physics cannot become implicit collision clearance.
+            runtime['zones'][0]['scene']=runtime.pop('scene')
+            second_assignment=dict(runtime['zones'][0])
+            second_assignment.pop('scene')
+            second_assignment.update(owner_zone_id=142,spatial_zone_id=142)
+            second_descriptor=dict(desc)
+            pos=second_zone['NPC_local_descriptor']
+            second_descriptor.update(spawner_id=100203,x=pos[0],y=pos[1],z=pos[2])
+            second_assignment['expected_npc_spawns']=[second_descriptor]
+            runtime['zones'].append(second_assignment)
         boot_inputs = run / 'application-inputs'
         boot_inputs.mkdir()
         save(boot_inputs / 'runtime.json', runtime)
@@ -1116,7 +1173,7 @@ def main():
         manifest['World_mutation_exclusion'] = 'Actual cold factory MainWorld0 shared by CS Decode, original region tick and Go dispatch; one real World/owner, no new crossWorld claim.'
         manifest['actual_factory_Main0_scene'] = True
         manifest['planned_World_count'] = 1
-        manifest['planned_owner_count'] = 1
+        manifest['planned_owner_count'] = 2 if args.two_zones else 1
         manifest['planned_backend_composition'] = 'GoZoneBackendHost owns process, private listeners, registry, player factory and periodic capture; Program/GameService compile only'
     manifest['selected_mode'] = args.mode
     manifest['application_bootstrap'] = application
@@ -1197,6 +1254,9 @@ cat /out/application-bootstrap/run.log
         if args.npc_corpse_stop:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_NPC_DEATH_RESPAWN=1 dotnet',
                 'AAEMU_ZONEGO_NPC_DEATH_RESPAWN=1 AAEMU_ZONEGO_NPC_CORPSE_STOP=1 dotnet')
+        if args.two_zones:
+            bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 dotnet',
+                'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_TWO_ZONES=1 dotnet')
         if args.multi_guard:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 dotnet',
                 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_MULTI_GUARD=1 '
@@ -1445,7 +1505,7 @@ cat /out/application-bootstrap/run.log
                 proof['Go_executed_in_application'] = bool(app and app.get('H4_observation_event'))
                 proof['Go_executed'] = proof['Go_executed_in_application']
                 proof['actual_World_count'] = len(app['World_live']['actual_world_ids']) if app and app.get('World_live') else None
-                proof['actual_owner_count'] = 1 if app and app.get('owner_before_stop') else None
+                proof['actual_owner_count'] = len(app.get('zone_owners_before_stop') or []) if args.two_zones and app else 1 if app and app.get('owner_before_stop') else None
                 proof['application_bootstrap_only'] = True
                 proof['Scene_journey_reexecuted'] = False
                 proof['frontend_regression_reexecuted'] = False
@@ -1505,16 +1565,22 @@ cat /out/application-bootstrap/run.log
                         proof['scope'] = 'Actual application with explicit GM50 fixture and original GameTCP054/098 kill command/ReduceCurrentHp/DoDie; native-qualified Go death+10s automatic population, separate original World corpse/loot deadline, same canonical Player and B combat/EOF/return, then natural corpse expiry. Not ordinary learned-player skill, native corpse AI or memory acceptance.'
                         proof['npc_death_respawn_accepted'] = bool(canonical.get('npc_death_respawn') is True and active_retirement.get('passed') and active_retirement.get('GM_Game_TCP_stimulus') and active_retirement.get('corpse_A_and_live_B_coexistence', {}).get('passed') and active_retirement.get('natural_corpse_expiry', {}).get('passed'))
                         proof['passed'] = proof['passed'] and proof['npc_death_respawn_accepted']
+                if args.two_zones:
+                    composition=(app or {}).get('two_zone_composition') or {}
+                    proof['two_zone_composition']=composition
+                    proof['two_zone_composition_accepted']=bool(composition.get('passed') and composition.get('same_Main0') and composition.get('same_worker') and composition.get('independent_EOF'))
+                    proof['passed']=proof['passed'] and proof['two_zone_composition_accepted']
+                    proof['scope']='Actual single Program/GameService/Main0 and ONE Go worker, owners179/142, original canonical Players and independent EOF/SQL/capture/cleanup.179 retains original137 movement/World damage;142 is birth/H4/Player authority ONLY with Scene absent pending original static geometry admission. No two-zone AI/physics equivalence, RAM saving, Login or scale acceptance.'
                 proof['canonical_combat_journey'] = canonical.get('combat_journey')
                 proof['canonical_combat_journey_executed'] = bool(canonical.get('combat_journey'))
                 proof['canonical_CharacterSelect_leave80_reexecuted'] = False
                 log_path = run / 'application-bootstrap/run.log'
                 log = log_path.read_text(encoding='utf-8', errors='replace') if log_path.is_file() else ''
-                canonical_sessions = canonical.get('character_sessions', []) if args.multi_guard or args.repeat_guard or args.skill_families else ([app.get('route_unavailable_character') or {}, canonical] if source137_setup is not None else [canonical])
+                canonical_sessions = canonical.get('character_sessions', []) if args.multi_guard or args.repeat_guard or args.skill_families else ([app.get('route_unavailable_character') or {}, canonical]+([app.get('secondary_zone_character') or {}] if args.two_zones else []) if source137_setup is not None else [canonical])
                 # A failed application can stop before publishing the aggregate.
                 # Preserve that terminal/primary and missing evidence in proof,
                 # rather than raising an unrelated post-run count assertion.
-                canonical_session_count_valid = len(canonical_sessions) == (7 if args.skill_families else 2 if args.multi_guard or args.repeat_guard or source137_setup is not None else 1)
+                canonical_session_count_valid = len(canonical_sessions) == (7 if args.skill_families else 3 if args.two_zones else 2 if args.multi_guard or args.repeat_guard or source137_setup is not None else 1)
                 proof['canonical_session_count_valid'] = canonical_session_count_valid
                 proof['canonical_application_primary_error'] = app.get('primary_error') if app else None
                 tail_logs = []

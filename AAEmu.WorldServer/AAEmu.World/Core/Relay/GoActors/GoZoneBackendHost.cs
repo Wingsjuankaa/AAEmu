@@ -15,7 +15,7 @@ namespace AAEmu.World.Core.Relay.GoActors;
 
 public readonly record struct GoZoneBackendHostBirth(uint ObjId, GoWorldDirectLifeHandle Life, JsonElement ActorRef);
 
-// One explicitly selected cold Main0 backend. This host owns transport/process
+// Explicit cold Main0 owners share one process, registry and transport pair. This host owns transport/process
 // resources, never the World, its durable Characters or a second actor store.
 public sealed partial class GoZoneBackendHost : IAsyncDisposable
 {
@@ -29,6 +29,10 @@ public sealed partial class GoZoneBackendHost : IAsyncDisposable
         internal TaskCompletionSource<JsonElement>? ObservedReceipt;
         internal Task? ForcedWorldRetirement;
     }
+    private readonly GoZoneBackendHost _resourceRoot;
+    private IReadOnlyList<GoZoneBackendHost> _zoneHosts;
+    private readonly Dictionary<GoZoneBackendKey, GoZoneBackendHost> _zonesByKey = [];
+    private readonly Dictionary<uint, GoZoneBackendHost> _zonesBySpatial = [];
     private readonly object _gate = new();
     private readonly GoZoneBackendHostConfig _config;
     private readonly Func<Action, Task>? _providedDispatcher;
@@ -52,11 +56,25 @@ public sealed partial class GoZoneBackendHost : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(config);
         _config = config; _providedDispatcher = dispatcher;
+        _resourceRoot = this; _zoneHosts = Array.AsReadOnly(new[] { this });
         _eventObserver = eventObserver; _controlObserver = controlObserver;
         _factory = PreparePlayer;
         _corpseHandler = HandleNpcCorpse;
         _fullRetirementObserver = HandleFullWorldRetirementReservation;
     }
+
+    // Per-zone controllers share these process resources. Only the root may
+    // Start/Stop/Dispose them. Each controller retains its own exact owner,
+    // birth operations and capture schedule; no mutable current-owner selector.
+    private GoZoneBackendHost(GoZoneBackendHost root, GoZoneBackendHostPlan plan) : this(root._config,
+        controlObserver: root._controlObserver)
+    {
+        _resourceRoot = root; Plan = plan; _world = root._world; _dispatch = root._dispatch;
+        Registry = root.Registry; Directory = root.Directory;
+    }
+    public IReadOnlyList<GoZoneBackendHost> ZoneHosts => _resourceRoot._zoneHosts;
+    public GoZoneBackendHost ForZone(uint spatialZoneId) => _resourceRoot._zonesBySpatial.TryGetValue(spatialZoneId, out var zone)
+        ? zone : throw new ArgumentOutOfRangeException(nameof(spatialZoneId));
 
     public GoZoneBackendRegistry Registry { get; private set; } = null!;
     public GoPrivateActorDirectory Directory { get; private set; } = null!;
@@ -71,6 +89,7 @@ public sealed partial class GoZoneBackendHost : IAsyncDisposable
     public Task StartAsync(WorldInstance exactMain0, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(exactMain0);
+        if (!ReferenceEquals(_resourceRoot, this)) throw new InvalidOperationException("Only the root owns shared backend startup");
         if (WorldMutationGate.IsAnyEnteredByCurrentThread) throw new InvalidOperationException("Backend startup must run outside World mutation gates");
         TaskCompletionSource completion;
         lock (_gate)
@@ -93,45 +112,59 @@ public sealed partial class GoZoneBackendHost : IAsyncDisposable
         try
         {
             // No listeners, registry, process or hooks before complete local validation.
-            Plan = _config.ReadPlan();
+            var plans = _config.ReadPlans();
+            Plan = plans[0];
             ct.ThrowIfCancellationRequested();
-            VerifyWorld(world);
+            foreach (var plan in plans) VerifyWorld(world, plan);
             _dispatch = _providedDispatcher ?? (action => WorldMutationGate.Dispatch(world, action));
             Registry = new(ZoneSession.Instance);
-            Reservation = Registry.Reserve(Plan.Key, world, Plan.Mapping, _dispatch,
-                new(Capacity: Plan.Capacity, MaxRows: 8, CorpseCapacity: Plan.CorpseCapacity));
-            var endpoint = new GoActorEndpoint(checked((int)Plan.Mapping.SpatialZoneId), Plan.Mapping.RuntimeWorldId);
-            Directory = new([endpoint], _config.ActorEpoch, GoActorProfile.SceneV6);
+            Directory = new(plans.Select(p => new GoActorEndpoint(checked((int)p.Mapping.SpatialZoneId), p.Mapping.RuntimeWorldId)),
+                _config.ActorEpoch, GoActorProfile.SceneV6);
+            var hosts = new List<GoZoneBackendHost>(plans.Count) { this };
+            hosts.AddRange(plans.Skip(1).Select(plan => new GoZoneBackendHost(this, plan)));
+            _zoneHosts = hosts.AsReadOnly();
+            foreach (var zone in _zoneHosts)
+            {
+                _zonesByKey.Add(zone.Plan.Key, zone); _zonesBySpatial.Add(zone.Plan.Mapping.SpatialZoneId, zone);
+                zone.Reservation = Registry.Reserve(zone.Plan.Key, world, zone.Plan.Mapping, _dispatch,
+                    new(Capacity: zone.Plan.Capacity, MaxRows: 8, CorpseCapacity: zone.Plan.CorpseCapacity));
+            }
             var normalHandler = new GoZoneBackendProtocolHandler(Registry, (_, key) =>
-                key == Plan.Key ? Reservation : throw new InvalidOperationException("Unprovisioned backend key"));
+                _zonesByKey.TryGetValue(key, out var zone) ? zone.Reservation : throw new InvalidOperationException("Unprovisioned backend key"));
             _normal = normalHandler.CreateServer(Plan.NormalDialEndpoint.Address, _config.NormalListenPort);
             _actor = new(Plan.ActorDialEndpoint.Address, _config.ActorListenPort, Directory, new() {
-                ActorCapacity = Plan.Capacity, PersistentSendQueue = true, HelloTimeout = TimeSpan.FromSeconds(5),
+                ActorCapacity = plans.Max(p => p.Capacity), PersistentSendQueue = true, HelloTimeout = TimeSpan.FromSeconds(5),
                 ReceiptTimeout = TimeSpan.FromSeconds(5), ActionTimeout = TimeSpan.FromSeconds(5) });
             if (!_normal.Start()) throw new IOException("Backend normal listener did not start");
             _actor.Start();
             Worker = new(_config.WorkerExecutable, _config.WorkerSha256, _config.RuntimeConfigPath, 0, ObserveWorkerEvent);
+            foreach (var zone in _zoneHosts) zone.Worker = Worker;
             Worker.Start();
             _workerMonitor = ObserveWorkerAsync();
             using var startup = CancellationTokenSource.CreateLinkedTokenSource(ct);
             startup.CancelAfter(_config.StartupTimeoutMilliseconds);
-            ZoneConnection? normal;
-            while ((normal = ZoneSession.Instance.GetJoinedByZoneInstance(Plan.Key.OwnerZoneId, Plan.Key.JoinInstanceId)) == null)
+            foreach (var zone in _zoneHosts)
             {
-                ThrowWorkerFailure();
-                await Task.Delay(5, startup.Token).ConfigureAwait(false);
+                ZoneConnection? normal;
+                while ((normal = ZoneSession.Instance.GetJoinedByZoneInstance(zone.Plan.Key.OwnerZoneId, zone.Plan.Key.JoinInstanceId)) == null)
+                {
+                    ThrowWorkerFailure();
+                    await Task.Delay(5, startup.Token).ConfigureAwait(false);
+                }
+                var endpoint = new GoActorEndpoint(checked((int)zone.Plan.Mapping.SpatialZoneId), zone.Plan.Mapping.RuntimeWorldId);
+                var assignment = await Directory.WaitForAssignmentAsync(endpoint).WaitAsync(startup.Token).ConfigureAwait(false);
+                zone.Owner = Registry.Bind(zone.Reservation, normal, Directory, assignment);
+                await SendControlAsync(zone.Owner.Ticket.Activation, startup.Token).ConfigureAwait(false);
+                await Worker.WaitForEventAsync("owner_activated", zone.Plan.Key.JoinInstanceId, startup.Token,
+                    zone.MatchesZoneEvent).ConfigureAwait(false);
+                await Worker.WaitForEventAsync("bootstrap", zone.Plan.Key.JoinInstanceId, startup.Token,
+                    e => zone.MatchesZoneEvent(e) && e.GetProperty("summary").GetProperty("Bootstrap").GetProperty("complete").GetBoolean()).ConfigureAwait(false);
             }
-            var assignment = await Directory.WaitForAssignmentAsync(endpoint).WaitAsync(startup.Token).ConfigureAwait(false);
-            Owner = Registry.Bind(Reservation, normal, Directory, assignment);
-            await SendControlAsync(Owner.Ticket.Activation, startup.Token).ConfigureAwait(false);
-            await Worker.WaitForEventAsync("owner_activated", Plan.Key.JoinInstanceId, startup.Token).ConfigureAwait(false);
-            await Worker.WaitForEventAsync("bootstrap", Plan.Key.JoinInstanceId, startup.Token,
-                e => e.GetProperty("summary").GetProperty("Bootstrap").GetProperty("complete").GetBoolean()).ConfigureAwait(false);
             startup.Token.ThrowIfCancellationRequested();
             ThrowWorkerFailure();
             await DispatchAsync(() =>
             {
-                VerifyWorld(world);
+                foreach (var zone in _zoneHosts) VerifyWorld(world, zone.Plan);
                 lock (_gate)
                 {
                     if (_stopping || _workerFailure != null) throw new InvalidOperationException("Host stopped during startup");
@@ -141,19 +174,21 @@ public sealed partial class GoZoneBackendHost : IAsyncDisposable
                     InstallCorpseHandlerLocked();
                 }
             }).ConfigureAwait(false);
-            CaptureSchedule = Owner.StartCaptureSchedule(Owner.Ticket, new(
-                TimeSpan.FromMilliseconds(_config.CapturePeriodMilliseconds), _config.MaxActorsPerPump,
-                TimeSpan.FromMilliseconds(_config.CaptureTimeoutMilliseconds)));
-            lock (_gate)
-            {
-                if (_stopping || _workerFailure != null) throw new InvalidOperationException("Host stopped during startup");
-                _started = true;
-            }
+            foreach (var zone in _zoneHosts)
+                zone.CaptureSchedule = zone.Owner.StartCaptureSchedule(zone.Owner.Ticket, new(
+                    TimeSpan.FromMilliseconds(_config.CapturePeriodMilliseconds), _config.MaxActorsPerPump,
+                    TimeSpan.FromMilliseconds(_config.CaptureTimeoutMilliseconds)));
+            foreach (var zone in _zoneHosts)
+                lock (zone._gate)
+                {
+                    if (zone._stopping || _workerFailure != null) throw new InvalidOperationException("Host stopped during startup");
+                    zone._started = true;
+                }
             completion.TrySetResult();
         }
         catch (Exception failure)
         {
-            lock (_gate) { _started = false; _stopping = true; }
+            foreach (var zone in _zoneHosts) lock (zone._gate) { zone._started = false; zone._stopping = true; }
             // Cancellation of the caller cannot abandon a partially created backend.
             try
             {
@@ -164,23 +199,26 @@ public sealed partial class GoZoneBackendHost : IAsyncDisposable
         }
     }
 
-    private void VerifyWorld(WorldInstance world)
+    private static void VerifyWorld(WorldInstance world, GoZoneBackendHostPlan plan)
     {
         if (world.IsDisposed || world.Id != 0 || world.MutationGate == null || world.Template.Id != 0 || world.Template.Name != "main_world" ||
             !ReferenceEquals(WorldManager.Instance.MainWorld, world) || !ReferenceEquals(WorldManager.Instance.GetWorld(0), world) ||
-            !world.Template.XmlWorldZones.ContainsKey(Plan.Mapping.SpatialZoneId))
+            !world.Template.XmlWorldZones.ContainsKey(plan.Mapping.SpatialZoneId))
             throw new InvalidOperationException("Backend host requires the exact indexed cold-gated original Main0");
-        WorldIntegration.ValidateGoZoneBackendMappingLab(world, Plan.Mapping.OwnerZoneId, Plan.Mapping.JoinInstanceId,
-            Plan.Mapping.RuntimeWorldId, Plan.Mapping.TransformInstanceId, Plan.Mapping.SpatialZoneId, Plan.Mapping.WorldSpawnRouteInstanceId);
+        WorldIntegration.ValidateGoZoneBackendMappingLab(world, plan.Mapping.OwnerZoneId, plan.Mapping.JoinInstanceId,
+            plan.Mapping.RuntimeWorldId, plan.Mapping.TransformInstanceId, plan.Mapping.SpatialZoneId, plan.Mapping.WorldSpawnRouteInstanceId);
     }
+
+    private bool MatchesZoneEvent(JsonElement value) => value.TryGetProperty("owner_zone_id", out var owner) &&
+        owner.GetUInt32() == Plan.Key.OwnerZoneId && value.GetProperty("normal_instance_id").GetUInt32() == Plan.Key.JoinInstanceId;
 
     private Task DispatchAsync(Action action) => _dispatch!(() => WorldMutationGate.Run(_world, action));
 
     private IGameCharacterBackendSession PreparePlayer(GameConnection connection, Character character)
     {
         var world = character.ParentWorld;
-        if (!(character.Transform.ZoneId == Plan.Mapping.SpatialZoneId &&
-              (world?.Id ?? character.Transform.InstanceId) == Plan.Mapping.RuntimeWorldId) &&
+        if (!(_zonesBySpatial.ContainsKey(character.Transform.ZoneId) &&
+              (world?.Id ?? character.Transform.InstanceId) == 0) &&
             !Registry.IsRuntimeScopeFenced(character.Transform.ZoneId, world?.Id ?? character.Transform.InstanceId))
             return _priorFactory?.Invoke(connection, character)!; // Existing Game API uses null for an unselected Native scope.
         if (!ReferenceEquals(world, _world)) throw new GoActorProtocolException("Backend Player World changed");
@@ -489,9 +527,13 @@ public sealed partial class GoZoneBackendHost : IAsyncDisposable
             try { action(); }
             catch (Exception error) { failures.Add(error); }
         }
-        Attempt(() => _birthStop.Cancel());
-        Attempt(() => CaptureSchedule?.Stop());
-        Attempt(() => Owner?.Revoke("Backend worker exited unexpectedly"));
+        foreach (var zone in _zoneHosts)
+        {
+            lock (zone._gate) { zone._workerFailure = _workerFailure; zone._started = false; }
+            Attempt(() => zone._birthStop.Cancel());
+            Attempt(() => zone.CaptureSchedule?.Stop());
+            Attempt(() => zone.Owner?.Revoke("Backend worker exited unexpectedly"));
+        }
         // Snapshot references only for this synchronous close operation. The
         // connection owns canonical logout; no fallback or automatic restart.
         var closing = new List<GameConnection>();
@@ -503,7 +545,7 @@ public sealed partial class GoZoneBackendHost : IAsyncDisposable
                 {
                     var character = connection.ActiveChar;
                     if (character == null || !ReferenceEquals(character.ParentWorld, _world) ||
-                        character.Transform.ZoneId != Plan.Mapping.SpatialZoneId || connection.BackendSession is not { } session)
+                        !_zonesBySpatial.ContainsKey(character.Transform.ZoneId) || connection.BackendSession is not { } session)
                         continue;
                     try { if (ReferenceEquals(session.Character, character)) closing.Add(connection); }
                     catch (ObjectDisposedException) { } // A concurrently released session owns no live Character lease.
@@ -525,6 +567,7 @@ public sealed partial class GoZoneBackendHost : IAsyncDisposable
 
     public Task StopAsync(CancellationToken ct = default)
     {
+        if (!ReferenceEquals(_resourceRoot, this)) throw new InvalidOperationException("Only the root owns shared backend Stop");
         if (WorldMutationGate.IsAnyEnteredByCurrentThread) throw new InvalidOperationException("Backend stop must run outside World mutation gates");
         TaskCompletionSource completion;
         Task? start;
@@ -538,6 +581,8 @@ public sealed partial class GoZoneBackendHost : IAsyncDisposable
             completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _stopTask = completion.Task; _stopping = true; _started = false; start = _startTask;
         }
+        foreach (var zone in _zoneHosts)
+            lock (zone._gate) { zone._stopping = true; zone._started = false; }
         _ = StopAndCompleteAsync(start, completion);
         return WaitForStopAsync(completion.Task, ct);
     }
@@ -566,11 +611,12 @@ public sealed partial class GoZoneBackendHost : IAsyncDisposable
             throw new InvalidOperationException("Backend host retains active Player session leases");
         // Faults are retained; unsafe World cleanup never detaches its fence or factory.
         var failures = new List<Exception>();
-        try { _birthStop.Cancel(); } catch (Exception error) { failures.Add(error); }
-        if (CaptureSchedule != null)
+        foreach (var zone in _zoneHosts)
         {
-            CaptureSchedule.Stop();
-            try { await CaptureSchedule.DisposeAsync().ConfigureAwait(false); }
+            try { zone._birthStop.Cancel(); } catch (Exception error) { failures.Add(error); }
+            if (zone.CaptureSchedule == null) continue;
+            zone.CaptureSchedule.Stop();
+            try { await zone.CaptureSchedule.DisposeAsync().ConfigureAwait(false); }
             catch (Exception error) { failures.Add(error); }
         }
         if (Worker != null)
@@ -578,34 +624,32 @@ public sealed partial class GoZoneBackendHost : IAsyncDisposable
             try { await Worker.StopAsync(CancellationToken.None).ConfigureAwait(false); }
             catch (Exception error) { failures.Add(error); }
         }
-        if (Owner != null)
+        foreach (var zone in _zoneHosts)
         {
-            try { Owner.Revoke("Backend host stopped"); }
-            catch (Exception error) { failures.Add(error); }
-            try { await Owner.DrainAsync().ConfigureAwait(false); }
-            catch (Exception error) { failures.Add(error); }
-        }
-        BirthRequest[] births;
-        lock (_gate) births = _birthTasks.Values.ToArray();
-        try
-        {
-            // Revoke/worker stop above wakes any pending receipt. Do not leave
-            // queued controls or any slot's World validation unjoined.
-            foreach (var request in births)
+            if (zone.Owner != null)
             {
-                // Completion may publish just before the serialization permit
-                // and linked cancellation registrations are released. Join the
-                // actual operation boundary too, not just its public receipt.
-                await request.Finished.Task.ConfigureAwait(false);
-                try { await request.Completion.Task.ConfigureAwait(false); }
-                catch { } // Each slot's caller retains its original failure.
+                try { zone.Owner.Revoke("Backend host stopped"); }
+                catch (Exception error) { failures.Add(error); }
+                try { await zone.Owner.DrainAsync().ConfigureAwait(false); }
+                catch (Exception error) { failures.Add(error); }
             }
+            BirthRequest[] births;
+            lock (zone._gate) births = zone._birthTasks.Values.ToArray();
+            try
+            {
+                foreach (var request in births)
+                {
+                    await request.Finished.Task.ConfigureAwait(false);
+                    try { await request.Completion.Task.ConfigureAwait(false); }
+                    catch { } // Each slot caller retains its original failure.
+                }
+            }
+            finally { Array.Clear(births); }
         }
-        finally { Array.Clear(births); }
         // Never detach a registry while its actor/process cleanup is quarantined.
         if (Worker != null && !Worker.HasExited)
             throw new AggregateException("Backend worker has not joined", failures.Append(new InvalidOperationException("Worker is still alive")));
-        if (Owner != null && !Owner.Summary.Closed)
+        if (_zoneHosts.Any(zone => zone.Owner != null && !zone.Owner.Summary.Closed))
         {
             if (failures.Count == 0) failures.Add(new InvalidOperationException("Owner not closed"));
             throw new AggregateException("Backend host cleanup remains quarantined", failures);
@@ -647,7 +691,7 @@ public sealed partial class GoZoneBackendHost : IAsyncDisposable
                 RestoreCorpseHandler();
             }).ConfigureAwait(false);
         }
-        lock (_gate) { _started = false; _stopped = true; }
+        foreach (var zone in _zoneHosts) lock (zone._gate) { zone._started = false; zone._stopped = true; }
     }
 
     public ValueTask DisposeAsync() => new(StopAsync());

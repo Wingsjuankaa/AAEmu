@@ -44,7 +44,45 @@ type runtimeSceneEnvironment struct {
 	staticRaySource *geometry.FreshStaticMeshPartSourceLab
 }
 
+// Each explicit scene has its own source scope. Shared configuration pointers
+// are prepared once for all their assignments; no peer starts until all groups
+// have passed. Defaults preserve the existing single-zone JSON contract.
 func prepareRuntimeScene(c *RuntimeConfig, content *entity.Content) error {
+	groups := map[*RuntimeSceneConfig][]RuntimeAssignment{}
+	var order []*RuntimeSceneConfig
+	for _, z := range c.Zones {
+		scene := z.Scene
+		if scene == nil {
+			scene = c.Scene
+		}
+		if scene == nil {
+			continue
+		}
+		if _, ok := groups[scene]; !ok {
+			order = append(order, scene)
+		}
+		groups[scene] = append(groups[scene], z)
+	}
+	prepared := map[*RuntimeSceneConfig]*runtimeSceneEnvironment{}
+	for _, scene := range order {
+		local := RuntimeConfig{Profile: c.Profile, Scene: scene, Zones: groups[scene]}
+		if err := prepareRuntimeSceneGroup(&local, content); err != nil {
+			return err
+		}
+		prepared[scene] = local.sceneEnvironment
+	}
+	c.sceneEnvironment = prepared[c.Scene]
+	for i := range c.Zones {
+		scene := c.Zones[i].Scene
+		if scene == nil {
+			scene = c.Scene
+		}
+		c.Zones[i].sceneEnvironment = prepared[scene]
+	}
+	return nil
+}
+
+func prepareRuntimeSceneGroup(c *RuntimeConfig, content *entity.Content) error {
 	if c.Scene == nil {
 		return nil
 	}

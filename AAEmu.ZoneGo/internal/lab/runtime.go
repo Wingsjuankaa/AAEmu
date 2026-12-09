@@ -425,7 +425,14 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 	if err = emit("owner_activated", nil, nil, nil, nil, nil); err != nil {
 		return err
 	}
-	sceneRun, err = newRuntimeSceneOwner(c.sceneEnvironment, z)
+	sceneEnvironment := z.sceneEnvironment
+	if sceneEnvironment == nil && z.Scene == nil {
+		sceneEnvironment = c.sceneEnvironment
+	}
+	if sceneEnvironment == nil && z.Scene != nil {
+		return errors.New("Zone scene was not prepared")
+	}
+	sceneRun, err = newRuntimeSceneOwner(sceneEnvironment, z)
 	if err != nil {
 		return err
 	}
