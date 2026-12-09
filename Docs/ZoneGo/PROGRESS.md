@@ -3863,3 +3863,35 @@ El material ya resuelto no concede NativeEligibility ni sustituye la geometría.
 No se extiende el censo mundial ni se abre otro harness. AI, Leap, ahorro RAM
 funcional y cierre global siguen pendientes;20 tareas, objetivo completo activo
 y un único principal, sin auxiliares activos.
+
+## Incremento103: distancia original del contacto CTriMesh (2026-12-09)
+
+El scanner existente puede entregar, bajo opción explícita, la distancia de
+la rama simple original: diferencia de puntos locales, rotación, producto por
+dirección normalizada World y escala, con redondeo f32 antes de ampliar a double.
+No pierde el contacto al redondear puntos World lejanos ni reutiliza una fracción
+como distancia. El perfil previo sigue sin construir ese campo por defecto.
+Los errores conservan recorrido incompleto y no entregan contactos inválidos.
+
+Se corrige una conclusión anterior: las2000 instrucciones de351c9910 cubren
+exactamente los9474B de su función PE, sin huecos ni exceso; no eran un recorte.
+El contexto World tiene modo inicial0. El par fresco CTriMesh/CRayGeom fuerza
+la rama simple mediante sus campos+14; eso no acredita el par ni los grids
+actuales de una pieza viva. Detalles en
+[los kernels físicos](native-physical-ray-kernels.v1.md#incremento103-cuerpo-completo-y-contacto-simple-de-ctrimesh).
+
+Pasan cinco pruebas nuevas y18 regresiones focales, incluidos los dos corpus
+originales completos de frame/malla y mesh externo, sin saltos; también301
+habituales+vet sobre378 inputs. Se resolvió el acceso al catálogo original
+UID65532/mode600 cargando387976B temporalmente en RAM, sin alterar sus permisos
+ni copiarlo a disco. Las dos primeras tentativas quedan registradas: faltaban
+inputs opcionales y luego permisos de lectura; la tercera es la aceptada.
+App/H5 y C# no cambian ni se presentan como nuevas ejecuciones de este ELF.
+Autor privado: `ai-skill-lists-103/validation-author.v1.json`.
+
+El comportamiento integrado nuevo alcanza hoja→frame→distancia→gates numéricos
+con flags controlados, todavía sin impacto World aceptado. El siguiente bloqueo
+es calificar registro/flags actuales y camino efectivo de la pieza del obstáculo
+ROW197, reutilizando la escena existente. No se abre otro harness ni se activa
+AI. Leap, ahorro funcional de RAM y escena completa siguen pendientes; se
+conservan20 tareas y el objetivo global activo. Un principal, sin auxiliares.

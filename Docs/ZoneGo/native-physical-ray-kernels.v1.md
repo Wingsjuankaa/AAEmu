@@ -10,7 +10,7 @@ Todos los VA son hexadecimales, base `35000000`, módulo dedicado `cryphysics_de
 
 | Export de Physics | Funciones usadas | Alcance |
 |---|---|---|
-| view-995ce901ba |351c9910,350376d0 |Reutilizado.351c9910 llega al límite de2000 instrucciones del helper: **PARCIAL**, aunque el pseudo-C aparente abarcar más. No se declara cerrado su cuerpo completo. |
+| view-995ce901ba |351c9910,350376d0 |Reutilizado. La clasificación inicial de351c9910 como parcial por tener2000 instrucciones queda corregida por la verificación completa del incremento103, descrita abajo. |
 | view-8c96da071f |3515ab20 |Reutilizado. La prueba PE de root cierra395 instrucciones/1705 bytes, seis fragmentos `.pdata` chained, sin huecos ni callees. Otros métodos de este batch no se interpretan aquí. |
 | view-63ab9f40cf |3514fd70 |Reutilizado para el camino genérico y sus llamadas concretas; no se presume resuelto cada delegado. |
 | view-ccd29d1304 |350fdbe0 |Reutilizado para productor de normales; no se amplían aquí las conclusiones de su otro método. |
@@ -63,7 +63,7 @@ Para ese candidato y para cada candidato recogido de los grids:
 - normal desde mesh+60 con stride12 y el mismo índice de triángulo;
 - mismo bloque de resultado/control en RBP+200.
 
-351c99e1 hace XORPS XMM10 y351c9a11 almacena ese `+0` en[RBP+228], es decir control[10]. Las llamadas351ca18b y351ca745 pasan R8=RBP+200. La hoja sólo sobrescribe sus primeros40 bytes con hit; no altera el control situado después. Estas filas están conservadas con bytes en el proof. Un hit del candidato previo evita recorrer las listas de grids; los fallos siguen el flujo del caller, no un contrato de selección de la hoja. Se conservan los límites del export parcial y no se promete equivalencia completa de orden/primer hit/contactos.
+351c99e1 hace XORPS XMM10 y351c9a11 almacena ese `+0` en[RBP+228], es decir control[10]. Las llamadas351ca18b y351ca745 pasan R8=RBP+200. La hoja sólo sobrescribe sus primeros40 bytes con hit; no altera el control situado después. Estas filas están conservadas con bytes en el proof. Un hit del candidato previo evita recorrer las listas de grids; los fallos siguen el flujo del caller, no un contrato de selección de la hoja. El cuerpo completo se verifica en103; eso por sí solo no acredita equivalencia de un recorrido exhaustivo Go con su orden/primer hit/contactos.
 
 El productor350fdbe0 lee los mismos vértices/índices, forma `(v1−v0)×(v2−v0)` y escribe la normal en mesh+60. Usa una norma al cuadrado y un umbral float32 `08e53c1e`≈9.99999968e−21; en la rama degenerada escribe(0,0,1), en la otra hace sqrt/división y escala por componente. El Load de CTriMesh lo invoca según el cierre previo `native-physical-geometry-reader.v1.md`. El blob archivado no contiene ese array derivado; no se deben presentar normales Go aún no calculadas con ese contrato como valores retail originales.
 
@@ -100,4 +100,52 @@ Es una forma algebraica de min al operar en reales, pero **no se sustituye por m
 
 Una primitiva IEEE finita puede recibir los tres vértices, normal, origen/desplazamiento y control explícitos, conservar el orden de instrucciones y devolver hit/point/normal/features con presencia. Rechazar no finitos o intermediarios fuera de perfil es una política portable adicional: estos callers no prueban ese rechazo nativo. La normal suministrada no debe sustituirse silenciosamente por normal de una malla visual o por la calculada en otra precisión.
 
-No se fija MXCSR FTZ/DAZ ni el entorno de redondeo del motor. Los vectores IEEE derivados de instrucciones no son capturas de DLL y no prueban paridad runtime universal. Siguen pendientes el cuerpo completo de351c9910, productores/lifecycle de hint y grids, todos los delegates de BVH/materialización de primitivas, transforms/escala/caches, filtros/materiales/partFlags y selección final de hits de World. No se activa navegación, raycast de escena ni física viva. No se afirma coste o RAM equivalente a Zone.
+No se fija MXCSR FTZ/DAZ ni el entorno de redondeo del motor. Los vectores IEEE derivados de instrucciones no son capturas de DLL y no prueban paridad runtime universal. Siguen pendientes la calificación del camino efectivo, productores/lifecycle de hint y grids, todos los delegates de BVH/materialización de primitivas, transforms/escala/caches, filtros/materiales/partFlags y selección final de hits de World. No se activa navegación, raycast de escena ni física viva. No se afirma coste o RAM equivalente a Zone.
+
+## Incremento103: cuerpo completo y contacto simple de CTriMesh
+
+La prueba `ai-skill-lists-103/trimesh-function-completeness.v1.json` coteja el
+export nuevo con el rango PE `.pdata`351c9910..351cbe12 exclusivo:9474 bytes,
+2000 instrucciones, cero bytes omitidos o adicionales. El helper Java actual
+no contiene el supuesto límite2000. Se corrige expresamente aquella inferencia;
+la cantidad exacta de instrucciones no prueba truncamiento. Dos exports sólo
+lectura idénticos y la verificación de cada byte anclan este cierre al SHA de
+Physics indicado arriba. No se ejecutó la DLL.
+
+World351ac640 llama al slot+50 de la geometría con frame del mesh, ray frame
+NULL y parámetros de contexto+60.351ac4f0 inicializa el modo de esos parámetros
+a0, **no a−1**. La rama especializada351c9910 compara los campos geomB+14 y
+geomA+14: los constructores CRayGeom3514d950 y CTriMesh351bf470 escriben0 y1,
+respectivamente. Ese par fresco fuerza modo−1 y el salto a351cb427, sin
+unprojection. La clase/estado actual y el requisito mesh+1dc>0 siguen siendo
+hechos necesarios para seleccionar ese camino; el constructor deja+1dc=0.
+
+En la rama simple, punto y normal siguen las proyecciones ya implementadas.
+La distancia no es una fracción ni se reconstruye restando puntos World:
+
+```text
+localDelta = f32(localHit - localOrigin), por componente
+rotated = basis * localDelta, reducciones f32 Y+X luego Z
+dot = f32(f32(rotated.Y*direction.Y + rotated.X*direction.X)
+          + rotated.Z*direction.Z)
+distance64 = widen64(f32(dot * scale))
+```
+
+351cb57e..351cb63d conserva ese orden, incluida la conversión CVTPS2PD después
+de MULSS. La dirección es la normalizada World, no el desplazamiento local.
+351aa730 la construye con suma f32 X²+Y² luego Z², umbral bits1e3ce508,
+fallback+Z o división por raíz f32. El fallback numérico no convierte un rayo
+nulo en impacto; World tiene además su rechazo de longitud no positiva.
+
+`TriMeshSimpleRayDistanceIEEELab` y la opción explícita
+`FramedMeshRayIEEEQuery.ProjectSimpleDistance` conectan esa aritmética al
+scanner existente, sólo con Control10=+0. El campo con presencia sigue siendo
+un candidato. No acredita grids, flags actuales, registro, exclusiones,
+vidas ni selección World. El perfil rechaza no finitos/overflow como política
+portable; no atribuye esa política al nativo. No cambia el perfil por defecto.
+
+Cinco pruebas nuevas incluyen pérdida de precisión al restar puntos World,
+redondeo antes de ampliar a double, orden de reducción, escala negativa y
+composición con los gates101 bajo flags controlados. Pasan también los corpus
+originales de mallas/frame y mesh externo, sin saltos. La evidencia privada
+queda en `ai-skill-lists-103`; no es una captura de colisión World.

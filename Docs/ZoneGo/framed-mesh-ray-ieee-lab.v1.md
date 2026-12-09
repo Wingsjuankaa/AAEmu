@@ -31,7 +31,7 @@ Cada contacto contiene:
 - `World`: punto y normal proyectados. El punto usa escala y traslación; la
   normal usa sólo basis, sin renormalización ni corrección por escala negativa.
 
-No se construyen distancia, superficie, máscara de parte o feature de World.
+Por defecto no se construyen distancia, superficie, máscara de parte o feature de World.
 El feature local sigue siendo procedencia de la hoja; no se lo renombra como
 un contacto completo del servidor. El visitor recibe valores independientes.
 
@@ -108,3 +108,20 @@ no recibe CGF. Pasan ocho tests focalizados sin saltos y vet geometry:
 
 No se repite la batería general de fuzz ni se mide RAM/RSS de una Zone funcional.
 La integración no activa colliders de escena, readiness, World ni worker.
+
+## Extensión103: distancia simple explícita
+
+`ProjectSimpleDistance=true` añade `SimpleDistance64` y su presencia al
+contacto, usando el origen local y punto local de la hoja. Conserva la
+proyección y suma f32 originales y amplía a double sólo después de aplicar
+escala; no usa la fracción derivada ni resta puntos exteriores ya redondeados.
+La dirección World se normaliza una vez por consulta con el contrato Physics.
+Véase [el cierre del caller original](native-physical-ray-kernels.v1.md#incremento103-cuerpo-completo-y-contacto-simple-de-ctrimesh).
+
+La opción exige Control10 con bits de+0 y mantiene la convención de ray frame
+NULL. El valor por defecto sigue siendo false. Cualquier error de distancia
+interrumpe antes del visitor exterior y deja Complete=false, conservando los
+conteos local/exterior separados. No califica por sí misma la ruta nativa,
+el estado de registros/partes o un resultado World. Los dos corpus originales
+previos se vuelven a ejecutar sin saltos; sus expectativas de frame/hoja no
+se presentan como un oráculo nuevo de distancia de la DLL.
