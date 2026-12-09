@@ -1,6 +1,40 @@
 package entity
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
+
+func TestAIModifierOriginalIntegerAndPromotedFloatConstantLab(t *testing.T) {
+	// These integer outcomes distinguish original ADD/order, the promoted0.01f
+	// constant, the exact100 bypass and CVTT invalid/clamp. No visitor fact,
+	// applicable modifier, World state or native DLL execution is synthesized.
+	for _, v := range []struct {
+		name        string
+		base, added int64
+		percentage  int32
+		want        int64
+	}{
+		{"promotedFloatMakesDoubleRange19", 10, 0, 200, 19},
+		{"promotedFloatMakes110Percent109", 100, 0, 110, 109},
+		{"addBeforePercentage", 100, 20, 150, 179},
+		{"exact100BypassesDouble", 100, 20, 100, 120},
+		{"fractionTruncatesTowardZero", 1, 0, 50, 0},
+		{"zeroPercentage", 100, 20, 0, 0},
+		{"negativeClamped", -100, 0, 100, 0},
+		{"signedProductBeforeClamp", -100, 0, -100, 99},
+		{"fullInt64RetainedAt100", math.MaxInt64, 0, 100, math.MaxInt64},
+		{"sumWrapsBefore100Bypass", math.MaxInt64, 1, 100, 0},
+		{"positiveConversionInvalidClamps", math.MaxInt64, 0, 101, 0},
+		{"negativeConversionInvalidClamps", math.MaxInt64, 0, -101, 0},
+	} {
+		t.Run(v.name, func(t *testing.T) {
+			if got := ResolveAIModifierIntegerLab(v.base, v.added, v.percentage); got != v.want {
+				t.Fatalf("original modifier integer %d want %d", got, v.want)
+			}
+		})
+	}
+}
 
 func TestAISequenceRangeNativeWordsLab(t *testing.T) {
 	// Words derived independently from verified PE constants/instruction order;

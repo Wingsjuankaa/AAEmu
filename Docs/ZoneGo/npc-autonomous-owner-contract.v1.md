@@ -823,3 +823,13 @@ PhaseBaseCallerFlagsLab entrega sólo metadatos compartidos del pipe: bits0/2
 y argumento6 constante1. El consumidor aún debe demostrar activación del pipe,
 fase, target y pretest por vida; el getter no modifica ni autoriza esos hechos.
 [Evidencia original y pruebas](PROGRESS.md#incremento96-flags-del-caller-desde-el-lua-original-2026-12-08).
+
+### Enteros de modificadores, incremento97
+
+ResolveAIModifierIntegerLab recibe los acumuladores originales ya calificados:
+valor entero64 y factor porcentual entero32 inicial100. Preserva ADD64, bypass
+exacto100, MULSD con0.01f promovida, CVTT64 y clamp; no descubre modificadores
+aplicables ni traduce doubles World arbitrarios. Sus salidas alimentan el
+transformador f32 de95. [Fuentes y pruebas](PROGRESS.md#incremento97-aritmética-original-de-los-modificadores-de-rango-2026-12-08).
+La distancia aún exige tipos/shapes originales; el dispatch4x4 conocido no
+acredita una fórmula de distancia universal ni permiso de ejecución.

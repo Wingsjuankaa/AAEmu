@@ -2,6 +2,30 @@ package entity
 
 import "math"
 
+// ResolveAIModifierIntegerLab is the final arithmetic of server8936ce89,
+// RVA bf5720 (instructions39bf58e5..594a). The inputs MUST be the qualified
+// original visitor totals; this does not discover or guess applicable modifiers.
+// Range39259970 calls this through39258870 for attributes17/2 before its f32
+// range-word transform. World's sequential double ApplyModifiers is not this
+// producer. The native multiplier is the exact promoted0.01f value, not0.01d.
+func ResolveAIModifierIntegerLab(base, added int64, percentage int32) int64 {
+	value := base + added // Native ADD wraps in64 bits before any conversion.
+	if percentage != 100 {
+		product := float64(float64(value) * float64(percentage))
+		product = float64(product * math.Float64frombits(0x3f847ae140000000))
+		// x86 CVTTSD2SI returns MinInt64 for an out-of-range result, which the
+		// final CMOVLE clamps to0. Spell that out for portable Go conversion.
+		if product >= 0x1p63 || product <= -0x1p63 {
+			return 0
+		}
+		value = int64(product)
+	}
+	if value <= 0 {
+		return 0
+	}
+	return value
+}
+
 // AISequenceRangeWordsLab contains the two original 39259970 output words. It is
 // range metadata, not a position/geometry query or permission to execute a skill.
 type AISequenceRangeWordsLab struct {

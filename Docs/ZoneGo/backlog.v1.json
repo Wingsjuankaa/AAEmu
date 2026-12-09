@@ -891,7 +891,7 @@
   "updated": "2026-12-08",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 96,
+    "accepted_increment": 97,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -2103,6 +2103,23 @@
         "Qualified pure World pretest/own-tag/GCD and range modifier/geometry facts",
         "CryAI attention/final target adapter and selected-skill wire/owner integration",
         "Go-authoritative Leap39552 movement with geometry"
+      ]
+    },
+    "ai_modifier_arithmetic_increment97": {
+      "accepted": "qualified_native_modifier_integer_tail_only",
+      "author": "artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-97/validation-author.v1.json",
+      "author_SHA256": "5d94c10578c0d3729d8abddfabd5ef38a7299a5f4a02ea0bbcbc7b04b2335548",
+      "behavior": "Exact original modifier integer tail feeding range words: accumulated add/pct, promoted0.01f, skip100, CVTT/clamp. Actual modifier input collection remains unqualified.",
+      "Go_tests": 289,
+      "Go_inputs": 361,
+      "actual_AI_activated": false,
+      "functional_RAM_saving_measured": false,
+      "full_goal_complete": false,
+      "next_required_work": [
+        "Qualified original modifier collectors/actual World snapshot inputs, no default totals fabricated",
+        "Live phase/list gate and pure source/target/cooldown/resource/geometry eligibility",
+        "Native target attention and selected-skill wire/owner integration",
+        "Go-authoritative Leap39552 movement"
       ]
     }
   }

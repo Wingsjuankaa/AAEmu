@@ -490,3 +490,11 @@ en el catálogo compartido. El perfil aporta flags, conservando los guards de
 fase/target/pretest. [Evidencia y límites](ZoneGo/PROGRESS.md#incremento96-flags-del-caller-desde-el-lua-original-2026-12-08).
 Siguiente: hechos calificados de fase y pretest para conectar el selector;
 la IA, Leap y el coste funcional equivalente siguen pendientes.
+
+## Incremento97: cálculo entero previo al rango (2026-12-08)
+
+Portado y validado el tail original que transforma acumuladores de modificadores
+en los enteros usados por el rango. Conserva orden, precisión y clamps.
+[Evidencia y límites](ZoneGo/PROGRESS.md#incremento97-aritmética-original-de-los-modificadores-de-rango-2026-12-08).
+El productor de acumuladores y el pretest completo siguen abiertos; la IA
+permanece desactivada y no se extrapola ahorro de RAM funcional.

@@ -3681,3 +3681,27 @@ luego phase.virtual8 y list.virtual8; corregida la descripción estructural
 anterior, sin atribuir semántica a esa última leaf. Siguen abiertos fase viva,
 pretest/geometry/cooldowns, atención del target, wire e integración y Leap.
 AI sigue desactivada; no se acredita ahorro funcional ni se completa el objetivo.
+
+## Incremento97: aritmética original de los modificadores de rango (2026-12-08)
+
+El rango nativo pasa por39258870→39bf5720. Su tail suma enteros de64bits antes
+del porcentaje acumulado, conserva exacto el caso100 y usa dos multiplicaciones
+f64 con la constante0.01f promovida (`0x3f847ae140000000`), truncado CVTT y clamp.
+Go implementa ese tail con límites de conversión explícitos, incluyendo overflow
+de la suma. Esto preserva resultados como10 al200%→19 y(100+20) al150%→179;
+no se usa el cálculo World de doubles secuenciales como prueba de equivalencia.
+
+Pasaron289 tests Go+vet/361 inputs y12 casos nuevos de redondeo/orden/límites.
+Tres consultas nativas de sólo lectura/doble export, verificadas contra PE,
+cierran el wrapper, tail y selección de modificadores por atributo/skill/tag.
+El colector real de buffs/descriptores/equipo todavía debe aportar acumuladores
+calificados; el helper no inventa cero modificadores ni autoriza Use.
+39bf7f20 consulta un tercer mapa y compara campos; no se inventan sus escritores
+o unidades.39d46490 despacha una matriz4x4 por tipos geométricos: aún faltan
+los bindings de shapes reales para su distancia, sin sustituirla por radios.
+
+Autor privado: `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-97/validation-author.v1.json`,
+SHA `5d94c10578c0d3729d8abddfabd5ef38a7299a5f4a02ea0bbcbc7b04b2335548`. Se reutilizan H5 de95 y World de94; no cambian C#, wire o loop.
+Siguiente: ligar los colectores/estados World y geometría al pretest, conservando
+la fase viva, atención y ejecución final originales. No se activa AI ni se
+acredita Leap, ahorro funcional o la finalización del objetivo global.
