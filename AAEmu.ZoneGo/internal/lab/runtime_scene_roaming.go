@@ -30,15 +30,18 @@ type RuntimeSceneRoamingEvent struct {
 	Cycle                             uint64     `json:"cycle"`
 	Reference                         [3]float32 `json:"reference"`
 	PreWaitBounds, MovementWaitBounds [2]float32
-	IdleSkillGoalResult               uint8 `json:"idle_skill_goal_result"`
+	IdleSkillGoalResult               uint8   `json:"idle_skill_goal_result"`
+	RunUrgency                        float32 `json:"run_urgency"`
+	SpeedColumn                       uint8   `json:"speed_column"`
 }
 
 func (r *runtimeSceneRoamingRun) event() *RuntimeSceneRoamingEvent {
 	if r == nil {
 		return nil
 	}
+	column, _ := entity.OriginalAISpeedColumnLab(r.runGoal.Urgency)
 	return &RuntimeSceneRoamingEvent{Cycle: r.cycle, Reference: r.reference, PreWaitBounds: r.pipe.PreWaitBounds,
-		MovementWaitBounds: r.pipe.MovementWaitBounds, IdleSkillGoalResult: 3}
+		MovementWaitBounds: r.pipe.MovementWaitBounds, IdleSkillGoalResult: 3, RunUrgency: r.runGoal.Urgency, SpeedColumn: column}
 }
 func (s *runtimeSceneRun) beginRoamingCycle() error {
 	r := s.roaming
@@ -57,13 +60,21 @@ func (s *runtimeSceneRun) beginRoamingCycle() error {
 	if err != nil {
 		return err
 	}
+	// roaming_Base writes run0 before the empty idle useskill/UpdateRoaming.
+	// Native urgency .4 selects Walk, not the attack_Base run2/Sprint column.
+	runGoal, err := entity.CompileOriginalRunGoalLab(0, 0, 0)
+	if err != nil {
+		return err
+	}
 	s.clearRouteState()
 	r.reference, r.pipe = reference, pipe
+	r.runGoal, r.runGoalKnown = runGoal, true
 	r.cycle++
 	r.active, r.stopped, r.stopToCycle, r.moving = true, false, false, false
 	s.phase = "roaming_wait"
 	return nil
 }
+
 func (s *runtimeSceneRun) finishRoamingCycle() {
 	s.clearRouteState()
 	s.roaming.active = false

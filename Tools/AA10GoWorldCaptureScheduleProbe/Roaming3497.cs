@@ -81,6 +81,7 @@ static partial class ApplicationBootstrap
                     player.Hp==initialHP && player.Hp>0 && !player.IsInBattle && npc.CurrentTarget==null &&
                     npc.CurrentAggroTarget==null && !npc.IsInBattle && npc.AggroTable.IsEmpty,
                     "nearby Player does not create an unprovoked3497 relationship or damage");
+                check(npc.BaseMoveSpeed==1.8f&&npc.MoveSpeedMul==1f, "World itself selects the original idle Walk speed");
                 var position=npc.Transform.World.Position;
                 var point=new Vector3(position.X,position.Y,position.Z);
                 var p=player.Transform.World.Position;
@@ -88,7 +89,7 @@ static partial class ApplicationBootstrap
                 positions.Add(point);
                 check(samples.Count<128,"bounded original roaming World samples");
                 samples.Add(new{seconds=clock.Elapsed.TotalSeconds,NPC=birth.Life,xyz=new[]{point.X,point.Y,point.Z},
-                    npc.Hp,npc.Level,player_hp=player.Hp,unprovoked_target=false,aggro_rows=npc.AggroTable.Count});
+                    npc.Hp,npc.Level,npc.BaseMoveSpeed,npc.MoveSpeedMul,player_hp=player.Hp,unprovoked_target=false,aggro_rows=npc.AggroTable.Count});
             });
             await Task.Delay(200,token).ConfigureAwait(false);
         }
@@ -104,6 +105,21 @@ static partial class ApplicationBootstrap
         check(cycles.Length>=2 && actions.Count(a=>a.GetProperty("Kind").GetUInt16()==1&&a.GetProperty("Status").GetUInt16()==1)>=3 &&
             actions.All(a=>a.GetProperty("Kind").GetUInt16()==1) && phases.All(s=>s.GetProperty("roaming").GetProperty("idle_skill_goal_result").GetByte()==3),
             "same full life executed repeated original roaming cycles through World Move receipts, without SetTarget or Basic");
+        check(phases.Where(s=>s.GetProperty("roaming").GetProperty("cycle").GetUInt64()>0).All(s=>{
+            var r=s.GetProperty("roaming");
+            return BitConverter.SingleToUInt32Bits(r.GetProperty("run_urgency").GetSingle())==0x3ecccccd &&
+                r.GetProperty("speed_column").GetByte()==1;
+        }),"original idle run0 selects Walk rather than attack run2/Sprint");
+        var appliedPositions=actions.Where(a=>a.GetProperty("Kind").GetUInt16()==1&&a.GetProperty("Status").GetUInt16()==1)
+            .OrderBy(a=>a.GetProperty("Sequence").GetUInt64()).Select(a=>{
+                var p=a.GetProperty("WorldPosition");return new Vector3(p[0].GetSingle(),p[1].GetSingle(),p[2].GetSingle());
+            }).ToArray();
+        var idleSteps=appliedPositions.Skip(1).Zip(appliedPositions,(current,previous)=>Vector3.Distance(current,previous)).ToArray();
+        // Applied ACK positions are sampled from World after the original move.
+        // .095 includes a5mm quantization allowance at this WORLD coordinate;
+        // this confirms the existing World-authoritative .09m Walk-step bound.
+        check(idleSteps.Length>=3&&idleSteps.All(d=>d<=.095f)&&idleSteps.Any(d=>d>.05f),
+            "World confirms original3497 Walk steps before canonical Damage activates combat");
         Dictionary<string,object?>? reactive=null;
         if(Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REACTIVE_ROAMING3497")=="1")
             reactive=await ObserveReactive3497Async(output,backend,world,birth,view,player,playerLife,send,eof,token,check).ConfigureAwait(false);
@@ -139,6 +155,7 @@ static partial class ApplicationBootstrap
         });
         var result=new Dictionary<string,object?>{["passed"]=true,["NPC_life"]=birth.Life,["Player_life"]=playerLife,
             ["World_samples"]=samples,["phases"]=phases,["action_receipts"]=actions,["cycle_ids"]=cycles,["nearest_Player_m"]=nearest,
+            ["idle_applied_World_step_distances_m"]=idleSteps,["idle_source_Walk_mps"]=1.8f,
             ["reactive_combat"]=reactive,["exact_NPC_RETIRE_ACK"]=receipt,["retirement_joined"]=true,["Player_EOF_joined"]=true,
             ["manual_NPC_pose_HP_target_or_skill"]=false,["full_AI13_reactive_combat_or_native_scheduler_parity"]=false};
         File.WriteAllText(Path.Combine(output,"roaming3497.json"),JsonSerializer.Serialize(result,Json));

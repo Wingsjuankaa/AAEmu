@@ -44,7 +44,16 @@ static partial class ApplicationBootstrap
             while(!ready())
             {
                 token.ThrowIfCancellationRequested();
-                if(clock.Elapsed>TimeSpan.FromSeconds(45)){result["timeout"]=label;Save();throw new TimeoutException(label);}
+                if(clock.Elapsed>TimeSpan.FromSeconds(45)){
+                    result["timeout"]=label;
+                    result["timeout_NPC_World"]=Read(npc=>new{position=new[]{Position(npc).X,Position(npc).Y,Position(npc).Z},
+                        npc.Hp,npc.IsInBattle,target=npc.CurrentTarget?.ObjId,aggro_target=npc.CurrentAggroTarget?.ObjId,
+                        aggro_rows=npc.AggroTable.Count});
+                    result["timeout_last_scenes"]=view.Events.Skip(eventStart).Where(e=>e.TryGetProperty("scene",out var s)&&
+                        s.ValueKind==JsonValueKind.Object&&Probe.SameCanonicalGoRef(s.GetProperty("NPC"),birth.ActorRef))
+                        .Select(e=>e.GetProperty("scene").Clone()).TakeLast(12).ToArray();
+                    Save();throw new TimeoutException(label);
+                }
                 await Task.Delay(100,token).ConfigureAwait(false);
             }
         }
@@ -164,6 +173,8 @@ static partial class ApplicationBootstrap
             var along=Vector2.Dot(forward,displacement);
             var facts=GameNpcMovementEligibilityLab.Capture(npc,new(world.Id,npc.Transform.InstanceId,npc.Transform.ZoneId));
             check(facts.TurnFactsCaptured&&facts.CanTurn&&!facts.ControllerPresent,"World independently confirms current original turn facts");
+            check(facts.BaseMoveSpeed==5.4f&&facts.MoveSpeedMul==1f&&facts.EffectiveMoveSpeed==5.4f,
+                "the same World authority changes original3497 from idle Walk to combat Run");
             check(toward>.9f&&along<-.01f,"World confirms backward displacement while body remains toward the actual Player");
             return new{yaw_radians=yaw,forward=new[]{forward.X,forward.Y},Player_direction_dot=toward,displacement_along_body=along,
                 source_turn_facts=facts,scope="World current-root/yaw projection; no native angular smoothing or animation parity"};
@@ -174,6 +185,10 @@ static partial class ApplicationBootstrap
         result["attack_backoff_scenes"]=backoffScenes;result["backoff_completed"]=true;
         result["action_receipts_before_EOF"]=ReadActions();Save();
         await eof().ConfigureAwait(false);
+        var afterEofPosition=Read(Position);
+        result["after_EOF_World_position"]=new[]{afterEofPosition.X,afterEofPosition.Y,afterEofPosition.Z};
+        result["after_EOF_distance_to_observed_attack_position_m"]=Vector3.Distance(afterEofPosition,returnAnchor);
+        Save();
         await Wait(()=>Read(npc=>{
             var returned=view.Events.Skip(eventStart).Any(e=>e.TryGetProperty("scene",out var s)&&s.ValueKind==JsonValueKind.Object&&
                 Probe.SameCanonicalGoRef(s.GetProperty("NPC"),birth.ActorRef)&&
@@ -187,6 +202,7 @@ static partial class ApplicationBootstrap
         // claim that the sampled anchor equals the request-time refpoint.
         check(distance<=3,"World position returned near the observed original attack location");
         result["returned_World_position"]=new[]{returnedPosition.X,returnedPosition.Y,returnedPosition.Z};
+        result["action_receipts_after_return"]=ReadActions();
         result["distance_to_first_observed_attack_position_m"]=distance;
         result["observed_attention_position"]=new[]{returnAnchor.X,returnAnchor.Y,returnAnchor.Z};
         result["Player_EOF_joined"]=true;result["return_completed"]=true;

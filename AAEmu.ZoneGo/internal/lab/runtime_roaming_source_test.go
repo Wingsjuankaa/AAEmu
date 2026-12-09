@@ -74,6 +74,9 @@ func TestRuntimeOriginalGroundRoaming3497SourceLab(t *testing.T) {
 	if controller.phase != "roaming_wait" || controller.roaming.cycle != 1 || controller.home != idle || controller.route != nil || controller.target != (entity.GoActorRef{}) {
 		t.Fatal("original cycle construction changed authority/anchor")
 	}
+	if !controller.roaming.runGoalKnown || controller.roaming.event().RunUrgency != float32(.4) || controller.roaming.event().SpeedColumn != 1 {
+		t.Fatal("original roaming_Base run0/Walk was not retained through cycle construction")
+	}
 	request := entity.GroundRouteRequestLab{UnitID: 1, SpawnerID: 27103, TemplateID: 3497, ModelID: 10, Scale: 1, Stance: 1, WorldStart: idle, MaxDistance: 100, StaticScene: scene}
 	var reports []any
 	for _, draws := range [][2]float64{{.5, .5}, {.25, .75}, {.75, .25}} {

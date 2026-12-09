@@ -806,7 +806,7 @@ func (s *runtimeSceneRun) moveAlongRoute(o *runtimeowner.Owner, t runtimeowner.T
 	if e == nil {
 		s.issuedRevision = obs.WorldStateRevision
 		s.segments = incrementSceneCount(s.segments)
-		if s.roaming != nil && s.roaming.combat && reactiveRoaming3497(s.env.config) {
+		if s.roaming != nil && s.roaming.combat && !s.clearConfirmed && reactiveRoaming3497(s.env.config) {
 			s.roaming.lastAttackMove, s.roaming.lastAttackMoveKnown = motion, true
 		}
 	}

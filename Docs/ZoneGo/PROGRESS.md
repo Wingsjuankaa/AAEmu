@@ -5054,3 +5054,51 @@ otro harness ni ampliar perfiles. La pose física/AI completa, otras habilidades
 ranking multifuente y equivalencia funcional de RAM continúan pendientes.
 El objetivo global de20 tareas permanece activo; un principal y, sólo si
 desbloquea de forma clara una parte independiente, un auxiliar puntual.
+
+
+## Incremento 135 — velocidad contrastada y guarda de orientación al regresar
+
+Se cerró el productor dirigido de AIMovementSpeeds/directionalScale en
+Server392adc00 y su copia hacia Actor+640, reutilizando el getter31169b4c.
+El npc.alb original (5000 bytes) se leyó sin ejecutar Lua: su tabla inicial
+coincide con npc.lua, con Walk1,8 y Sprint5,4 en las seis stances declaradas.
+No se afirma equivalencia completa tras las llamadas Create/merge ni de física
+o animación. roaming_Base run0 selecciona urgencia0,4/Walk; attack_Base run2
+selecciona1,4/Sprint. El valor run no multiplica velocidades.
+
+La hipótesis inicial de exceso de velocidad en reposo quedó refutada por las
+posiciones World anteriores y el getter Npc.BaseMoveSpeed: World ya alternaba
+walk/run por IsInBattle. Se descartó el cálculo Go duplicado, sin publicarlo.
+Se conservan su velocidad, multiplicador y límite de commit como única autoridad.
+La metadata existente retiene ahora el run0 del ciclo; la prueba original
+comprueba explícitamente1,8 en reposo y5,4 durante el mismo combate.
+
+Una primera ejecución terminó con timeout de regreso tras EOF; sus datos
+finales no bastan para atribuir una causa única. La revisión detectó una guarda
+incorrecta: el encuentro seguía activo durante el retorno y attackMoveFacing
+exigía atención aunque World ya había confirmado ClearTarget. Esa comprobación
+de combate termina ahora tras el ACK de limpieza. Se conserva CanTurn actual y
+la orientación de ruta, sin retener después un evento de ataque vacío. La
+regresión exige el clear confirmado y mantiene bloqueado un ataque incompleto.
+
+La segunda aplicación original pasó en run-20261209T190221843266Z: deambular
+sin agresión, Damage por CS canónico, Basic original, strafe/retroceso, EOF,
+Stop/regreso, retirada y drenaje; también las dos escenas8172 y las cuatro
+sesiones originales con SQL. World confirmó81 pasos de reposo, máximo0,08734m;
+propietarios Births/Live/Pending0, capturas1157/1157 y1425/1425 sin timeouts,
+7651 eventos sin overrun y worker exit0. Se conservaron las12 unidades ajenas.
+
+Go375 y vet/module, imagen scratch65532:65532 y transporte aislado pasaron.
+Imagen aaemu10-zonego:increment135:
+sha256:73d8ba2ed92ce7e49a182fe8663eb2b6ddcbfb57e1599353e152ac5e196db20e.
+Dossier: detection-consumer-frontier/ai-skill-lists-135; fuentes y hashes
+congelados v2, sin incluir los59 archivos ajenos.
+
+**Límite y siguiente prueba:** el regreso integrado de esta ejecución acabó a
+0,537m del ancla observada, dentro de la distancia de Stop. La guarda del
+trayecto largo tiene regresión específica, pero falta demostrarla en la
+aplicación original: extender el estímulo CS del mismo jugador sobre geometría
+calificada para que el NPC deba trasladarse después de ClearTarget. No sustituir
+el caso por un cambio manual de pose ni abrir otro harness. Continúan abiertos
+la migración completa, la equivalencia funcional de RAM y los demás dominios.
+Un principal; ningún auxiliar nuevo.

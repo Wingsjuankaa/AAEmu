@@ -40,7 +40,10 @@ func (s *runtimeSceneRun) attackMoveFacing(o *runtimeowner.Owner, obs entity.GoA
 	if r != nil && m.Flags&wire.NPCMobilityTurnFactsKnown != 0 && m.Flags&wire.NPCMobilityCanTurn == 0 {
 		routeRotation = entity.OriginalMovementRotationLab(obs.State.WorldRotationRadians)
 	}
-	if r == nil || !r.combat || !reactiveRoaming3497(s.env.config) {
+	// An encounter remains active until its return/Stop is confirmed. After
+	// World's exact ClearTarget ACK, following the return route must not require
+	// the departed attention target. Preserve current no-turn facts above.
+	if r == nil || !r.combat || !reactiveRoaming3497(s.env.config) || s.clearConfirmed {
 		return routeRotation, event, true, nil
 	}
 	if !r.runGoalKnown || r.runGoal.RampDistance != 0 {
