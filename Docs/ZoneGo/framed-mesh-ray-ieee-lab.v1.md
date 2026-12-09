@@ -125,3 +125,9 @@ conteos local/exterior separados. No califica por sí misma la ruta nativa,
 el estado de registros/partes o un resultado World. Los dos corpus originales
 previos se vuelven a ejecutar sin saltos; sus expectativas de frame/hoja no
 se presentan como un oráculo nuevo de distancia de la DLL.
+
+La ruta genérica verificada en105 entrega triángulos/rayo materializados en
+World antes de la hoja. Usa el nuevo `ScanMeshWorldPrimitiveRayIEEELab` y su
+distancia de3519a380; no se sustituye por esta proyección inversa a local.
+Ambas rutas conservan sus dominios y límites explícitos. Véase
+[el contrato genérico](native-physical-ray-kernels.v1.md#incremento105-primitivas-world-del-recorrido-genérico).

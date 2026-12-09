@@ -149,3 +149,71 @@ redondeo antes de ampliar a double, orden de reducción, escala negativa y
 composición con los gates101 bajo flags controlados. Pasan también los corpus
 originales de mallas/frame y mesh externo, sin saltos. La evidencia privada
 queda en `ai-skill-lists-103`; no es una captura de colisión World.
+
+## Incremento105: primitivas World del recorrido genérico
+
+El camino genérico no equivale a proyectar el rayo a local y reutilizar la
+distancia simple103.3514dfd0 toma los rangos de COBBTree y ordena ray/triangle
+por field14 para despachar la hoja directa3515ab20. El control procede de los
+escalares geometry+10, con barreras f32 separadas:
+
+```text
+t = f32(f32(f32(a+b) - abs_bits(f32(a-b))) * 0.5)
+control10 = f32(t*t)
+```
+
+No se reemplaza por min(a,b)² ni por0. El constructor Ray fija su escalar1;
+el Load mesh usa la reducción original de semiextents del bbox por el literal
+f32 bits3951b717. El bbox y escalar efectivos siguen siendo inputs que debe
+calificar el consumidor de una pieza.
+
+Se cierran siete cuerpos contra los PE y todos sus fragmentos `.pdata`, con
+dos exports RO idénticos por consulta:35191f10/35199cd0,351c3c60/3519a340,
+351c27a0/3519a190 y3519a380. Los primeros dos son wrappers de árboles+b8 hacia
+geometría+1c0. No se confunden esas vtables con la de la geometría.
+
+CTriMesh351c3c60 prepara temporalmente vértices locales/relativos para culling,
+pero351c27a0 **sobrescribe** los tres vértices y la normal antes de entregar la
+primitiva: context+basis30..50, posición78..80 y scale90. Los puntos reciben
+escala/traslación y la normal sólo basis, derivada de los vértices locales
+originales. El rayo3519a190 usa ese mismo frame World para origen/delta. El
+wrapper3519a340 pasa también el contexto por R8; el pseudo previo que mostraba
+dos argumentos no describía todos los registros de la llamada.
+
+RayGeom.virtual1b0→3519a380 registra el contacto: proyecta el punto World con
+la transpuesta del frame Ray, resta el origen raw y hace dot Y+X luego Z con
+la dirección normalizada raw, todo f32, ampliando al final a double. Para el
+NULL ray-frame de World se conserva explícitamente identidad/posición0/scale1,
+incluidas sus operaciones f32. No multiplica la distancia por meshScale. El
+writer niega la normal de hoja y el epílogo3514fd70 la niega de nuevo para el
+par CTriMesh14=1/CRayGeom14=0: el resultado conserva la normal World de la hoja.
+
+`ScanMeshWorldPrimitiveRayIEEELab` incorpora esa materialización al scanner
+existente mediante un frame opcional interno. Conserva el perfil local previo
+con frame=nil. `GenericRayTriangleControlIEEELab` y
+`GenericWorldRayDistanceIEEELab` conservan los cálculos anteriores. Los contactos
+son candidatos numéricos World; no se reproyectan como si fueran locales ni se
+les aplica la distancia simple103. Un punto redondeado en coordenadas grandes
+puede producir distancia distinta: el test separa0 de0.5 entre ambas rutas.
+
+El builder original también filtra/culla antes de la hoja: el byteFF signed−1
+suprime el candidato; la ausencia de materiales usaFE, a diferencia de la
+ausencia−1 del camino simple. Esto no se inventa como surface0 en el scanner.
+Árbol/broadphase, esos filtros, orden/hints, parte instalada, exclusiones/vidas
+y selección final permanecen separados. Complete agota sólo la malla/frame
+suministrados; no acredita un miss World ni habilita gameplay.
+
+Cinco tests nuevos comprueban barreras frente a min, reducción/doble, normal
+sin escala, distancias y gates101 controlados, interrupción/fallo tardío y cero
+asignaciones. Pasan31 regresiones focales y301 habituales+vet/382 inputs. Los
+corpus originales previos de frame/malla y mesh externo vuelven a pasar por
+sus caminos declarados; no se presentan como un nuevo oráculo del recorrido
+genérico completo o una captura World. No se repiten App/H5 ni campañas fuzz.
+
+La inspección de CStatObj enlaza Model1d4/400 con no_player_collide. Constructor
+y carga fresca con propiedades vacías del modelo real no introducen ese bit;
+no se afirma conocer por ello un estado instalado actual. El CGF real tiene
+proxy y LODs con basis no exactamente identidad: el importer compound estricto
+existente no acepta ese perfil. Su solución debe conservar los nodos/LOD/parents,
+sin relajar silenciosamente los gates ni abrir otro harness. Evidencia privada:
+`ai-skill-lists-105/generic-world-ray-source-contract.v2.json`.

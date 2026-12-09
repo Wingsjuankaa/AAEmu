@@ -3928,3 +3928,35 @@ mapping y componentes conectados examinados no activan el grid CTriMesh; no
 se fuerza ese camino para obtener un positivo. Continúan pendientes el impacto
 World, AI, Leap y ahorro funcional de RAM. Se conservan20 tareas, objetivo
 global activo y un único principal, sin auxiliares ni nuevo harness.
+
+## Incremento105: hoja y distancia del rayo genérico en World (2026-12-09)
+
+El scanner existente admite una materialización World antes de intersectar,
+conservando la normal derivada localmente y su proyección sin escala. Se cierra
+la diferencia con el camino simple103: el genérico registra distancia desde el
+punto World redondeado, con operaciones f32 y ampliación a double al final.
+El control genérico tampoco es min(a,b)² ni0: preserva suma/resta/abs/media y
+cuadrado. Un test diferencia distancia World0 de distancia simple0.5.
+
+La cadena nativa concreta árbol→productor de primitivas→writer de contacto queda
+anclada en siete cuerpos completos. El helper del mesh sobrescribe los vértices
+y normal en World después del culling; no era sólo un escritor de features.
+La normal final sigue los dos cambios de signo del par ray-first. Se reutilizan
+los helpers Frame y la hoja existentes; el scanner local previo queda intacto
+en su perfil. Detalles en
+[el contrato de kernels](native-physical-ray-kernels.v1.md#incremento105-primitivas-world-del-recorrido-genérico).
+
+Pasan cinco tests nuevos y31 regresiones focales, incluidos los caminos previos
+con los dos corpus originales, sin saltos;301 habituales+vet/382 inputs. La ruta
+World nueva se prueba con controles sintéticos explícitos; los corpus previos
+no se presentan como una captura World o prueba del caller genérico completo.
+Los recorridos mantienen cero asignaciones por instancia/triángulo en el caso
+comprobado, y presupuesto/error tardío dejan Complete=false. No se reejecutan
+App/H5 ni campañas fuzz sin cambios que lo requieran.
+
+Continúa pendiente una pieza instalada con flags actuales, scalar/bbox y los
+filtros/selección de contacto, vinculada a las vidas/exclusiones del par World.
+El modelo real requiere conservar proxy/LOD/parents y sus matrices; el perfil
+compound de identidad no debe ampliarse por tanteo. Se reutilizará la escena
+actual para ese enlace. No se acepta todavía impacto/miss World, AI, Leap o
+ahorro funcional de RAM. Objetivo completo activo y20 tareas, un principal.

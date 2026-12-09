@@ -60,9 +60,19 @@ func ScanMeshRayIEEELab(blob *PhysicalBlob, q MeshRayIEEEQuery, visit func(MeshR
 // Both supported sources expose mapped triangles and their matching effective
 // vertex view. The kernel does not apply another vertex map or compaction.
 func scanTriangleSourceRayIEEELab(blob triangleRaySourceIEEE, q MeshRayIEEEQuery, visit func(MeshRayIEEEContact) bool) (MeshRayIEEEProgress, error) {
+	return scanTriangleSourceRayMaterializedIEEELab(blob, q, nil, visit)
+}
+
+// A nonnil frame materializes the original source vertices and source normal
+// BEFORE the leaf, as351c27a0 does for generic traversal. A nil frame preserves
+// the existing local scanner. This does not add native culling or hit selection.
+func scanTriangleSourceRayMaterializedIEEELab(blob triangleRaySourceIEEE, q MeshRayIEEEQuery, frame *PhysicalFrameIEEE, visit func(MeshRayIEEEContact) bool) (MeshRayIEEEProgress, error) {
 	var progress MeshRayIEEEProgress
 	if visit == nil || q.TriangleBudget < 1 || q.TriangleBudget > MaxPhysicalTriangles {
 		return progress, ErrMeshRayIEEEProfile
+	}
+	if frame != nil && !physicalFrameValid(*frame) {
+		return progress, fmt.Errorf("%w: %w", ErrMeshRayIEEEProfile, ErrPhysicalFrameIEEENonFiniteInput)
 	}
 	for _, v := range [...]float32{q.Origin.X, q.Origin.Y, q.Origin.Z, q.Delta.X, q.Delta.Y, q.Delta.Z, q.Control10} {
 		if !rayTriangleIEEEFinite(v) {
@@ -94,6 +104,18 @@ func scanTriangleSourceRayIEEELab(blob triangleRaySourceIEEE, q MeshRayIEEEQuery
 		normal, err := triangleNormalIEEEVertices(vertices)
 		if err != nil {
 			return progress, fmt.Errorf("%w: triangle %d: %w", ErrMeshRayIEEEProfile, row, err)
+		}
+		if frame != nil {
+			// Preserve the normal derived from LOCAL source vertices; deriving
+			// it again from rounded World vertices changes the native inputs.
+			sourceNormal := normal.Normal
+			for i := range vertices {
+				world, err := PhysicalFrameContactToWorldIEEELab(*frame, PhysicalContactIEEE{Point: vertices[i], Normal: sourceNormal})
+				if err != nil {
+					return progress, fmt.Errorf("%w: triangle %d materialization: %w", ErrMeshRayIEEEProfile, row, err)
+				}
+				vertices[i], normal.Normal = world.Point, world.Normal
+			}
 		}
 		leaf, hit, err := IntersectRayTriangleIEEELab(RayTriangleIEEEInput{
 			Origin: q.Origin, Delta: q.Delta, Vertices: vertices, Normal: normal.Normal, Control10: q.Control10,
