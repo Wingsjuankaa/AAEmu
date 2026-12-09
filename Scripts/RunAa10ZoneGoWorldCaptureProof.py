@@ -729,8 +729,9 @@ def main():
     frontend_inputs = []
     if args.mode == 'guard-main-world' and not args.application_bootstrap_only:
         frontend_inputs = ['Tools/AA10GoPrivateFrontendProbe/' + name for name in (
-            'Program.cs', 'AA10GoPrivateFrontendProbe.csproj', 'NuGet.Config')]
+            'Program.cs', 'AimRead.cs', 'AA10GoPrivateFrontendProbe.csproj', 'NuGet.Config')]
         frontend_inputs.append('AAEmu.ZoneGo/internal/wire/testdata/player-fixtures.json')
+        frontend_inputs.append('AAEmu.ZoneGo/internal/wire/testdata/scene-aim-pair-lab.json')
         own += frontend_inputs
         own.sort()
     frozen = {p: H(repo_path(p).read_bytes()) for p in [*own, *overlays, *declared_dependencies, *LINKS]}

@@ -94,6 +94,48 @@ type runtimeScenePairStaticCandidate struct {
 	ExcludedActors [2]entity.GoActorRef
 }
 
+type runtimeSceneAimStaticCandidate struct {
+	Aim                    runtimeowner.SceneAimPairSnapshotLab
+	Geometry               entity.AISphereGeometryResultLab
+	Query                  entity.AISkillRayQueryLab
+	Static                 runtimeScenePairStaticCandidate
+	HasQuery, HasCandidate bool
+}
+
+// Consume only a World read accepted by this exact Go owner. The existing AI
+// geometry component constructs the surface endpoint; caller-supplied shapes
+// are overwritten. Effective range/angle/definition still require qualification.
+// A static-only candidate ALWAYS returns Unknown to the AI callback, even when
+// it intersects. The returned error therefore keeps the missing World verdict
+// explicit; a numerical candidate cannot become blocked, clear or permission.
+func (p *runtimeSceneStaticPart) aimGeometryCandidate(owner *runtimeowner.Owner, ticket runtimeowner.Ticket, binding runtimeowner.SceneAimPairBindingLab, input entity.AISphereGeometryInputLab, retainedDistance float32, budget int) (runtimeSceneAimStaticCandidate, error) {
+	var out runtimeSceneAimStaticCandidate
+	aim, err := owner.CurrentSceneAimPairLab(ticket, binding)
+	if err != nil {
+		return out, err
+	}
+	pair, err := owner.BindScenePairWitnessLab(ticket, aim.Pair.Witness)
+	if err != nil {
+		return out, err
+	}
+	out.Aim = aim
+	input.ShapesKnown = true
+	input.Source = aim.Source
+	input.Target = aim.Target
+	out.Geometry, err = entity.EvaluateAISphereGeometryLab(input, func(q entity.AISkillRayQueryLab) (entity.AISkillRayOutcomeLab, error) {
+		out.Query = q
+		out.HasQuery = true
+		query := geometry.FreshStaticMeshPartQueryLab{Ray: geometry.PhysicalRayIEEE{Origin: geometry.Vec3{X: q.Origin[0], Y: q.Origin[1], Z: q.Origin[2]}, Delta: geometry.Vec3{X: q.Delta[0], Y: q.Delta[1], Z: q.Delta[2]}}, RayFlags: q.RayFlags, RetainedDistance32: retainedDistance, TriangleBudget: budget}
+		var e error
+		out.Static, out.HasCandidate, e = p.pairCandidate(owner, ticket, pair, query)
+		return entity.AISkillRayUnknownLab, e
+	})
+	if _, e := owner.CurrentSceneAimPairLab(ticket, binding); e != nil {
+		return runtimeSceneAimStaticCandidate{}, e
+	}
+	return out, err
+}
+
 // pairCandidate fences both actor lives/H4 baselines before AND after the
 // current part query. The caller still owns qualification of the raw ray (for
 // example its native Aim-sphere origin/delta); merely binding identity cannot

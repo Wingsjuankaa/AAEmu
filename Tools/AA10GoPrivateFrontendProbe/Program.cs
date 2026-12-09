@@ -15,7 +15,7 @@ using AAEmu.Game.Models;
 using AAEmu.World.Core.Network;
 using AAEmu.World.Core.Relay.GoActors;
 
-static class Probe
+static partial class Probe
 {
     static int checks;
     static readonly GoActorEndpoint E = new(129, 7), E2 = new(129, 8);
@@ -369,6 +369,7 @@ static class Probe
     {
         var fixture = JsonDocument.Parse(File.ReadAllText(args[0])); Body = Convert.FromHexString(fixture.RootElement.GetProperty("fixtures")[0].GetProperty("body_hex").GetString()!);
         if (args.Length > 1) { await GoWorker(args[1], args[2], args[3]); return; }
+        await AimReadControls(Path.Combine(Path.GetDirectoryName(args[0])!, "scene-aim-pair-lab.json"));
         await MinimumGameStreamBindControls();
         await ControlledTcp(); await DeadlinesAndCapacity(); await Seams(); await StopRaces();
         await SendLifetimeControl(true); await SendLifetimeControl(false); await SaturatedPersistentQueue();

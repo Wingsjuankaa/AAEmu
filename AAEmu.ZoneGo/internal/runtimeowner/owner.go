@@ -68,6 +68,8 @@ type WorldFactionNotice struct {
 	TemporaryRaw        uint8
 }
 type Step struct {
+	AimPairRead                  SceneAimPairReadLab
+	HasAimPairRead               bool
 	ActionAck                    wire.ZoneActionAck
 	HasActionAck, ActionReplayed bool
 	WorldNotice                  WorldFactionNotice
@@ -106,6 +108,8 @@ type birth struct {
 	held           []byte // Only unmatched H4-first body, released on match/close.
 }
 type Owner struct {
+	aimSequence         uint64
+	aimPending          pendingAimPairLab
 	ticket              Ticket
 	boot                *bootstrap.State
 	engine              *actorpeer.Engine
@@ -175,6 +179,7 @@ func (o *Owner) Close() {
 	}
 	o.closed = true
 	o.actionPending = pendingAction{}
+	o.aimPending = pendingAimPairLab{}
 	o.actionLast = wire.ZoneActionAck{}
 	o.actionLastValid = false
 	o.engine.Close()
@@ -207,6 +212,10 @@ func (o *Owner) check(t Ticket, now time.Duration) error {
 		return ErrOwner
 	}
 	o.now = now
+	if o.aimPending.active && now >= o.aimPending.deadline {
+		o.Close()
+		return fmt.Errorf("%w: Aim read timeout", ErrOwner)
+	}
 	if o.actionPending.active && now >= o.actionPending.deadline {
 		o.Close()
 		return fmt.Errorf("%w: action timeout", ErrOwner)
@@ -352,6 +361,9 @@ func (o *Owner) Handle(t Ticket, side Side, frame wire.Frame, now time.Duration)
 	}
 	if side != SideActor {
 		return step, ErrOwner
+	}
+	if frame.Opcode == wire.AimPairResponseOpcodeLab {
+		return o.receiveSceneAimPairLab(frame)
 	}
 	if frame.Opcode == wire.ZoneActionAckOpcode {
 		return o.actionAck(frame)

@@ -4106,3 +4106,37 @@ el testigo de bloqueo. No validar un rayo arbitrario sólo porque tenga refs
 correctos. No repetir fuente/pose/scalar/BV/lease ni abrir otro harness/censo.
 El bloqueo del NPC, hit/clear World, AI, Leap y ahorro funcional siguen
 pendientes; objetivo completo y20 tareas activos, un principal sin auxiliares.
+
+## Incremento112: lectura Aim de World ligada al par vigente (2026-12-09)
+
+La conexión privada SceneV6 admite una lectura opcional del par Aim, sin otro
+servicio ni perfil. World usa la captura existente de sus actores/modelos y
+sólo entrega esferas si coinciden el ticket completo, ambas vidas, revisiones
+H4 y digest ordenado. Go correlaciona una única lectura pendiente, comprueba
+los words de la proyección admitida y vuelve a cercar el par en cada uso.
+Un avance H4, retirada/ABA o cierre invalida el resultado; una respuesta
+indisponible lleva las dos esferas vacías. No consume secuencias de acciones.
+
+El consumidor de la parte110 utiliza las esferas recibidas con el cálculo
+existente del extremo sobre la superficie objetivo. La prueba combina el
+owner canónico, una respuesta controlada y el obstáculo original: hay candidato,
+pero la respuesta de colisión al pretest sigue siendo Unknown. No admite que
+el llamador sustituya las esferas por coordenadas arbitrarias.
+
+Pasan316 habituales+vet/402 inputs, sin saltos, y el probe de frontend existente
+con11639 comprobaciones: golden independiente C#/Go, TCP real, fragmentación,
+conflictos, replay, timeout y cierre. Sus handlers TCP son controlados; no se
+presentan como captura World ni lectura Go conectada de extremo a extremo.
+Los150 inputs geométricos conservan hashes110: se reutiliza su evidencia56,
+sin repetir esas pruebas ni campañas fuzz. El App existente también pasa sus
+siete familias: con actores reales, el handler registrado devuelve los mismos
+words Aim y vacía las esferas bajo un digest incorrecto. Su llamada es interna;
+no demuestra todavía una petición emitida por el worker Go. Cierre sin errores,
+owner sin births/live/pending y sin sesiones Player, con listeners detenidos.
+
+Queda conectar la lectura al recorrido del worker y demostrarla con sus actores
+reales, antes de cerrar los filtros y exclusiones que permitan afirmar bloqueo
+World. Los modificadores efectivos siguen siendo entradas que necesitan prueba.
+No hay nuevo hit/clear World, AI, Leap ni ahorro funcional medido. Continúan
+el objetivo completo y sus20 tareas, con un principal y un auxiliar C# puntual
+ya terminado; no se operaron Zones de jugadores.

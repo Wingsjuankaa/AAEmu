@@ -484,6 +484,7 @@ public sealed partial class GoZoneBackendOwner
             Attempt(() => _registry.Revoke(_reservation));
             Attempt(() => subscription?.Dispose());
             Attempt(DisposeActionHandler);
+            Attempt(DisposeAimReadHandler);
             Attempt(StopCaptureSchedule);
             Attempt(_stop.Cancel);
             Attempt(() => _bridge.Close(reason));

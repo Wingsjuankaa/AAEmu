@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"math"
 	"os"
 	"testing"
 
@@ -91,7 +93,43 @@ func TestRuntimeStaticPartCandidateFencesCanonicalActorPairLab(t *testing.T) {
 	if err != nil || !found || result.Pair.Caster != npc.Ref || result.Pair.Target != player.Ref || result.ExcludedActors != ([2]entity.GoActorRef{npc.Ref, player.Ref}) || result.Pair.Witness != pair.Witness() {
 		t.Fatal("current pair candidate not bound", result, found, err)
 	}
+	// Same canonical owner and original installed obstacle; the World response
+	// below is an explicit controlled transport fixture, not a live capture.
+	readFrame, err := f.owner.RequestSceneAimPairLab(f.ticket, pair, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request, err := wire.DecodeAimPairRequestLab(readFrame.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sphere := func(pos [3]float32, model, actor uint32) wire.AimSphereLab {
+		return wire.AimSphereLab{ModelID: model, ActorModelID: actor, DefinitionHeightWord: 0x3fc00000, DefinitionRadiusWord: 0x3f000000,
+			XWord: math.Float32bits(pos[0]), YWord: math.Float32bits(pos[1]), ZWord: math.Float32bits(pos[2] + 1.5), RadiusWord: 0x3f000000, PoseDomain: 1}
+	}
+	response := wire.AimPairResponseLab{Request: request, RequestSHA256: sha256.Sum256(readFrame.Body), Available: true, CasterSphere: sphere(positions[0], 10, 1), TargetSphere: sphere(positions[1], 18, 9)}
+	responseBytes, err := wire.EncodeAimPairResponseLab(response)
+	if err != nil {
+		t.Fatal(err)
+	}
+	step, err := f.owner.Handle(f.ticket, runtimeowner.SideActor, wire.Frame{Opcode: wire.AimPairResponseOpcodeLab, Body: responseBytes[:]}, 0)
+	if err != nil || !step.HasAimPairRead || !step.AimPairRead.Available {
+		t.Fatal(step, err)
+	}
+	// Controlled effective range/angle, not inferred from a template. A bogus
+	// caller shape must not replace the qualified read's exact sphere values.
+	input := entity.AISphereGeometryInputLab{Source: entity.AIAimSphereLab{Radius: float32(math.NaN())}, RangeKnown: true, RangeWords: entity.AISequenceRangeWordsLab{Maximum32: 100},
+		DefinitionKnown: true, Definition: entity.AISkillGeometryDefinitionLab{SkillType: 1, CheckObstacle: true, SourceRowSHA256: [32]byte{1}}, AngleKnown: true, EffectiveAngle32: 360}
+	aimResult, err := f.scene.staticPart.aimGeometryCandidate(f.owner, f.ticket, step.AimPairRead.Binding, input, 80, 1724)
+	if !errors.Is(err, entity.ErrAISequenceUnsupportedLab) || !aimResult.HasQuery || !aimResult.HasCandidate || aimResult.Geometry.Known ||
+		aimResult.Query.Origin[2] != positions[0][2]+1.5 || aimResult.Query.Delta[0] != -79.5 || aimResult.Static.Pair.Witness != pair.Witness() ||
+		aimResult.Query.EntityMask != 7 || !aimResult.Query.ExcludeSourceAndTarget {
+		t.Fatal("Aim surface query/candidate must remain Unknown", aimResult, err)
+	}
 	observe(player, 3, 2, 1, positions[1])
+	if result, err := f.scene.staticPart.aimGeometryCandidate(f.owner, f.ticket, step.AimPairRead.Binding, input, 80, 1724); err == nil || result != (runtimeSceneAimStaticCandidate{}) {
+		t.Fatal("stale Aim reused", result, err)
+	}
 	if result, found, err := f.scene.staticPart.pairCandidate(f.owner, f.ticket, pair, q); err == nil || found || result != (runtimeScenePairStaticCandidate{}) {
 		t.Fatal("stale pair published a candidate", result, found, err)
 	}

@@ -151,11 +151,18 @@ func (o *Owner) actionAck(frame wire.Frame) (Step, error) {
 	return Step{Kind: "action_ack", ActionAck: ack, HasActionAck: true, ActionActorRef: p.actorRef}, nil
 }
 
-// ActionDeadline is the existing monotonic pending deadline, not another timer.
-// The transport must clamp every blocking write while an action is in flight.
+// ActionDeadline clamps existing transport waits to the earliest action OR
+// read deadline. The optional read does not create another timer or actor store.
 func (o *Owner) ActionDeadline() (time.Duration, bool) {
-	if o == nil || o.closed || !o.actionPending.active {
+	if o == nil || o.closed {
 		return 0, false
 	}
-	return o.actionPending.deadline, true
+	deadline := time.Duration(0)
+	if o.actionPending.active {
+		deadline = o.actionPending.deadline
+	}
+	if o.aimPending.active && (deadline == 0 || o.aimPending.deadline < deadline) {
+		deadline = o.aimPending.deadline
+	}
+	return deadline, deadline != 0
 }

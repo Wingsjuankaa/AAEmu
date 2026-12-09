@@ -317,3 +317,45 @@ identidad no valida coordenadas arbitrarias como un rayo de Aim. Siguen
 separados modificadores/rango/ángulo, clipping/filtros/selección World restantes
 y cobertura/exclusiones físicas. No se implementa por ello AISkillRaycastLab,
 ni se concede hit/clear World, AI/Use/damage o ahorro funcional de una Zone.
+
+## Incremento112: esferas World, recepción y rayo de superficie
+
+La extensión privada opcional de SceneV6 usa0x7f0c/0x7f0d (224/336 bytes),
+con secuencia de lectura independiente, ticket56B, vidas48B, revisiones64bit,
+digest ordenado y SHA de la petición. Available transporta dos esferas40B;
+Unavailable conserva la identidad de petición y obliga a vaciar ambas.
+Sólo se admite el dominio WorldNoCharacterInstanceYaw ya reconstruido99:
+modelo Actor no big/AddBox/parent, postura admitida y transformación yaw.
+World lo califica en su dispatcher; Go verifica la proyección contra el H4
+exacto, incluyendo redondeos y cero con signo, sin inventar modelos/offsets.
+
+El owner retiene como máximo una petición. Reutiliza la espera/deadline del
+transporte y limpia el pendiente al cerrar. Cada vínculo de respuesta congela
+refs locales y baseline111; una revisión nueva lo invalida aunque los valores
+sean iguales. No bloquea cambios futuros en World ni concede derechos Use.
+
+El consumidor aimGeometryCandidate sobrescribe shapes del llamador con el
+vínculo aceptado y utiliza EvaluateAISphereGeometryLab para el extremo original
+sobre la superficie del objetivo. Consulta la parte110 con cercas111 antes
+y después y devuelve Unknown al callback incluso con candidato positivo.
+Rango/ángulo efectivos, distancia retenida y presupuesto son entradas explícitas;
+el test con geometría original usa controles matemáticos, no AI retail.
+
+Prueba Go112:316 habituales+vet/402 inputs, siete tests nuevos y extensión del
+test de enlace111, sin saltos. El golden se deriva fuera de ambos codecs con
+Python struct/hashlib e incluye contadores mayores de32bit. El probe TCP C#
+existente pasa11639 comprobaciones con handlers controlados; no es por sí solo
+una lectura desde Go a un World real. La prueba World reutiliza el App existente.
+No se repiten las56 pruebas geométricas de110: sus150 inputs son idénticos.
+Evidencia privada: ai-skill-lists-112/go-proof-v3/proof-latest.json,
+frontend112.json y application-command.v1.json. Las capacidades no aceptadas
+no se despliegan en Zones de jugadores.
+
+El App112 termina correctamente con siete sesiones canónicas y sus controles de
+skills/cancelación/EOF. Cada familia ejercita además el handler registrado sobre
+World real, hace round trip del body y comprueba disponibilidad y rechazo por
+digest incorrecto. Esta llamada interna no pasa por el socket Go; se distingue
+de la prueba TCP con handler controlado y de la prueba Go con respuesta controlada.
+El cierre no deja births/live/pending ni sesiones Player; resta conectar la
+emisión/consumo al recorrido real del worker. No se atribuye por composición
+una ejecución de extremo a extremo que todavía no ocurrió.
