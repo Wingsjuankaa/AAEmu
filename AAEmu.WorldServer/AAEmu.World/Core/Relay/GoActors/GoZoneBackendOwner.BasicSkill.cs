@@ -68,6 +68,7 @@ public sealed partial class GoZoneBackendOwner
             !TrySceneBaseline(npc, birth.Life, request.BaselineRevision, out var npcDigest, out _) ||
             !TrySceneBaseline(player, playerLife, request.Target.ObservationRevision, out var targetDigest, out _) ||
             GoSceneActionProtocolWire.PairBaselineDigest(npcDigest, targetDigest) != request.BaselineDigest) return false;
+        if (npc.TemplateId == 3497 && !IsQualifiedReactive3497Damage(npc, player)) return false;
         template = SkillManager.Instance.GetSkillTemplate(2);
         if (template is not { Id: 2, CastingTime: 0, ChannelingTime: 0, Plot: null, PlotOnly: false, UseAnimTime: true } ||
             npc.GameActorLifeUnavailable || player.GameActorLifeUnavailable || npc.Hp <= 0 || player.Hp <= 0 ||
@@ -102,6 +103,7 @@ public sealed partial class GoZoneBackendOwner
         ValidateBackendPlayerLife(player, playerLife);
         _ = SceneObservation(npc, Ticket.Mapping);
         if (npc.Hp <= 0 || player.Hp <= 0 || !ReferenceEquals(npc.CurrentTarget, player) || !ReferenceEquals(npc.CurrentAggroTarget, player) || !npc.IsInBattle ||
+            (npc.TemplateId == 3497 && !IsQualifiedReactive3497Damage(npc, player)) ||
             npc.Template.BaseSkillId != 2 || !ReferenceEquals(SkillManager.Instance.GetSkillTemplate(2), template) ||
             npc.Faction == null || player.Faction == null || !npc.CanAttack(player) || !npc.CanSeeTarget(player) ||
             !BasicRangeOnWorld(npc, player, template))

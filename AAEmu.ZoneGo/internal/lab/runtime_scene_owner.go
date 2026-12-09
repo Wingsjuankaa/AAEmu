@@ -187,7 +187,7 @@ func (s *runtimeSceneOwner) bindObservation(v runtimeowner.NPCObservation, actor
 			slot: v.Slot, snapshotSHA: actor.Context.SnapshotSHA256, npc: v.Ref,
 			home: v.Observation.State.WorldPosition, homeRotation: v.Observation.State.WorldRotationRadians, phase: "idle"}
 		if streams != nil {
-			state.roaming = &runtimeSceneRoamingRun{streams: streams}
+			state.roaming = &runtimeSceneRoamingRun{streams: streams, idleHome: state.home, idleRotation: state.homeRotation}
 			state.phase = "roaming_idle"
 		}
 		s.states[v.Ref] = state

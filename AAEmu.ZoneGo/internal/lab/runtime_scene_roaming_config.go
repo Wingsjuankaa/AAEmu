@@ -8,6 +8,11 @@ import (
 )
 
 const runtimeRoaming3497Policy = "world-idle-roaming3497-lab-v1"
+const runtimeReactiveRoaming3497Policy = "world-single-damage-roaming3497-lab-v1"
+
+func reactiveRoaming3497(c *RuntimeSceneConfig) bool {
+	return c != nil && c.Policy == runtimeReactiveRoaming3497Policy
+}
 
 // This is the exact typed source built from pinned full87531 by the existing
 // AI compiler and closed against Native39265e50/39354860/31163974. Pinning the
@@ -37,7 +42,8 @@ func newRuntimeRoamingStreams(c *RuntimeSceneConfig) *runtimeRoamingStreams {
 func prepareRuntimeRoaming3497(c *RuntimeSceneConfig, zones []RuntimeAssignment, content *entity.Content) error {
 	r := c.Roaming
 	if r == nil || r.LuaSeed == nil || r.CrySeed == nil || r.IdleSource.SHA256 != runtimeRoaming3497IdleSourceSHA ||
-		c.BasicSkillID != 0 || c.BasicMaxRange != 0 || c.DeathRespawn || c.FreshStaticPart137 != nil || len(c.MeshProjections) != 0 ||
+		(!reactiveRoaming3497(c) && (c.BasicSkillID != 0 || c.BasicMaxRange != 0) ||
+			reactiveRoaming3497(c) && (c.BasicSkillID != 2 || c.BasicMaxRange != 4)) || c.DeathRespawn || c.FreshStaticPart137 != nil || len(c.MeshProjections) != 0 ||
 		c.StaticSpec.PartSelectionProfile != geometry.StaticMotionAuxiliaryProfileLab {
 		return fmt.Errorf("explicit original3497 idle source, seeds and ground query profile required")
 	}

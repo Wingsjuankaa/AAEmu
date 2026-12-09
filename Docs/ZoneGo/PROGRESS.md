@@ -4856,3 +4856,58 @@ seleccione, sin convertir una lectura de nivel en reserva de frescura.
 Reutilizar esta misma aplicación y la evidencia vigente.
 Evidencia privada: artifacts/zonego/npc-minimal-integrated-scene/
 detection-consumer-frontier/ai-skill-lists-130.
+
+
+## Incremento 131 — respuesta del roaming3497 al ataque real (2026-12-09)
+
+El NPC 3497 original (spawner 27103/tipo 3394) conserva su no agresión y ahora responde cuando el
+jugador lo ataca por el TCP canónico: el daño original Game publica su única
+relación, Go propone el target y World vuelve a validar ambas vidas y la fila
+antes de aplicarlo. No añade Direct ni altera el crédito de daño. El mismo gate
+de daño actual se exige durante el lease Basic original; no se adquiere un objetivo por
+proximidad ni se usa la lectura de niveles como permiso de mutación.
+
+El Lua original y las transiciones literales del ALB enlazan
+roaming.OnAggroTargetChanged -> attack y attack.OnNoAggroTarget -> return_state.
+Se reutilizan 39265e50 —base2 en combat, sin filas np_skills propias ni onCombat—,
+el escritor 3931f790 de una sola fila y el callback 3933ba80 del último aggro vacío.
+La política nueva es explícita: world-single-damage-roaming3497-lab-v1. Exige
+una fila Damage positiva, Heal 0 y Direct 0; conserva identidad completa y rechaza
+multifuente/mezclas. No implementa ni infiere ranking nativo desde componentes
+signed World.
+
+La referencia de retorno se toma de la pose World confirmada al adquirir,
+como el handler roaming original. Al cerrar el encuentro se recupera idlePos
+para el ciclo siguiente y se mantienen los streams por propietario. El Stop
+de retorno del AI13 conserva el rumbo World actual: este constructor no guarda
+idleDir. Persecución, ruta, geometría y Skill.Use siguen en los consumidores
+existentes, sin otro actor store, ticker ni simulación.
+
+La aplicación original pasó en run-20261209T162058812283Z, un Main0, un worker
+y propietarios 179/142. En 18 s hubo 49 posiciones World, 86 Move aplicados y tres
+ciclos, con el jugador a 1,031 m sin agresión. Después CS054/CS086 originales
+produjeron Damage 18/Heal 0/Direct 0: NPC 436→418 y jugador 388→330. Hubo recibos
+SetTarget/Basic aplicados, EOF real, retorno a la posición observada al atacar
+(distancia World 0 m) y retirada exacta. El observador une también DrainAsync
+antes de exigir Pending0: terminar un Work no significa terminar el FIFO.
+
+A continuación pasaron los dos recorridos 8172/137–142, daño letal World/Game y
+retorno; las cuatro sesiones conservaron EOF y Save/SQL originales
+(HP 388/0/0/330). Ambos propietarios terminaron con vidas/pending 0, capturas
+1116/1116 y 1358/1358, cero timeouts; worker exit 0 y 12 unidades World ajenas
+conservadas. El registro completo tuvo 7312 eventos/17.528.365 B sin overrun.
+Sólo este control combinado admite un observador de 32 MiB/32768 eventos; los
+límites del worker productivo y los controles anteriores permanecen vigentes.
+Los puertos privados de esta aplicación aislada usan 284xx.
+
+Go 364 + vet/module sobre 440 inputs y la imagen scratch 65532:65532 pasaron.
+Dossier detection-consumer-frontier/ai-skill-lists-131; quedan preservados los
+intentos fallidos y sus causas, sin presentarlos como aceptación completa.
+
+**Siguiente bloqueo:** completar el movimiento/tiempos de attack_Base
+(strafe, run, useskill/backoff) sobre este mismo 3497 y una relación real, usando
+los parámetros y consumers originales. Reutilizar esta escena y su evidencia,
+sin otro harness. El ranking multifuente sigue fuera del perfil. No se acepta
+todavía AI13 completa, paridad de scheduler/AI nativa, ahorro funcional de RAM
+ni el objetivo global; se mantiene un principal y como máximo un auxiliar
+puntual sólo ante un bloqueo independiente demostrado.

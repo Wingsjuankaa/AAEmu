@@ -21,6 +21,10 @@ sealed class HostedWorkerView : IAsyncDisposable
     Exception? sampleFailure;
     bool samplesStopped;
     long bytes;
+    // The longer reactive3497 + two-guard acceptance run retains its complete
+    // lossless Tool transcript. This does not resize the production worker ring.
+    readonly int maxHostedEvents = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REACTIVE_ROAMING3497") == "1" ? 32768 : 16384;
+    readonly long maxHostedBytes = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REACTIVE_ROAMING3497") == "1" ? 32L * 1024 * 1024 : 16L * 1024 * 1024;
     internal HostedWorkerView(string output) => directory = output;
     internal HostedWorkerView(string binary, string config, string output, int seconds, int maxEvents = 4096)
     { directory = output; legacy = new(binary, config, output, seconds, maxEvents); }
@@ -88,7 +92,7 @@ sealed class HostedWorkerView : IAsyncDisposable
         var line = value.GetRawText(); var length = Encoding.UTF8.GetByteCount(line);
         lock (gate)
         {
-            if (events.Count >= 16384 || length > 1024 * 1024 || bytes + length > 16 * 1024 * 1024)
+            if (events.Count >= maxHostedEvents || length > 1024 * 1024 || bytes + length > maxHostedBytes)
                 throw new IOException("hosted Tool transcript budget");
             bytes += length; events.Add(value.Clone()); lines.Add(line);
         }

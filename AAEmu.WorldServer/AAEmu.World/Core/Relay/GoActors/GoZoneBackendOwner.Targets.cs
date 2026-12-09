@@ -73,11 +73,11 @@ public sealed partial class GoZoneBackendOwner
             return ActionAck(request, hash, changed ? GoZoneActionStatus.Applied : GoZoneActionStatus.NoChange);
         }
 
-        // The existing Direct+1 acquisition policy is qualified for guard8172.
-        // An idle nonaggressive source (3497/AI13) cannot gain hostility through
-        // this seam. Reactive selection needs its own current Game relationship
-        // and level qualification within this same World mutation.
-        if (npc.TemplateId != 8172) return rejected;
+        // Guard8172 alone may acquire with Direct+1. The original3497 can
+        // react only to its one existing positive canonical Damage source;
+        // no proximity/level read grants hostility and no Direct is fabricated.
+        var reactive3497 = npc.TemplateId == 3497;
+        if (npc.TemplateId != 8172 && !reactive3497) return rejected;
 
         if (!TrySceneTargetReference(request.Target, out var player, out var playerLife) ||
             !TrySceneBaseline(player, playerLife, request.Target.ObservationRevision, out var playerDigest, out var playerValue) ||
@@ -85,6 +85,7 @@ public sealed partial class GoZoneBackendOwner
         var blocked = GoActorObservationFlags.Dead | GoActorObservationFlags.NoFight | GoActorObservationFlags.Returning;
         if ((npcValue.Flags & blocked) != 0 || (playerValue.Flags & blocked) != 0 || npc.Hp <= 0 || player.Hp <= 0 ||
             npc.Faction == null || player.Faction == null || !npc.CanAttack(player) || !npc.CanSeeTarget(player)) return rejected;
+        if (reactive3497 && !IsQualifiedReactive3497Damage(npc, player)) return rejected;
         var target = SceneLife(playerLife);
         if (birth.SceneTargetActive && birth.SceneTarget == target && npc.IsInBattle && ReferenceEquals(npc.CurrentTarget, player) && ReferenceEquals(npc.CurrentAggroTarget, player) && npc.HasExactGameAggroRelationship(player))
             return ActionAck(request, hash, GoZoneActionStatus.NoChange);
@@ -95,6 +96,23 @@ public sealed partial class GoZoneBackendOwner
             (birth.SceneTarget.Token != 0 && birth.SceneTarget != target && npc.AggroTable.ContainsKey(birth.SceneTarget.ObjId))) return rejected;
         if (npc.AggroTable.TryGetValue(player.ObjId, out var beforeRow) && !ReferenceEquals(beforeRow.Owner, player)) return rejected;
         if (beforeRow == null && npc.AggroTable.Count >= _reservation.Options.MaxRows) return rejected;
+        if (reactive3497)
+        {
+            // This branch is a fresh one-source integration capability, not
+            // native multi-row ranking or StopCasting/backoff equivalence.
+            if (npc.SkillTask != null || beforeRow == null) return rejected;
+            var components = beforeRow.GetComponents();
+            ValidateActionUnit(birth, npc); ValidateBackendPlayerLife(player, playerLife);
+            birth.SceneTarget = target; birth.SceneTargetActive = true;
+            npc.CurrentAggroTarget = player; npc.SetTarget(player); npc.IsInBattle = true;
+            ValidateActionUnit(birth, npc); ValidateBackendPlayerLife(player, playerLife);
+            if (npc.AggroTable.Count != 1 || !npc.AggroTable.TryGetValue(player.ObjId, out var retained) ||
+                !ReferenceEquals(retained, beforeRow) || retained.GetComponents() != components ||
+                !ReferenceEquals(npc.CurrentTarget, player) || !ReferenceEquals(npc.CurrentAggroTarget, player) || !npc.IsInBattle)
+                throw new GoActorProtocolException("reactive target changed canonical Damage credit");
+            RequestSceneFacts(birth);
+            return ActionAck(request, hash, GoZoneActionStatus.Applied);
+        }
         // This is the explicitly qualified first cohort. The original World
         // arithmetic is identity at these fresh factors, producing raw +1.
         if (BitConverter.SingleToUInt32Bits(player.AggroMul) != 0x42c80000 || BitConverter.SingleToUInt32Bits(npc.IncomingAggroMul) != 0x42c80000) return rejected;
@@ -111,6 +129,12 @@ public sealed partial class GoZoneBackendOwner
             throw new GoActorProtocolException("canonical target publication changed");
         return ActionAck(request, hash, GoZoneActionStatus.Applied);
     }
+    private static bool IsQualifiedReactive3497Damage(Npc npc, Character player) =>
+        npc.TemplateId == 3497 && npc.Template.AiFileId == 13 && npc.Template.NpcAiParamId == 0 &&
+        !npc.Template.Aggression && npc.Template.BaseSkillId == 2 &&
+        npc.AggroTable.Count == 1 && npc.AggroTable.TryGetValue(player.ObjId, out var row) &&
+        ReferenceEquals(row.Owner, player) && row.GetComponents() is { Damage: > 0, Heal: 0, Direct: 0 };
+
     private static bool TargetKeyMatches(GoWorldThreatLife life, GoSceneActionTarget key) => life.Token != 0 && life.Token == key.Token && life.ObjId == key.ObjId && life.Kind == key.Kind;
     private static bool ClearSceneRelationship(Birth birth, Npc npc, Unit exactTarget)
     {

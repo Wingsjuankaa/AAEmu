@@ -559,6 +559,7 @@ def main():
     parser.add_argument('--two-zones', action='store_true')
     parser.add_argument('--roaming3497-inputs', type=Path)
     parser.add_argument('--roaming3497-sha256')
+    parser.add_argument('--reactive-roaming3497', action='store_true')
     parser.add_argument('--second-zone-source', type=Path)
     parser.add_argument('--second-zone-sha256')
     parser.add_argument('--second-zone-motion-manifest', type=Path)
@@ -583,6 +584,7 @@ def main():
     parser.add_argument('--go-runtime-diagnostics', action='store_true', help='opt-in file-only worker heap/CPU diagnostics; profiling changes measured overhead')
     args = parser.parse_args()
     assert bool(args.roaming3497_inputs) == bool(args.roaming3497_sha256)
+    assert not args.reactive_roaming3497 or args.roaming3497_inputs
     assert not args.level_read_control or (args.application_bootstrap_only and args.application_bootstrap and args.mode == 'guard-main-world' and not any((args.multi_guard, args.repeat_guard, args.continuous_combat, args.skill_families)))
     assert not args.go_runtime_diagnostics or (args.application_bootstrap_only and args.application_bootstrap and not args.reuse_application_bootstrap_proof)
     assert not args.application_bootstrap or args.mode == 'guard-main-world'
@@ -983,8 +985,8 @@ def main():
         runtime_ref = runtime_source.relative_to(ROOT).as_posix()
         assert H(runtime_source.read_bytes()) == accepted_author['artifact_hashes'][runtime_ref]
         runtime = read(runtime_source)
-        runtime['normal_endpoint'] = '127.0.0.1:38410'
-        runtime['actor_endpoint'] = '127.0.0.1:38412'
+        runtime['normal_endpoint'] = '127.0.0.1:28410'
+        runtime['actor_endpoint'] = '127.0.0.1:28412'
         static137_inputs = {}
         if not args.skill_families:
             # Install the accepted original source in the EXISTING Scene owner.
@@ -1095,7 +1097,8 @@ def main():
             root_assignment['capacity']=4
             root_assignment['expected_npc_spawns'].append(roaming3497['spawn'])
             roaming_scene=json.loads(json.dumps(second_scene))
-            roaming_scene.update(policy='world-idle-roaming3497-lab-v1',basic_skill_id=0,basic_max_range=0,
+            roaming_scene.update(policy='world-single-damage-roaming3497-lab-v1' if args.reactive_roaming3497 else 'world-idle-roaming3497-lab-v1',
+                basic_skill_id=2 if args.reactive_roaming3497 else 0,basic_max_range=4 if args.reactive_roaming3497 else 0,
                 roaming=dict(idle_source=dict(path='/roaming-idle3497.json',sha256=roaming3497['files']['idle']['sha256']),lua_seed=1,cry_seed=1))
             roaming_scene['navigation'].update(netmission=dict(path='/roaming-net3497.bai',sha256=roaming3497['files']['net']['sha256']),
                 vertices=dict(path='/roaming-verts3497.bai',sha256=roaming3497['files']['vertices']['sha256']),
@@ -1106,21 +1109,21 @@ def main():
         save(boot_inputs / 'runtime.json', runtime)
         world_config = dict(GameContentRoot='/src/AAEmu.Game',
             GameBridge=dict(Enabled=False), ZoneHost=dict(Enabled=False),
-            ZoneNetwork=dict(Host='127.0.0.1', Port=38430),
-            PublicNetwork=dict(Host='127.0.0.1', Port=38419),
+            ZoneNetwork=dict(Host='127.0.0.1', Port=28430),
+            PublicNetwork=dict(Host='127.0.0.1', Port=28419),
             GoZones=dict(Enabled=True, WorkerExecutable='/zoneworker', WorkerSha256=worker['CLI_ELF_SHA256'],
                 RuntimeConfigPath='/out/application-inputs/runtime.json',
                 RuntimeConfigSha256=H((boot_inputs / 'runtime.json').read_bytes()),
-                NormalListenPort=38410, ActorListenPort=38412, ActorEpoch=68000,
+                NormalListenPort=28410, ActorListenPort=28412, ActorEpoch=68000,
                 StartupTimeoutMilliseconds=15000, StopTimeoutMilliseconds=20000,
                 CapturePeriodMilliseconds=50, MaxActorsPerPump=(4 if args.multi_guard else 2), CaptureTimeoutMilliseconds=5000))
         game_config = dict(Id=1, SecretKey='zonego-isolated-bootstrap-no-auth', DiscordToken='',
             Account=dict(AccessLevelDefault=(50 if args.npc_death_respawn else 0),
                 AccessLevelFirstAccount=(50 if args.npc_death_respawn else 0), AccessLevelFirstCharacter=(50 if args.npc_death_respawn else 0)),
-            Network=dict(Host='127.0.0.1', Port=38419, NumConnections=8),
-            StreamNetwork=dict(Host='127.0.0.1', Port=38420),
-            WebApiNetwork=dict(Host='127.0.0.1', Port=38421),
-            LoginNetwork=dict(Host='127.0.0.1', Port=38429),
+            Network=dict(Host='127.0.0.1', Port=28419, NumConnections=8),
+            StreamNetwork=dict(Host='127.0.0.1', Port=28420),
+            WebApiNetwork=dict(Host='127.0.0.1', Port=28421),
+            LoginNetwork=dict(Host='127.0.0.1', Port=28429),
             Connections=dict(AutoApplyUpdates=True, MySQLProvider=dict(Host='127.0.0.1', Port=3306,
                 User='root', Password='', Database='zonego_full', SslMode='Disabled')),
             World=dict(GeoDataMode=False, PreLoadTerrain=False, PreLoadNavmesh=False,
@@ -1270,7 +1273,7 @@ def main():
     manifest['declared_dependency_compiled_hashes'] = dependency_compiled
     manifest['declared_dependency_EOL_only_differences'] = dependency_eol_only
     manifest['private_input_sha256'] = private_inputs
-    manifest['scene_transcript_budgets'] = {'frames_per_channel': 16384, 'bytes_per_channel': 4 * 1024 * 1024, 'worker_events': 16384, 'worker_bytes': 16 * 1024 * 1024} if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world') else None
+    manifest['scene_transcript_budgets'] = {'frames_per_channel': 16384, 'bytes_per_channel': 4 * 1024 * 1024, 'worker_events': 32768 if args.reactive_roaming3497 else 16384, 'worker_bytes': (32 if args.reactive_roaming3497 else 16) * 1024 * 1024} if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world') else None
     manifest['mode_group'] = args.mode if args.mode in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world') else ('supplement' if args.supplement else 'producer')
     manifest['additional_csharp_freeze_sha256'] = {str(p): H(b) for p, b in freeze_inputs[1:]}
     manifest['catalog_input_sha256'] = catalog_expected
@@ -1394,7 +1397,8 @@ cat /out/application-bootstrap/run.log
                 'AAEMU_ZONEGO_SECOND_STATIC_SHA256=ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b dotnet')
         if roaming3497 is not None:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 ',
-                'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_ROAMING3497=1 ')
+                'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_ROAMING3497=1 ' +
+                ('AAEMU_ZONEGO_REACTIVE_ROAMING3497=1 ' if args.reactive_roaming3497 else ''))
         if args.level_read_control:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 ', 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_LEVEL_READ_CONTROL=1 ')
         if args.application_bootstrap_only:
@@ -1735,6 +1739,14 @@ cat /out/application-bootstrap/run.log
                         roaming_control.get('manual_NPC_pose_HP_target_or_skill') is False)
                     proof['roaming3497_character']=roaming_session
                     proof['passed']=proof['passed'] and proof['original3497_roaming_accepted']
+                    if args.reactive_roaming3497:
+                        reactive=roaming_control.get('reactive_combat') or {}
+                        proof['original3497_reactive_accepted']=bool(reactive.get('passed') and reactive.get('damage_seen') and
+                            reactive.get('World_target_seen') and reactive.get('original_NPC_Basic_damage_seen') and
+                            reactive.get('return_completed') and reactive.get('Player_EOF_joined') and
+                            reactive.get('manual_pose_HP_target_aggro_skill_or_level_assignment') is False)
+                        proof['passed']=proof['passed'] and proof['original3497_reactive_accepted']
+
                 # A failed application can stop before publishing the aggregate.
                 # Preserve that terminal/primary and missing evidence in proof,
                 # rather than raising an unrelated post-run count assertion.

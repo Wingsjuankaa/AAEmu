@@ -16,6 +16,8 @@ type runtimeSceneRoamingRun struct {
 	reference                                       [3]float32
 	cycle                                           uint64
 	active, stopped, stopToCycle, moving, suspended bool
+	combat                                          bool
+	idleHome, idleRotation                          [3]float32
 }
 type RuntimeSceneRoamingEvent struct {
 	Cycle                             uint64     `json:"cycle"`
@@ -98,7 +100,13 @@ func (s *runtimeSceneRun) stepRoamingObservation(o *runtimeowner.Owner, t runtim
 		}
 		return result(wire.Frame{}, false, nil)
 	}
-	if s.phase == "roaming_stopping" || s.phase == "roaming_suspended" {
+	if s.phase == "roaming_stopping" {
+		return result(wire.Frame{}, false, nil)
+	}
+	if s.phase == "roaming_suspended" {
+		if reactiveRoaming3497(s.env.config) {
+			return s.acquireReactiveRoaming(o, t, a, obs, m, now)
+		}
 		return result(wire.Frame{}, false, nil)
 	}
 	if s.phase == "roaming_stop_retry" {

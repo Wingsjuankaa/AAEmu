@@ -6,6 +6,7 @@ using System.Text.Json;
 using AAEmu.Commons.Network;
 using AAEmu.Commons.Network.Core;
 using AAEmu.Game.Models.Game.Char;
+using AAEmu.Game.Core.Packets.C2G;
 using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.Game.Models.Game.World;
 using AAEmu.World.Core.Relay.GoActors;
@@ -52,8 +53,8 @@ static partial class ApplicationBootstrap
         {
             EventStart=eventStart,
             EntryControlScope="actual original3497 roaming with nearby canonical Player, source geometry, no unprovoked target/skill, real EOF/SQL and exact NPC retirement",
-            EntryControl=(player,life,eof)=>ObserveRoaming3497Async(folder,backend,world,birth,view,player,life,
-                home,eventStart,eof,token,check)
+            EntryControlWithInput=(player,life,send,eof)=>ObserveRoaming3497Async(folder,backend,world,birth,view,player,life,
+                home,eventStart,send,eof,token,check)
         };
         var session=await CanonicalCharacterSession.RunAsync(folder,game,backend,world,birth,token,check,view,
             "/roaming-route3497.json",cohort).ConfigureAwait(false);
@@ -63,7 +64,7 @@ static partial class ApplicationBootstrap
 
     static async Task<Dictionary<string,object?>> ObserveRoaming3497Async(string output,GoZoneBackendHost backend,
         WorldInstance world,GoZoneBackendHostBirth birth,HostedWorkerView view,Character player,
-        GoWorldDirectLifeHandle playerLife,Vector3 home,int eventStart,Func<Task> eof,CancellationToken token,
+        GoWorldDirectLifeHandle playerLife,Vector3 home,int eventStart,Func<ushort,PacketStream,Task<long>> send,Func<Task> eof,CancellationToken token,
         Action<bool,string> check)
     {
         var clock=Stopwatch.StartNew();
@@ -103,6 +104,9 @@ static partial class ApplicationBootstrap
         check(cycles.Length>=2 && actions.Count(a=>a.GetProperty("Kind").GetUInt16()==1&&a.GetProperty("Status").GetUInt16()==1)>=3 &&
             actions.All(a=>a.GetProperty("Kind").GetUInt16()==1) && phases.All(s=>s.GetProperty("roaming").GetProperty("idle_skill_goal_result").GetByte()==3),
             "same full life executed repeated original roaming cycles through World Move receipts, without SetTarget or Basic");
+        Dictionary<string,object?>? reactive=null;
+        if(Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REACTIVE_ROAMING3497")=="1")
+            reactive=await ObserveReactive3497Async(output,backend,world,birth,view,player,playerLife,send,eof,token,check).ConfigureAwait(false);
         await eof().ConfigureAwait(false);
         check(backend.Registry.PlayerSessionCount==0 && !backend.Directory.TryGetLive(playerLife.Assignment.Endpoint,playerLife.ObjId,out _),
             "nearby canonical EOF releases its exact Player life without retiring the other NPC");
@@ -114,19 +118,28 @@ static partial class ApplicationBootstrap
             retirement=backend.Owner.RetireNpcAsync(backend.Owner.Ticket,npc,birth.Life);
         });
         await (retirement??throw new InvalidOperationException("roaming retirement absent")).WaitAsync(token).ConfigureAwait(false);
+        // A Work Task completes before RunQueueAsync clears its processing
+        // flag. Join the existing FIFO/action drain before requiring Pending0.
+        await backend.Owner.DrainAsync().WaitAsync(token).ConfigureAwait(false);
         var receipt=await backend.Worker.WaitForEventAsync("actor",0,token,e=>e.TryGetProperty("actor",out var a)&&
             a.TryGetProperty("HasReceipt",out var h)&&h.GetBoolean()&&
             a.GetProperty("Receipt").GetProperty("Operation").GetUInt16()==4&&
             a.GetProperty("Receipt").GetProperty("Status").GetUInt16()==1&&
             a.GetProperty("Receipt").GetProperty("ID").GetUInt32()==birth.ObjId&&
             a.GetProperty("Receipt").GetProperty("Token").GetUInt64()==birth.Life.Token).ConfigureAwait(false);
-        WorldMutationGate.Run(world,()=>check(!backend.Owner.TryGetNpc(birth.ObjId,out _,out _) &&
-            world.GetBaseUnit(birth.ObjId)==null && !backend.Directory.TryGetLive(birth.Life.Assignment.Endpoint,birth.ObjId,out _) &&
-            backend.Owner.Summary is {Births:1,Live:1,Pending:0} && !backend.Worker.HasExited,
-            "exact roaming retirement leaves the original guard owner/worker alive with no orphan NPC"));
+        WorldMutationGate.Run(world,()=>{
+            var remaining=backend.Owner.Summary;
+            var stillOwned=backend.Owner.TryGetNpc(birth.ObjId,out _,out _);
+            var worldPresent=world.GetBaseUnit(birth.ObjId)!=null;
+            var directoryPresent=backend.Directory.TryGetLive(birth.Life.Assignment.Endpoint,birth.ObjId,out _);
+            File.WriteAllText(Path.Combine(output,"retirement-after-drain.json"),JsonSerializer.Serialize(
+                new{remaining,stillOwned,worldPresent,directoryPresent,worker_exited=backend.Worker.HasExited},Json));
+            check(!stillOwned&&!worldPresent&&!directoryPresent&&remaining is {Births:1,Live:1,Pending:0}&&!backend.Worker.HasExited,
+                "exact roaming retirement leaves the original guard owner/worker alive with no orphan NPC");
+        });
         var result=new Dictionary<string,object?>{["passed"]=true,["NPC_life"]=birth.Life,["Player_life"]=playerLife,
             ["World_samples"]=samples,["phases"]=phases,["action_receipts"]=actions,["cycle_ids"]=cycles,["nearest_Player_m"]=nearest,
-            ["exact_NPC_RETIRE_ACK"]=receipt,["retirement_joined"]=true,["Player_EOF_joined"]=true,
+            ["reactive_combat"]=reactive,["exact_NPC_RETIRE_ACK"]=receipt,["retirement_joined"]=true,["Player_EOF_joined"]=true,
             ["manual_NPC_pose_HP_target_or_skill"]=false,["full_AI13_reactive_combat_or_native_scheduler_parity"]=false};
         File.WriteAllText(Path.Combine(output,"roaming3497.json"),JsonSerializer.Serialize(result,Json));
         return result;

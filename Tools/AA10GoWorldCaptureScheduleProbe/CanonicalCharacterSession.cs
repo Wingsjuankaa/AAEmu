@@ -48,6 +48,7 @@ static class CanonicalCharacterSession
         internal bool LiveRetireAutomatic { get; init; }
         internal string? SkillFamilyCase { get; init; }
         internal string? EntryControlScope { get; init; }
+        internal Func<Character, GoWorldDirectLifeHandle, Func<ushort, PacketStream, Task<long>>, Func<Task>, Task<Dictionary<string, object?>>>? EntryControlWithInput { get; init; }
         internal Func<Character, GoWorldDirectLifeHandle, Func<ushort, PacketStream, Task<long>>, Func<Task>, Task<Dictionary<string, object?>>>? ActiveTargetControlWithInput { get; init; }
     }
 
@@ -346,7 +347,7 @@ static class CanonicalCharacterSession
             {
                 check(!WorldMutationGate.IsAnyEnteredByCurrentThread, "actual canonical EOF and joins run outside every World gate");
                 if (eofJoined) return;
-                if (cohort?.ActiveTargetControlWithInput != null || cohort?.EntryControl != null)
+                if (cohort?.ActiveTargetControlWithInput != null || cohort?.EntryControl != null || cohort?.EntryControlWithInput != null)
                 {
                     // The short corpse-Stop control can finish before the first
                     // unchanged ten-second keepalive. Wait for the actual Pong;
@@ -371,6 +372,13 @@ static class CanonicalCharacterSession
                         birth, selected, playerLife, cohort?.SkillFamilyCase ?? throw new InvalidOperationException("Skill-family case missing"),
                         CloseAndJoinEOF, ct, check).ConfigureAwait(false);
                     check(eofJoined, "skill-family control joins actual canonical EOF before common persistence checks");
+                }
+                else if (cohort?.EntryControlWithInput != null)
+                {
+                    facts["scope"] = cohort.EntryControlScope;
+                    var control = await cohort.EntryControlWithInput(selected, playerLife, Send, CloseAndJoinEOF).ConfigureAwait(false);
+                    check(control.TryGetValue("passed", out var held) && held is true && eofJoined, "entry input control joins actual EOF before common SQL/session checks");
+                    facts["entry_control"] = control;
                 }
                 else if (cohort?.EntryControl != null)
                 {

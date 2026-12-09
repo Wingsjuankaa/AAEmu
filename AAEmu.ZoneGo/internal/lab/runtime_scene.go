@@ -167,7 +167,7 @@ func prepareRuntimeSceneGroupCached(c *RuntimeConfig, content *entity.Content, c
 		return nil
 	}
 	s := c.Scene
-	roaming := s.Policy == runtimeRoaming3497Policy
+	roaming := s.Policy == runtimeRoaming3497Policy || reactiveRoaming3497(s)
 	guard := s.Policy == "world-basic2-front-guard8172-lab-v1"
 	if c.Profile != ZoneSceneProfile || (!roaming && !guard) || s.Navigation == nil ||
 		math.IsNaN(s.MaxRouteDistance) || s.MaxRouteDistance <= 0 || s.MaxRouteDistance > 100 || s.StaticSource.SHA256 != s.StaticSpec.SHA256 {
@@ -372,7 +372,7 @@ func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 		return
 	}
 	ok := a.Status == wire.ZoneActionApplied || a.Status == wire.ZoneActionNoChange
-	if s.roaming != nil {
+	if s.roaming != nil && !s.roaming.combat {
 		if a.Kind == wire.ZoneActionMove && s.phase == "roaming_stopping" {
 			if ok {
 				s.stopObservationFloor = a.BaselineRevision
@@ -390,6 +390,11 @@ func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 		} else {
 			s.phase = "idle"
 			s.route = nil
+			if s.roaming != nil {
+				s.roaming.combat = false
+				s.home, s.homeRotation = s.roaming.idleHome, s.roaming.idleRotation
+				s.phase = "roaming_suspended"
+			}
 		}
 	case wire.SceneActionClearTarget:
 		if ok {
@@ -444,6 +449,11 @@ func (s *runtimeSceneRun) resetEncounter() {
 	s.damage, s.skillAck, s.clearConfirmed = false, false, false
 	s.clearFactsFloor, s.stopObservationFloor = 0, 0
 	s.phase = "idle"
+	if s.roaming != nil {
+		s.roaming.combat, s.roaming.suspended, s.roaming.active = false, false, false
+		s.home, s.homeRotation = s.roaming.idleHome, s.roaming.idleRotation
+		s.phase = "roaming_idle"
+	}
 }
 
 // Completion of the original World application precedes SkillAccepted, but a
@@ -548,7 +558,7 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 	if !ok || a.Ref != s.npc {
 		return wire.Frame{}, false, event, nil
 	}
-	if s.roaming != nil {
+	if s.roaming != nil && !s.roaming.combat {
 		return s.stepRoamingObservation(o, t, a, obs, m, now)
 	}
 	if s.phase == "returned" {
@@ -692,7 +702,13 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 				s.phase = "returned"
 				return wire.Frame{}, false, s.event(obs.WorldStateRevision), nil
 			}
-			f, ok, e := s.stop(o, t, obs, m, entity.OriginalMovementRotationLab(s.homeRotation), now)
+			rotation := s.homeRotation
+			if s.roaming != nil {
+				// AI13 retains idlePos only; its source return pipe does not
+				// restore a saved idleDir. Stop at the current World heading.
+				rotation = obs.State.WorldRotationRadians
+			}
+			f, ok, e := s.stop(o, t, obs, m, entity.OriginalMovementRotationLab(rotation), now)
 			if ok && e == nil {
 				s.phase = "stopping_home"
 			}

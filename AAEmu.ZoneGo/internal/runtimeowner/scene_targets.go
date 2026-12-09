@@ -9,6 +9,13 @@ import (
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 )
 
+func (o *Owner) SingleDamageScenePlayerLab(npc entity.GoActorRef) (entity.GoActorRef, entity.GoActorObservationView, bool) {
+	if o == nil || o.closed || len(o.sceneSlots) == 0 {
+		return entity.GoActorRef{}, entity.GoActorObservationView{}, false
+	}
+	return o.engine.SingleDamageScenePlayerLab(npc)
+}
+
 func (o *Owner) OnlyObservedScenePlayerLab() (entity.GoActorRef, entity.GoActorObservationView, bool) {
 	if o == nil || o.closed || len(o.sceneSlots) == 0 {
 		return entity.GoActorRef{}, entity.GoActorObservationView{}, false
