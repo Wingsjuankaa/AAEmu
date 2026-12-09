@@ -3705,3 +3705,28 @@ SHA `5d94c10578c0d3729d8abddfabd5ef38a7299a5f4a02ea0bbcbc7b04b2335548`. Se reuti
 Siguiente: ligar los colectores/estados World y geometría al pretest, conservando
 la fase viva, atención y ejecución final originales. No se activa AI ni se
 acredita Leap, ahorro funcional o la finalización del objetivo global.
+
+## Incremento98: distancia de AimSphere y orden original (2026-12-08)
+
+Portados39d464f0 y el scan39ce6aa0: diferencias/suma/sqrt en f64, suma de radios
+en f32 antes de promover y resultado f32, conservando solapamiento negativo.
+El scan inicia en FLT_MAX y termina sólo cuando mínimo<threshold; la igualdad
+continúa. El perfil acota50 esferas ya calificadas, sin retener actores/slices;
+el warning nativo por encima de50 no se convierte en un supuesto límite global.
+Pasaron292 tests Go+vet/363 inputs, incluyendo redondeo, orden, vacío y rechazo
+de datos no finitos/overflow. No se reporta una prueba World nueva.
+
+La matriz4x4 quedó anclada a siete cuerpos y siete delegaciones ASM originales.
+RTTI liga ActorUnitModel.virtual1a0 al bloque model+220 y su actualización;
+AimSphere es el cuerpo origen body+50. El setter Actor añade una esfera y,
+condicionado por datos, un box. Para NPC8172 coinciden los modelos full/runtime
+10/Actor1, bigfalse y add_boxfalse. Eso no certifica el cuerpo vivo del jugador.
+El productor de pose/dimensiones aún debe cerrar sus campos y el ajuste Z del
+actor: no se convierte Radius/posición World en un cuerpo nativo por asumirlo.
+Se preservan las consultas fallidas y candidatos descartados, sin tocar índices.
+
+Autor privado: `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-98/validation-author.v1.json`,
+SHA `acff1cecee39700795c06e03a5a91ab123b1e29ec7dbe9084515c49cbe73a28a`. C#, wire y loop siguen con los bytes de sus controles previos.
+Siguiente: publicar los cuerpos reales por vida en el snapshot World, cerrar
+ray/altura/ángulo y los demás hechos de pretest, luego conectar selección y
+ejecución. AI, Leap y ahorro funcional equivalente continúan sin acreditar.

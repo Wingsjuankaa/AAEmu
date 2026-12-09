@@ -498,3 +498,11 @@ en los enteros usados por el rango. Conserva orden, precisión y clamps.
 [Evidencia y límites](ZoneGo/PROGRESS.md#incremento97-aritmética-original-de-los-modificadores-de-rango-2026-12-08).
 El productor de acumuladores y el pretest completo siguen abiertos; la IA
 permanece desactivada y no se extrapola ahorro de RAM funcional.
+
+## Incremento98: cálculo de distancia geométrica original (2026-12-08)
+
+Go conserva la distancia AimSphere y el orden/umbral originales del recorrido
+de cuerpos; también se identificó el bloque ActorUnitModel que lo produce.
+[Evidencia y límites](ZoneGo/PROGRESS.md#incremento98-distancia-de-aimsphere-y-orden-original-2026-12-08).
+Falta ligar pose/dimensiones/cuerpos vivos desde World y completar el pretest;
+estas fórmulas por sí solas no activan AI ni prueban ahorro funcional.

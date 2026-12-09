@@ -833,3 +833,14 @@ aplicables ni traduce doubles World arbitrarios. Sus salidas alimentan el
 transformador f32 de95. [Fuentes y pruebas](PROGRESS.md#incremento97-aritmética-original-de-los-modificadores-de-rango-2026-12-08).
 La distancia aún exige tipos/shapes originales; el dispatch4x4 conocido no
 acredita una fórmula de distancia universal ni permiso de ejecución.
+
+### Geometría de AimSphere, incremento98
+
+La entrada contiene centros WORLD ya transformados/redondeados f32 y radios
+escalados f32, calificados por el productor con vidas/pose/modelo vigentes.
+La fórmula0→0 conserva radios sumadosf32, cálculo f64 y resultadof32 negativo
+en solapamiento. El scan conserva FLT_MAX, mínimo estricto y early-return por
+mínimo<threshold. No deriva cuerpos a partir de Radius/posición por su nombre,
+ni aporta raycast, altura, ángulo o permiso de Use. Otros shapes y más de50
+esferas quedan fuera de este perfil explícito, sin inferir un límite nativo
+universal. [Pruebas y frontera World](PROGRESS.md#incremento98-distancia-de-aimsphere-y-orden-original-2026-12-08).

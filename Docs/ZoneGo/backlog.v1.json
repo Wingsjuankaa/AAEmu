@@ -891,7 +891,7 @@
   "updated": "2026-12-08",
   "current_evidence": {
     "progress": "PROGRESS.md",
-    "accepted_increment": 97,
+    "accepted_increment": 98,
     "compiled_physical_geometry": {
       "raw_cgf_profile": "portable-cgf-container.v1.md",
       "physical_stream_profile": "portable-physical-blob.v1.md",
@@ -2120,6 +2120,23 @@
         "Live phase/list gate and pure source/target/cooldown/resource/geometry eligibility",
         "Native target attention and selected-skill wire/owner integration",
         "Go-authoritative Leap39552 movement"
+      ]
+    },
+    "ai_aim_geometry_increment98": {
+      "accepted": "qualified_AimSphere_distance_and_ordered_scan_arithmetic_only",
+      "author": "artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-98/validation-author.v1.json",
+      "author_SHA256": "acff1cecee39700795c06e03a5a91ab123b1e29ec7dbe9084515c49cbe73a28a",
+      "behavior": "Exact original0->0 aim-sphere distance and ordered threshold scan ported; ActorUnitModel/body/sphere update identified. Actual World shape/pose input producer remains unqualified.",
+      "Go_tests": 292,
+      "Go_inputs": 363,
+      "actual_AI_activated": false,
+      "functional_RAM_saving_measured": false,
+      "full_goal_complete": false,
+      "next_required_work": [
+        "Actual World aim-sphere/pose/model/scale producer and remaining ray/height/angle eligibility",
+        "Qualified actual modifier totals, own-tag/GCD/source/target pretest and live phase/list gate",
+        "CryAI attention/final target plus selected-skill wire/owner integration",
+        "Go-authoritative Leap39552 geometry/movement"
       ]
     }
   }
