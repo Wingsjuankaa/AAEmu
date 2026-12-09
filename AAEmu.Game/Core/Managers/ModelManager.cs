@@ -123,6 +123,7 @@ public class ModelManager : Singleton<ModelManager>, IModelManager
                             Id = reader.GetUInt32("id"),
                             Radius = reader.GetFloat("radius"),
                             Height = reader.GetFloat("height"),
+                            AddBox = reader.GetBoolean("add_box"),
                             MovementId = reader.GetInt32("movement_id"),
                             FlyMode = reader.GetBoolean("fly_mode", true),
                             UnderwaterCreature = reader.GetBoolean("underwater_creature", true)
@@ -235,7 +236,8 @@ public class ModelManager : Singleton<ModelManager>, IModelManager
                         {
                             Id = reader.GetUInt32("id"),
                             SubId = reader.GetUInt32("sub_id"),
-                            SubType = reader.GetString("sub_type")
+                            SubType = reader.GetString("sub_type"),
+                            Big = reader.GetBoolean("big")
                         };
 
                         _modelTypes.TryAdd(model.Id, model);

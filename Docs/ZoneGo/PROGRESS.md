@@ -3730,3 +3730,38 @@ SHA `acff1cecee39700795c06e03a5a91ab123b1e29ec7dbe9084515c49cbe73a28a`. C#, wire
 Siguiente: publicar los cuerpos reales por vida en el snapshot World, cerrar
 ray/altura/ángulo y los demás hechos de pretest, luego conectar selección y
 ejecución. AI, Leap y ahorro funcional equivalente continúan sin acreditar.
+
+## Incremento99: cuerpos World actuales por vida (2026-12-08)
+
+World captura las esferas desde el modelo cargado, altura/radio, escala y pose
+reales. ModelManager conserva big/add_box; el perfil rechaza cuerpos adicionales,
+parents y rotación no horizontal. El dominio explícito WorldNoCharacterInstanceYaw
+sigue la rama original sin instancia de personaje: no acredita el ajuste Z de
+un esqueleto retail poblado. Conserva la postura de reposo del NPC y AnimActionId,
+verificando ambos; no modifica la animación para lograr una captura válida.
+
+La captura exige vidas/ticket actuales y reconstruye el H4 confirmado para
+comparar su hash con los valores actuales. Conserva el predecesor real del ACK
+(+8 bytes por book), que puede saltar revisiones; no retiene poses o Unit graphs.
+El DTO contiene words de modelo/esfera, revisiones y digest del par. Es una
+lectura en World, sin extensión de wire, permiso de Use ni activación del selector.
+
+Pasaron1886 tests del conjunto Skills/Units y H5 completo. En la aplicación real
+pasaron siete Characters con las cuatro raíces originales y cancelación de
+aplicación, Plot registrado y EOF con hijos pendientes. Siete capturas muestran
+NPC modelo10/Actor1, escala1.05 y animación108; jugador modelo18/Actor9, escala1.
+Las separaciones horizontales observadas fueron1.971 y13.971m. El probe prepara
+SetTarget desde el par confirmado y cancela el Plot antes de escribir informes;
+una finalización natural no cuenta como cancelación pendiente. En el control
+final había un Plot registrado al cerrar y no hicieron falta reintentos.
+
+Aplicación: `world-capture-schedule-probe/run-20261209T012911315575Z`. Al detener:
+capturas2268/2268, cero timeouts, Births/Live/Pending y sesiones Player en cero,
+cinco hooks restaurados e índices World vacíos; quedan12 unidades de housing.
+Autor privado: `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-99/validation-author.v1.json`, SHA `f5899cf5ac0fe0d189351768b9cc973d13af7abfb6958bf29f39c1afbbaa6664`.
+Se reutilizan292 tests Go+vet/363 inputs de98 con bytes idénticos. La escena
+Basic integrada de94 sigue siendo evidencia previa, no una repetición de99.
+Siguiente: calificar el pretest geométrico39ce6c20 con estas formas; altura usa
+sus centros/radios. Ray/ángulo, modificadores/cooldowns/fase/target y la integración
+selección/wire aún requieren hechos originales. AI, Leap y ahorro funcional de
+RAM siguen sin acreditar; se mantienen20 tareas y el objetivo global activo.

@@ -2138,6 +2138,35 @@
         "CryAI attention/final target plus selected-skill wire/owner integration",
         "Go-authoritative Leap39552 geometry/movement"
       ]
+    },
+    "ai_world_aim_snapshot_increment99": {
+      "accepted": "readonly_current_World_actor_sphere_projection_in_explicit_no_character_instance_yaw_domain",
+      "author": "artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-99/validation-author.v1.json",
+      "author_SHA256": "f5899cf5ac0fe0d189351768b9cc973d13af7abfb6958bf29f39c1afbbaa6664",
+      "behavior": "Actual per-life World model/height/radius/scale/pose sphere capture, explicit no-character-instance yaw domain; preserve NPC idle posture/animation, require exact current confirmed H4 hash with true predecessor. Original7-session control passes without extending Scene wire/AI.",
+      "TUnit_scoped_tests": 1886,
+      "TUnit_full_suite_claim": false,
+      "H5_all": "run-20261209T011355498920Z",
+      "actual_application": "run-20261209T012911315575Z",
+      "actual_World_frames": 7,
+      "actual_model_ids": [
+        10,
+        18
+      ],
+      "actual_original_Characters": 7,
+      "Go_tests_reused_unchanged": 292,
+      "Go_inputs_unchanged": 363,
+      "actual_AI_activated": false,
+      "populated_Native_skeleton_pose_equivalence": false,
+      "Leap_movement_accepted": false,
+      "functional_RAM_saving_measured": false,
+      "full_goal_complete": false,
+      "next_required_work": [
+        "Generic pretest geometry using current shapes: original height/angle/ray conditions cannot default to success",
+        "Qualified modifier/cooldown/source/target facts and live phase/list gate",
+        "CryAI attention/final target and selected-skill wire/owner integration",
+        "Go-authoritative Leap39552 movement"
+      ]
     }
   }
 }

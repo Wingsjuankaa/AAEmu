@@ -506,3 +506,19 @@ de cuerpos; también se identificó el bloque ActorUnitModel que lo produce.
 [Evidencia y límites](ZoneGo/PROGRESS.md#incremento98-distancia-de-aimsphere-y-orden-original-2026-12-08).
 Falta ligar pose/dimensiones/cuerpos vivos desde World y completar el pretest;
 estas fórmulas por sí solas no activan AI ni prueban ahorro funcional.
+
+## Incremento99: snapshot de esferas World actuales (2026-12-08)
+
+La lectura por vida obtiene modelo, esfera, escala y pose actuales, ligados al
+hash del H4 confirmado y su predecesor real. Conserva la animación original del
+NPC. El perfil World sin instancia nativa de personaje y con yaw no acredita
+poses de esqueletos retail, cuerpos adicionales ni permiso de ejecutar skills.
+
+Pasaron1886 tests Skills/Units, H5 completo y siete sesiones de aplicación con
+las cuatro raíces, cancelación de aplicación/Plot y EOF con hijos. Se capturaron
+los modelos reales10/18, a separaciones horizontales1.971/13.971m, con cierre
+sin vidas, sesiones o capturas pendientes. No se amplía el wire ni se activa AI.
+Autor: `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-99/validation-author.v1.json`, SHA `f5899cf5ac0fe0d189351768b9cc973d13af7abfb6958bf29f39c1afbbaa6664`.
+Siguiente: pretest geométrico sobre estas formas, conservando las condiciones
+originales de altura, ángulo y raycast; después los demás hechos e integración.
+El alcance global, Leap pendiente y mediciones funcionales siguen vigentes.

@@ -4,6 +4,7 @@ public class ActorModel : Model
 {
     public float Radius { get; set; }
     public float Height { get; set; }
+    public bool AddBox { get; set; }
     public int MovementId { get; set; } // enum_movement_type: 0 default, 1 quadruped, 2 shark (moves in 3D), 3 stick_to_ground
 
     /// <summary>

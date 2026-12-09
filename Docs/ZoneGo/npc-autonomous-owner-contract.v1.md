@@ -844,3 +844,20 @@ mínimo<threshold. No deriva cuerpos a partir de Radius/posición por su nombre,
 ni aporta raycast, altura, ángulo o permiso de Use. Otros shapes y más de50
 esferas quedan fuera de este perfil explícito, sin inferir un límite nativo
 universal. [Pruebas y frontera World](PROGRESS.md#incremento98-distancia-de-aimsphere-y-orden-original-2026-12-08).
+
+### Snapshot de AimSphere World por vida, incremento99
+
+CaptureActorAimPairAsync sólo lee en el dispatcher World existente. Entrega
+words de esferas/modelo, postura/animación, ticket, vidas, revisiones y digest
+del par cuando el valor actual coincide con el hash del H4 confirmado. El
+predecesor viene del ACK, nunca de revision-1. No retiene Unit/poses ni concede
+un permiso de Skill.Use o un hecho de ray/altura/ángulo resuelto.
+
+WorldNoCharacterInstanceYaw es un dominio explícito del host sin instancia
+nativa de personaje: esfera local(0,0,height), escala y redondeos originales,
+pose raíz World. Admite None y el estado de animación de reposo de Npc, que
+conserva y vuelve a comprobar. Parents, pitch/roll, big/add_box y otros estados
+quedan fuera. No certifica el ajuste de raíz de un esqueleto retail poblado.
+El consumidor futuro debe revalidar vidas, modelo/forma/postura y estado al usar
+el valor; H4 no contiene un compromiso nuevo de esos campos geométricos.
+[Pruebas y límites](PROGRESS.md#incremento99-cuerpos-world-actuales-por-vida-2026-12-08).

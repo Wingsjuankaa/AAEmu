@@ -21,6 +21,10 @@ public sealed partial class GoZoneBackendOwner
     private static GoActorObservationValue SceneObservation(Unit unit, GoZoneBackendMapping mapping)
     {
         var s = GameActorObservationLab.Capture(unit, new(mapping.RuntimeWorldId, mapping.TransformInstanceId, mapping.SpatialZoneId));
+        return SceneObservation(s);
+    }
+    private static GoActorObservationValue SceneObservation(GameActorObservationLabValue s)
+    {
         var flags = (s.Dead ? GoActorObservationFlags.Dead : 0) | (s.Visible ? GoActorObservationFlags.Visible : 0) |
             (s.Stealth ? GoActorObservationFlags.Stealth : 0) | (s.NoFight ? GoActorObservationFlags.NoFight : 0) | (s.Returning ? GoActorObservationFlags.Returning : 0);
         return new(s.Scope.RuntimeWorldId, 1, flags, s.Hp, s.Mp, s.Scale,

@@ -9,7 +9,7 @@ public sealed partial class GoPrivateActorFrontend
     {
         private sealed class ObservationBook
         {
-            public ulong Revision, Sequence;
+            public ulong Revision, Sequence, PreviousRevision;
             public GoActorDigest Hash;
             public int Outstanding;
             public GoWorldThreatSyncState State = GoWorldThreatSyncState.Pending;
@@ -87,7 +87,8 @@ public sealed partial class GoPrivateActorFrontend
                 ack.RuntimeWorldId != observation.Value.RuntimeWorldId || ack.CoordinateFrame != observation.Value.CoordinateFrame || ack.ObservationSha256 != pending.Hash)
                 throw new GoActorProtocolException("observation ACK exact request agreement");
             if (FactsLife(Current(life)) != observation.Life || !_front._directory.IsCurrent(this, _ticket)) throw new GoPrivateActorClosedException("observation ACK lost current life/assignment");
-            var book = _observationBooks[life]; book.Revision = ack.WorldStateRevision; book.Sequence = ack.Sequence; book.Hash = pending.Hash;
+            var book = _observationBooks[life]; book.PreviousRevision = ack.PreviousStateRevision;
+            book.Revision = ack.WorldStateRevision; book.Sequence = ack.Sequence; book.Hash = pending.Hash;
             book.State = book.Outstanding > 1 ? GoWorldThreatSyncState.Pending : GoWorldThreatSyncState.Confirmed;
             _lastObservationAck = ack; _observationPending = null; actions.Add(() => pending.Completion.TrySetResult(ack));
         }
@@ -97,7 +98,7 @@ public sealed partial class GoPrivateActorFrontend
             var found = Run(_ =>
             {
                 if (_closed || _ticket != life.Assignment || !_front._directory.IsCurrent(this, _ticket) || !_observationBooks.TryGetValue(life, out var book)) return false;
-                Current(life); value = new(life, book.Revision, book.Sequence, book.Hash, book.State); return true;
+                Current(life); value = new(life, book.Revision, book.Sequence, book.Hash, book.State, book.PreviousRevision); return true;
             });
             sync = value; return found;
         }

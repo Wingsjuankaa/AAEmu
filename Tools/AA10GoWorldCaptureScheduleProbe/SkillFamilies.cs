@@ -69,24 +69,39 @@ static partial class Probe
             a.State == GoWorldThreatSyncState.Confirmed && backend.Directory.TryGetActorObservationSync(playerLife, out var b) &&
             b.State == GoWorldThreatSyncState.Confirmed), "both real H4 observations confirmed").ConfigureAwait(false);
         GoZoneActionAck targetAck = default;
-        for (var attempt = 0; attempt < 32 && targetAck.Status != GoZoneActionStatus.Applied; attempt++)
+        var targetTimer = Stopwatch.StartNew();
+        var targetAttempts = 0;
+        while (targetAck.Status != GoZoneActionStatus.Applied)
         {
-            var request = Read(npc => {
-                var hasNpc = backend.Directory.TryGetActorObservationSync(birth.Life, out var a);
-                var hasPlayer = backend.Directory.TryGetActorObservationSync(playerLife, out var b);
-                check(hasNpc && hasPlayer, "typed target stimulus uses original confirmed H4 revisions");
-                var nd = GoSceneActionProtocolWire.ActorBaselineDigest(ticket.ActorAssignment.Epoch,
-                    ticket.ActorAssignment.Endpoint, Life(birth.Life), a.WorldStateRevision, Observation(npc));
-                var pd = GoSceneActionProtocolWire.ActorBaselineDigest(ticket.ActorAssignment.Epoch,
-                    ticket.ActorAssignment.Endpoint, Life(playerLife), b.WorldStateRevision, Observation(player));
-                return new GoZoneActionRequest(GoZoneActionKind.SetTarget, GoZoneActionTicket.From(ticket), ++_skillFamilyTargetSequence,
-                    Life(birth.Life), a.WorldStateRevision, GoSceneActionProtocolWire.PairBaselineDigest(nd, pd), default, 0)
-                    { Target = new(playerLife.Token, playerLife.ObjId, playerLife.Kind, b.WorldStateRevision, 0) };
-            });
-            targetAck = await owner.ApplyActionAsync(request).WaitAsync(ct).ConfigureAwait(false);
-            if (targetAck.Status != GoZoneActionStatus.Applied) await Task.Delay(50, ct).ConfigureAwait(false);
+            // The old setup recomputed values beside an arbitrary H4 revision.
+            // Propose only from the new exact confirmed pair; World still
+            // revalidates and may reject a pair that changes before commit.
+            var aim = await owner.CaptureActorAimPairAsync(ticket, birth.Life, playerLife).WaitAsync(ct).ConfigureAwait(false);
+            if (aim.Available)
+            {
+                var request = new GoZoneActionRequest(GoZoneActionKind.SetTarget, GoZoneActionTicket.From(ticket), ++_skillFamilyTargetSequence,
+                    Life(birth.Life), aim.CasterRevision, aim.PairBaselineDigest, default, 0)
+                    { Target = new(playerLife.Token, playerLife.ObjId, playerLife.Kind, aim.TargetRevision, 0) };
+                targetAck = await owner.ApplyActionAsync(request).WaitAsync(ct).ConfigureAwait(false);
+                targetAttempts++;
+            }
+            if (targetAck.Status == GoZoneActionStatus.Applied) break;
+            if (targetTimer.Elapsed > TimeSpan.FromSeconds(45))
+            {
+                reports.Add(Read(npc => {
+                    backend.Directory.TryGetActorObservationSync(birth.Life, out var n);
+                    backend.Directory.TryGetActorObservationSync(playerLife, out var p);
+                    return new { stage = "typed-target-unavailable", targetAttempts, targetAck, aim,
+                        npc = Observation(npc), player = Observation(player), npc_sync = n, player_sync = p,
+                        npc_target = npc.CurrentTarget?.ObjId, npc_aggro_target = npc.CurrentAggroTarget?.ObjId,
+                        npc_aggro_rows = npc.AggroTable.Count, source = npc.GameAggroFacts?.Summary,
+                        can_attack = npc.CanAttack(player), can_see = npc.CanSeeTarget(player) };
+                })); Save();
+                throw new TimeoutException("existing typed World SetTarget exact confirmed pair");
+            }
+            await Task.Delay(10, ct).ConfigureAwait(false);
         }
-        check(targetAck.Status == GoZoneActionStatus.Applied, "existing typed World SetTarget admits the exact actual pair");
+        result["typed_target_attempts"] = targetAttempts;
         result["explicit_typed_SetTarget_ACK"] = targetAck; Save();
         await Wait(() => Read(_ => player.Buffs.GetEffectFromBuffId(2423) == null && player.Hp > 0),
             "unchanged original LoggedOn immunity expires").ConfigureAwait(false);
@@ -103,13 +118,58 @@ static partial class Probe
         async Task<GoWorldSkillExecutionFamily> Start(uint id)
         {
             await Ready(id).ConfigureAwait(false);
+            GoWorldActorAimPairLab aim = default;
+            var aimTimer = Stopwatch.StartNew();
+            var aimDiagnosed = false;
+            while (!aim.Available)
+            {
+                aim = await owner.CaptureActorAimPairAsync(ticket, birth.Life, playerLife).WaitAsync(ct).ConfigureAwait(false);
+                if (aim.Available) break;
+                if (!aimDiagnosed || aimTimer.Elapsed > TimeSpan.FromSeconds(45))
+                {
+                    reports.Add(Read(npc => {
+                        object Actor(Unit unit, GoWorldDirectLifeHandle life)
+                        {
+                            var s = GameActorObservationLab.Capture(unit, new(ticket.Mapping.RuntimeWorldId,
+                                ticket.Mapping.TransformInstanceId, ticket.Mapping.SpatialZoneId));
+                            var hasSync = backend.Directory.TryGetActorObservationSync(life, out var sync);
+                            var matches = hasSync && sync.MatchesValue(Observation(unit));
+                            var captured = GameActorAimSphereLab.TryCapture(unit, s, GameActorAimPoseDomainLab.WorldNoCharacterInstanceYaw, out var sphere);
+                            var model = ModelManager.Instance.GetModelType(unit.ModelId);
+                            var actor = ModelManager.Instance.GetActorModel(unit.ModelId);
+                            return new { unit.ObjId, unit.ModelId, unit.ModelPostureType, parent = unit.Transform.Parent?.GameObject?.ObjId,
+                                value = Observation(unit), hasSync, sync, matches, captured,
+                                model = new { Id = model?.Id, SubType = model?.SubType, SubId = model?.SubId, Big = model?.Big },
+                                actor = new { Id = actor?.Id, Height = actor?.Height, Radius = actor?.Radius, AddBox = actor?.AddBox } };
+                        }
+                        return new { stage = "World-aim-sphere-unavailable", caster = Actor(npc, birth.Life),
+                            target = Actor(player, playerLife), source = npc.GameAggroFacts?.Summary };
+                    })); Save();
+                    aimDiagnosed = true;
+                    if (aimTimer.Elapsed > TimeSpan.FromSeconds(45)) throw new TimeoutException("current World aim geometry/H4 agreement");
+                }
+                await Task.Delay(10, ct).ConfigureAwait(false);
+            }
+            check(aim.Caster == Life(birth.Life) && aim.Target == Life(playerLife) && aim.CasterRevision > 0 && aim.TargetRevision > 0 &&
+                aim.CasterSphere.PoseDomain == GameActorAimPoseDomainLab.WorldNoCharacterInstanceYaw &&
+                aim.TargetSphere.PoseDomain == GameActorAimPoseDomainLab.WorldNoCharacterInstanceYaw,
+                "World aim sphere snapshot uses exact lives and current acknowledged H4 values in its explicit no-skeleton pose domain");
+            reports.Add(new { stage = "World-aim-sphere-capture", id, aim,
+                pose_scope = "World no-character-instance yaw projection; no populated Native skeleton pose acceptance",
+                permission_to_use_skill = false }); Save();
             var state = Read(npc => new { utc = DateTime.UtcNow, NPC_HP = npc.Hp, Player_HP = player.Hp,
                 distance = npc.GetDistanceTo(player, true), player_pose = player.Transform.World.Position,
                 range = new[] { SkillManager.Instance.GetSkillTemplate(id).MinRange, SkillManager.Instance.GetSkillTemplate(id).MaxRange } });
             var family = await owner.StartOriginalWorldSkillFamilyAsync(ticket, birth.Life, playerLife, id).WaitAsync(ct).ConfigureAwait(false);
             var use = await family.UseReceipt.WaitAsync(ct).ConfigureAwait(false);
-            reports.Add(new { stage = "Use", id, state, receipt = use, summary = family.Summary }); Save();
             check(use.UseAccepted && !use.Cancelled && use.Error.Length == 0, "original Use accepted skill " + id);
+            // Do not serialize/write after publishing a short original Plot and
+            // before requesting its cancellation. Record the actual pending
+            // boundary immediately in the case below, then write after joining.
+            if (controlCase != "cancel-plot")
+            {
+                reports.Add(new { stage = "Use", id, state, receipt = use, summary = family.Summary }); Save();
+            }
             return family;
         }
         async Task Finish(uint id, GoWorldSkillExecutionFamily family)
@@ -147,11 +207,25 @@ static partial class Probe
         }
         else if (controlCase == "cancel-plot")
         {
-            check(family.Summary.Plots > 0, "20276 original Plot task is still registered before cancellation");
-            await family.CancelAndDrainAsync().WaitAsync(ct).ConfigureAwait(false);
+            var pending = family.Summary;
+            // Natural completion is not evidence of pending cancellation. If
+            // scheduling won first, join it and retry an original Use after its
+            // real cooldown. No Plot delay, RNG, HP or task body is overridden.
+            for (var attempt = 1; pending.Plots == 0 && attempt < 4; attempt++)
+            {
+                await family.DrainAsync().WaitAsync(ct).ConfigureAwait(false);
+                check(family.Summary.CleanupSucceeded, "naturally completed Plot was joined before cancellation retry");
+                reports.Add(new { stage = "Plot-completed-before-cancel-retry", attempt, summary = family.Summary });
+                family = await Start(id).ConfigureAwait(false);
+                pending = family.Summary;
+            }
+            check(pending.Plots > 0, "20276 original Plot task is actually registered before cancellation");
+            var closing = family.CancelAndDrainAsync();
+            await closing.WaitAsync(ct).ConfigureAwait(false);
             check(family.Summary is { Cancelled: true, Terminal: true, CleanupSucceeded: true, Plots: 0 },
                 "original Plot task joined its cancellation and detached before close returns");
-            reports.Add(new { stage = "cancel-original-Plot", summary = family.Summary });
+            reports.Add(new { stage = "Use", id, receipt = await family.UseReceipt.ConfigureAwait(false), summary = pending });
+            reports.Add(new { stage = "cancel-original-Plot", pending, summary = family.Summary }); Save();
         }
         else if (controlCase == "EOF-child")
         {
