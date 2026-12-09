@@ -30,11 +30,14 @@ func EncodeSceneActionRequest(r ZoneActionRequest) ([ZoneActionRequestBytes]byte
 }
 
 func DecodeSceneActionRequest(b []byte) (ZoneActionRequest, error) {
-	if len(b) != ZoneActionRequestBytes || string(b[:8]) != "AA10ZSR1" {
+	if len(b) != ZoneActionRequestBytes || (string(b[:8]) != "AA10ZSR1" && string(b[:8]) != "AA10ZSR2") {
 		return ZoneActionRequest{}, zoneActionBad("scene request envelope")
 	}
 	if sceneTargetKind(ZoneActionKind(uint16(b[10]) | uint16(b[11])<<8)) {
 		return decodeSceneTargetRequest(b)
+	}
+	if string(b[:8]) != "AA10ZSR1" {
+		return ZoneActionRequest{}, zoneActionBad("scene fenced envelope requires target arm")
 	}
 	var local [ZoneActionRequestBytes]byte
 	copy(local[:], b)

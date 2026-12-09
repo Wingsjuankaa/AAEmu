@@ -12,8 +12,9 @@ public static partial class GoSceneActionProtocolWire
         if (!TargetKind(r.Kind) || !Counter(r.BaselineRevision) || r.Move != default || r.RemoveDelayMs != 0 || !Counter(t.Token) ||
             t.ObjId is 0 or > 0xffffff || t.ObjId == r.Life.ObjId || t.Kind != GoActorKind.Player) Bad("Scene target identity/baseline/union");
         if (r.Kind == GoZoneActionKind.ClearTarget)
-        { if (t.ObservationRevision != 0 || t.SkillId != 0) Bad("Clear names only the prior target key"); }
+        { if (t.ObservationRevision != 0 || t.SkillId != 0 || t.ThreatRevision != 0) Bad("Clear names only the prior target key"); }
         else if (!Counter(t.ObservationRevision) || (r.Kind == GoZoneActionKind.SetTarget ? t.SkillId != 0 : t.SkillId == 0)) Bad("Scene target revision/skill");
+        if (t.ThreatRevision != 0 && !Counter(t.ThreatRevision)) Bad("Scene threat revision");
     }
     private static GoZoneActionRequest TargetSeed(GoZoneActionRequest r) => r with
     { Kind = GoZoneActionKind.Remove, BaselineRevision = 0, BaselineDigest = default, Move = default, RemoveDelayMs = 0, Target = default };
@@ -21,19 +22,23 @@ public static partial class GoSceneActionProtocolWire
     {
         ValidateTarget(r); var b = GoZoneActionProtocolWire.EncodeRequest(TargetSeed(r));
         "AA10ZSR1"u8.CopyTo(b); Put16(b, 10, (ushort)r.Kind); Put64(b, 128, r.BaselineRevision); r.BaselineDigest.Write(b.AsSpan(136, 32));
+        if (r.Target.ThreatRevision != 0) "AA10ZSR2"u8.CopyTo(b);
         Put32(b, 168, 40); Put64(b, 176, r.Target.Token); Put32(b, 184, r.Target.ObjId); b[188] = (byte)r.Target.Kind;
-        Put64(b, 192, r.Target.ObservationRevision); Put32(b, 200, r.Target.SkillId); return b;
+        Put64(b, 192, r.Target.ObservationRevision); Put32(b, 200, r.Target.SkillId); Put64(b, 208, r.Target.ThreatRevision); return b;
     }
     private static GoZoneActionRequest DecodeTargetRequest(ReadOnlySpan<byte> b)
     {
-        if (Get32(b, 168) != 40 || Get32(b, 172) != 0 || b.Slice(189, 3).IndexOfAnyExcept((byte)0) >= 0 || b[204..].IndexOfAnyExcept((byte)0) >= 0)
+        var fenced = b[..8].SequenceEqual("AA10ZSR2"u8);
+        var threatRevision = fenced ? Get64(b, 208) : 0;
+        if ((fenced && !Counter(threatRevision)) || Get32(b, 168) != 40 || Get32(b, 172) != 0 || b.Slice(189, 3).IndexOfAnyExcept((byte)0) >= 0 ||
+            b.Slice(204, fenced ? 4 : 12).IndexOfAnyExcept((byte)0) >= 0)
             Bad("Scene target size/reserved");
         Span<byte> local = stackalloc byte[RequestBytes]; b.CopyTo(local); "AA10ZAR1"u8.CopyTo(local);
         Put16(local, 10, (ushort)GoZoneActionKind.Remove); local.Slice(128, 40).Clear(); Put32(local, 168, 4); local[176..].Clear();
         var r = GoZoneActionProtocolWire.DecodeRequest(local) with
         {
             Kind = (GoZoneActionKind)Get16(b, 10), BaselineRevision = Get64(b, 128), BaselineDigest = GoActorDigest.Read(b.Slice(136, 32)),
-            Target = new(Get64(b, 176), Get32(b, 184), (GoActorKind)b[188], Get64(b, 192), Get32(b, 200))
+            Target = new(Get64(b, 176), Get32(b, 184), (GoActorKind)b[188], Get64(b, 192), Get32(b, 200), threatRevision)
         };
         ValidateTarget(r); return r;
     }

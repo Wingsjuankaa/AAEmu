@@ -25,6 +25,7 @@ type SceneActionTarget struct {
 	Kind                GoActorKind
 	ObservationRevision uint64
 	SkillID             uint32
+	ThreatRevision      uint64 // Optional versioned H3 fence; never an H4 revision.
 }
 
 func sceneTargetKind(kind ZoneActionKind) bool {
@@ -70,11 +71,14 @@ func validateSceneTargetRequest(r ZoneActionRequest) error {
 		return zoneActionBad("scene target life/baseline/union")
 	}
 	if r.Kind == SceneActionClearTarget {
-		if t.ObservationRevision != 0 || t.SkillID != 0 {
+		if t.ObservationRevision != 0 || t.SkillID != 0 || t.ThreatRevision != 0 {
 			return zoneActionBad("clear target has only the prior exact key")
 		}
 	} else if !goActorCounter(t.ObservationRevision) || (r.Kind == SceneActionSetTarget && t.SkillID != 0) || (r.Kind == SceneActionUseBasicSkill && t.SkillID == 0) {
 		return zoneActionBad("target revision/skill arm")
+	}
+	if t.ThreatRevision != 0 && !goActorCounter(t.ThreatRevision) {
+		return zoneActionBad("target threat revision")
 	}
 	return nil
 }
@@ -83,7 +87,11 @@ func encodeSceneTargetRequest(r ZoneActionRequest) (b [ZoneActionRequestBytes]by
 	if err = validateSceneTargetRequest(r); err != nil {
 		return
 	}
-	zoneActionPutHeader(b[:], "AA10ZSR1", r.Ticket, r.Sequence, r.Kind, r.Life)
+	magic := "AA10ZSR1"
+	if r.Target.ThreatRevision != 0 {
+		magic = "AA10ZSR2"
+	}
+	zoneActionPutHeader(b[:], magic, r.Ticket, r.Sequence, r.Kind, r.Life)
 	binary.LittleEndian.PutUint64(b[128:], r.BaselineRevision)
 	copy(b[136:168], r.BaselineDigest[:])
 	binary.LittleEndian.PutUint32(b[168:], 40)
@@ -92,6 +100,7 @@ func encodeSceneTargetRequest(r ZoneActionRequest) (b [ZoneActionRequestBytes]by
 	b[188] = byte(r.Target.Kind)
 	binary.LittleEndian.PutUint64(b[192:], r.Target.ObservationRevision)
 	binary.LittleEndian.PutUint32(b[200:], r.Target.SkillID)
+	binary.LittleEndian.PutUint64(b[208:], r.Target.ThreatRevision)
 	return
 }
 
@@ -113,21 +122,33 @@ func decodeSceneTargetRequest(b []byte) (r ZoneActionRequest, err error) {
 	if len(b) != ZoneActionRequestBytes {
 		return r, zoneActionBad("scene target request size")
 	}
-	r.Ticket, r.Sequence, r.Kind, r.Life, err = sceneTargetHeader(b, "AA10ZSR1")
+	magic := string(b[:8])
+	if magic != "AA10ZSR1" && magic != "AA10ZSR2" {
+		return r, zoneActionBad("scene target envelope")
+	}
+	r.Ticket, r.Sequence, r.Kind, r.Life, err = sceneTargetHeader(b, magic)
 	if err != nil {
 		return
 	}
 	if binary.LittleEndian.Uint32(b[168:]) != 40 || binary.LittleEndian.Uint32(b[172:]) != 0 || b[189]|b[190]|b[191] != 0 {
 		return r, zoneActionBad("scene target size/reserved")
 	}
-	for _, v := range b[204:] {
+	end := 216
+	if magic == "AA10ZSR2" {
+		end = 208
+		r.Target.ThreatRevision = binary.LittleEndian.Uint64(b[208:])
+		if !goActorCounter(r.Target.ThreatRevision) {
+			return r, zoneActionBad("scene target fenced revision required")
+		}
+	}
+	for _, v := range b[204:end] {
 		if v != 0 {
 			return r, zoneActionBad("scene target padding")
 		}
 	}
 	r.BaselineRevision = binary.LittleEndian.Uint64(b[128:])
 	copy(r.BaselineDigest[:], b[136:168])
-	r.Target = SceneActionTarget{Token: binary.LittleEndian.Uint64(b[176:]), ID: binary.LittleEndian.Uint32(b[184:]), Kind: GoActorKind(b[188]), ObservationRevision: binary.LittleEndian.Uint64(b[192:]), SkillID: binary.LittleEndian.Uint32(b[200:])}
+	r.Target = SceneActionTarget{Token: binary.LittleEndian.Uint64(b[176:]), ID: binary.LittleEndian.Uint32(b[184:]), Kind: GoActorKind(b[188]), ObservationRevision: binary.LittleEndian.Uint64(b[192:]), SkillID: binary.LittleEndian.Uint32(b[200:]), ThreatRevision: r.Target.ThreatRevision}
 	err = validateSceneTargetRequest(r)
 	return
 }

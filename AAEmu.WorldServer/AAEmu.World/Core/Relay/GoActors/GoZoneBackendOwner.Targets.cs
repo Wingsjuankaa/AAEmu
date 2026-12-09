@@ -51,6 +51,7 @@ public sealed partial class GoZoneBackendOwner
         if (source == null || !ReferenceEquals(npc.GameAggroFacts, source)) return rejected;
         var sourceState = source.Summary;
         if (!sourceState.Capturing || !sourceState.AuthorityAttached || sourceState.Unsynced || sourceState.StreamId != birth.Stream) return rejected;
+        if (!MatchesSceneThreatRevision(birth, request.Target.ThreatRevision)) return rejected;
         if (!TrySceneBaseline(npc, birth.Life, request.BaselineRevision, out var npcDigest, out var npcValue)) return rejected;
         if (request.Kind == GoZoneActionKind.ClearTarget)
         {
@@ -134,6 +135,15 @@ public sealed partial class GoZoneBackendOwner
         !npc.Template.Aggression && npc.Template.BaseSkillId == 2 &&
         npc.AggroTable.Count == 1 && npc.AggroTable.TryGetValue(player.ObjId, out var row) &&
         ReferenceEquals(row.Owner, player) && row.GetComponents() is { Damage: > 0, Heal: 0, Direct: 0 };
+
+    private bool MatchesSceneThreatRevision(Birth birth, ulong revision)
+    {
+        // ZSR1 compatibility is retained for the existing single-source arm;
+        // future multi-source admission must require the versioned nonzero fence.
+        if (revision == 0) return true;
+        return birth.Source != null && GoSceneThreatRevisionGuard.Matches(revision, birth.Stream, birth.Source.Summary,
+            birth.Life, _directory.TryGetWorldThreatSync(birth.Life, out var sync) ? sync : null);
+    }
 
     private static bool TargetKeyMatches(GoWorldThreatLife life, GoSceneActionTarget key) => life.Token != 0 && life.Token == key.Token && life.ObjId == key.ObjId && life.Kind == key.Kind;
     private static bool ClearSceneRelationship(Birth birth, Npc npc, Unit exactTarget)

@@ -5366,3 +5366,37 @@ investigación nativa ni abrir un harness. Modificadores/grupos/provocaciones
 generales, suffix completo y el objetivo global/20tareas siguen pendientes.
 Un principal,59archivos ajenos preservados, sin operar servicios de jugadores
 ni declarar todavía ahorro de RAM con mecánicas equivalentes.
+
+
+## Incremento142: revisión de aggro al admitir objetivo y Basic (2026-12-09)
+
+World ya comprueba que el aggro no cambió desde la propuesta Go antes de
+cambiar el objetivo o admitir Basic. La variante privada ZSR2 lleva la revisión
+H3 dentro del SHA del request216B, separada de las dos revisiones H4. Exige la
+misma vida completa, stream vigente, fuente viva/adjunta y réplica confirmada.
+Los rechazos ocurren antes del gameplay. Un H3 nuevo no reescribe una propuesta
+pendiente ni concede atención antes de su ACK. Clear conserva la clave anterior
+sin depender de facts de una contraparte retirada. Los perfiles/bytes H5 y ZSR1
+se conservan; el futuro retarget multifuente debe exigir ZSR2, no su bypass de
+compatibilidad. [Contrato y límites](aggro-selection-rne-lab.v1.md#revisión-de-aggro-al-admitir-la-propuesta--unidad142).
+
+Pasan389pruebas Go, vet/build y200controles C# en el suplemento existente
+run-20261209T230123425634Z. El App original run-20261209T230123710325Z pasa:
+3497 recibe Damage19 del CS original, responde con Basic y regresa tras EOF;
+26pasos traducidos/2.2611825m después de Clear. Ambas escenas8172 con geometría
+real y cuatro sesiones SQL/EOF pasan. Births/Live/Pending0, capturas1587/1587 y
+1618/1618 sin timeout, worker/World exit0, cuatro personajes y12housings.
+
+Imagen local aaemu10-zonego:increment142, scratch65532:65532,
+sha256:8eeac5efb34cd7a83cb1d340cf244a1ab1da3afb6a9877fa3461bbd8a68221dd.
+Coinciden461fuentes y las secciones cargables del ELF probado. No se operaron
+Zones de jugadores; se conservaron59archivos ajenos y los workflows desactivados.
+
+**Siguiente bloqueo:** activar el helper certificado de dos filas en el encuentro
+actual y permitir el cambio World sin borrar crédito, reiniciar el encuentro ni
+mover su ancla de regreso. Coordinarlo con la lease Basic existente y comprobar
+dos jugadores canónicos concurrentes, incluida la retirada individual con crédito
+restante. Reutilizar la evidencia nativa139 y el harness actual; no abrir otra
+infraestructura. La selección multifuente integrada, modificadores/grupos/taunt
+generales, suffix completo y medición de RAM equivalente siguen pendientes.
+El objetivo global permanece activo, con un principal y sin auxiliares permanentes.

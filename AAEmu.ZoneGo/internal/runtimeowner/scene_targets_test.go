@@ -179,3 +179,64 @@ func TestSceneClearRetiredCounterpartAndOldNPCReceiptCannotRetargetNewLife(t *te
 		t.Fatal("old NPC target ACK retargeted replacement life")
 	}
 }
+
+func TestSceneTargetAndBasicFreezeCurrentThreatRevision(t *testing.T) {
+	o, _, npc, _ := mobilityOwner(t)
+	defer o.Close()
+	player, _ := scenePlayerLife(t, o, 2)
+	observeActionLife(t, o, player, 2, 1, 0, 0)
+	facts := wire.WorldThreatSnapshot{ZoneID: 129, InstanceID: 7, Epoch: 77, Sequence: 1, WorldRevision: 9, Baseline: true,
+		Owner: actorWireLife(npc), Rows: []wire.WorldThreatRow{{Source: actorWireLife(player), Damage: 20}}}
+	apply := func() {
+		t.Helper()
+		b, e := wire.EncodeWorldThreatSnapshot(facts)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if _, e = o.Handle(o.ticket, SideActor, wire.Frame{Opcode: wire.WorldThreatFactsSnapshotOpcode, Body: b}, 0); e != nil {
+			t.Fatal(e)
+		}
+	}
+	apply()
+	f, e := o.RequestSceneTarget(o.ticket, npc.Ref, player.Ref, 0)
+	if e != nil {
+		t.Fatal(e)
+	}
+	r, e := wire.DecodeSceneActionRequest(f.Body)
+	if e != nil || r.Target.ThreatRevision != 9 || string(f.Body[:8]) != "AA10ZSR2" {
+		t.Fatal(r, e)
+	}
+	frozen := o.actionPending
+	// Fresh H3 input while the request is pending cannot rewrite its digest or
+	// advance acknowledged attention before the original correlated receipt.
+	facts.Sequence = 2
+	facts.PreviousRevision = 9
+	facts.WorldRevision = 10
+	facts.Baseline = false
+	facts.Rows[0].Damage = 40
+	apply()
+	if o.actionPending != frozen {
+		t.Fatal("H3 update rewrote pending request")
+	}
+	if _, ok := o.SceneTarget(npc.Ref); ok {
+		t.Fatal("facts selected attention before World ACK")
+	}
+	acknowledgeSceneAction(t, o, f)
+	f, e = o.RequestSceneBasicSkill(o.ticket, npc.Ref, player.Ref, 2, 0)
+	if e != nil {
+		t.Fatal(e)
+	}
+	r, e = wire.DecodeSceneActionRequest(f.Body)
+	if e != nil || r.Target.ThreatRevision != 10 {
+		t.Fatal(r, e)
+	}
+	acknowledgeSceneAction(t, o, f)
+	f, e = o.RequestSceneClearTarget(o.ticket, npc.Ref, player.Ref, 0)
+	if e != nil {
+		t.Fatal(e)
+	}
+	r, e = wire.DecodeSceneActionRequest(f.Body)
+	if e != nil || r.Target.ThreatRevision != 0 || string(f.Body[:8]) != "AA10ZSR1" {
+		t.Fatal("Clear must remain valid after source retirement", r, e)
+	}
+}

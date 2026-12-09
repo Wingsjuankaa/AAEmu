@@ -62,6 +62,7 @@ public sealed partial class GoZoneBackendOwner
         if (birth.Source == null || !ReferenceEquals(npc.GameAggroFacts, birth.Source) || npc.SkillTask != null) return false;
         var source = birth.Source.Summary;
         if (!source.Capturing || source.Unsynced || !source.AuthorityAttached || source.StreamId != birth.Stream) return false;
+        if (!MatchesSceneThreatRevision(birth, request.Target.ThreatRevision)) return false;
         if (request.Target.SkillId != 2 || npc.Template.BaseSkillId != 2 || !birth.SceneTargetActive ||
             !TargetKeyMatches(birth.SceneTarget, request.Target) ||
             !TrySceneTargetReference(request.Target, out player, out playerLife) || SceneLife(playerLife) != birth.SceneTarget ||

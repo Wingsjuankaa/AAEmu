@@ -45,8 +45,9 @@ public static partial class GoSceneActionProtocolWire
     }
     public static GoZoneActionRequest DecodeRequest(ReadOnlySpan<byte> b)
     {
-        if (b.Length != RequestBytes || !b[..8].SequenceEqual("AA10ZSR1"u8)) Bad("H6 request envelope");
+        if (b.Length != RequestBytes || (!b[..8].SequenceEqual("AA10ZSR1"u8) && !b[..8].SequenceEqual("AA10ZSR2"u8))) Bad("H6 request envelope");
         if (TargetKind((GoZoneActionKind)BinaryPrimitives.ReadUInt16LittleEndian(b[10..]))) return DecodeTargetRequest(b);
+        if (!b[..8].SequenceEqual("AA10ZSR1"u8)) Bad("Fenced Scene envelope requires target arm");
         Span<byte> local = stackalloc byte[RequestBytes]; b.CopyTo(local); "AA10ZAR1"u8.CopyTo(local);
         var move = BinaryPrimitives.ReadUInt16LittleEndian(b[10..]) == (ushort)GoZoneActionKind.Move;
         if (move) { if (!Flags(b[188])) Bad("H6 move flags"); local[188] &= 0xf7; }

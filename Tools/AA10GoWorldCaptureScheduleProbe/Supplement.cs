@@ -6,6 +6,7 @@ static partial class Probe
     {
         await using var s = new Scene(output);
         GameEvidenceWireControls(output);
+        SceneThreatRevisionControls();
         AdditionEvidenceControls(s.Data.First, output);
         NativeIdentityEvidenceControls(s.Data.First, output);
         await s.Open(binary, 8);

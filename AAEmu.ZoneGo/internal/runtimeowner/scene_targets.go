@@ -81,6 +81,16 @@ func (o *Owner) requestScenePairAction(t Ticket, npc, target entity.GoActorRef, 
 		return wire.Frame{}, err
 	}
 	witness := pair.Witness()
+	// The event loop samples H3 and both H4 baselines without an intervening
+	// input. Freeze H3 into the request hash as well; ACK metadata cannot repair
+	// a decision made from an older credit table.
+	var threatRevision uint64
+	if facts, factsErr := o.engine.ThreatState(npc); factsErr == nil {
+		if facts.OwnerDead || facts.OperationallyPruned || facts.WorldRevision == 0 {
+			return wire.Frame{}, fmt.Errorf("%w: scene threat facts unavailable", ErrOwner)
+		}
+		threatRevision = facts.WorldRevision
+	}
 	if kind == wire.SceneActionUseBasicSkill {
 		current, ok := o.SceneTarget(npc)
 		if !ok || current != target {
@@ -88,7 +98,7 @@ func (o *Owner) requestScenePairAction(t Ticket, npc, target entity.GoActorRef, 
 		}
 	}
 	r := wire.ZoneActionRequest{Ticket: t.actionTicket(), Sequence: o.actionSequence + 1, Kind: kind, Life: witness.Caster, BaselineRevision: witness.CasterRevision,
-		BaselineDigest: witness.PairBaselineDigest, Target: wire.SceneActionTarget{Token: witness.Target.Token, ID: target.ID, Kind: target.Kind, ObservationRevision: witness.TargetRevision, SkillID: skill}}
+		BaselineDigest: witness.PairBaselineDigest, Target: wire.SceneActionTarget{Token: witness.Target.Token, ID: target.ID, Kind: target.Kind, ObservationRevision: witness.TargetRevision, SkillID: skill, ThreatRevision: threatRevision}}
 	return o.freezeAction(r, target, now)
 }
 

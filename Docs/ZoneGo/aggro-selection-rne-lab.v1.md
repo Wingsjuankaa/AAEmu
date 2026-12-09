@@ -235,8 +235,38 @@ input no cero. La pose posterior de un input cero no refresca ese ratio.
 Con dos filas el suffix tiene un elemento; no se habilitan más filas como si
 el introsort nativo completo ya estuviera portado.
 
-Esta propuesta aún no activa retarget World multifuente. Falta vincular la
-decisión a la revisión de hechos vigente al commit, conservar el ancla y la
-atención durante el cambio, y demostrar dos jugadores canónicos con retirada
+Esta propuesta aún no activa retarget World multifuente. El incremento142 añade la revisión de hechos al commit, como se detalla
+abajo. Falta conservar el ancla y la atención durante el cambio y demostrar
+dos jugadores canónicos con retirada
 individual sin pérdida del crédito restante. No sustituir ese cierre por una
 comparación repetida con los porcentajes actuales o por ordenar ObjIds.
+
+## Revisión de aggro al admitir la propuesta — unidad142
+
+Las peticiones privadas SetTarget/UseBasicSkill admiten `AA10ZSR2`, con la
+misma longitud216 y union40. El campo u64 de208..215 es `ThreatRevision`,
+no la revisión H4 del objetivo de192..199. Los bytes204..207 siguen reservados.
+ZSR2 exige revisión1..MaxInt64; ZSR1 mantiene toda su cola204..215 en cero.
+Move/Remove/Clear no pueden usar ZSR2. No cambian los bytes H5, el ACK Scene
+ni sus efectos: el SHA del request ya incluye la nueva revisión.
+
+El event loop congela la revisión del H3 conocido junto al par de vidas/H4.
+Un H3 posterior no modifica una petición pendiente ni concede atención antes
+del ACK. Facts muertos o podados impiden esa propuesta. Para compatibilidad,
+la ausencia de facts en los antiguos controles de una fuente conserva ZSR1;
+no constituye autorización futura de retarget multifuente sin revisión.
+
+Antes de SetTarget o la admisión de Basic, el mismo dispatcher World exige
+fuente adjunta/capturando/sin unsync/viva, stream vigente, revisión idéntica y
+réplica H3 confirmada para la misma vida completa y revisión. El rechazo ocurre
+antes de SetTarget, crédito o Skill.Use. Después de admitir la lease original,
+no se cancela una animación sólo porque avance H3: siguen vigentes las guardas
+de identidad, relación, rango y elegibilidad del cuerpo original. Clear sigue
+nombrando la clave anterior, incluso tras retirar la contraparte.
+
+Los controles Go/C# comparten un vector216B construido con Python struct,
+SHA256 `6518099c82f9d46443c8ff8ba74a73c921a99a0812741057e839d7ae93f05f3d`.
+Rechazan downgrade, padding, revisión cero/overflow y union incorrecta. La guarda
+World se verifica con revisión antigua/futura, stream cambiado, réplica pendiente,
+unsync, muerte y reemplazo de token. Son controles de admisión, sin afirmar
+que dos jugadores concurrentes o el retarget conservando crédito estén aceptados.

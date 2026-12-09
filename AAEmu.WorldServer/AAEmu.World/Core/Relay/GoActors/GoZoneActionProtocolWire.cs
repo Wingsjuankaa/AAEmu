@@ -55,7 +55,7 @@ public readonly record struct GoZoneActionRequest(GoZoneActionKind Kind, GoZoneA
 {
     public GoSceneActionTarget Target { get; init; }
 }
-public readonly record struct GoSceneActionTarget(ulong Token, uint ObjId, GoActorKind Kind, ulong ObservationRevision, uint SkillId);
+public readonly record struct GoSceneActionTarget(ulong Token, uint ObjId, GoActorKind Kind, ulong ObservationRevision, uint SkillId, ulong ThreatRevision = 0);
 public readonly record struct GoZoneActionAck(GoZoneActionKind Kind, GoZoneActionTicket Ticket, ulong Sequence,
     GoWorldThreatLife Life, GoActorDigest RequestSha256, ulong BaselineRevision, GoActorDigest BaselineDigest,
     GoZoneActionStatus Status, GoZoneActionEffects Effects, GoActorObservationVector WorldPosition,
