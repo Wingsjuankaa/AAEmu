@@ -1750,6 +1750,14 @@ cat /out/application-bootstrap/run.log
                             reactive.get('return_completed') and reactive.get('Player_EOF_joined') and
                             reactive.get('manual_pose_HP_target_aggro_skill_or_level_assignment') is False)
                         proof['passed']=proof['passed'] and proof['original3497_reactive_accepted']
+                        retarget=reactive.get('two_source_retarget') or {}
+                        second_canonical=retarget.get('second_canonical_session') or {}
+                        canonical_sessions.append(second_canonical)
+                        proof['original3497_two_source_retarget_accepted']=bool(retarget.get('passed') and
+                            retarget.get('second_EOF_joined') and retarget.get('surviving_first_target_confirmed') and
+                            retarget.get('manual_HP_pose_target_credit_or_skill_assignment') is False and
+                            second_canonical.get('passed') and second_canonical.get('canonical_EOF',{}).get('disconnect_completion_joined'))
+                        proof['passed']=proof['passed'] and proof['original3497_two_source_retarget_accepted']
                         if args.reactive_roaming3497_return_only:
                             proof['original3497_long_return_accepted'] = bool(proof['original3497_reactive_accepted'] and
                                 reactive.get('return_only_control') is True and
@@ -1762,7 +1770,7 @@ cat /out/application-bootstrap/run.log
                 # A failed application can stop before publishing the aggregate.
                 # Preserve that terminal/primary and missing evidence in proof,
                 # rather than raising an unrelated post-run count assertion.
-                canonical_session_count_valid = len(canonical_sessions) == (4 if roaming3497 is not None else 7 if args.skill_families else 3 if args.two_zones else 2 if args.multi_guard or args.repeat_guard or source137_setup is not None else 1)
+                canonical_session_count_valid = len(canonical_sessions) == (5 if args.reactive_roaming3497 else 4 if roaming3497 is not None else 7 if args.skill_families else 3 if args.two_zones else 2 if args.multi_guard or args.repeat_guard or source137_setup is not None else 1)
                 proof['canonical_session_count_valid'] = canonical_session_count_valid
                 proof['canonical_application_primary_error'] = (app or {}).get('primary_error') if app else None
                 tail_logs = []

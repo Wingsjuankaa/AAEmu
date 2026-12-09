@@ -5400,3 +5400,43 @@ restante. Reutilizar la evidencia nativa139 y el harness actual; no abrir otra
 infraestructura. La selección multifuente integrada, modificadores/grupos/taunt
 generales, suffix completo y medición de RAM equivalente siguen pendientes.
 El objetivo global permanece activo, con un principal y sin auxiliares permanentes.
+
+
+## Incremento143: cambio de objetivo y retirada con dos jugadores (2026-12-09)
+
+La selección nativa derivada de137/141 ya controla atención en el encuentro
+original3497, limitada a una/dos filas de Damage certificadas. World exige la
+revisión142 y verifica todas las vidas/filas antes y después del cambio, sin
+borrar crédito ni añadir Direct. Basic mantiene autoridad única Game y las
+guardas del cuerpo original. Go cambia su atención sólo con ACK; conserva
+home/ordinal incluso en rechazo y recupera la fila restante tras retirar la
+cabeza. No regresa mientras queden créditos sin resolver.
+
+El App real run-20261209T232328293487Z pasa: dos sesiones canónicas normales
+simultáneas, Damage A19/B47, cambio A→B y Basic a B HP388→331; EOF activa de B,
+fila A19 y atención restauradas, home/encuentro1 constantes. Tras EOF final de A,
+27pasos traducidos/2.3256888m de regreso. Ambos8172 sobre geometría real y cinco
+sesiones SQL/EOF pasan; propietarios Births/Live/Pending0, capturas1676/1676 y
+1708/1708 sin timeout, World/worker exit0, cinco personajes y12housings.
+
+Pasan390pruebas Go/vet/build y210controles C# del suplemento
+run-20261209T231544946798Z. Se reutiliza ese suplemento tras corregir sólo tres
+archivos Tool de coordinación; ambos DLL Game/World siguen byteidénticos en el
+App final. El primer intento fallido queda conservado: el primer jugador murió
+mientras esperaba la inmunidad de entrada20s del segundo. Ahora ambos entran
+antes de provocar; no se ajustan estadísticas, protecciones ni temporizadores.
+[Contrato y límites](aggro-selection-rne-lab.v1.md#dos-fuentes-canónicas-en-el-mismo-encuentro--unidad143).
+
+Imagen local aaemu10-zonego:increment143, scratch65532:65532,
+sha256:19001a333cc9eacd86127c50fa52298b3f05f83277480a71a4c19a1d98fe0054.
+Coinciden461fuentes y las secciones cargables del ELF probado. Un auxiliar
+puntual entregó las seis rutas de autoridad World/Game y quedó inactivo; el
+principal integró y validó. Se conservan59archivos ajenos, sin nuevas copias
+completas, consultas nativas ni operaciones sobre Zones de jugadores.
+
+**Siguiente riesgo concreto:** la limpieza de crédito de un jugador que ya no
+es objetivo. Usar el mismo recorrido: A recupera atención mediante CS original
+antes del EOF de B; comprobar que crédito/atención de A sobreviven. Conservar
+la evidencia143 de retirada activa y reutilizar el harness. Los20trabajos y el
+objetivo global siguen activos: modificadores/grupos/taunt generales, suffix,
+otras mecánicas y puertas de coste/escala permanecen pendientes.

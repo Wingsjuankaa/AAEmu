@@ -16,6 +16,13 @@ func (o *Owner) SingleDamageScenePlayerLab(npc entity.GoActorRef) (entity.GoActo
 	return o.engine.SingleDamageScenePlayerLab(npc)
 }
 
+func (o *Owner) QualifiedDamageScenePlayerLab(npc, head entity.GoActorRef) (entity.GoActorRef, entity.GoActorObservationView, bool) {
+	if o == nil || o.closed || len(o.sceneSlots) == 0 {
+		return entity.GoActorRef{}, entity.GoActorObservationView{}, false
+	}
+	return o.engine.QualifiedDamageScenePlayerLab(npc, head)
+}
+
 func (o *Owner) OnlyObservedScenePlayerLab() (entity.GoActorRef, entity.GoActorObservationView, bool) {
 	if o == nil || o.closed || len(o.sceneSlots) == 0 {
 		return entity.GoActorRef{}, entity.GoActorObservationView{}, false

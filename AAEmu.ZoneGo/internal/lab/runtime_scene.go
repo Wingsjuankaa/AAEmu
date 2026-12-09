@@ -276,6 +276,7 @@ type RuntimeSceneEvent struct {
 	Encounter                uint64                    `json:"encounter"`
 	CompletedEncounters      uint64                    `json:"completed_encounters"`
 	NPC, Target              entity.GoActorRef
+	EncounterHome            [3]float32                   `json:"encounter_home"`
 	NPCRevision              uint64                       `json:"npc_revision"`
 	SkillAttempts            int                          `json:"skill_attempts"`
 	DamageObserved           bool                         `json:"damage_observed"`
@@ -320,6 +321,7 @@ type runtimeSceneRun struct {
 	encounter, completedEncounters         uint64 // Local correlation, not a native AI state ID.
 	clearConfirmed                         bool
 	clearFactsFloor, stopObservationFloor  uint64
+	pendingRetarget                        entity.GoActorRef // Only a correlated World ACK changes target.
 }
 
 func sceneAliveVisible(s wire.ActorObservationState) bool {
@@ -365,7 +367,7 @@ func (s *runtimeSceneRun) event(revision uint64) *RuntimeSceneEvent {
 	if s.routeBlockReason != "" {
 		block = &RuntimeSceneRouteBlockEvent{Reason: s.routeBlockReason, Target: s.routeKey.target, Start: s.routeKey.start, Goal: s.routeKey.goal}
 	}
-	return &RuntimeSceneEvent{LastAttackMove: s.lastAttackMoveEvent(), Backoff: s.backoffEvent(), Roaming: s.roaming.event(), Phase: s.phase, Encounter: s.encounter, CompletedEncounters: s.completedEncounters, NPC: s.npc, Target: s.target, NPCRevision: revision, SkillAttempts: s.attempts, DamageObserved: s.damage, DamageObservations: s.damageObservations, ConfiguredStaticSegments: s.segments, SourceStaticBlocked: s.aimBlocked, RouteBlock: block}
+	return &RuntimeSceneEvent{LastAttackMove: s.lastAttackMoveEvent(), Backoff: s.backoffEvent(), Roaming: s.roaming.event(), Phase: s.phase, Encounter: s.encounter, CompletedEncounters: s.completedEncounters, NPC: s.npc, Target: s.target, EncounterHome: s.home, NPCRevision: revision, SkillAttempts: s.attempts, DamageObserved: s.damage, DamageObservations: s.damageObservations, ConfiguredStaticSegments: s.segments, SourceStaticBlocked: s.aimBlocked, RouteBlock: block}
 }
 func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 	if s == nil {
@@ -397,6 +399,21 @@ func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 	}
 	switch a.Kind {
 	case wire.SceneActionSetTarget:
+		if s.pendingRetarget != (entity.GoActorRef{}) {
+			if ok {
+				s.target = s.pendingRetarget
+				s.clearConfirmed, s.skillAck = false, false
+				s.skillTargetRevision, s.beforeHP = 0, 0
+				if s.roaming != nil {
+					s.roaming.backoff, s.roaming.backoffDue = nil, false
+					s.roaming.lastAttackMoveKnown = false
+				}
+			}
+			// A stale proposal leaves prior attention and its home intact. Retry
+			// from fresh facts instead of restarting roaming or the encounter.
+			s.pendingRetarget, s.route, s.phase = entity.GoActorRef{}, nil, "chasing"
+			return
+		}
 		if ok {
 			s.phase = "chasing"
 		} else {
@@ -461,6 +478,7 @@ func (s *runtimeSceneRun) resetEncounter() {
 	// Preserve full life, immutable home/rotation/spawn, global observation
 	// revision and last attempt clock. No reset creates World HP, pose or time.
 	s.target, s.route, s.routeScale, s.next = entity.GoActorRef{}, nil, 0, 0
+	s.pendingRetarget = entity.GoActorRef{}
 	s.clearAimRead()
 	s.clearRouteState()
 	s.skillTargetRevision, s.beforeHP, s.skillReceiptAt = 0, 0, 0
@@ -658,6 +676,14 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 				return wire.Frame{}, false, s.event(obs.WorldStateRevision), nil
 			}
 		}
+		if !live {
+			// Retirement ends this HP witness; it must not keep a surviving
+			// credit row from acquiring attention after the exact old clear.
+			s.skillAck = false
+		}
+		if f, sent, e, handled, err := s.retargetReactiveRoaming(o, t, a, obs, m, current, true, now); handled || err != nil {
+			return f, sent, e, err
+		}
 		if current != s.target || !live || !sceneAliveVisible(target.State) {
 			facts, factsErr := o.SceneThreatState(s.npc)
 			if factsErr == nil {
@@ -725,6 +751,15 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 			}
 		}
 	} else {
+		if f, sent, e, handled, err := s.retargetReactiveRoaming(o, t, a, obs, m, s.target, false, now); handled || err != nil {
+			return f, sent, e, err
+		}
+		if s.roaming != nil && s.roaming.combat {
+			facts, err := o.SceneThreatState(s.npc)
+			if err != nil || facts.OperationallyPruned || facts.RowCount != 0 {
+				return wire.Frame{}, false, event, nil
+			}
+		}
 		if s.phase == "acquiring" || s.phase == "clearing" {
 			return wire.Frame{}, false, event, nil
 		}

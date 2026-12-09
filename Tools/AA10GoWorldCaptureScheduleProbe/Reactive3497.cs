@@ -19,16 +19,16 @@ static partial class ApplicationBootstrap
     static async Task<Dictionary<string,object?>> ObserveReactive3497Async(string output,GoZoneBackendHost backend,
         WorldInstance world,GoZoneBackendHostBirth birth,HostedWorkerView view,Character player,
         GoWorldDirectLifeHandle playerLife,Func<ushort,PacketStream,Task<long>> send,Func<Task> eof,
-        CancellationToken token,Action<bool,string> check)
+        CancellationToken token,Action<bool,string> check,Func<Task<Dictionary<string,object?>>> retargetControl)
     {
         var eventStart=view.Events.Length;
         var returnOnly=Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REACTIVE_ROAMING3497_RETURN_ONLY")=="1";
         var result=new Dictionary<string,object?>{["passed"]=false,["NPC_life"]=birth.Life,["Player_life"]=playerLife,
-            ["scope"]="original3497 single canonical positive Damage source; original CS attack/movement, qualified ground backoff candidate and World target/Basic/Stop/EOF/return; full strafe/run/AI scheduler and multi-target ranking remain open",
+            ["scope"]="original3497 qualified one/two-source canonical Damage; original CS attack/movement, World retarget/Basic, individual EOF, preserved encounter and return; general modifiers/groups/suffix and full AI13 parity remain open",
             ["manual_pose_HP_target_aggro_skill_or_level_assignment"]=false};
         result["return_only_control"]=returnOnly;
         result["backoff_control_exercised"]=!returnOnly;
-        if(returnOnly)result["scope"]="original3497 single canonical Damage/World target/Basic, current source-qualified Player destination, translated return/Stop/EOF; backoff/facing exercised separately, no fullAI13 parity";
+        if(returnOnly)result["scope"]="original3497 qualified Damage/World retarget/Basic with two canonical Players and individual EOF; source-qualified Player destination and translated return/Stop/EOF; no fullAI13 parity";
         var samples=new List<object>();result["World_samples"]=samples;
         void Save()=>File.WriteAllText(Path.Combine(output,"reactive3497.json"),JsonSerializer.Serialize(result,Json));
         T Read<T>(Func<Npc,T> action)
@@ -135,7 +135,7 @@ static partial class ApplicationBootstrap
                         "Go evidence and ACK belong to the same committed revision");
                     result["Go_received_Game_evidence"]=new{world_revision=stored.GetProperty("WorldRevision").GetUInt64(),
                         source=source.Clone(),creation=received.Creation,received.UnmodifiedDamageHistory,received.NativeIdentityDamage,
-                        native_multisource_runtime_activated=false};
+                        native_multisource_runtime_activated=true};
                     check(received.UnmodifiedDamageHistory&&received.NativeIdentityDamage&&received.Creation.UnmodifiedDamageInput,
                         "actual fresh ungrouped3497 proves cumulative unmodified Damage and no unsupported owner history");
                     return true;
@@ -152,10 +152,12 @@ static partial class ApplicationBootstrap
         },"reactive target and original Basic both have applied Go action receipts").ConfigureAwait(false);
         // Original Basic2 starts a repeating Player auto-attack. Clear ONLY
         // the Player's selection through its normal CS handler, so subsequent
-        // close-range input does not add hits/procs to this one-source control.
+        // close-range input stops before the second canonical source joins.
         result["CS_Player_selection_clear"]=await send(CSOffsets.CSChangeTargetPacket,new PacketStream().WriteBc(0u)).ConfigureAwait(false);
         await Wait(()=>Read(_=>player.CurrentTarget==null&&!player.IsAutoAttack),
             "original Player auto-attack stops after canonical selection clear",10).ConfigureAwait(false);
+        result["two_source_retarget"]=await retargetControl().ConfigureAwait(false);
+        Save();
         JsonElement[] Backoffs()=>view.Events.Skip(eventStart).Where(e=>e.TryGetProperty("scene",out var s)&&s.ValueKind==JsonValueKind.Object&&
             Probe.SameCanonicalGoRef(s.GetProperty("NPC"),birth.ActorRef)&&s.TryGetProperty("attack_backoff",out var b)&&b.ValueKind==JsonValueKind.Object)
             .Select(e=>e.GetProperty("scene").Clone()).ToArray();

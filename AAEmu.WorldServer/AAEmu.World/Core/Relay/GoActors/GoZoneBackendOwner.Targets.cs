@@ -75,7 +75,7 @@ public sealed partial class GoZoneBackendOwner
         }
 
         // Guard8172 alone may acquire with Direct+1. The original3497 can
-        // react only to its one existing positive canonical Damage source;
+        // react only to existing qualified canonical Damage sources;
         // no proximity/level read grants hostility and no Direct is fabricated.
         var reactive3497 = npc.TemplateId == 3497;
         if (npc.TemplateId != 8172 && !reactive3497) return rejected;
@@ -86,30 +86,32 @@ public sealed partial class GoZoneBackendOwner
         var blocked = GoActorObservationFlags.Dead | GoActorObservationFlags.NoFight | GoActorObservationFlags.Returning;
         if ((npcValue.Flags & blocked) != 0 || (playerValue.Flags & blocked) != 0 || npc.Hp <= 0 || player.Hp <= 0 ||
             npc.Faction == null || player.Faction == null || !npc.CanAttack(player) || !npc.CanSeeTarget(player)) return rejected;
-        if (reactive3497 && !IsQualifiedReactive3497Damage(npc, player)) return rejected;
+        var certified = reactive3497 && request.Target.ThreatRevision != 0;
+        ReactiveSceneCredit[] credits = [];
+        if (reactive3497 && !TryCaptureReactive3497Credits(birth, npc, player, request.Target.ThreatRevision, certified, out credits)) return rejected;
         var target = SceneLife(playerLife);
         if (birth.SceneTargetActive && birth.SceneTarget == target && npc.IsInBattle && ReferenceEquals(npc.CurrentTarget, player) && ReferenceEquals(npc.CurrentAggroTarget, player) && npc.HasExactGameAggroRelationship(player))
             return ActionAck(request, hash, GoZoneActionStatus.NoChange);
-        // The first scene controls one target at a time. Clear the old relation
-        // before selecting another; never silently erase unrelated credit.
-        if ((npc.CurrentTarget != null && !ReferenceEquals(npc.CurrentTarget, player)) ||
+        // Preserve the old single-source/guard compatibility gate. Certified
+        // reactive attention may switch while both original credits remain.
+        if (!certified && ((npc.CurrentTarget != null && !ReferenceEquals(npc.CurrentTarget, player)) ||
             (npc.CurrentAggroTarget != null && !ReferenceEquals(npc.CurrentAggroTarget, player)) ||
-            (birth.SceneTarget.Token != 0 && birth.SceneTarget != target && npc.AggroTable.ContainsKey(birth.SceneTarget.ObjId))) return rejected;
+            (birth.SceneTarget.Token != 0 && birth.SceneTarget != target && npc.AggroTable.ContainsKey(birth.SceneTarget.ObjId)))) return rejected;
+        if (certified && !HasRecordedSceneAttention(birth, npc, player)) return rejected;
         if (npc.AggroTable.TryGetValue(player.ObjId, out var beforeRow) && !ReferenceEquals(beforeRow.Owner, player)) return rejected;
         if (beforeRow == null && npc.AggroTable.Count >= _reservation.Options.MaxRows) return rejected;
         if (reactive3497)
         {
-            // This branch is a fresh one-source integration capability, not
-            // native multi-row ranking or StopCasting/backoff equivalence.
+            // Attention changes never clear the prior relation or add Direct.
+            // A live original application must finish before retargeting.
             if (npc.SkillTask != null || beforeRow == null) return rejected;
-            var components = beforeRow.GetComponents();
+            lock (_gate) if (birth.SceneSkill != null || birth.SkillFamilies.Keys.Any(f => !f.ApplicationReceipt.IsCompleted)) return rejected;
             ValidateActionUnit(birth, npc); ValidateBackendPlayerLife(player, playerLife);
             birth.SceneTarget = target; birth.SceneTargetActive = true;
             npc.CurrentAggroTarget = player; npc.SetTarget(player); npc.IsInBattle = true;
             ValidateActionUnit(birth, npc); ValidateBackendPlayerLife(player, playerLife);
-            if (npc.AggroTable.Count != 1 || !npc.AggroTable.TryGetValue(player.ObjId, out var retained) ||
-                !ReferenceEquals(retained, beforeRow) || retained.GetComponents() != components ||
-                !ReferenceEquals(npc.CurrentTarget, player) || !ReferenceEquals(npc.CurrentAggroTarget, player) || !npc.IsInBattle)
+            ValidateReactiveCreditsUnchanged(birth, npc, player, request.Target.ThreatRevision, certified, credits);
+            if (!ReferenceEquals(npc.CurrentTarget, player) || !ReferenceEquals(npc.CurrentAggroTarget, player) || !npc.IsInBattle)
                 throw new GoActorProtocolException("reactive target changed canonical Damage credit");
             RequestSceneFacts(birth);
             return ActionAck(request, hash, GoZoneActionStatus.Applied);
@@ -130,16 +132,10 @@ public sealed partial class GoZoneBackendOwner
             throw new GoActorProtocolException("canonical target publication changed");
         return ActionAck(request, hash, GoZoneActionStatus.Applied);
     }
-    private static bool IsQualifiedReactive3497Damage(Npc npc, Character player) =>
-        npc.TemplateId == 3497 && npc.Template.AiFileId == 13 && npc.Template.NpcAiParamId == 0 &&
-        !npc.Template.Aggression && npc.Template.BaseSkillId == 2 &&
-        npc.AggroTable.Count == 1 && npc.AggroTable.TryGetValue(player.ObjId, out var row) &&
-        ReferenceEquals(row.Owner, player) && row.GetComponents() is { Damage: > 0, Heal: 0, Direct: 0 };
-
     private bool MatchesSceneThreatRevision(Birth birth, ulong revision)
     {
-        // ZSR1 compatibility is retained for the existing single-source arm;
-        // future multi-source admission must require the versioned nonzero fence.
+        // ZSR1 compatibility is retained only for the existing single-source arm;
+        // certified multi-source admission requires this versioned nonzero fence.
         if (revision == 0) return true;
         return birth.Source != null && GoSceneThreatRevisionGuard.Matches(revision, birth.Stream, birth.Source.Summary,
             birth.Life, _directory.TryGetWorldThreatSync(birth.Life, out var sync) ? sync : null);
@@ -168,7 +164,8 @@ public sealed partial class GoZoneBackendOwner
         PreflightSceneTargetsForPlayerRetirement(player, life);
         var key = SceneLife(life);
         Birth[] affected;
-        lock (_gate) affected = _births.Values.Where(b => b.SceneTarget == key && b.SceneTargetActive).ToArray();
+        lock (_gate) affected = _births.Values.Where(b => b.SceneTarget == key && b.SceneTargetActive ||
+            b.Npc is { } npc && IsReactive3497Template(npc) && npc.HasExactGameAggroRelationship(player)).ToArray();
         try
         {
             foreach (var birth in affected)
@@ -176,7 +173,8 @@ public sealed partial class GoZoneBackendOwner
                 var npc = birth.Npc ?? throw new GoActorProtocolException("Scene target owner disappeared");
                 ValidateActionUnit(birth, npc);
                 ClearSceneRelationship(birth, npc, player);
-                birth.SceneTargetActive = false; // Keep only the key for Clear-after-RETIRE NoChange.
+                // An inactive credit's EOF cannot erase another Player's attention.
+                if (birth.SceneTarget == key) birth.SceneTargetActive = false; // Retain key for Clear-after-RETIRE NoChange.
                 RequestSceneFacts(birth);
             }
         }
@@ -187,7 +185,9 @@ public sealed partial class GoZoneBackendOwner
         var key = SceneLife(life);
         bool Controlled(Npc owner)
         {
-            lock (_gate) return _births.TryGetValue(owner.ObjId, out var b) && ReferenceEquals(b.Npc, owner) && b.SceneTarget == key && b.SceneTargetActive;
+            lock (_gate) return _births.TryGetValue(owner.ObjId, out var b) && ReferenceEquals(b.Npc, owner) &&
+                (b.SceneTarget == key && b.SceneTargetActive || IsReactive3497Template(owner) &&
+                    b.Source != null && ReferenceEquals(owner.GameAggroFacts, b.Source) && owner.HasExactGameAggroRelationship(player));
         }
         _bridge.PreflightSceneReplicaCleanup(player, life, Controlled);
     }

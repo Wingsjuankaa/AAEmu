@@ -36,7 +36,8 @@ public sealed partial class GoZoneBackendOwner
                 lock (_gate) if (birth.SceneSkill != null || birth.SkillFamilies.Keys.Any(f => !f.ApplicationReceipt.IsCompleted)) return;
                 target = SceneLife(playerLife);
                 var created = new GoSceneBasicSkillLease(npc, player, _reservation.DispatchWorld,
-                    () => ValidateBasicPairOnWorld(birth, npc, player, playerLife, template), _stop.Token);
+                    () => ValidateBasicPairOnWorld(birth, npc, player, playerLife, template,
+                        request.Target.ThreatRevision != 0), _stop.Token);
                 lease = created; admittedBirth = birth;
                 lock (_gate) birth.SceneSkill = created;
                 var skill = new Skill(template) { GameApplicationLease = created, SuppressZoneSkillRelay = true };
@@ -69,7 +70,8 @@ public sealed partial class GoZoneBackendOwner
             !TrySceneBaseline(npc, birth.Life, request.BaselineRevision, out var npcDigest, out _) ||
             !TrySceneBaseline(player, playerLife, request.Target.ObservationRevision, out var targetDigest, out _) ||
             GoSceneActionProtocolWire.PairBaselineDigest(npcDigest, targetDigest) != request.BaselineDigest) return false;
-        if (npc.TemplateId == 3497 && !IsQualifiedReactive3497Damage(npc, player)) return false;
+        if (npc.TemplateId == 3497 && !TryCaptureReactive3497Credits(birth, npc, player, request.Target.ThreatRevision,
+                request.Target.ThreatRevision != 0, out _)) return false;
         template = SkillManager.Instance.GetSkillTemplate(2);
         if (template is not { Id: 2, CastingTime: 0, ChannelingTime: 0, Plot: null, PlotOnly: false, UseAnimTime: true } ||
             npc.GameActorLifeUnavailable || player.GameActorLifeUnavailable || npc.Hp <= 0 || player.Hp <= 0 ||
@@ -89,7 +91,8 @@ public sealed partial class GoZoneBackendOwner
         return float.IsFinite(min) && float.IsFinite(max) && min >= 0 && max > 0 && float.IsFinite(distance) &&
             SkillRangeRules.Check(distance, SkillRangeRules.Band.Of(min, max)) == null;
     }
-    private void ValidateBasicPairOnWorld(Birth birth, Npc npc, Character player, GoWorldDirectLifeHandle playerLife, SkillTemplate template)
+    private void ValidateBasicPairOnWorld(Birth birth, Npc npc, Character player, GoWorldDirectLifeHandle playerLife, SkillTemplate template,
+        bool certifiedReactive)
     {
         RequireCurrent();
         lock (_gate)
@@ -104,7 +107,8 @@ public sealed partial class GoZoneBackendOwner
         ValidateBackendPlayerLife(player, playerLife);
         _ = SceneObservation(npc, Ticket.Mapping);
         if (npc.Hp <= 0 || player.Hp <= 0 || !ReferenceEquals(npc.CurrentTarget, player) || !ReferenceEquals(npc.CurrentAggroTarget, player) || !npc.IsInBattle ||
-            (npc.TemplateId == 3497 && !IsQualifiedReactive3497Damage(npc, player)) ||
+            (npc.TemplateId == 3497 && !TryCaptureReactive3497Credits(birth, npc, player,
+                birth.Source?.Summary.WorldRevision ?? 0, certifiedReactive, out _)) ||
             npc.Template.BaseSkillId != 2 || !ReferenceEquals(SkillManager.Instance.GetSkillTemplate(2), template) ||
             npc.Faction == null || player.Faction == null || !npc.CanAttack(player) || !npc.CanSeeTarget(player) ||
             !BasicRangeOnWorld(npc, player, template))

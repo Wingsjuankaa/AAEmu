@@ -152,3 +152,46 @@ func TestRoamingUnknownThreatsDoNotDrawOrMoveLab(t *testing.T) {
 		t.Fatal("unknown treated as empty source", e)
 	}
 }
+
+func TestReactiveRetargetReceiptPreservesEncounterAndPriorAttentionLab(t *testing.T) {
+	for _, status := range []wire.ZoneActionStatus{wire.ZoneActionApplied, wire.ZoneActionNoChange, wire.ZoneActionRejectedBeforeCommit} {
+		controller, observations, actors := sceneControllerFixture(t)
+		state, e := controller.bindObservation(observations[0], actors[0])
+		if e != nil {
+			t.Fatal(e)
+		}
+		prior := entity.GoActorRef{ID: 500, Kind: wire.GoActorCharacter, WorldToken: 3, Generation: 7}
+		candidate := prior
+		candidate.ID = 501
+		candidate.WorldToken = 4
+		candidate.Generation = 8
+		state.roaming = &runtimeSceneRoamingRun{combat: true, backoffDue: true}
+		state.target, state.pendingRetarget = prior, candidate
+		state.home, state.homeRotation = [3]float32{1, 2, 3}, [3]float32{4, 5, 6}
+		state.encounter, state.completedEncounters, state.acceptedSkills, state.damageObservations = 3, 2, 4, 5
+		state.phase = "retargeting"
+		ref := state.npc
+		ack := wire.ZoneActionAck{Ticket: wire.ZoneActionTicket{ActorEpoch: ref.Epoch, ActorInstanceID: ref.InstanceID},
+			Life: wire.WorldThreatLife{ID: ref.ID, Token: ref.WorldToken, Kind: ref.Kind}, Kind: wire.SceneActionSetTarget, Status: status}
+		wrong := ack
+		wrong.Life.Token++
+		state.acknowledge(wrong, 0)
+		if state.target != prior || state.pendingRetarget != candidate {
+			t.Fatal("wrong life changed pending attention")
+		}
+		state.acknowledge(ack, 0)
+		want := candidate
+		if status == wire.ZoneActionRejectedBeforeCommit {
+			want = prior
+		}
+		if state.target != want || state.pendingRetarget != (entity.GoActorRef{}) || state.phase != "chasing" || !state.roaming.combat ||
+			state.home != ([3]float32{1, 2, 3}) || state.homeRotation != ([3]float32{4, 5, 6}) || state.encounter != 3 ||
+			state.completedEncounters != 2 || state.acceptedSkills != 4 || state.damageObservations != 5 {
+			t.Fatal("retarget reset credit witness/home/encounter", status, state)
+		}
+		event := state.event(1)
+		if event == nil || event.EncounterHome != state.home || event.Target != want {
+			t.Fatal("diagnostic home/attention inconsistent")
+		}
+	}
+}

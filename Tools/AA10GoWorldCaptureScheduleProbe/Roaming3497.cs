@@ -53,7 +53,7 @@ static partial class ApplicationBootstrap
         {
             EventStart=eventStart,
             EntryControlScope="actual original3497 roaming with nearby canonical Player, source geometry, no unprovoked target/skill, real EOF/SQL and exact NPC retirement",
-            EntryControlWithInput=(player,life,send,eof)=>ObserveRoaming3497Async(folder,backend,world,birth,view,player,life,
+            EntryControlWithInput=(player,life,send,eof)=>ObserveRoaming3497Async(folder,game,backend,world,birth,view,player,life,
                 home,eventStart,send,eof,token,check)
         };
         var session=await CanonicalCharacterSession.RunAsync(folder,game,backend,world,birth,token,check,view,
@@ -62,11 +62,14 @@ static partial class ApplicationBootstrap
         return session;
     }
 
-    static async Task<Dictionary<string,object?>> ObserveRoaming3497Async(string output,GoZoneBackendHost backend,
+    static async Task<Dictionary<string,object?>> ObserveRoaming3497Async(string output,Server game,GoZoneBackendHost backend,
         WorldInstance world,GoZoneBackendHostBirth birth,HostedWorkerView view,Character player,
         GoWorldDirectLifeHandle playerLife,Vector3 home,int eventStart,Func<ushort,PacketStream,Task<long>> send,Func<Task> eof,CancellationToken token,
         Action<bool,string> check)
     {
+        await using var retarget=Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REACTIVE_ROAMING3497")=="1"
+            ? new Reactive3497RetargetRun(output,game,backend,world,birth,view,player,playerLife,token,check) : null;
+        if(retarget!=null)await retarget.Ready.WaitAsync(token).ConfigureAwait(false);
         var clock=Stopwatch.StartNew();
         var samples=new List<object>();var positions=new HashSet<Vector3>();var initialHP=0;var nearest=float.MaxValue;
         WorldMutationGate.Run(world,()=>initialHP=player.Hp);
@@ -122,7 +125,8 @@ static partial class ApplicationBootstrap
             "World confirms original3497 Walk steps before canonical Damage activates combat");
         Dictionary<string,object?>? reactive=null;
         if(Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REACTIVE_ROAMING3497")=="1")
-            reactive=await ObserveReactive3497Async(output,backend,world,birth,view,player,playerLife,send,eof,token,check).ConfigureAwait(false);
+            reactive=await ObserveReactive3497Async(output,backend,world,birth,view,player,playerLife,send,eof,token,check,
+                ()=>(retarget ?? throw new InvalidOperationException("second canonical session absent")).ContinueAsync()).ConfigureAwait(false);
         await eof().ConfigureAwait(false);
         check(backend.Registry.PlayerSessionCount==0 && !backend.Directory.TryGetLive(playerLife.Assignment.Endpoint,playerLife.ObjId,out _),
             "nearby canonical EOF releases its exact Player life without retiring the other NPC");

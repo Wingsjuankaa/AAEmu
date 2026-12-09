@@ -50,6 +50,35 @@ public sealed partial class GameAggroFactsSource
             NoAggroModifiers(_owner, UnitAttribute.IncomingAggroMul) && _owner.IncomingAggroMul == 100f
     };
 
+    // Read-only admission witness on the caller's quiescent World dispatcher.
+    // Unlike RequestCurrentSnapshot this neither publishes nor advances H3.
+    // The two-row bound is deliberate: it grants no general table/suffix port.
+    public bool TryCaptureNativeIdentityDamageRows(ulong expectedStream, ulong expectedRevision,
+        out GameAggroFactsRow[] rows)
+    {
+        rows = [];
+        lock (Gate)
+        {
+            if (!MatchesStreamLocked(expectedStream) || expectedRevision == 0 || _revision != expectedRevision ||
+                !_capturing || _unsynced || _dead || _depth.Count != 0 || _owner.GameActorLifeUnavailable ||
+                _owner.ObjId != _ownerId || _owner.Hp <= 0 || _owner.AggroTable.Count is < 1 or > 2) return false;
+            var values = new List<GameAggroFactsRow>(2);
+            foreach (var entry in _owner.AggroTable)
+            {
+                if (values.Count == 2 || entry.Value.Owner is not { } unit || unit.ObjId != entry.Key) return false;
+                var (components, captured) = entry.Value.GetFacts();
+                if (components is not { Damage: > 0, Heal: 0, Direct: 0 } || captured == null ||
+                    captured.Creation.CaptureId != _additionCaptureId) return false;
+                var evidence = QualifyNativeIdentity(captured);
+                if (!evidence.NativeIdentityDamage) return false;
+                values.Add(new(unit, unit.ObjId, components.Damage, components.Heal, components.Direct, evidence));
+            }
+            if (values.Count is < 1 or > 2 || values.Count != _owner.AggroTable.Count) return false;
+            rows = values.ToArray();
+            return true;
+        }
+    }
+
     // Called under Gate, on the owning World scheduler, immediately before the
     // existing row mutation. Resync changes transport stream, not this capture life.
     internal GameAggroAdditionLab? CaptureAddition(Unit source, AggroKind kind, int input, int applied,

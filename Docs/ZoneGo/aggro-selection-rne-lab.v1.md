@@ -235,11 +235,10 @@ input no cero. La pose posterior de un input cero no refresca ese ratio.
 Con dos filas el suffix tiene un elemento; no se habilitan más filas como si
 el introsort nativo completo ya estuviera portado.
 
-Esta propuesta aún no activa retarget World multifuente. El incremento142 añade la revisión de hechos al commit, como se detalla
-abajo. Falta conservar el ancla y la atención durante el cambio y demostrar
-dos jugadores canónicos con retirada
-individual sin pérdida del crédito restante. No sustituir ese cierre por una
-comparación repetida con los porcentajes actuales o por ordenar ObjIds.
+El incremento143 activa esta propuesta para una o dos filas certificadas,
+con la revisión de142 y el recorrido canónico descrito abajo. Conserva ancla,
+atención confirmada y crédito durante el cambio y la retirada de la fuente
+activa. No se generaliza a modificadores, grupos, provocación ni suffix mayor.
 
 ## Revisión de aggro al admitir la propuesta — unidad142
 
@@ -270,3 +269,38 @@ Rechazan downgrade, padding, revisión cero/overflow y union incorrecta. La guar
 World se verifica con revisión antigua/futura, stream cambiado, réplica pendiente,
 unsync, muerte y reemplazo de token. Son controles de admisión, sin afirmar
 que dos jugadores concurrentes o el retarget conservando crédito estén aceptados.
+
+
+## Dos fuentes canónicas en el mismo encuentro — unidad143
+
+El lector Game `TryCaptureNativeIdentityDamageRows` captura como máximo dos
+filas con su certificado actual bajo el Gate y la revisión/stream esperados,
+sin publicar ni avanzar H3. Rechaza bypass, copia, historial incompatible y
+más filas. World resuelve todas las vidas/poses y conserva cada referencia
+Aggro, componente y evidencia antes/después de SetTarget. La nueva rama exige
+revisión no cero; la compatibilidad ZSR1 sigue limitada a una fuente.
+Basic admite el mismo conjunto y revalida su certificado actual durante el
+cuerpo original, sin reutilizar una revisión antigua durante la animación.
+Una lease en curso impide retarget antes del commit. La retirada elimina sólo
+la relación exacta y no desactiva la atención que pertenezca a otro jugador.
+
+Go usa el helper141 con la atención existente como cabeza. La propuesta no
+cambia atención ni ancla; sólo el ACK válido aplica el nuevo objetivo. Un rechazo
+conserva el encuentro y permite reintentar. Si desaparece la cabeza, la fila
+superviviente puede adquirir atención; sin facts válidos o con crédito pendiente
+no se inicia el regreso. El evento existente expone `encounter_home` para
+contrastar su invariancia, sin añadir otro estado autoritativo.
+
+El App `run-20261209T232328293487Z` demuestra A19 → B47, Basic original a B
+HP388→331, EOF de B activa, A19/atención restaurados y27pasos/2.3256888m de
+regreso final. Home/encuentro1 permanecen iguales. Cinco sesiones SQL/EOF,
+ambos8172 y cierre sin propietarios/leases pendientes pasan. El primer intento
+falló porque A murió esperando los20s originales de inmunidad de B. Se corrigió
+sólo el orden del estímulo: ambas sesiones entran antes del roaming sin provocar;
+no se cambian HP, nivel, buffs ni tiempos. Los DLL Game/World son idénticos en
+ese intento, el suplemento210 y el App aceptado; Go390 e imagen se reutilizan.
+
+El recorrido actual retira la fuente activa. La nueva rama de limpieza de una
+fuente sin atención aún requiere su recorrido canónico, sin atribuirle este
+resultado. Tampoco acredita modificadores/provocación/grupos generales, suffix
+completo, física global, AI13 completa ni ahorro funcional equivalente de RAM.

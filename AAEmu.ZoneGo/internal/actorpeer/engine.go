@@ -93,6 +93,13 @@ func (x *Engine) SingleDamageScenePlayerLab(npc entity.GoActorRef) (entity.GoAct
 	return x.facts.SingleDamageScenePlayerLab(npc)
 }
 
+func (x *Engine) QualifiedDamageScenePlayerLab(npc, head entity.GoActorRef) (entity.GoActorRef, entity.GoActorObservationView, bool) {
+	if x == nil || x.facts == nil {
+		return entity.GoActorRef{}, entity.GoActorObservationView{}, false
+	}
+	return x.facts.QualifiedDamageScenePlayerLab(npc, head)
+}
+
 func (x *Engine) OnlyObservedScenePlayerLab() (entity.GoActorRef, entity.GoActorObservationView, bool) {
 	if x == nil {
 		return entity.GoActorRef{}, entity.GoActorObservationView{}, false
