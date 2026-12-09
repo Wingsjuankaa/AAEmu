@@ -73,6 +73,12 @@ public sealed partial class GoZoneBackendOwner
             return ActionAck(request, hash, changed ? GoZoneActionStatus.Applied : GoZoneActionStatus.NoChange);
         }
 
+        // The existing Direct+1 acquisition policy is qualified for guard8172.
+        // An idle nonaggressive source (3497/AI13) cannot gain hostility through
+        // this seam. Reactive selection needs its own current Game relationship
+        // and level qualification within this same World mutation.
+        if (npc.TemplateId != 8172) return rejected;
+
         if (!TrySceneTargetReference(request.Target, out var player, out var playerLife) ||
             !TrySceneBaseline(player, playerLife, request.Target.ObservationRevision, out var playerDigest, out var playerValue) ||
             GoSceneActionProtocolWire.PairBaselineDigest(npcDigest, playerDigest) != request.BaselineDigest) return rejected;

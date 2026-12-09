@@ -34,10 +34,12 @@ type RuntimeMapping struct {
 
 type RuntimeAssignment struct {
 	RuntimeMapping
-	Capacity         int                 `json:"capacity"`
-	Spawns           []entity.Spawn      `json:"expected_npc_spawns"`
-	Scene            *RuntimeSceneConfig `json:"scene,omitempty"`
-	sceneEnvironment *runtimeSceneEnvironment
+	Capacity          int                        `json:"capacity"`
+	Spawns            []entity.Spawn             `json:"expected_npc_spawns"`
+	Scene             *RuntimeSceneConfig        `json:"scene,omitempty"`
+	SpawnScenes       []RuntimeSpawnSceneBinding `json:"spawn_scenes,omitempty"`
+	sceneEnvironment  *runtimeSceneEnvironment
+	spawnEnvironments map[uint32]*runtimeSceneEnvironment
 }
 
 type RuntimeConfig struct {

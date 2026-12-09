@@ -341,8 +341,8 @@ def summarize_runtime_metrics(run, rows, summary, app, artifact_prefix="runtime-
     def stamp(value):
         return dt.datetime.fromisoformat(value.replace('Z', '+00:00')).timestamp()
 
-    timeline = sorted(app.get('timeline', []), key=lambda item: stamp(item['utc']))
-    journey = app.get('canonical_character', {}).get('combat_journey', {})
+    timeline = sorted((app or {}).get('timeline', []), key=lambda item: stamp(item['utc']))
+    journey = (app or {}).get('canonical_character', {}).get('combat_journey', {})
     world = sorted(journey.get('World_samples', []), key=lambda item: stamp(item['utc']))
     expected_pids = {item['process_id'] for item in timeline}
     terminal = bool(timeline) and timeline[-1]['phase'] in ('completed', 'failed')
@@ -409,7 +409,7 @@ def summarize_runtime_metrics(run, rows, summary, app, artifact_prefix="runtime-
                 return role
             if not within_application:
                 return role + ('_outside_application_timeline' if outside_application else '_timeline_boundary')
-            expected = expected_pids if role == 'application' else {app.get('worker_pid')}
+            expected = expected_pids if role == 'application' else {(app or {}).get('worker_pid')}
             if process['pid'] not in expected:
                 mismatch = dict(role=role, pid=process['pid'], container_id=row['container_id'],
                     starttime_ticks=process['stat_after']['starttime_ticks'], command_SHA256=process['cmd_sha_after'])
@@ -462,7 +462,7 @@ def summarize_runtime_metrics(run, rows, summary, app, artifact_prefix="runtime-
         result_groups.append(group)
     required_phases = ('before-World.Program.Main', 'metrics-idle-before-Character',
         'metrics-Character-start', 'metrics-idle-after-return')
-    if app.get('npc_corpse_stop'):
+    if (app or {}).get('npc_corpse_stop'):
         # This separate lifecycle control stops the host before corpse expiry.
         # It has no post-return worker phase; retain startup/active sampling and
         # all collector/identity/error checks without claiming that idle coverage.
@@ -494,11 +494,11 @@ def summarize_runtime_metrics(run, rows, summary, app, artifact_prefix="runtime-
         application_PID_agrees_with_original_timeline=application_pid_agrees,
         application_timeline_terminal=terminal, application_identity_mismatches=identity_mismatches,
         classification_source_SHA256=H(Path(__file__).read_bytes()),
-        timeline_dropped=app.get('timeline_dropped'),
+        timeline_dropped=(app or {}).get('timeline_dropped'),
         max_observer_roundtrip_seconds=max((row.get('observer_roundtrip_seconds', 0) for row in rows), default=None),
         sample_count=len(rows),
         measurement_accepted=bool(summary.get('collector_joined') and not summary.get('errors') and
-            not missing and application_pid_agrees and terminal and not identity_mismatches and app.get('timeline_dropped') == 0))
+            not missing and application_pid_agrees and terminal and not identity_mismatches and (app or {}).get('timeline_dropped') == 0))
     # Annotated per-sample phase data remains separate from the compact summary.
     with (run / (artifact_prefix + '-phases.jsonl')).open('w', encoding='utf-8', newline='\n') as output:
         for row in rows:
@@ -557,6 +557,8 @@ def main():
     parser.add_argument('--route-witness', type=Path)
     parser.add_argument('--multi-guard', action='store_true')
     parser.add_argument('--two-zones', action='store_true')
+    parser.add_argument('--roaming3497-inputs', type=Path)
+    parser.add_argument('--roaming3497-sha256')
     parser.add_argument('--second-zone-source', type=Path)
     parser.add_argument('--second-zone-sha256')
     parser.add_argument('--second-zone-motion-manifest', type=Path)
@@ -580,6 +582,7 @@ def main():
     parser.add_argument('--application-bootstrap-only', action='store_true')
     parser.add_argument('--go-runtime-diagnostics', action='store_true', help='opt-in file-only worker heap/CPU diagnostics; profiling changes measured overhead')
     args = parser.parse_args()
+    assert bool(args.roaming3497_inputs) == bool(args.roaming3497_sha256)
     assert not args.level_read_control or (args.application_bootstrap_only and args.application_bootstrap and args.mode == 'guard-main-world' and not any((args.multi_guard, args.repeat_guard, args.continuous_combat, args.skill_families)))
     assert not args.go_runtime_diagnostics or (args.application_bootstrap_only and args.application_bootstrap and not args.reuse_application_bootstrap_proof)
     assert not args.application_bootstrap or args.mode == 'guard-main-world'
@@ -708,6 +711,34 @@ def main():
             assert second_static_document.get('part_selection_profile','')==part_profile
             assert second_static_document['schema']==('aa10-compiled-static-motion-enclosure-v3' if part_profile else 'aa10-compiled-static-motion-enclosure-v2')
             assert second_query['Input']['Goal'][:2]==second_zone['Player'][:2]
+    roaming3497 = None
+    if args.roaming3497_inputs:
+        assert args.two_zones and second_motion and part_profile == 'aa10-fresh-treefir-aux1-ray2-pwi3-v1'
+        assert args.application_bootstrap_only and not args.reuse_application_bootstrap_proof and not any((args.multi_guard,args.repeat_guard,args.skill_families,args.level_read_control))
+        rp=args.roaming3497_inputs.resolve()
+        assert rp.is_relative_to(ROOT/'artifacts/zonego') and rp.stat().st_size<=128*1024 and H(rp.read_bytes())==args.roaming3497_sha256
+        private_inputs[str(rp)]=args.roaming3497_sha256
+        roaming3497=read(rp)
+        assert roaming3497['schema']=='source3497-roaming-application-inputs-v1'
+        expected3497={'idle':'ec96f6a9de823b866b734c980ef410f0299b2e7ad53d3ad019956ea0b0d0b581',
+                      'net':'781200b811513e302eadb0c858eea2db4ab929e42e5323a1270669d9179a90cf',
+                      'vertices':'4f4589ddd1b93d95a642c27d041d8785ae719416cc98367348744204fddb6515'}
+        targets3497={'idle':'/roaming-idle3497.json','net':'/roaming-net3497.bai','vertices':'/roaming-verts3497.bai','route':'/roaming-route3497.json'}
+        assert set(roaming3497['files'])==set(targets3497)|{'placement'}
+        for key,record in roaming3497['files'].items():
+            source=Path(record['path']).resolve()
+            assert source.is_relative_to(ROOT/'artifacts/zonego') and source.stat().st_size<=2<<20
+            assert H(source.read_bytes())==record['sha256'] and (key not in expected3497 or record['sha256']==expected3497[key])
+            private_inputs[str(source)]=record['sha256']
+            if key in targets3497:guard_mounts+=['--mount',f'type=bind,source={source},target={targets3497[key]},readonly']
+        original=read(Path(roaming3497['files']['placement']['path']))
+        rows=[x for x in original['candidates'] if x['spawn']['spawner_id']==27103]
+        assert len(rows)==1 and rows[0]['spawn']==roaming3497['spawn']
+        assert roaming3497['spawn']==dict(spawner_id=27103,spawner_type=3394,member_index=0,part_index=0,table_index=0,
+            template_id=3497,group_type=0,group_id=0,group_member_index=0,x=815.012,y=1550.69,z=151.477,heading=0.959931,scale=1)
+        rq=read(Path(roaming3497['files']['route']['path']))
+        assert rq['schema']=='source3497-original-roaming-ground-routes-v1' and rq['SpawnerID']==27103 and rq['TemplateID']==3497
+        assert rq['StaticSceneSHA']==second_motion['files']['static']['sha256'] and not rq['ObservedActorsOrWorldEncounter']
     if args.multi_guard:
         second_root = (args.second_nav_root or ROOT / 'artifacts/zonego/npc-minimal-integrated-scene/second-guard-100203-geometry').resolve()
         assert second_root.is_relative_to(ROOT / 'artifacts/zonego') and second_root.is_dir()
@@ -761,6 +792,11 @@ def main():
         assert second_record['file']=='route142.json' and not second_record['actual_actor_encounter']
         assert second_record['SHA256']==second_motion['files']['route']['sha256']
         assert (binary_directory/second_record['file']).resolve()==Path(second_motion['files']['route']['path']).resolve()
+    if roaming3497 is not None:
+        roaming_record=worker['roaming3497_result']
+        assert roaming_record['SHA256']==roaming3497['files']['route']['sha256']
+        assert (binary_directory/roaming_record['file']).resolve()==Path(roaming3497['files']['route']['path']).resolve()
+
     binary = binary_directory / 'zoneworker'
     assert binary.resolve().is_relative_to(ROOT / 'artifacts/zonego')
     assert H(binary.read_bytes()) == worker['CLI_ELF_SHA256']
@@ -1052,6 +1088,19 @@ def main():
                 navigation.pop('additional_blocks',None)
                 second_assignment['scene']=second_scene
             runtime['zones'].append(second_assignment)
+        if roaming3497 is not None:
+            # Same179 owner, immutable source142 static cell and terrain, but the
+            # original3497 nav block. No cloned physical cell or relocated NPC.
+            root_assignment=runtime['zones'][0]
+            root_assignment['capacity']=4
+            root_assignment['expected_npc_spawns'].append(roaming3497['spawn'])
+            roaming_scene=json.loads(json.dumps(second_scene))
+            roaming_scene.update(policy='world-idle-roaming3497-lab-v1',basic_skill_id=0,basic_max_range=0,
+                roaming=dict(idle_source=dict(path='/roaming-idle3497.json',sha256=roaming3497['files']['idle']['sha256']),lua_seed=1,cry_seed=1))
+            roaming_scene['navigation'].update(netmission=dict(path='/roaming-net3497.bai',sha256=roaming3497['files']['net']['sha256']),
+                vertices=dict(path='/roaming-verts3497.bai',sha256=roaming3497['files']['vertices']['sha256']),
+                path_block=[59,58],goals=[dict(spawner_id=27103,X=rq['Idle'][0],Y=rq['Idle'][1])])
+            root_assignment['spawn_scenes']=[dict(spawner_id=27103,scene=roaming_scene)]
         boot_inputs = run / 'application-inputs'
         boot_inputs.mkdir()
         save(boot_inputs / 'runtime.json', runtime)
@@ -1343,6 +1392,9 @@ cat /out/application-bootstrap/run.log
                 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_MULTI_GUARD=1 '
                 f'AAEMU_ZONEGO_SECOND_ROUTE_SHA256={args.second_route_sha256} '
                 'AAEMU_ZONEGO_SECOND_STATIC_SHA256=ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b dotnet')
+        if roaming3497 is not None:
+            bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 ',
+                'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_ROAMING3497=1 ')
         if args.level_read_control:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 ', 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_LEVEL_READ_CONTROL=1 ')
         if args.application_bootstrap_only:
@@ -1580,17 +1632,17 @@ cat /out/application-bootstrap/run.log
             proof['application_bootstrap'] = application
             proof['application_bootstrap_result_present'] = app is not None
             proof['Program_entry_witness_present'] = app is not None
-            proof['Program_ApplicationStarted_proven_in_source_run'] = bool(app and app.get('ApplicationStarted'))
-            proof['Program_GameService_startup_executed'] = bool(not reused_application_path and app and app.get('ApplicationStarted'))
+            proof['Program_ApplicationStarted_proven_in_source_run'] = bool(app and (app or {}).get('ApplicationStarted'))
+            proof['Program_GameService_startup_executed'] = bool(not reused_application_path and app and (app or {}).get('ApplicationStarted'))
             proof['Go_executed_in_scene'] = proof['Go_executed']
             proof['Go_execution_in_application'] = 'see the actual host/worker observations in application-bootstrap.json; absent means unproved'
-            proof['passed'] = proof['passed'] and bool(app and app.get('passed'))
+            proof['passed'] = proof['passed'] and bool(app and (app or {}).get('passed'))
             if args.application_bootstrap_only:
                 proof['scope'] = 'Actual application with original canonical Character Create/Load/Select/Spawn/Notify/Completed, Game TCP movement, existing Go obstacle/chase/basic journey, death/EOF persistence and NPC return; explicit preauthenticated fixture, no Login/RSA/global physics/RAM claim. CharacterSelect leave80 is reused, not repeated by the combat exit.'
-                proof['Go_executed_in_application'] = bool(app and app.get('H4_observation_event'))
+                proof['Go_executed_in_application'] = bool(app and (app or {}).get('H4_observation_event'))
                 proof['Go_executed'] = proof['Go_executed_in_application']
-                proof['actual_World_count'] = len(app['World_live']['actual_world_ids']) if app and app.get('World_live') else None
-                proof['actual_owner_count'] = len(app.get('zone_owners_before_stop') or []) if args.two_zones and app else 1 if app and app.get('owner_before_stop') else None
+                proof['actual_World_count'] = len(app['World_live']['actual_world_ids']) if app and (app or {}).get('World_live') else None
+                proof['actual_owner_count'] = len((app or {}).get('zone_owners_before_stop') or []) if args.two_zones and app else 1 if app and (app or {}).get('owner_before_stop') else None
                 proof['application_bootstrap_only'] = True
                 proof['Scene_journey_reexecuted'] = False
                 proof['frontend_regression_reexecuted'] = bool(args.level_read_control)
@@ -1598,7 +1650,7 @@ cat /out/application-bootstrap/run.log
                 proof['player_input_scope'] = 'Actual original Character Create/Save/LoadAccount and Game TCP Select/Spawn/Notify/Completed/Move/Stop/EOF; explicit preauthenticated account, no Login/RSA authentication or anticheat acceptance.'
                 proof['routing_scope'] = 'One actual MainWorld0 and existing owner179 using the installed original Program relay callbacks and existing configured static source; no mixed Native/Go routing or global physics acceptance.'
                 canonical_path = run / 'application-bootstrap/canonical-character-session.json'
-                canonical = (app.get('canonical_character') if app else None) or (read(canonical_path) if canonical_path.is_file() else {})
+                canonical = ((app or {}).get('canonical_character') if app else None) or (read(canonical_path) if canonical_path.is_file() else {})
                 if source137_setup is not None:
                     actual_source137 = (app or {}).get('source137_actual_acquisition') or {}
                     proof['source137_actual_acquisition'] = actual_source137
@@ -1673,13 +1725,22 @@ cat /out/application-bootstrap/run.log
                 proof['canonical_CharacterSelect_leave80_reexecuted'] = False
                 log_path = run / 'application-bootstrap/run.log'
                 log = log_path.read_text(encoding='utf-8', errors='replace') if log_path.is_file() else ''
-                canonical_sessions = canonical.get('character_sessions', []) if args.multi_guard or args.repeat_guard or args.skill_families else ([app.get('route_unavailable_character') or {}, canonical]+([app.get('secondary_zone_character') or {}] if args.two_zones else []) if source137_setup is not None else [canonical])
+                canonical_sessions = canonical.get('character_sessions', []) if args.multi_guard or args.repeat_guard or args.skill_families else ([(app or {}).get('route_unavailable_character') or {}, canonical]+([(app or {}).get('secondary_zone_character') or {}] if args.two_zones else []) if source137_setup is not None else [canonical])
+                if roaming3497 is not None:
+                    canonical_sessions.append((app or {}).get('roaming3497_character') or {})
+                    roaming_session=(app or {}).get('roaming3497_character') or {}
+                    roaming_control=roaming_session.get('entry_control') or {}
+                    proof['original3497_roaming_accepted']=bool(roaming_session.get('passed') and roaming_control.get('passed') and
+                        roaming_control.get('retirement_joined') and roaming_control.get('Player_EOF_joined') and
+                        roaming_control.get('manual_NPC_pose_HP_target_or_skill') is False)
+                    proof['roaming3497_character']=roaming_session
+                    proof['passed']=proof['passed'] and proof['original3497_roaming_accepted']
                 # A failed application can stop before publishing the aggregate.
                 # Preserve that terminal/primary and missing evidence in proof,
                 # rather than raising an unrelated post-run count assertion.
-                canonical_session_count_valid = len(canonical_sessions) == (7 if args.skill_families else 3 if args.two_zones else 2 if args.multi_guard or args.repeat_guard or source137_setup is not None else 1)
+                canonical_session_count_valid = len(canonical_sessions) == (4 if roaming3497 is not None else 7 if args.skill_families else 3 if args.two_zones else 2 if args.multi_guard or args.repeat_guard or source137_setup is not None else 1)
                 proof['canonical_session_count_valid'] = canonical_session_count_valid
-                proof['canonical_application_primary_error'] = app.get('primary_error') if app else None
+                proof['canonical_application_primary_error'] = (app or {}).get('primary_error') if app else None
                 tail_logs = []
                 for session in canonical_sessions:
                     character_id = session.get('canonical_entry', {}).get('character', {}).get('Id')

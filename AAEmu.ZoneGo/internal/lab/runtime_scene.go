@@ -18,6 +18,7 @@ import (
 // The AI adapter's live mapping remains open: the source server range is an
 // explicit World61 proxy here, never presented as a captured native AI getter.
 type RuntimeSceneConfig struct {
+	Roaming            *RuntimeSceneRoamingConfig            `json:"roaming,omitempty"`
 	Policy             string                                `json:"policy"`
 	Navigation         *entity.NavigationConfig              `json:"navigation"`
 	StaticSource       entity.NavigationAsset                `json:"static_source"`
@@ -47,30 +48,90 @@ type runtimeSceneEnvironment struct {
 // Each explicit scene has its own source scope. Shared configuration pointers
 // are prepared once for all their assignments; no peer starts until all groups
 // have passed. Defaults preserve the existing single-zone JSON contract.
-func prepareRuntimeScene(c *RuntimeConfig, content *entity.Content) error {
+// A source binding selects only this spawn's immutable scene/environment. It
+// creates no owner, actor store, ticker or protocol. All sources preflight before
+// any peer connects; a binding must identify an actual descriptor exactly once.
+type RuntimeSpawnSceneBinding struct {
+	SpawnerID uint32              `json:"spawner_id"`
+	Scene     *RuntimeSceneConfig `json:"scene"`
+}
+
+func partitionRuntimeSceneAssignments(c *RuntimeConfig) (map[*RuntimeSceneConfig][]RuntimeAssignment, []*RuntimeSceneConfig, []map[uint32]*RuntimeSceneConfig, error) {
 	groups := map[*RuntimeSceneConfig][]RuntimeAssignment{}
 	var order []*RuntimeSceneConfig
-	for _, z := range c.Zones {
-		scene := z.Scene
-		if scene == nil {
-			scene = c.Scene
+	bindings := make([]map[uint32]*RuntimeSceneConfig, len(c.Zones))
+	for i, z := range c.Zones {
+		base := z.Scene
+		if base == nil {
+			base = c.Scene
 		}
-		if scene == nil {
-			continue
+		if len(z.SpawnScenes) > len(z.Spawns) || len(z.SpawnScenes) > 0 && base == nil {
+			return nil, nil, nil, fmt.Errorf("spawn scene bindings require bounded descriptors and a default scene")
 		}
-		if _, ok := groups[scene]; !ok {
-			order = append(order, scene)
+		if base != nil && len(z.Spawns) == 0 {
+			return nil, nil, nil, fmt.Errorf("scene requires an NPC source cohort")
 		}
-		groups[scene] = append(groups[scene], z)
+		selected := make(map[uint32]*RuntimeSceneConfig, len(z.SpawnScenes))
+		for _, binding := range z.SpawnScenes {
+			if binding.SpawnerID == 0 || binding.Scene == nil || selected[binding.SpawnerID] != nil || binding.Scene == base {
+				return nil, nil, nil, fmt.Errorf("distinct non-null spawn scene binding required")
+			}
+			selected[binding.SpawnerID] = binding.Scene
+		}
+		bindings[i] = selected
+		partitions := map[*RuntimeSceneConfig][]entity.Spawn{}
+		used := map[uint32]bool{}
+		var localOrder []*RuntimeSceneConfig
+		for _, spawn := range z.Spawns {
+			scene := base
+			if override := selected[spawn.SpawnerID]; override != nil {
+				if used[spawn.SpawnerID] {
+					return nil, nil, nil, fmt.Errorf("ambiguous repeated bound spawner")
+				}
+				used[spawn.SpawnerID] = true
+				scene = override
+			}
+			if scene == nil {
+				continue
+			}
+			if _, ok := partitions[scene]; !ok {
+				localOrder = append(localOrder, scene)
+			}
+			partitions[scene] = append(partitions[scene], spawn)
+		}
+		if len(used) != len(selected) || len(selected) > 0 && len(partitions[base]) == 0 {
+			return nil, nil, nil, fmt.Errorf("unused spawn scene binding or absent default cohort")
+		}
+		for _, scene := range localOrder {
+			if _, ok := groups[scene]; !ok {
+				order = append(order, scene)
+			}
+			local := z
+			local.Spawns = partitions[scene]
+			local.Scene = scene
+			local.SpawnScenes = nil
+			local.spawnEnvironments = nil
+			groups[scene] = append(groups[scene], local)
+		}
+	}
+	return groups, order, bindings, nil
+}
+
+func prepareRuntimeScene(c *RuntimeConfig, content *entity.Content) error {
+	groups, order, bindings, err := partitionRuntimeSceneAssignments(c)
+	if err != nil {
+		return err
 	}
 	prepared := map[*RuntimeSceneConfig]*runtimeSceneEnvironment{}
+	staticSources := map[runtimeSceneStaticCacheKey]*geometry.CompiledStaticSceneLab{}
 	for _, scene := range order {
 		local := RuntimeConfig{Profile: c.Profile, Scene: scene, Zones: groups[scene]}
-		if err := prepareRuntimeSceneGroup(&local, content); err != nil {
+		if err := prepareRuntimeSceneGroupCached(&local, content, staticSources); err != nil {
 			return err
 		}
 		prepared[scene] = local.sceneEnvironment
 	}
+	// Publish prepared pointers only after EVERY source/cohort passed.
 	c.sceneEnvironment = prepared[c.Scene]
 	for i := range c.Zones {
 		scene := c.Zones[i].Scene
@@ -78,26 +139,56 @@ func prepareRuntimeScene(c *RuntimeConfig, content *entity.Content) error {
 			scene = c.Scene
 		}
 		c.Zones[i].sceneEnvironment = prepared[scene]
+		c.Zones[i].spawnEnvironments = nil
+		if len(bindings[i]) > 0 {
+			c.Zones[i].spawnEnvironments = make(map[uint32]*runtimeSceneEnvironment, len(bindings[i]))
+			for id, source := range bindings[i] {
+				c.Zones[i].spawnEnvironments[id] = prepared[source]
+			}
+		}
 	}
 	return nil
 }
 
+type runtimeSceneStaticCacheKey struct {
+	Source entity.NavigationAsset
+	Spec   geometry.StaticSceneSpecLab
+}
+
 func prepareRuntimeSceneGroup(c *RuntimeConfig, content *entity.Content) error {
+	return prepareRuntimeSceneGroupCached(c, content, nil)
+}
+
+// Different nav cells may refer to the same immutable physical cell (3497 and
+// scene142). Reuse that exact verified source pointer during this preflight;
+// no extra geometry copy, persistent cache or lookup in the owner tick.
+func prepareRuntimeSceneGroupCached(c *RuntimeConfig, content *entity.Content, cache map[runtimeSceneStaticCacheKey]*geometry.CompiledStaticSceneLab) error {
 	if c.Scene == nil {
 		return nil
 	}
 	s := c.Scene
-	if c.Profile != ZoneSceneProfile || s.Policy != "world-basic2-front-guard8172-lab-v1" || s.Navigation == nil || s.BasicSkillID != 2 || s.BasicMaxRange != 4 ||
+	roaming := s.Policy == runtimeRoaming3497Policy
+	guard := s.Policy == "world-basic2-front-guard8172-lab-v1"
+	if c.Profile != ZoneSceneProfile || (!roaming && !guard) || s.Navigation == nil ||
 		math.IsNaN(s.MaxRouteDistance) || s.MaxRouteDistance <= 0 || s.MaxRouteDistance > 100 || s.StaticSource.SHA256 != s.StaticSpec.SHA256 {
-		return fmt.Errorf("explicit guard8172 scene cohort required")
+		return fmt.Errorf("explicit qualified scene policy and source required")
 	}
+	if guard && (s.Roaming != nil || s.BasicSkillID != 2 || s.BasicMaxRange != 4) {
+		return fmt.Errorf("explicit guard8172 scene required")
+	}
+	if roaming {
+		if err := prepareRuntimeRoaming3497(s, c.Zones, content); err != nil {
+			return err
+		}
+	}
+
 	for _, z := range c.Zones {
 		if len(z.Spawns) < 1 || len(z.Spawns) >= z.Capacity || z.Capacity > 128 {
 			return fmt.Errorf("scene requires bounded guard slots and Player capacity")
 		}
 		seen := make(map[uint32]bool, len(z.Spawns))
 		for _, spawn := range z.Spawns {
-			if spawn.TemplateID != 8172 || seen[spawn.SpawnerID] {
+			if guard && spawn.TemplateID != 8172 || seen[spawn.SpawnerID] {
 				return fmt.Errorf("scene requires distinct original guard8172 spawn descriptors")
 			}
 			seen[spawn.SpawnerID] = true
@@ -112,9 +203,22 @@ func prepareRuntimeSceneGroup(c *RuntimeConfig, content *entity.Content) error {
 			return err
 		}
 	}
-	static, staticRaySource, err := prepareRuntimeSceneStaticSources(s)
-	if err != nil {
-		return err
+	var static *geometry.CompiledStaticSceneLab
+	var staticRaySource *geometry.FreshStaticMeshPartSourceLab
+	key := runtimeSceneStaticCacheKey{Source: s.StaticSource, Spec: s.StaticSpec}
+	share := len(s.MeshProjections) == 0 && s.FreshStaticPart137 == nil
+	if share {
+		static = cache[key]
+	}
+	if static == nil {
+		var err error
+		static, staticRaySource, err = prepareRuntimeSceneStaticSources(s)
+		if err != nil {
+			return err
+		}
+		if share && cache != nil {
+			cache[key] = static
+		}
 	}
 	populationRules, err := prepareScenePopulationRules(c, content)
 	if err != nil {
@@ -164,9 +268,10 @@ func prepareRuntimeSceneStaticSources(s *RuntimeSceneConfig) (*geometry.Compiled
 }
 
 type RuntimeSceneEvent struct {
-	Phase                    string `json:"phase"`
-	Encounter                uint64 `json:"encounter"`
-	CompletedEncounters      uint64 `json:"completed_encounters"`
+	Roaming                  *RuntimeSceneRoamingEvent `json:"roaming,omitempty"`
+	Phase                    string                    `json:"phase"`
+	Encounter                uint64                    `json:"encounter"`
+	CompletedEncounters      uint64                    `json:"completed_encounters"`
 	NPC, Target              entity.GoActorRef
 	NPCRevision              uint64                       `json:"npc_revision"`
 	SkillAttempts            int                          `json:"skill_attempts"`
@@ -179,6 +284,8 @@ type RuntimeSceneEvent struct {
 }
 
 type runtimeSceneRun struct {
+	roaming *runtimeSceneRoamingRun
+
 	env                                    *runtimeSceneEnvironment
 	staticPart                             *runtimeSceneStaticPart
 	aimTarget                              entity.GoActorRef
@@ -255,7 +362,7 @@ func (s *runtimeSceneRun) event(revision uint64) *RuntimeSceneEvent {
 	if s.routeBlockReason != "" {
 		block = &RuntimeSceneRouteBlockEvent{Reason: s.routeBlockReason, Target: s.routeKey.target, Start: s.routeKey.start, Goal: s.routeKey.goal}
 	}
-	return &RuntimeSceneEvent{Phase: s.phase, Encounter: s.encounter, CompletedEncounters: s.completedEncounters, NPC: s.npc, Target: s.target, NPCRevision: revision, SkillAttempts: s.attempts, DamageObserved: s.damage, DamageObservations: s.damageObservations, ConfiguredStaticSegments: s.segments, SourceStaticBlocked: s.aimBlocked, RouteBlock: block}
+	return &RuntimeSceneEvent{Roaming: s.roaming.event(), Phase: s.phase, Encounter: s.encounter, CompletedEncounters: s.completedEncounters, NPC: s.npc, Target: s.target, NPCRevision: revision, SkillAttempts: s.attempts, DamageObserved: s.damage, DamageObservations: s.damageObservations, ConfiguredStaticSegments: s.segments, SourceStaticBlocked: s.aimBlocked, RouteBlock: block}
 }
 func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 	if s == nil {
@@ -265,6 +372,17 @@ func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 		return
 	}
 	ok := a.Status == wire.ZoneActionApplied || a.Status == wire.ZoneActionNoChange
+	if s.roaming != nil {
+		if a.Kind == wire.ZoneActionMove && s.phase == "roaming_stopping" {
+			if ok {
+				s.stopObservationFloor = a.BaselineRevision
+				s.phase = "roaming_confirming_stop"
+			} else {
+				s.phase = "roaming_stop_retry"
+			}
+		}
+		return
+	}
 	switch a.Kind {
 	case wire.SceneActionSetTarget:
 		if ok {
@@ -430,6 +548,9 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 	if !ok || a.Ref != s.npc {
 		return wire.Frame{}, false, event, nil
 	}
+	if s.roaming != nil {
+		return s.stepRoamingObservation(o, t, a, obs, m, now)
+	}
 	if s.phase == "returned" {
 		facts, err := o.SceneThreatState(s.npc)
 		_, hasTarget := o.SceneTarget(s.npc)
@@ -583,29 +704,37 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 			}
 		}
 	}
+	frame, sent, _, err := s.moveAlongRoute(o, t, obs, m, now)
+	return frame, sent, event, err
+}
+
+// Both existing chase/return and roaming use this exact proposal path: current
+// H4 pose, qualified quantized static segment, original facing and World receipt.
+// It retains no predicted pose; arrival is derived from the confirmed position.
+func (s *runtimeSceneRun) moveAlongRoute(o *runtimeowner.Owner, t runtimeowner.Ticket, obs entity.GoActorObservationView, m wire.NPCMobility, now time.Duration) (wire.Frame, bool, bool, error) {
 	if m.Flags&wire.NPCMobilityMovementAllowed == 0 || s.route == nil {
-		return wire.Frame{}, false, event, nil
+		return wire.Frame{}, false, false, nil
 	}
 	travel := float32(math.Float32frombits(m.EffectiveSpeedBits) * float32(.05))
 	step, e := s.route.StepFromWorldLab(obs.State.WorldPosition, s.next, travel)
 	if e != nil {
-		return wire.Frame{}, false, event, e
+		return wire.Frame{}, false, false, e
 	}
 	s.next = step.NextPoint // Derived from confirmed position only, never from ACK.
 	if step.Arrived {
-		return wire.Frame{}, false, event, nil
+		return wire.Frame{}, false, true, nil
 	}
 	p, q := obs.State.WorldPosition, step.WorldPosition
 	if s.env.scene.SeparateSegmentForQueryLab(s.env.scene.Identity(), geometry.Vec2{X: p[0], Y: p[1]}, geometry.Vec2{X: q[0], Y: q[1]}, s.route.Agent().Radius, geometry.StaticMotionEntityMaskLab) != geometry.StaticEnclosuresSeparatedLab {
-		return wire.Frame{}, false, event, fmt.Errorf("quantized scene step not separated from configured static source")
+		return wire.Frame{}, false, false, fmt.Errorf("quantized scene step not separated from configured static source")
 	}
 	goal, e := s.route.Point(s.next)
 	if e != nil {
-		return wire.Frame{}, false, event, e
+		return wire.Frame{}, false, false, e
 	}
 	rotation, velocity, e := entity.OriginalMoveFacingLab(q, goal)
 	if e != nil {
-		return wire.Frame{}, false, event, e
+		return wire.Frame{}, false, false, e
 	}
 	flags := uint8(2)
 	if m.Flags&wire.NPCMobilityInBattle != 0 {
@@ -616,5 +745,6 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 		s.issuedRevision = obs.WorldStateRevision
 		s.segments = incrementSceneCount(s.segments)
 	}
-	return f, e == nil, event, e
+	return f, e == nil, false, e
+
 }

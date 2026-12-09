@@ -52,6 +52,28 @@ func TestRuntimeOriginalGroundRoaming3497SourceLab(t *testing.T) {
 		t.Fatal(err)
 	}
 	idle := [3]float32{float32(14336) + float32(815.012), float32(13312) + float32(1550.69), 151.477}
+	descriptor := entity.Spawn{SpawnerID: 27103, SpawnerType: 3394, TemplateID: 3497, Scale: 1, X: 815.012, Y: 1550.69, Z: 151.477}
+	if err := content.ValidateOriginalRoaming3497Lab(descriptor); err != nil {
+		t.Fatal(err)
+	}
+	badDescriptor := descriptor
+	badDescriptor.TemplateID = 8172
+	if err := content.ValidateOriginalRoaming3497Lab(badDescriptor); err == nil {
+		t.Fatal("guard accepted as roaming source")
+	}
+	seed := uint32(1)
+	config.Roaming = &RuntimeSceneRoamingConfig{IdleSource: entity.NavigationAsset{Path: filepath.Join("testdata", "roaming-idle-source3497.v1.json"), SHA256: runtimeRoaming3497IdleSourceSHA}, LuaSeed: &seed, CrySeed: &seed}
+	config.Policy = runtimeRoaming3497Policy
+	if err := prepareRuntimeRoaming3497(config, []RuntimeAssignment{{RuntimeMapping: RuntimeMapping{ZoneID: 179}, Spawns: []entity.Spawn{descriptor}}}, content); err != nil {
+		t.Fatal(err)
+	}
+	controller := &runtimeSceneRun{env: &runtimeSceneEnvironment{config: config, scene: scene}, planner: planner, home: idle, phase: "roaming_idle", roaming: &runtimeSceneRoamingRun{streams: newRuntimeRoamingStreams(config)}}
+	if err := controller.beginRoamingCycle(); err != nil {
+		t.Fatal(err)
+	}
+	if controller.phase != "roaming_wait" || controller.roaming.cycle != 1 || controller.home != idle || controller.route != nil || controller.target != (entity.GoActorRef{}) {
+		t.Fatal("original cycle construction changed authority/anchor")
+	}
 	request := entity.GroundRouteRequestLab{UnitID: 1, SpawnerID: 27103, TemplateID: 3497, ModelID: 10, Scale: 1, Stance: 1, WorldStart: idle, MaxDistance: 100, StaticScene: scene}
 	var reports []any
 	for _, draws := range [][2]float64{{.5, .5}, {.25, .75}, {.75, .25}} {

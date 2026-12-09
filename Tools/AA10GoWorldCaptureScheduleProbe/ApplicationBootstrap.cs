@@ -31,7 +31,7 @@ using Microsoft.Extensions.Hosting;
 
 // Test-only fresh-process entry into the ACTUAL application consumer. No Scene,
 // OriginalGuardData, singleton installation, hook replacement or manual World disposal.
-static class ApplicationBootstrap
+static partial class ApplicationBootstrap
 {
     [DllImport("libc", EntryPoint = "kill", SetLastError = true)]
     static extern int Kill(int pid, int signal);
@@ -43,6 +43,7 @@ static class ApplicationBootstrap
         var continuousCombat = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_CONTINUOUS_COMBAT") == "1";
         var skillFamilies = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_SKILL_FAMILIES") == "1";
         var twoZones = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_TWO_ZONES") == "1";
+        var roaming3497 = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_ROAMING3497") == "1";
         var multiGuard = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_MULTI_GUARD") == "1";
         var repeatGuard = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REPEAT_GUARD") == "1";
         var deathRespawn = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_DEATH_RESPAWN") == "1";
@@ -58,6 +59,7 @@ static class ApplicationBootstrap
         if (corpseStop && !deathRespawn) throw new ArgumentException("Corpse Stop control requires the explicit GM death/respawn consumer");
         if (deathRespawn && !repeatGuard) throw new ArgumentException("NPC death/automatic respawn requires the existing repeated canonical consumer");
         if (multiGuard && repeatGuard) throw new ArgumentException("Repeated encounters and simultaneous two-guard cohorts are distinct bounded consumers");
+        if (roaming3497 && (!twoZones || multiGuard || repeatGuard || skillFamilies || continuousCombat || deathRespawn)) throw new ArgumentException("Roaming3497 uses the existing two-source application and its normal journeys");
         var path = Path.Combine(output, "application-bootstrap.json");
         var watch = Stopwatch.StartNew();
         const int timelineLimit = 32;
@@ -216,6 +218,16 @@ static class ApplicationBootstrap
                     }).ToArray();
                 });
             }
+            GoZoneBackendHostBirth? roamingBirth = null;
+            if (roaming3497)
+            {
+                check(backend.Plan.InitialNpcSlots == 2 && backend.Plan.InitialNpcSpawns.Count == 2,
+                    "original3497 shares the179 owner with its existing guard");
+                var second = await backend.RequestInitialNpcAsync(1, startup.Token).ConfigureAwait(false);
+                check(second != birth && second == await backend.RequestInitialNpcAsync(1, startup.Token).ConfigureAwait(false),
+                    "original3497 has its own idempotent source slot and full life");
+                births.Add(second); roamingBirth = second;
+            }
             WorldMutationGate.Run(mainWorld, () =>
             {
                 check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life &&
@@ -300,6 +312,9 @@ static class ApplicationBootstrap
                     "unreachable route retained worker and joined original Character EOF/SQL");
                 source137Cohort = source137Cohort with { EventStart = workerView.Events.Length };
             }
+            if (roamingBirth is { } actualRoaming)
+                facts["roaming3497_character"] = await RunRoaming3497CharacterAsync(output,game,backend,mainWorld!,
+                    actualRoaming,workerView,consumer.Token,check).ConfigureAwait(false);
             var canonical = twoZones
                 ? (await RunTwoZoneCharactersAsync(output,game,backend,mainWorld!,birth,workerView,
                     source137Cohort ?? throw new InvalidOperationException("Two-zone control requires the existing original137 setup"),
@@ -1541,9 +1556,11 @@ static class ApplicationBootstrap
         var last = observations.Last().GetProperty("actor").GetProperty("Observation").GetProperty("WorldStateRevision").GetUInt64();
         check(last > initial && observations.Length >= 10 && !view.HasExited && !backend.IsStopped,
             "World H4 capture and Go worker keep progressing across an unreachable route");
-        check(!Events().Any(e => e.TryGetProperty("action_ack",out _) || e.TryGetProperty("aim_read",out _)),
-            "blocked geometry emits no gameplay action or repeated Aim read");
-        var blocks=Events().Where(e => e.TryGetProperty("scene",out var sc) && sc.TryGetProperty("route_block",out _)).ToArray();
+        check(!Events().Any(e => e.TryGetProperty("action_ack",out var action) &&
+                MatchesObservedNpcActionLife(action,birth) || e.TryGetProperty("aim_read",out _)),
+            "blocked guard full life emits no gameplay action or repeated Aim read");
+        var blocks=Events().Where(e => e.TryGetProperty("scene",out var sc) &&
+            Probe.SameCanonicalGoRef(sc.GetProperty("NPC"),birth.ActorRef) && sc.TryGetProperty("route_block",out _)).ToArray();
         check(blocks.Length == 1, "unchanged failed route has one bounded status event rather than a per-H4 retry flood");
         await eof().ConfigureAwait(false);
         check(!view.HasExited && backend.Registry.PlayerSessionCount == 0, "blocked canonical EOF keeps the same worker available for a reachable next Player");

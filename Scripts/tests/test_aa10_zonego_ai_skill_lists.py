@@ -221,5 +221,39 @@ class AiSkillListsTests(unittest.TestCase):
             self.assertEqual(output.read_bytes(), b'{\n  "valid": true\n}\n')
 
 
+
+class RoamingIdleSourceTests(unittest.TestCase):
+    def test_original_empty_idle_is_explicit_and_base_skill_stays_separate(self):
+        npc = {"id": 3497, "model_id": 10, "ai_file_id": 13, "npc_ai_param_id": 0,
+               "aggression": "f", "base_skill_id": 2, "ai_file_name": "roaming"}
+        doc = compiler._roaming_idle_document([npc], [], [])
+        self.assertEqual(doc["idle_skills"], [])
+        self.assertEqual(doc["roaming_distances"], [1, 6])
+        self.assertEqual(doc["caller_profile"]["flags"], 4)
+        self.assertFalse(doc["caller_profile"]["allow_base"])
+        self.assertEqual(doc["templates"][0]["source_row_sha256"], compiler._row_sha(npc))
+        self.assertEqual(npc["base_skill_id"], 2)
+        for changes in [{"id": 8172}, {"model_id": 11}, {"aggression": "t"},
+                        {"ai_file_id": 15}, {"npc_ai_param_id": 1}, {"extra": 0}]:
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                compiler._roaming_idle_document([{**npc, **changes}], [], [])
+        for parameters, skills in [([{"id": 0, "ai_param": ""}], []),
+                                   ([], [{"owner_id": 3497, "skill_use_condition_id": 1}])]:
+            with self.assertRaises(ValueError):
+                compiler._roaming_idle_document([npc], parameters, skills)
+
+    def test_idle_wrong_source_is_atomic_and_legacy_mapping_is_not_reinterpreted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "wrong.sqlite3"
+            source.write_bytes(b"wrong source")
+            output = Path(directory) / "idle.json"
+            output.write_bytes(b"prior")
+            with self.assertRaises(ValueError):
+                compiler.compile_roaming_idle(source, output)
+            with self.assertRaises(ValueError):
+                compiler.compile_roaming_idle(source, output, 8172)
+            self.assertEqual(output.read_bytes(), b"prior")
+            self.assertEqual(source.read_bytes(), b"wrong source")
+
 if __name__ == "__main__":
     unittest.main()

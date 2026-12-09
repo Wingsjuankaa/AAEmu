@@ -66,18 +66,7 @@ type GroundRoamingCandidateLab struct {
 // quantized-step gates remain the same as chase/return.
 func (p *GroundRoutePlannerLab) PlanOriginalGroundRoamingLab(request GroundRouteRequestLab,
 	idle [3]float32, distances [2]float64, draws [2]float64) (GroundRoamingCandidateLab, error) {
-	if p == nil || p.environment == nil {
-		return GroundRoamingCandidateLab{}, fmt.Errorf("prepared original roaming planner required")
-	}
-	point, err := OriginalGroundRoamingXYLab(idle, distances, draws)
-	if err != nil {
-		return GroundRoamingCandidateLab{}, err
-	}
-	height, ok := p.environment.height(geometry.Vec2{X: point[0], Y: point[1]})
-	if !ok {
-		return GroundRoamingCandidateLab{}, fmt.Errorf("roaming reference outside supported original terrain")
-	}
-	point, err = ApplyOriginalGroundRoamingTerrainLab(point, distances, height)
+	point, err := p.OriginalGroundRoamingReferenceLab(idle, distances, draws)
 	if err != nil {
 		return GroundRoamingCandidateLab{}, err
 	}
@@ -87,4 +76,26 @@ func (p *GroundRoutePlannerLab) PlanOriginalGroundRoamingLab(request GroundRoute
 		return GroundRoamingCandidateLab{}, err
 	}
 	return GroundRoamingCandidateLab{Reference: point, Route: route}, nil
+}
+
+// OriginalGroundRoamingReferenceLab evaluates the original refpoint at cycle
+// construction. A later approach plans from the CURRENT confirmed pose, rather
+// than retaining a path computed before the blocking pre-wait elapsed.
+func (p *GroundRoutePlannerLab) OriginalGroundRoamingReferenceLab(idle [3]float32, distances [2]float64, draws [2]float64) ([3]float32, error) {
+	if p == nil || p.environment == nil {
+		return [3]float32{}, fmt.Errorf("prepared original roaming planner required")
+	}
+	point, err := OriginalGroundRoamingXYLab(idle, distances, draws)
+	if err != nil {
+		return [3]float32{}, err
+	}
+	height, ok := p.environment.height(geometry.Vec2{X: point[0], Y: point[1]})
+	if !ok {
+		return [3]float32{}, fmt.Errorf("roaming reference outside supported original terrain")
+	}
+	point, err = ApplyOriginalGroundRoamingTerrainLab(point, distances, height)
+	if err != nil {
+		return [3]float32{}, err
+	}
+	return point, nil
 }

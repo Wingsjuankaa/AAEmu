@@ -1,4 +1,4 @@
-"""Compile shared AI definitions for the qualified almighty_npc/27, param1087 cohort.
+"""Compile qualified AI27/param1087 definitions or original3497 empty idle source.
 
 This is a complete, bounded literal parser, not Lua execution or a general AI
 loader. Only the authoritative full r575 SQLite is admitted. Missing optional
@@ -400,14 +400,76 @@ def compile_ai_skill_lists(source: Path, output: Path, npc_id: int = 8172) -> di
     return document
 
 
+
+ROAMING_CHARACTER_SHA256 = "f4ebd6f15ee1c1004dc489b051a1ff3ea14e4e1e0440ccfd4d77e685bea049e9"
+ROAMING_BEHAVIOR_SHA256 = "99c9f290036d0456278c35d6811996949ad850921b03030bb2a2a066dae89fa6"
+ROAMING_NPC_QUERY = ("SELECT n.id,n.model_id,n.ai_file_id,n.npc_ai_param_id,n.aggression,"
+                    "n.base_skill_id,a.name AS ai_file_name FROM npcs n "
+                    "LEFT JOIN ai_files a ON a.id=n.ai_file_id WHERE n.id=?")
+ROAMING_SKILLS_QUERY = "SELECT * FROM np_skills WHERE owner_id=? ORDER BY id"
+
+
+def _roaming_idle_document(npcs: list[dict], parameters: list[dict], skills: list[dict]) -> dict:
+    expected = {"id": 3497, "model_id": 10, "ai_file_id": 13, "npc_ai_param_id": 0,
+                "aggression": "f", "base_skill_id": 2, "ai_file_name": "roaming"}
+    if npcs != [expected] or parameters or skills:
+        raise ValueError("Require original nonaggressive roaming3497/AI13/param0 with no parameter or NpSkill rows")
+    # Native39265e50 explicitly creates the idle table; only condition1 appends
+    # to it. Base skill2 goes into combat, not idle. This is not a missing-list
+    # fallback and never generalizes another NPC or a nonempty/changed source.
+    return {"schema_version": 1, "scope": "aa10-original-roaming3497-idle-v1",
+            "templates": [{"template_id": 3497, "ai_file_id": 13, "ai_param_id": 0,
+                           "model_id": 10, "aggressive": False,
+                           "source_row_sha256": _row_sha(expected)}],
+            "parameters": [], "idle_skills": [], "roaming_distances": [1, 6],
+            "caller_profile": {"pipe": "roaming_Base", "operation": "useskill",
+                               "blocking": True, "flags": 4, "allow_base": False},
+            "provenance": {"source_role": "authoritative_full_r575",
+                "source_sqlite_sha256": SOURCE_SHA256, "source_sqlite_bytes": SOURCE_BYTES,
+                "decoder_sha256": _decoder_sha(), "decoder_source_normalization": "utf8-lf",
+                "npc_query": ROAMING_NPC_QUERY, "npc_query_parameters": [3497],
+                "parameter_query": PARAM_QUERY, "parameter_query_parameters": [0],
+                "skill_query": ROAMING_SKILLS_QUERY, "skill_query_parameters": [3497],
+                "character_lua_sha256": ROAMING_CHARACTER_SHA256,
+                "behavior_lua_sha256": ROAMING_BEHAVIOR_SHA256,
+                "pipe_lua_sha256": GOAL_PIPE_LUA_SHA256,
+                "native_server_sha256": "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a",
+                "native_idle_table_producer_rva": "0x265e50",
+                "native_set_skill_list_rva": "0x354860"},
+            "meaning": "Fresh immutable source; no live phase/skill mutation, target, NPC action or AI activation permission"}
+
+
+def compile_roaming_idle(source: Path, output: Path, npc_id: int = 3497) -> dict:
+    source = source.resolve(strict=True)
+    output = output.resolve()
+    if source == output or npc_id != 3497:
+        raise ValueError("Output must differ from input; only original3497 idle source is qualified")
+    before = source.stat()
+    if before.st_size != SOURCE_BYTES or _sha(source) != SOURCE_SHA256:
+        raise ValueError("Input is not the pinned authoritative full r575 SQLite")
+    with closing(sqlite3.connect(source.as_uri() + "?mode=ro&immutable=1", uri=True)) as connection:
+        connection.execute("PRAGMA query_only=ON")
+        connection.row_factory = sqlite3.Row
+        npcs = [dict(row) for row in connection.execute(ROAMING_NPC_QUERY, (npc_id,))]
+        parameters = [dict(row) for row in connection.execute(PARAM_QUERY, (0,))]
+        skills = [dict(row) for row in connection.execute(ROAMING_SKILLS_QUERY, (npc_id,))]
+    document = _roaming_idle_document(npcs, parameters, skills)
+    after = source.stat()
+    if (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
+        raise ValueError("Input changed while compiling the read-only idle source")
+    _write_atomic(output, document)
+    return document
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--npc-id", type=int, default=8172)
+    parser.add_argument("--profile", choices=("ai27-sequence-v1", "roaming3497-idle-v1"), default="ai27-sequence-v1")
     args = parser.parse_args()
     try:
-        document = compile_ai_skill_lists(args.source, args.output, args.npc_id)
+        compile_source = compile_roaming_idle if args.profile == "roaming3497-idle-v1" else compile_ai_skill_lists
+        document = compile_source(args.source, args.output, args.npc_id)
     except (OSError, ValueError, sqlite3.Error) as failure:
         parser.exit(2, str(failure) + "\n")
     print(json.dumps({"output": str(args.output), "sha256": _sha(args.output),

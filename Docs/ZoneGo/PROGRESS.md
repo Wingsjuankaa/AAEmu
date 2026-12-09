@@ -4783,3 +4783,76 @@ la selección reactiva necesita autoridad World y frescura de niveles dentro de
 la mutación. No se acepta aún AI13 integrada, replay Native, ahorro funcional
 de RAM ni el objetivo global. Evidencia privada: artifacts/zonego/
 npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-129.
+
+## Incremento 130 — roaming3497 integrado por vida (2026-12-09)
+
+El NPC original3497 del singleton27103/3394 ya camina en la aplicación real,
+dentro del mismo propietario179 que el guardia8172. Conserva su ubicación
+original, celda014014/nav059058 y perfil físico v3 del128. El propietario
+selecciona la navegación por spawn; el estático de esa celda se comparte con
+la escena142 cuando fuente y spec coinciden. Hay un workspace por entorno,
+metadatos de goals por vida y dos estados RNG por propietario/entorno. No hay
+otro actor store, simulación, ticker ni goroutine por NPC.
+
+Se cerró el origen de la entrada idle: Native39265e50 crea explícitamente la
+tabla idle y sólo añade NpSkills de condición1; el Basic de la descripción va
+a combat.3497 no tiene esas filas ni parámetro personalizado0.39354860 vacía
+el vector y confirma incluso una tabla vacía. El constructor31163974 instala
+la interfaz en+900; sus virtuales180/188 son31043c8c/31043c94, correspondientes
+a vector+d38 y ready+d34 del objeto principal. El reset311637b4 deja fase
+índice−1;3116724c devuelve null. Así, useskill flags4 de roaming_Base, con
+fallback Basic deshabilitado, termina por la hoja original3 sin inventar
+una skill ni esperar el timeout de respuesta ausente. Son bytes PE verificados,
+con índices RO reutilizados; no se ejecutó DLL. La hoja de fase no definida
+en Ghidra se comprobó como CFG completo en bytes, sin modificar el índice.
+
+El compilador AI existente ofrece un perfil explícito de idle3497 a partir de
+full87531, sin reinterpretar el perfil AI27. La admisión Go exige el artefacto
+tipado completo con hash ec96f6a9de823b866b734c980ef410f0299b2e7ad53d3ad019956ea0b0d0b581,
+el descriptor solo original y semillas explícitas. Reutiliza los productores
+del129, referencia y timeouts originales: espera inicial, approach no bloqueante,
+espera de movimiento y nuevo ciclo. Planifica desde H4 actual tras la espera;
+las propuestas usan el mismo camino de movimiento que chase/return y separación
+estática de cada segmento cuantizado. Una parada rechazada se reintenta; sólo
+avanza con ACK válido y H4 posterior a todo lo consumido al recibirlo. Retirar,
+reutilizar un ID o cerrar elimina el controlador y sus rutas, sin reiniciar los
+streams del propietario por cada vida.
+
+El perfil no adquiere jugadores por proximidad. La política World de adquisición
+Direct+1 queda limitada al8172; no autoriza al3497. Ante una relación o combate
+real, este perfil idle se detiene y suspende: falta integrar su selección y
+combate reactivos. No borra relaciones Game ni les añade agresión sintética.
+
+La aplicación pasó en run-20261209T153645596632Z: una Main0/GameService y un
+worker con propietarios179/142. Durante18s, el3497 produjo47 posiciones World
+distintas y79 recibos Move Applied, sobre tres ciclos de la misma vida. El
+jugador canónico llegó a0,8474m sin target, agresión, Basic ni daño; su HP388
+se conservó. Su EOF/SQL y la retirada explícita del NPC se unieron dejando
+al guardia y el worker activos. Después pasaron ambos recorridos originales
+8172: persecución, daño World/Game, retorno1,9793/1,9297m y EOF/SQL. Las cuatro
+sesiones terminaron correctamente. Al cerrar: births/live/pending0, capturas
+unidas sin timeouts, worker exit0 y12 unidades World originales conservadas.
+
+Se mantuvieron los intentos fallidos. El observador antiguo de ruta imposible
+prohibía acciones de todos los NPC del propietario; ahora exige cero acciones
+y un solo estado de bloqueo de la vida exacta del guardia, conservando sus
+aserciones de pose/HP/relaciones. Se corrigió además una suposición del observador
+que exigía nivel8: la fila autoritativa y la fábrica real del3497 dan4. Los
+samples registran el nivel World actual; el controlador y la admisión no habían
+supuesto8. No se asignó Level, pose, HP, target ni skill desde la herramienta.
+
+Pasaron362 tests Go focales, vet y la suite del módulo;12 tests del compilador
+Python y compilación del dato original. Imagen aaemu10-zonego:increment130,
+no root65532:65532, con437 entradas Go iguales a las probadas y al ELF ejecutado.
+Sin servicios de jugadores. No se acredita todavía AI13 reactiva completa,
+replay de TLS/semilla/reloj Native, física global, escala ni ahorro funcional
+de RAM. El objetivo y las20 tareas globales continúan abiertos.
+
+**Siguiente bloqueo:** conectar la reacción a agresión Game auténtica del3497
+a la selección/combate y retorno existentes. Reutilizar el núcleo de target y
+los hechos actuales; no dar Direct+1 ni trasladar la política agresiva8172.
+Revalidar los operandos actuales necesarios dentro de la mutación World que
+seleccione, sin convertir una lectura de nivel en reserva de frescura.
+Reutilizar esta misma aplicación y la evidencia vigente.
+Evidencia privada: artifacts/zonego/npc-minimal-integrated-scene/
+detection-consumer-frontier/ai-skill-lists-130.

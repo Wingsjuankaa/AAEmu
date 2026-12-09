@@ -1,0 +1,58 @@
+package lab
+
+import (
+	"fmt"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/asset"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/geometry"
+)
+
+const runtimeRoaming3497Policy = "world-idle-roaming3497-lab-v1"
+
+// This is the exact typed source built from pinned full87531 by the existing
+// AI compiler and closed against Native39265e50/39354860/31163974. Pinning the
+// entire artifact also preserves explicit empty vs missing lists and source
+// provenance; it cannot turn changed or unknown input into an empty-list default.
+const runtimeRoaming3497IdleSourceSHA = "ec96f6a9de823b866b734c980ef410f0299b2e7ad53d3ad019956ea0b0d0b581"
+
+type RuntimeSceneRoamingConfig struct {
+	IdleSource entity.NavigationAsset `json:"idle_source"`
+	LuaSeed    *uint32                `json:"lua_seed"`
+	CrySeed    *uint32                `json:"cry_seed"`
+}
+
+// Explicit seeds preserve producer arithmetic and order. They are not an
+// assertion about an old native process's wallclock, TLS or other consumers.
+type runtimeRoamingStreams struct {
+	lua entity.OriginalLuaRoamingRandomLab
+	cry entity.OriginalCryRandomLab
+}
+
+func newRuntimeRoamingStreams(c *RuntimeSceneConfig) *runtimeRoamingStreams {
+	if c == nil || c.Roaming == nil {
+		return nil
+	}
+	return &runtimeRoamingStreams{entity.NewOriginalLuaRoamingRandomLab(*c.Roaming.LuaSeed), entity.NewOriginalCryRandomLab(*c.Roaming.CrySeed)}
+}
+func prepareRuntimeRoaming3497(c *RuntimeSceneConfig, zones []RuntimeAssignment, content *entity.Content) error {
+	r := c.Roaming
+	if r == nil || r.LuaSeed == nil || r.CrySeed == nil || r.IdleSource.SHA256 != runtimeRoaming3497IdleSourceSHA ||
+		c.BasicSkillID != 0 || c.BasicMaxRange != 0 || c.DeathRespawn || c.FreshStaticPart137 != nil || len(c.MeshProjections) != 0 ||
+		c.StaticSpec.PartSelectionProfile != geometry.StaticMotionAuxiliaryProfileLab {
+		return fmt.Errorf("explicit original3497 idle source, seeds and ground query profile required")
+	}
+	if _, err := asset.Read(r.IdleSource.Path, r.IdleSource.SHA256, 16384); err != nil {
+		return err
+	}
+	for _, zone := range zones {
+		if zone.ZoneID != 179 {
+			return fmt.Errorf("original3497 source belongs to owner179")
+		}
+		for _, spawn := range zone.Spawns {
+			if err := content.ValidateOriginalRoaming3497Lab(spawn); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

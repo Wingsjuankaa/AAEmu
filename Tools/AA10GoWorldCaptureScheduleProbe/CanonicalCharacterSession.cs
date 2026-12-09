@@ -47,6 +47,7 @@ static class CanonicalCharacterSession
         internal bool ForcedRetireDeath { get; init; }
         internal bool LiveRetireAutomatic { get; init; }
         internal string? SkillFamilyCase { get; init; }
+        internal string? EntryControlScope { get; init; }
         internal Func<Character, GoWorldDirectLifeHandle, Func<ushort, PacketStream, Task<long>>, Func<Task>, Task<Dictionary<string, object?>>>? ActiveTargetControlWithInput { get; init; }
     }
 
@@ -373,7 +374,7 @@ static class CanonicalCharacterSession
                 }
                 else if (cohort?.EntryControl != null)
                 {
-                    facts["scope"] = "actual canonical entry/blocked original route/worker survival/EOF; no combat in this negative control";
+                    facts["scope"] = cohort.EntryControlScope ?? "actual canonical entry/blocked original route/worker survival/EOF; no combat in this negative control";
                     var control = await cohort.EntryControl(selected, playerLife, CloseAndJoinEOF).ConfigureAwait(false);
                     check(control.TryGetValue("passed", out var held) && held is true && eofJoined, "entry route control joins actual EOF before common SQL/session checks");
                     facts["entry_control"] = control;

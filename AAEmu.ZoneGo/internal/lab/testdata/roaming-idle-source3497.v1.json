@@ -1,0 +1,53 @@
+{
+  "caller_profile": {
+    "allow_base": false,
+    "blocking": true,
+    "flags": 4,
+    "operation": "useskill",
+    "pipe": "roaming_Base"
+  },
+  "idle_skills": [],
+  "meaning": "Fresh immutable source; no live phase/skill mutation, target, NPC action or AI activation permission",
+  "parameters": [],
+  "provenance": {
+    "behavior_lua_sha256": "99c9f290036d0456278c35d6811996949ad850921b03030bb2a2a066dae89fa6",
+    "character_lua_sha256": "f4ebd6f15ee1c1004dc489b051a1ff3ea14e4e1e0440ccfd4d77e685bea049e9",
+    "decoder_sha256": "7e8857ca1e6f82bf7166d44c54add098cb522bbc99a0cbcaf9ab1f16e9cdfd56",
+    "decoder_source_normalization": "utf8-lf",
+    "native_idle_table_producer_rva": "0x265e50",
+    "native_server_sha256": "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a",
+    "native_set_skill_list_rva": "0x354860",
+    "npc_query": "SELECT n.id,n.model_id,n.ai_file_id,n.npc_ai_param_id,n.aggression,n.base_skill_id,a.name AS ai_file_name FROM npcs n LEFT JOIN ai_files a ON a.id=n.ai_file_id WHERE n.id=?",
+    "npc_query_parameters": [
+      3497
+    ],
+    "parameter_query": "SELECT id,ai_param FROM npc_ai_params WHERE id=?",
+    "parameter_query_parameters": [
+      0
+    ],
+    "pipe_lua_sha256": "b589c94281edcdce77dbd6057f7d5f7d019878ed40e50c79c9cdcd65b6be908f",
+    "skill_query": "SELECT * FROM np_skills WHERE owner_id=? ORDER BY id",
+    "skill_query_parameters": [
+      3497
+    ],
+    "source_role": "authoritative_full_r575",
+    "source_sqlite_bytes": 552178688,
+    "source_sqlite_sha256": "87531f4bf066904b4b82d0324c6a9c741de38df4fbf9fc95d0ba211287e3702f"
+  },
+  "roaming_distances": [
+    1,
+    6
+  ],
+  "schema_version": 1,
+  "scope": "aa10-original-roaming3497-idle-v1",
+  "templates": [
+    {
+      "aggressive": false,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "model_id": 10,
+      "source_row_sha256": "8a28b0f33df5a9373607b4dce8afb70400956904588afaf27fff173b02955327",
+      "template_id": 3497
+    }
+  ]
+}

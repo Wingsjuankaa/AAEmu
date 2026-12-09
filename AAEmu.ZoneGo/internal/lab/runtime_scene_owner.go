@@ -11,14 +11,22 @@ import (
 
 // One owner loop shares one planner/search workspace. Only controller metadata
 // and caller-owned route results belong to a life; current poses/HP stay in Owner.
-type runtimeSceneOwner struct {
+type runtimeSceneBinding struct {
+	roaming     *runtimeRoamingStreams
 	environment *runtimeSceneEnvironment
 	planner     *entity.GroundRoutePlannerLab
-	spawns      []entity.Spawn
-	slots       []entity.GoActorRef
-	states      map[entity.GoActorRef]*runtimeSceneRun
-	population  *runtimeScenePopulation
-	staticPart  *runtimeSceneStaticPart
+}
+
+type runtimeSceneOwner struct {
+	roaming       *runtimeRoamingStreams
+	environment   *runtimeSceneEnvironment
+	planner       *entity.GroundRoutePlannerLab
+	spawns        []entity.Spawn
+	slots         []entity.GoActorRef
+	states        map[entity.GoActorRef]*runtimeSceneRun
+	population    *runtimeScenePopulation
+	staticPart    *runtimeSceneStaticPart
+	spawnBindings map[uint32]*runtimeSceneBinding
 }
 
 func newRuntimeSceneOwner(env *runtimeSceneEnvironment, z RuntimeAssignment) (*runtimeSceneOwner, error) {
@@ -32,9 +40,31 @@ func newRuntimeSceneOwner(env *runtimeSceneEnvironment, z RuntimeAssignment) (*r
 	if err != nil {
 		return nil, err
 	}
-	s := &runtimeSceneOwner{environment: env, planner: planner,
+	s := &runtimeSceneOwner{roaming: newRuntimeRoamingStreams(env.config), environment: env, planner: planner,
 		spawns: append([]entity.Spawn(nil), z.Spawns...), slots: make([]entity.GoActorRef, len(z.Spawns)),
 		states: make(map[entity.GoActorRef]*runtimeSceneRun, len(z.Spawns))}
+	if len(z.spawnEnvironments) > 0 {
+		if env.populationRules != nil {
+			return nil, fmt.Errorf("mixed-source death population not qualified")
+		}
+		byEnvironment := map[*runtimeSceneEnvironment]*runtimeSceneBinding{env: {environment: env, planner: planner, roaming: s.roaming}}
+		s.spawnBindings = make(map[uint32]*runtimeSceneBinding, len(z.spawnEnvironments))
+		for id, other := range z.spawnEnvironments {
+			if other == nil || other.populationRules != nil || other.staticRaySource != nil {
+				return nil, fmt.Errorf("unprepared or unsupported bound scene source; fresh Aim source requires its own activation")
+			}
+			binding := byEnvironment[other]
+			if binding == nil {
+				p, e := other.config.Navigation.NewGroundRoutePlannerLab()
+				if e != nil {
+					return nil, e
+				}
+				binding = &runtimeSceneBinding{environment: other, planner: p, roaming: newRuntimeRoamingStreams(other.config)}
+				byEnvironment[other] = binding
+			}
+			s.spawnBindings[id] = binding
+		}
+	}
 	if env.populationRules != nil {
 		s.population, err = newRuntimeScenePopulation(*env.populationRules, len(z.Spawns))
 		if err != nil {
@@ -54,11 +84,14 @@ func (s *runtimeSceneOwner) close() {
 			state.clearAimRead()
 			state.clearRouteState()
 			state.staticPart = nil
+			state.roaming = nil
 		}
 		clear(s.states)
+		clear(s.spawnBindings)
 		clear(s.slots)
 		s.environment, s.planner, s.spawns = nil, nil, nil
 		s.population = nil
+		s.roaming = nil
 	}
 }
 
@@ -71,6 +104,7 @@ func (s *runtimeSceneOwner) forget(ref entity.GoActorRef) {
 	if state := s.states[ref]; state != nil {
 		state.clearAimRead()
 		state.clearRouteState()
+		state.roaming = nil
 		if s.slots[state.slot] == ref {
 			s.slots[state.slot] = entity.GoActorRef{}
 		}
@@ -96,9 +130,9 @@ func (s *runtimeSceneOwner) acknowledge(ref entity.GoActorRef, ack wire.ZoneActi
 	}
 	// ref is frozen when Owner issues the request. ACK lacks Go's local session
 	// and generation, so reconstructing ref from an ID after ABA is forbidden.
-	wasStopping := state.phase == "stopping_home"
+	wasStopping := state.phase == "stopping_home" || state.phase == "roaming_stopping"
 	state.acknowledge(ack, now)
-	if wasStopping && state.phase == "confirming_return" {
+	if wasStopping && (state.phase == "confirming_return" || state.phase == "roaming_confirming_stop") {
 		// Require a capture newer than ALL H4 already consumed at Stop ACK.
 		// World increments observation revisions for every capture, including
 		// unchanged state. A pre-commit capture arriving before ACK cannot rearm.
@@ -145,9 +179,17 @@ func (s *runtimeSceneOwner) bindObservation(v runtimeowner.NPCObservation, actor
 	}
 	state := s.states[v.Ref]
 	if state == nil {
-		state = &runtimeSceneRun{env: s.environment, staticPart: s.staticPart, planner: s.planner, spawn: s.spawns[v.Slot],
+		env, planner, staticPart, streams := s.environment, s.planner, s.staticPart, s.roaming
+		if binding := s.spawnBindings[s.spawns[v.Slot].SpawnerID]; binding != nil {
+			env, planner, staticPart, streams = binding.environment, binding.planner, nil, binding.roaming
+		}
+		state = &runtimeSceneRun{env: env, staticPart: staticPart, planner: planner, spawn: s.spawns[v.Slot],
 			slot: v.Slot, snapshotSHA: actor.Context.SnapshotSHA256, npc: v.Ref,
 			home: v.Observation.State.WorldPosition, homeRotation: v.Observation.State.WorldRotationRadians, phase: "idle"}
+		if streams != nil {
+			state.roaming = &runtimeSceneRoamingRun{streams: streams}
+			state.phase = "roaming_idle"
+		}
 		s.states[v.Ref] = state
 	}
 	return state, nil
