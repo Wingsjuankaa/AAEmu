@@ -3835,3 +3835,31 @@ válido puede probar bloqueo sin censar todo World; un despejado aún requiere
 cobertura completa. No se abre otro harness ni se activa AI/Leap. Se mantienen
 la prioridad NPC/jugador/obstáculo,20 tareas y el objetivo completo; un principal
 y como máximo un auxiliar puntual, ninguno activo al cerrar este incremento.
+
+## Incremento102: datos físicos originales del material del obstáculo (2026-12-09)
+
+Go carga una vez las41 surfaces originales y comparte sus hechos entre tablas
+de material. En primera carga limpia, mat_rock es ID115, TypeFlags0 y word físico3.
+Las tres entradas del material original del obstáculo usan mat_rock; ninguna se
+descarta por llamarse proxy o usar shader Nodraw. El registro/constructor/setter
+y el contador de IDs están trazados contra el original; no se hardcodea115 en
+producción. Fuente sin Physics conserva desconocido el word World correspondiente.
+
+La tabla plana usa IDs por valor y una referencia al catálogo compartido.
+Resuelve bytes mesh presentes/no negativos y su fallback de entrada0; datos
+ausentes/ambiguos/no soportados fallan. Sólo se añaden17314B de vectores XML/MTL
+originales, conservados byte a byte, sin CGF ni copias de cliente/runtime.
+Detalles y límites del perfil en
+[materiales físicos](native-physical-material-mapping.v1.md#incremento102-surfaces-originales-compartidas-y-material-del-obstáculo).
+
+Pasaron cinco tests nuevos, cinco regresiones de filtros101 y301 habituales+vet
+sobre376 inputs. Se reutilizan los App/H5 anteriores como evidencia previa,
+sin presentarlos como el nuevo ELF o nuevas ejecuciones. Quince funciones nuevas
+verificadas contra PE cierran las fuentes relevantes, no un impacto World.
+
+Sigue abierto el impacto seleccionado: completar la proyección de flags/registro
+de la pieza y su contacto CTriMesh original, con exclusiones y vidas actuales.
+El material ya resuelto no concede NativeEligibility ni sustituye la geometría.
+No se extiende el censo mundial ni se abre otro harness. AI, Leap, ahorro RAM
+funcional y cierre global siguen pendientes;20 tareas, objetivo completo activo
+y un único principal, sin auxiliares activos.

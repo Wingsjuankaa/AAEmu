@@ -1,0 +1,58 @@
+<Material MtlFlags="524544" SpecularLevel="1">
+ <SubMaterials>
+  <Material Name="cliff_rock_a" MtlFlags="524416" SpecularLevel="1" Shader="Illum" GenMask="1c04010" SurfaceType="mat_rock" sRGB="2" Diffuse="0.19607845,0.18039216,0.12156864" Specular="0.035294119,0.054901965,0.074509807" Emissive="0,0,0" Shininess="10" Opacity="1">
+   <Textures>
+    <Texture Map="Diffuse" File="game/objects/env/05_nature/08_cry_source/rocks/cliff_rocks/cliff_rock_a.dds">
+     <TexMod TileU="10" TileV="10"/>
+    </Texture>
+    <Texture Map="Specular" File="game/objects/env/05_nature/08_cry_source/rocks/cliff_rocks/cliff_rock_a_sp.dds">
+     <TexMod TileU="10" TileV="10"/>
+    </Texture>
+    <Texture Map="Normalmap" File="game/objects/env/05_nature/08_cry_source/rocks/cliff_rocks/cliff_rock_a_ddn.dds">
+     <TexMod TileU="10" TileV="10"/>
+    </Texture>
+    <Texture Map="Detail" File="game/objects/env/05_nature/08_cry_source/rocks/cliff_rocks/cliff_rock_a_big_ddn.dds">
+     <TexMod />
+    </Texture>
+    <Texture Map="Opacity" File="game/objects/env/05_nature/08_cry_source/rocks/cliff_rocks/rock_blend01_op.dds" Filter="0" TexType="0">
+     <TexMod />
+    </Texture>
+    <Texture Map="SubSurface" File="game/objects/env/05_nature/09_wb_nature/wb_cg_rock_601a01_df.dds">
+     <TexMod TileU="10" TileV="10" TexMod_TexGenType="5"/>
+    </Texture>
+    <Texture Map="Custom" File="game/objects/env/05_nature/09_wb_nature/wb_cg_rock_601a01_df.dds" TexType="0">
+     <TexMod TileU="10" TileV="10"/>
+    </Texture>
+    <Texture Map="[1] Custom" File="game/objects/env/05_nature/09_wb_nature/wb_cg_rock_601a01_ddn.dds" Filter="0" TexType="0">
+     <TexMod TileU="10" TileV="10"/>
+    </Texture>
+   </Textures>
+   <PublicParams BlendMulColor="0.80784321,0.83529419,0.34901962" BlendFalloff="0.60000002" DetailBumpTillingU="0.1" DetailBlendAmount="0" FresnelScale="1" AmbientMultiplier="1" FresnelBias="0" DetailBumpScale="0.69999999" BlendMaskTiling="0.289" ReflectAmount="0" DetailBumpTillingV="0.1" BlendFactor="16"/>
+   <MaterialLayers>
+    <Layer Name="Frozenlayerwip" NoDraw="0">
+     <PublicParams DiffuseVariation="0.80000001" VariationTilling="1" TillingV="1" TintColor="1,1,1" FrozenSpecularLevel="1" DetailBumpTillingU="1" DetailBlendAmount="0" TopSnowAreaSize="1" DetailBumpScale="1" ReflectionAmount="0.23999999" EdgeHardness="0.2" TillingU="1" TopSnowAmount="1" DetailBumpTillingV="1"/>
+    </Layer>
+    <Layer />
+    <Layer />
+   </MaterialLayers>
+  </Material>
+  <Material Name="proxy" MtlFlags="525440" SpecularLevel="0" Shader="Nodraw" GenMask="0" SurfaceType="mat_rock" sRGB="2" Diffuse="0.31090671,0.31090671,0.31090671" Specular="0,0,0" Emissive="0,0,0" Shininess="10" Opacity="1">
+   <Textures />
+  </Material>
+  <Material Name="border" MtlFlags="524448" SpecularLevel="1" Shader="Illum" GenMask="3400010" SurfaceType="mat_rock" sRGB="2" Diffuse="0.17254902,0.16078432,0.094117656" Specular="0.011764707,0.011764707,0.0039215689" Emissive="0,0,0" Shininess="10" Opacity="0.94999999">
+   <Textures>
+    <Texture Map="Diffuse" File="game/objects/env/05_nature/08_cry_source/rocks/cliff_rocks/cliff_rock_a_dekal_df.dds">
+     <TexMod />
+    </Texture>
+    <Texture Map="Specular" File="game/objects/env/05_nature/08_cry_source/rocks/cliff_rocks/cliff_rock_a_dekal_df.dds" Filter="0" TexType="0">
+     <TexMod />
+    </Texture>
+    <Texture Map="Normalmap" File="game/objects/env/05_nature/08_cry_source/rocks/cliff_rocks/cliff_rock_a_dekal_ddn.dds" Filter="0" TexType="0">
+     <TexMod />
+    </Texture>
+   </Textures>
+   <PublicParams FresnelScale="1.3" AmbientMultiplier="1" FresnelBias="0" ReflectAmount="0.25"/>
+  </Material>
+ </SubMaterials>
+ <PublicParams FresnelScale="1" AmbientMultiplier="1" FresnelBias="0" ReflectAmount="0.25"/>
+</Material>

@@ -204,3 +204,68 @@ IGeomManager+60→3514a950 (instalación/ownership), Entity.SetParams/type6 (efe
 los words de flags/mapping) y consumo de la tabla durante ray/contacto.
 Los datos concretos de surfaces del donor no se declaran resueltos. No se
 modificaron Go/Java/Git/runtime ni los dossiers aceptados anteriores.
+
+## Incremento102: surfaces originales compartidas y material del obstáculo
+
+El catálogo Go `FreshSurfaceCatalogLab` y `SourceMaterialSurfacesLab` resuelven
+datos del perfil de primera carga exitosa. No representan una instancia retail
+observada ni instalan tablas en una pieza. La fuente XML y el material se leen
+por SHA exacto; sus bytes se descartan después de construir el catálogo compartido
+y la tabla fija de hasta32 IDs. Los getters devuelven valores, sin copiar el
+catálogo por triángulo/NPC. No se afirma un ahorro RAM equivalente de una Zone.
+
+El frente privado `ai-skill-lists-102` cierra15 funciones nuevas contra los PE
+Engine/Physics ya identificados:4537 instrucciones/19637B, con dos exports
+idénticos por consulta e índices existentes RO estables. No se cambió Java,
+no hubo importaciones nuevas ni ejecución de DLL. Contrato estático:
+`source-contract.v1.json`, SHA `ba14d37693b84959c9c3196837ce90762860b8ed96c90815d9c470dc82354d13`.
+
+- 301cd7f0 inicializa SurfaceType+1c=0 y su ID;301cbb30 limpia el registro,
+  reinicia el contador100 y registra el default especial en0.301cbf40 asigna
+  los IDs normales en orden de carga; no equivalen a ordinales XML. El perfil
+  seguro admite hasta254:301cb750 devuelve el default para255.
+- 301cc130 carga `Libs/MaterialEffects/SurfaceTypes.xml`. Con Physics presente,
+  no_collide/vehicle_only_collisions/can_shatter activan máscaras0x4/0x8/0x10. El word
+  enviado a Physics es `((breakable_id+1)*65536)|pierceability`, con wrap32,
+  más bit400 si break_energy!=0.35077020 lo guarda en World+4968+4*ID.
+  Sin Physics no se llama ese setter: `PhysicsFlagsKnown=false`, no cero supuesto.
+- 301c6200 pasa MtlFlags al creador por R8;301c9440 los combina con flags del
+  CMatInfo nuevo.301c2ed0 inicializa surface+28 y flags+3c en0; los getters/setter
+  301c4010/301c4020 conservan ese word. El bit100 de la raíz selecciona la tabla
+  directa de hijos ya documentada en301c05c0.
+- 301c35d0 llama CMatMan+80→301c4190→SurfaceManager+0=301cb9f0 por nombre,
+  y conserva el ID u16 retornado. Un nombre ausente no se califica silenciosamente
+  en el API exacto Go. La tabla plana usa el default0 para una hoja sin nombre;
+  una raíz multi vacía no ejecuta el setter de SurfaceType y conserva0.
+
+Las41 filas del XML original producen `mat_rock` en ID115 bajo ese perfil,
+TypeFlags0 y PhysicsFlags3. Los tres submateriales del fichero original
+`cliff_rocks/cliff_rock_a.mtl` usan ese mismo nombre, incluida la entrada
+visual Nodraw/proxy. Shader/MtlFlags, flags del StatObj y SurfaceTypeFlags son
+niveles distintos. La referencia a mat_rock, no el nombre proxy, determina
+estos datos. Fuentes exactas de tests: XML13502B SHA
+`806662e89eafa0d7abf9167bccdb52e8ed6a7ec969ad84e4b4fc56362ae4881a`;
+MTL3812B SHA `f242cdc39dde57f02a32a059805188fc430ba7f7f4d7dad17e0f77a1c12d560b`.
+Se guardan sólo estos17314B como vectores originales, con atributos Git acotados
+para conservar CRLF y espacios originales. No se normalizan ni copian CGF/clientes.
+
+`ResolveMeshByte` conserva el índice signed del camino mesh: byte presente
+0..127, fuera de count cae a entrada0;128..255 y ausencia de bytes se rechazan.
+El perfil XML acepta bool0/1, enteros decimales signed32, nombres únicos y tabla
+plana. Duplicados, namespaces, referencias no resueltas, anidación y presupuestos
+fuera de dominio fallan. No es el parser XML universal del motor ni el camino
+GetData de primitivas. Tampoco incluye reload, fallos de carga, material de
+override, cache mutada o mapping instalado por IGeomManager/SetParams.
+
+35082f00 caso1 construye CPhysicalEntity con35071d30, que pone clase byte47=0;
+35080a00 copia los tres bits de clase a la entrada de grid. Es evidencia del
+registro fresco, no prueba de registro efectivo de ROW197 en un World vivo.
+Faltan completar flags finales/skip/vínculo de vidas y el productor de contacto
+CTriMesh antes de aplicar el gate101 como resultado World de skill.
+
+Pasaron cinco tests nuevos sobre fuente real/controles de word, desconocidos,
+tabla compartida y negativos, más cinco de gates101;301 habituales+vet sobre376
+inputs. Los atributos de fixtures se corrigieron tras el check de whitespace,
+con idéntico Go/XML/MTL y ELF antes/después; el proof final v2 fija todo el contexto.
+No se repitieron App/H5 ni campañas fuzz sin cambios en sus fuentes. No se activa
+AI/Leap, no se acepta ray World ni se cierra el paso geométrico o el objetivo.
