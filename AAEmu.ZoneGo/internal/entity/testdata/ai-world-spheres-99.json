@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "scope": "Recorded actual World99 sphere words at confirmed capture; no current life, effective modifiers or ray-result qualification",
+  "author_sha256": "f5899cf5ac0fe0d189351768b9cc973d13af7abfb6958bf29f39c1afbbaa6664",
+  "frames": [
+    {
+      "case": "20276",
+      "skill_type": 20276,
+      "caster_model": 10,
+      "target_model": 18,
+      "caster_revision": 400,
+      "target_revision": 270,
+      "caster_words": [
+        1182117816,
+        1181459180,
+        1124056931,
+        1058264842
+      ],
+      "target_words": [
+        1182132122,
+        1181459149,
+        1124113318,
+        1057803469
+      ]
+    },
+    {
+      "case": "39547",
+      "skill_type": 39547,
+      "caster_model": 10,
+      "target_model": 18,
+      "caster_revision": 683,
+      "target_revision": 253,
+      "caster_words": [
+        1182117816,
+        1181459180,
+        1124056931,
+        1058264842
+      ],
+      "target_words": [
+        1182119834,
+        1181459149,
+        1124009116,
+        1057803469
+      ]
+    },
+    {
+      "case": "39549",
+      "skill_type": 39549,
+      "caster_model": 10,
+      "target_model": 18,
+      "caster_revision": 987,
+      "target_revision": 258,
+      "caster_words": [
+        1182117816,
+        1181459180,
+        1124056931,
+        1058264842
+      ],
+      "target_words": [
+        1182119834,
+        1181459149,
+        1124009116,
+        1057803469
+      ]
+    },
+    {
+      "case": "39552",
+      "skill_type": 39552,
+      "caster_model": 10,
+      "target_model": 18,
+      "caster_revision": 1284,
+      "target_revision": 249,
+      "caster_words": [
+        1182117816,
+        1181459180,
+        1124056931,
+        1058264842
+      ],
+      "target_words": [
+        1182119834,
+        1181459149,
+        1124009116,
+        1057803469
+      ]
+    },
+    {
+      "case": "cancel-apply",
+      "skill_type": 39547,
+      "caster_model": 10,
+      "target_model": 18,
+      "caster_revision": 1573,
+      "target_revision": 256,
+      "caster_words": [
+        1182117816,
+        1181459180,
+        1124056931,
+        1058264842
+      ],
+      "target_words": [
+        1182119834,
+        1181459149,
+        1124009116,
+        1057803469
+      ]
+    },
+    {
+      "case": "cancel-plot",
+      "skill_type": 20276,
+      "caster_model": 10,
+      "target_model": 18,
+      "caster_revision": 1852,
+      "target_revision": 250,
+      "caster_words": [
+        1182117816,
+        1181459180,
+        1124056931,
+        1058264842
+      ],
+      "target_words": [
+        1182132122,
+        1181459149,
+        1124113318,
+        1057803469
+      ]
+    },
+    {
+      "case": "EOF-child",
+      "skill_type": 39549,
+      "caster_model": 10,
+      "target_model": 18,
+      "caster_revision": 2164,
+      "target_revision": 284,
+      "caster_words": [
+        1182117816,
+        1181459180,
+        1124056931,
+        1058264842
+      ],
+      "target_words": [
+        1182119834,
+        1181459149,
+        1124009116,
+        1057803469
+      ]
+    }
+  ]
+}

@@ -21,7 +21,7 @@ func aiSequencePlanFixtureLab(t *testing.T) (*AISequencePlanLab, []byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprintf("%x", sha256.Sum256(b)); got != "c04060143c2f80f316a0afc1034190efc3d84d08fd79c82bd168dc2a96c187f6" {
+	if got := fmt.Sprintf("%x", sha256.Sum256(b)); got != "d9e023df764fea7f77b34917f25319ac4873c5e59cb563771c26add28577dc9f" {
 		t.Fatal("source fixture hash", got)
 	}
 	p, err := LoadAISequencePlanLab(b)

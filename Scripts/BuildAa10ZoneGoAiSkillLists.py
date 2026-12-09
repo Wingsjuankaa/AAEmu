@@ -40,6 +40,11 @@ GOAL_PIPE_LUA_SHA256 = "b589c94281edcdce77dbd6057f7d5f7d019878ed40e50c79c9cdcd65
 NPC_QUERY = ("SELECT n.id,n.ai_file_id,n.npc_ai_param_id,a.name AS ai_file_name "
              "FROM npcs n LEFT JOIN ai_files a ON a.id=n.ai_file_id WHERE n.id=?")
 PARAM_QUERY = "SELECT id,ai_param FROM npc_ai_params WHERE id=?"
+SKILL_GEOMETRY_COLUMNS = ("id", "min_range", "max_range", "target_angle",
+    "weapon_slot_for_angle_id", "weapon_slot_for_range_id", "valid_height",
+    "valid_height_edge_to_edge", "check_obstacle", "check_terrain", "front_angle")
+SKILL_GEOMETRY_QUERY = "SELECT " + ",".join(SKILL_GEOMETRY_COLUMNS) + " FROM skills WHERE id=?"
+
 
 
 class LiteralError(ValueError):
@@ -249,7 +254,52 @@ def _row_sha(row: dict) -> str:
                                      separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
 
 
-def _document(npcs: list[dict], parameters: list[dict]) -> dict:
+def _geometry_rows(rows: list[dict], expected: set[int]) -> list[dict]:
+    # Native39ae6d50/39ac4c70 directly bind these SELECT columns to SkillDesc.
+    # Raw template values are NOT effective modifiers, current geometry or Use.
+    if not isinstance(rows, list) or len(rows) != len(expected) or not 1 <= len(rows) <= MAX_LISTS * MAX_SKILLS:
+        raise ValueError("Expected one shared geometry row per referenced skill")
+    result = []
+    seen = set()
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != set(SKILL_GEOMETRY_COLUMNS):
+            raise ValueError("Incomplete or unknown skill geometry source fields")
+        def integer(name):
+            value = row[name]
+            if type(value) is not int or not -(1 << 31) <= value < (1 << 31):
+                raise ValueError("Skill geometry integer outside native int32: " + name)
+            return value
+        def boolean(name):
+            # This pinned full-source profile has explicit t/f. Do not silently
+            # manufacture false for absent/null or a different source format.
+            if row[name] not in ("t", "f"):
+                raise ValueError("Unknown skill geometry boolean: " + name)
+            return row[name] == "t"
+        identity = integer("id")
+        if identity not in expected or identity in seen:
+            raise ValueError("Unexpected or duplicate shared skill geometry row")
+        seen.add(identity)
+        height = row["valid_height"]
+        if type(height) not in (int, float) or not math.isfinite(height):
+            raise ValueError("Invalid skill geometry height")
+        try:
+            height_word = struct.unpack("<I", struct.pack("<f", height))[0]
+        except (OverflowError, struct.error) as error:
+            raise ValueError("Skill geometry height outside f32") from error
+        if not math.isfinite(struct.unpack("<f", struct.pack("<I", height_word))[0]):
+            raise ValueError("Skill geometry height outside finite f32")
+        result.append({"skill_type": identity, "minimum_range": integer("min_range"),
+            "maximum_range": integer("max_range"), "target_angle": integer("target_angle"),
+            "weapon_range_slot": integer("weapon_slot_for_range_id"),
+            "weapon_angle_slot": integer("weapon_slot_for_angle_id"),
+            "front_angle": integer("front_angle"), "valid_height_word": height_word,
+            "height_edge_to_edge": boolean("valid_height_edge_to_edge"),
+            "check_obstacle": boolean("check_obstacle"), "check_terrain": boolean("check_terrain"),
+            "source_row_sha256": _row_sha(row)})
+    return sorted(result, key=lambda row: row["skill_type"])
+
+
+def _document(npcs: list[dict], parameters: list[dict], skills: list[dict]) -> dict:
     # This qualification is deliberately narrower than the literal parser.
     if len(npcs) != 1 or npcs[0] != {"id": 8172, "ai_file_id": 27, "npc_ai_param_id": 1087, "ai_file_name": "almighty_npc"}:
         raise ValueError("Only the source-confirmed NPC8172 -> almighty_npc27/param1087 mapping is admitted")
@@ -259,19 +309,26 @@ def _document(npcs: list[dict], parameters: list[dict]) -> dict:
     raw_sha = hashlib.sha256(raw.encode("utf-8")).hexdigest() if isinstance(raw, str) else None
     if raw_sha != RAW_SHA256:
         raise ValueError("Parameter1087 differs from the source-confirmed raw Lua definition")
-    return {"schema_version": 2, "scope": "qualified almighty_npc27/param1087 literal definitions and phase_base caller; no AI execution",
+    lists = parse_ai_param(raw)
+    geometry = _geometry_rows(skills, {s["skill_type"] for entry in lists for s in entry["skills"]})
+    return {"schema_version": 3, "skill_geometry": geometry, "scope": "qualified almighty_npc27/param1087 literal definitions, shared SkillDesc geometry and phase_base caller; no AI execution",
             "caller_profile": {"pipe": "phase_base", "operation": "useskill", "blocking": True,
                                "flags": 7, "lua_sha256": GOAL_PIPE_LUA_SHA256,
                                "action_module_sha256": CONSTANTS_MODULE_SHA256,
                                "ai_module_sha256": "a740d58c6a3c851d84967e9513125c48b9326cbb70462ad1f57e6e60aadfe921"},
             "provenance": {"source_role": "authoritative_full_r575", "source_sqlite_sha256": SOURCE_SHA256,
-                           "source_sqlite_bytes": SOURCE_BYTES, "decoder_sha256": _sha(Path(__file__)),
+                           "source_sqlite_bytes": SOURCE_BYTES, "decoder_sha256": _decoder_sha(),
+                           "decoder_source_normalization": "utf8-lf",
                            "npc_query": NPC_QUERY, "npc_query_parameters": [8172],
                            "parameter_query": PARAM_QUERY, "parameter_query_parameters": [1087],
                            "lua_default_path": "game/scripts/ai/characters/x2/almighty_npc.lua",
                            "lua_default_sha256": DEFAULT_LUA_SHA256,
                            "constants_module_sha256": CONSTANTS_MODULE_SHA256,
                            "native_architecture": "x86-64",
+                           "native_geometry_module_sha256": "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a",
+                           "native_skill_loader_rva": "0xae6d50", "native_skill_copy_rva": "0xac4c70",
+                           "skill_geometry_query": SKILL_GEOMETRY_QUERY,
+
                            "native_list_parser_module_sha256": "a740d58c6a3c851d84967e9513125c48b9326cbb70462ad1f57e6e60aadfe921",
                            "native_list_parser_image_base": "0x31000000",
                            "native_list_parser_rva": "0x1643a4",
@@ -283,7 +340,13 @@ def _document(npcs: list[dict], parameters: list[dict]) -> dict:
                            "source_row_sha256": _row_sha(npcs[0])}],
             "parameters": [{"id": 1087, "raw_sha256": raw_sha, "source_row_sha256": _row_sha(parameters[0]),
                             "phase_change_type": 0, "phase_origin": "original ai_file27 Lua default PHASE_TYPE_NONE",
-                            "lists": parse_ai_param(raw)}]}
+                            "lists": lists}]}
+
+
+def _decoder_sha() -> str:
+    # Git stores text as LF; Windows checkouts may be CRLF. Hash the same
+    # Python source semantics so the catalog is reproducible on both hosts.
+    return hashlib.sha256(Path(__file__).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def _sha(path: Path) -> str:
@@ -325,7 +388,11 @@ def compile_ai_skill_lists(source: Path, output: Path, npc_id: int = 8172) -> di
         connection.row_factory = sqlite3.Row
         npcs = [dict(row) for row in connection.execute(NPC_QUERY, (npc_id,))]
         parameters = [dict(row) for row in connection.execute(PARAM_QUERY, (1087,))]
-    document = _document(npcs, parameters)
+        if len(parameters) != 1:
+            raise ValueError("Missing original parameter1087")
+        ids = sorted({s["skill_type"] for entry in parse_ai_param(parameters[0]["ai_param"]) for s in entry["skills"]})
+        skills = [dict(row) for identity in ids for row in connection.execute(SKILL_GEOMETRY_QUERY, (identity,))]
+    document = _document(npcs, parameters, skills)
     after = source.stat()
     if (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
         raise ValueError("Input changed while compiling the read-only definition")

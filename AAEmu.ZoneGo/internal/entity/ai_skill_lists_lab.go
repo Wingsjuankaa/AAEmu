@@ -56,6 +56,7 @@ type AISequencePlanLab struct {
 	valid          bool
 	phaseBaseKnown bool
 	phaseBaseFlags uint32
+	geometry       []AISkillGeometryDefinitionLab // Shared source metadata, never per-life state.
 }
 
 type AISequenceCallerFlagsLab struct {
@@ -110,9 +111,10 @@ func LoadAISequencePlanLab(data []byte) (*AISequencePlanLab, error) {
 		return nil, fmt.Errorf("AI catalog size")
 	}
 	var d struct {
-		SchemaVersion int             `json:"schema_version"`
-		Scope         string          `json:"scope"`
-		Provenance    json.RawMessage `json:"provenance"`
+		SchemaVersion int                      `json:"schema_version"`
+		Geometry      []aiSkillGeometryJSONLab `json:"skill_geometry"`
+		Scope         string                   `json:"scope"`
+		Provenance    json.RawMessage          `json:"provenance"`
 		CallerProfile *struct {
 			Pipe         string  `json:"pipe"`
 			Operation    string  `json:"operation"`
@@ -145,7 +147,7 @@ func LoadAISequencePlanLab(data []byte) (*AISequencePlanLab, error) {
 	if err := dec.Decode(new(any)); err != io.EOF {
 		return nil, fmt.Errorf("AI catalog trailing data")
 	}
-	if d.SchemaVersion != 2 || len(d.Templates) != 1 || len(d.Parameters) != 1 {
+	if d.SchemaVersion != 3 || len(d.Templates) != 1 || len(d.Parameters) != 1 {
 		return nil, fmt.Errorf("AI catalog schema/cohort")
 	}
 	caller := d.CallerProfile
@@ -180,16 +182,22 @@ func LoadAISequencePlanLab(data []byte) (*AISequencePlanLab, error) {
 		}
 	}
 	var provenance struct {
-		Role      string `json:"source_role"`
-		SQLite    string `json:"source_sqlite_sha256"`
-		Lua       string `json:"lua_default_sha256"`
-		Constants string `json:"constants_module_sha256"`
+		Role           string `json:"source_role"`
+		SQLite         string `json:"source_sqlite_sha256"`
+		Lua            string `json:"lua_default_sha256"`
+		Constants      string `json:"constants_module_sha256"`
+		GeometryModule string `json:"native_geometry_module_sha256"`
+		GeometryLoader string `json:"native_skill_loader_rva"`
+		GeometryCopy   string `json:"native_skill_copy_rva"`
 	}
 	if err := json.Unmarshal(d.Provenance, &provenance); err != nil {
 		return nil, err
 	}
 	if provenance.Role != "authoritative_full_r575" || provenance.SQLite != "87531f4bf066904b4b82d0324c6a9c741de38df4fbf9fc95d0ba211287e3702f" || provenance.Lua != "0112202ae5b27b50b96382eadc057d830973a16738b62df8f83bd2dccf3105ab" || provenance.Constants != "a676fb8c6355f8225cde0590501ad169fc275c62170b15e29b0dffce2b27c05b" {
 		return nil, fmt.Errorf("AI catalog provenance")
+	}
+	if provenance.GeometryModule != "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a" || provenance.GeometryLoader != "0xae6d50" || provenance.GeometryCopy != "0xac4c70" {
+		return nil, fmt.Errorf("AI skill geometry source profile")
 	}
 	for _, l := range p.Lists {
 		if !aiSequenceFieldsLab(l.PresentFields, []string{"useType", "dice", "healthRange", "skills"}) {
@@ -222,6 +230,10 @@ func LoadAISequencePlanLab(data []byte) (*AISequencePlanLab, error) {
 		plan.templateID = 8172
 		plan.phaseBaseKnown = true
 		plan.phaseBaseFlags = *caller.Flags
+		plan.geometry, err = loadAISkillGeometryLab(d.Geometry, plan.lists)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return plan, err
 }

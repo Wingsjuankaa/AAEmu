@@ -2167,6 +2167,35 @@
         "CryAI attention/final target and selected-skill wire/owner integration",
         "Go-authoritative Leap39552 movement"
       ]
+    },
+    "ai_sphere_pretest_component_increment100": {
+      "accepted": "shared_original_SkillDesc_metadata_and_non_directional_sphere_geometry_component_only",
+      "author": "artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-100/validation-author.v2.json",
+      "author_SHA256": "eeaf2599bf30ea96b198401a0f432d16be9928b5922e878205638b98f71398fa",
+      "behavior": "Shared original4-root SkillDesc metadata schema3; qualified single-sphere range/height/non-directional-angle component and exact deferred native ray request. Unknown live modifiers or ray remain Unsupported; no AI activation.",
+      "Go_tests": 301,
+      "Go_inputs": 368,
+      "Python_tests": 10,
+      "definition_SHA256": "d9e023df764fea7f77b34917f25319ac4873c5e59cb563771c26add28577dc9f",
+      "H5_all": "run-20261209T020241640811Z",
+      "recorded_World99_shapes_consumed": 7,
+      "recorded_shapes_are_current_live_pretest_acceptance": false,
+      "actual_World99_CSharp_reused_not_reexecuted": true,
+      "real_World_ray_acceptance": false,
+      "full_geometry_step_acceptance_complete": false,
+      "actual_AI_activated": false,
+      "Leap_movement_accepted": false,
+      "functional_RAM_saving_measured": false,
+      "full_goal_complete": false,
+      "next_required_work": [
+        "Actual normal-entity ray coverage,0x2048f part selection/backface/exclusions and current-pair binding; all4 roots checkTerrainfalse ->entityMask7, no unnecessary heightfield branch",
+        "Qualified live native effective range/angle modifiers, own-tag/GCD/source/target checks and live phase/list gate",
+        "Directional angle and tiny live fallback outside currently qualified geometry domain",
+        "CryAI attention/final target and selected-skill owner/wire integration; actual base fallback mapping, no hardcoded Basic substitute",
+        "Go-authoritative Leap39552 movement/geometry"
+      ],
+      "decoder_source_normalization": "utf8-lf",
+      "LF_CRLF_compilations_identical": true
     }
   }
 }

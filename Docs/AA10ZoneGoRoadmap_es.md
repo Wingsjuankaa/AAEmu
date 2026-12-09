@@ -522,3 +522,19 @@ Autor: `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontie
 Siguiente: pretest geométrico sobre estas formas, conservando las condiciones
 originales de altura, ángulo y raycast; después los demás hechos e integración.
 El alcance global, Leap pendiente y mediciones funcionales siguen vigentes.
+
+## Incremento100: metadatos de skills y componente geométrico (2026-12-08)
+
+Schema3 conserva cuatro filas SkillDesc compartidas con procedencia nativa y
+campos requeridos. El evaluador consume esferas, palabras de rango efectivas y
+metadatos calificados; respeta límites/orden de altura y genera la petición de
+ray original. Ángulo direccional, fallback vivo diminuto o ray sin calificar
+permanecen Unsupported. No deduce modificadores de los valores de plantilla.
+
+Pasaron10 tests Python, DTO idénticos desde fuentes LF/CRLF,301 tests Go+vet/368 inputs y H5 completo.
+Los siete snapshots99 sirven como entradas numéricas grabadas; la aplicación/C#
+de99 se reutilizan con bytes idénticos. No se afirma un ray World nuevo.
+Autor: `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-100/validation-author.v2.json`, SHA `eeaf2599bf30ea96b198401a0f432d16be9928b5922e878205638b98f71398fa`.
+El paso geométrico completo sigue abierto: consulta normal mask7/flags0x2048f,
+cobertura/exclusiones reales y hechos vivos antes de integrar el selector.
+Se mantienen el alcance global, Leap pendiente y mediciones funcionales.

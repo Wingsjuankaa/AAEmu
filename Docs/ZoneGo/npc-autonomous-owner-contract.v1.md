@@ -861,3 +861,21 @@ quedan fuera. No certifica el ajuste de raíz de un esqueleto retail poblado.
 El consumidor futuro debe revalidar vidas, modelo/forma/postura y estado al usar
 el valor; H4 no contiene un compromiso nuevo de esos campos geométricos.
 [Pruebas y límites](PROGRESS.md#incremento99-cuerpos-world-actuales-por-vida-2026-12-08).
+
+### Pretest esférico y metadatos compartidos, incremento100
+
+El plan schema3 almacena una sola definición estática por raíz referenciada;
+SkillGeometryDefinitionLab retorna una copia. No concede RangeKnown/AngleKnown,
+fase ni NativeTestCode. Metadatos faltantes/null, duplicados o de procedencia
+ajena no se sustituyen por defaults. La plantilla base de fallback todavía
+requiere su mapping real; no se agrega Basic2 por conveniencia.
+
+EvaluateAISphereGeometryLab consume formas/rangos efectivos calificados y
+aplica el componente geométrico del contexto AI0x877. Su código es parcial:
+no sustituye validaciones anteriores de source/target o autorización World.
+La consulta RayQuery conserva origin/delta f32, mask7/107, flags0x2048f y capacidad1.
+El provider síncrono debe estar ligado al mismo par vivo, excluir sus entidades
+físicas si existen y acreditar cobertura/selección. No se retienen callbacks.
+Unknown/error permanece Unsupported; los providers simulados de tests no son
+raycasts de World. Conos direccionales y fallback diminuto no quedan calificados.
+[Fuentes, pruebas y alcance](PROGRESS.md#incremento100-datos-compartidos-y-pretest-esférico-2026-12-08).

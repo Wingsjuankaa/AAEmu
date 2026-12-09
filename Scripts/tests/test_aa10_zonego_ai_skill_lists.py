@@ -30,6 +30,51 @@ NPC = {"id": 8172, "ai_file_id": 27, "npc_ai_param_id": 1087, "ai_file_name": "a
 MINIMAL = "aiSkillLists={{useType=USE_SEQUENCE,skills={{skillType=2},{skillType=2}}}}"
 
 
+SKILL_ROWS = [{'id': 20276,
+  'min_range': 10,
+  'max_range': 20,
+  'target_angle': 360,
+  'weapon_slot_for_angle_id': -1,
+  'weapon_slot_for_range_id': -1,
+  'valid_height': 5.0,
+  'valid_height_edge_to_edge': 't',
+  'check_obstacle': 't',
+  'check_terrain': 'f',
+  'front_angle': 0},
+ {'id': 39547,
+  'min_range': 0,
+  'max_range': 4,
+  'target_angle': 360,
+  'weapon_slot_for_angle_id': -1,
+  'weapon_slot_for_range_id': -1,
+  'valid_height': 2.0,
+  'valid_height_edge_to_edge': 't',
+  'check_obstacle': 't',
+  'check_terrain': 'f',
+  'front_angle': 0},
+ {'id': 39549,
+  'min_range': 0,
+  'max_range': 4,
+  'target_angle': 360,
+  'weapon_slot_for_angle_id': -1,
+  'weapon_slot_for_range_id': -1,
+  'valid_height': 2.0,
+  'valid_height_edge_to_edge': 't',
+  'check_obstacle': 't',
+  'check_terrain': 'f',
+  'front_angle': 0},
+ {'id': 39552,
+  'min_range': 0,
+  'max_range': 11,
+  'target_angle': 360,
+  'weapon_slot_for_angle_id': -1,
+  'weapon_slot_for_range_id': -1,
+  'valid_height': 5.0,
+  'valid_height_edge_to_edge': 't',
+  'check_obstacle': 't',
+  'check_terrain': 'f',
+  'front_angle': 0}]
+
 class AiSkillListsTests(unittest.TestCase):
     def reject(self, raw):
         with self.assertRaises(compiler.LiteralError):
@@ -107,15 +152,15 @@ class AiSkillListsTests(unittest.TestCase):
 
     def test_document_is_deterministic_shared_and_source_qualified(self):
         param = {"id": 1087, "ai_param": RAW}
-        first = compiler._document([NPC], [param])
-        second = compiler._document([dict(reversed(list(NPC.items())))], [dict(reversed(list(param.items())))])
+        first = compiler._document([NPC], [param], SKILL_ROWS)
+        second = compiler._document([dict(reversed(list(NPC.items())))], [dict(reversed(list(param.items())))], list(reversed(SKILL_ROWS)))
         self.assertEqual(compiler._json(first), compiler._json(second))
         self.assertEqual(len(first["templates"]), 1)
         self.assertEqual(len(first["parameters"]), 1)
         self.assertEqual(first["templates"][0]["ai_param_id"], first["parameters"][0]["id"])
         self.assertEqual(first["parameters"][0]["phase_change_type"], 0)
         self.assertEqual(first["provenance"]["lua_default_sha256"], compiler.DEFAULT_LUA_SHA256)
-        self.assertEqual(first["schema_version"], 2)
+        self.assertEqual(first["schema_version"], 3)
         self.assertEqual(first["caller_profile"], {
             "pipe": "phase_base", "operation": "useskill", "blocking": True, "flags": 7,
             "lua_sha256": "b589c94281edcdce77dbd6057f7d5f7d019878ed40e50c79c9cdcd65b6be908f",
@@ -125,7 +170,34 @@ class AiSkillListsTests(unittest.TestCase):
                                (NPC, {**param, "ai_param": MINIMAL}), (NPC, {**param, "id": 1088})]:
             with self.subTest(npc=npc, parameter_id=parameter["id"]):
                 with self.assertRaises(ValueError):
-                    compiler._document([npc], [parameter])
+                    compiler._document([npc], [parameter], SKILL_ROWS)
+
+    def test_decoder_source_hash_is_stable_across_git_line_endings(self):
+        with mock.patch.object(Path, "read_bytes", return_value=b"source\nsecond\n"):
+            lf = compiler._decoder_sha()
+        with mock.patch.object(Path, "read_bytes", return_value=b"source\r\nsecond\r\n"):
+            crlf = compiler._decoder_sha()
+        self.assertEqual(lf, crlf)
+        self.assertEqual(lf, compiler.hashlib.sha256(b"source\nsecond\n").hexdigest())
+        doc = compiler._document([NPC], [{"id": 1087, "ai_param": RAW}], SKILL_ROWS)
+        self.assertEqual(doc["provenance"]["decoder_source_normalization"], "utf8-lf")
+
+    def test_shared_geometry_preserves_native_fields_and_requires_complete_rows(self):
+        doc = compiler._document([NPC], [{"id": 1087, "ai_param": RAW}], SKILL_ROWS)
+        rows = doc["skill_geometry"]
+        self.assertEqual([r["skill_type"] for r in rows], [20276, 39547, 39549, 39552])
+        self.assertEqual([r["valid_height_word"] for r in rows], [0x40a00000, 0x40000000, 0x40000000, 0x40a00000])
+        self.assertTrue(all(r["height_edge_to_edge"] and r["check_obstacle"] and not r["check_terrain"] for r in rows))
+        self.assertTrue(all(r["target_angle"] == 360 and r["weapon_range_slot"] == -1 and r["weapon_angle_slot"] == -1 for r in rows))
+        variants = [SKILL_ROWS[:-1], SKILL_ROWS + SKILL_ROWS[:1],
+            [{**r, "valid_height": float("nan")} for r in SKILL_ROWS],
+            [{**r, "check_terrain": None} for r in SKILL_ROWS],
+            [{k: v for k, v in r.items() if k != "valid_height_edge_to_edge"} for r in SKILL_ROWS],
+            [{**r, "invented": 0} for r in SKILL_ROWS]]
+        for bad in variants:
+            with self.subTest(rows=bad):
+                with self.assertRaises(ValueError):
+                    compiler._document([NPC], [{"id": 1087, "ai_param": RAW}], bad)
 
     def test_atomic_failure_and_invalid_source_preserve_prior_artifact(self):
         with tempfile.TemporaryDirectory() as directory:

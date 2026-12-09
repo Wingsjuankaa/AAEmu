@@ -3765,3 +3765,42 @@ Siguiente: calificar el pretest geométrico39ce6c20 con estas formas; altura usa
 sus centros/radios. Ray/ángulo, modificadores/cooldowns/fase/target y la integración
 selección/wire aún requieren hechos originales. AI, Leap y ahorro funcional de
 RAM siguen sin acreditar; se mantienen20 tareas y el objetivo global activo.
+
+## Incremento100: datos compartidos y pretest esférico (2026-12-08)
+
+El catálogo AI pasa a schema3 con una fila SkillDesc por cada una de las cuatro
+raíces referenciadas, compartida por el plan. Guarda rango/ángulo base, slots,
+altura f32, edge/obstacle/terrain, front_angle y procedencia. El loader exige
+campos explícitos y origen; el getter devuelve valores sin alias. Compile de
+listas sin esa procedencia no inventa metadatos. Las filas estáticas no hacen
+conocidos los modificadores efectivos ni el pretest vivo.
+
+El SELECT nativo3a0f6a10, loader39ae6d50 y copia39ac4c70 confirman campos/offsets;
+se descartó una predicción alfabética que no coincidía. El componente Go conserva
+el orden rango→altura→ángulo→ray: mínimo positivo rechaza igualdad, máximo/altura
+la admiten; la altura edge resta la suma de radios redondeada f32. Admite las
+ramas angulares no positivas y>=360 originales. Cono direccional y fallback de
+vector muy pequeño siguen Unsupported, sin inventar orientación o globals vivos.
+
+Construye el rayo hacia la superficie cercana del target con los redondeos
+originales. Flags0x2048f, un hit y exclusión de entidades físicas caster/target
+si existen. Las cuatro filas tienen check_obstacle=true y check_terrain=false:
+mask7. Falta ligar cobertura, selección/culling y exclusiones reales de esa
+consulta; un callback ausente, desconocido o fallido no devuelve despejado.
+Un código geométrico conocido no es el NativeTestCode completo ni permiso Use.
+
+Pasaron10 tests Python, compilaciones idénticas con fuentes LF/CRLF del DTO
+`d9e023df764fea7f77b34917f25319ac4873c5e59cb563771c26add28577dc9f`,301 tests Go+vet/368 inputs
+y H5 completo sobre el nuevo ELF. Se canonicaliza el hash del decoder a UTF-8 LF;
+el binario final es idéntico al probado por H5 tras normalizar fixtures.
+Los siete snapshots grabados de99 alimentan
+las regresiones; no acreditan vidas actuales o ausencia de modificadores.
+Los callbacks clear/hit de los tests son controles numéricos, no evidencia física
+World. La aplicación de siete sesiones y1886 tests C# de99 se reutilizan con
+sus bytes C# idénticos; no se presentan como nuevas ejecuciones.
+
+Autor privado: `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-100/validation-author.v2.json`, SHA `eeaf2599bf30ea96b198401a0f432d16be9928b5922e878205638b98f71398fa`.
+H5: `zone-actions-probe/run-20261209T020241640811Z`. Siguiente: ligar el ray de entidades normales
+a cobertura/exclusiones de la escena y calificar modificadores/fase/target vivos.
+No se activa AI ni se acepta Leap o ahorro funcional. El paso geométrico completo
+sigue pendiente del ray real; se conservan20 tareas y el objetivo global activo.

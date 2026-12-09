@@ -113,17 +113,21 @@
   ],
   "provenance": {
     "constants_module_sha256": "a676fb8c6355f8225cde0590501ad169fc275c62170b15e29b0dffce2b27c05b",
-    "decoder_sha256": "96721ab975eb02ddfd8a72aa5be4509c38b48d1d83baa3b56034a8432dd522e4",
+    "decoder_sha256": "d8229975183c10786ac64b4fd87cf907e1c970673eca3b24bae5d2f26e9061ec",
+    "decoder_source_normalization": "utf8-lf",
     "lua_default_path": "game/scripts/ai/characters/x2/almighty_npc.lua",
     "lua_default_sha256": "0112202ae5b27b50b96382eadc057d830973a16738b62df8f83bd2dccf3105ab",
     "native_architecture": "x86-64",
     "native_constants_image_base": "0x30500000",
     "native_constants_registration": "cryaction_dedicate!0x3054cb09..0x3054cbc0",
     "native_constants_registration_rva": "0x4cb09..0x4cbc0",
+    "native_geometry_module_sha256": "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a",
     "native_list_parser": "cryaisystem_dedicate!0x311643a4",
     "native_list_parser_image_base": "0x31000000",
     "native_list_parser_module_sha256": "a740d58c6a3c851d84967e9513125c48b9326cbb70462ad1f57e6e60aadfe921",
     "native_list_parser_rva": "0x1643a4",
+    "native_skill_copy_rva": "0xac4c70",
+    "native_skill_loader_rva": "0xae6d50",
     "npc_query": "SELECT n.id,n.ai_file_id,n.npc_ai_param_id,a.name AS ai_file_name FROM npcs n LEFT JOIN ai_files a ON a.id=n.ai_file_id WHERE n.id=?",
     "npc_query_parameters": [
       8172
@@ -132,12 +136,71 @@
     "parameter_query_parameters": [
       1087
     ],
+    "skill_geometry_query": "SELECT id,min_range,max_range,target_angle,weapon_slot_for_angle_id,weapon_slot_for_range_id,valid_height,valid_height_edge_to_edge,check_obstacle,check_terrain,front_angle FROM skills WHERE id=?",
     "source_role": "authoritative_full_r575",
     "source_sqlite_bytes": 552178688,
     "source_sqlite_sha256": "87531f4bf066904b4b82d0324c6a9c741de38df4fbf9fc95d0ba211287e3702f"
   },
-  "schema_version": 2,
-  "scope": "qualified almighty_npc27/param1087 literal definitions and phase_base caller; no AI execution",
+  "schema_version": 3,
+  "scope": "qualified almighty_npc27/param1087 literal definitions, shared SkillDesc geometry and phase_base caller; no AI execution",
+  "skill_geometry": [
+    {
+      "check_obstacle": true,
+      "check_terrain": false,
+      "front_angle": 0,
+      "height_edge_to_edge": true,
+      "maximum_range": 20,
+      "minimum_range": 10,
+      "skill_type": 20276,
+      "source_row_sha256": "0d476b2d6d13155058dc2b3729c10903f601a9cd7a36bd3e18c1af4860a35b51",
+      "target_angle": 360,
+      "valid_height_word": 1084227584,
+      "weapon_angle_slot": -1,
+      "weapon_range_slot": -1
+    },
+    {
+      "check_obstacle": true,
+      "check_terrain": false,
+      "front_angle": 0,
+      "height_edge_to_edge": true,
+      "maximum_range": 4,
+      "minimum_range": 0,
+      "skill_type": 39547,
+      "source_row_sha256": "b45d8e92e493490b127c2fc55c76b7435653c36731ddc5bd7721369eecb420b9",
+      "target_angle": 360,
+      "valid_height_word": 1073741824,
+      "weapon_angle_slot": -1,
+      "weapon_range_slot": -1
+    },
+    {
+      "check_obstacle": true,
+      "check_terrain": false,
+      "front_angle": 0,
+      "height_edge_to_edge": true,
+      "maximum_range": 4,
+      "minimum_range": 0,
+      "skill_type": 39549,
+      "source_row_sha256": "ab6660bafdd1ceeafb66a2b3d406e4e730fac651b0d56342191dd865568690b7",
+      "target_angle": 360,
+      "valid_height_word": 1073741824,
+      "weapon_angle_slot": -1,
+      "weapon_range_slot": -1
+    },
+    {
+      "check_obstacle": true,
+      "check_terrain": false,
+      "front_angle": 0,
+      "height_edge_to_edge": true,
+      "maximum_range": 11,
+      "minimum_range": 0,
+      "skill_type": 39552,
+      "source_row_sha256": "a19393a6a9ec55f0db7efc6b5fbfa08617dd290088ec1f5af55cfcfae5078567",
+      "target_angle": 360,
+      "valid_height_word": 1084227584,
+      "weapon_angle_slot": -1,
+      "weapon_range_slot": -1
+    }
+  ],
   "templates": [
     {
       "ai_file_id": 27,
