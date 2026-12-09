@@ -4743,3 +4743,43 @@ AI13 no agresiva sigue desactivada; no reutilizar la política agresiva del
 en la mutación, sin tratar una lectura como reserva. No se acepta paridad
 Native, ahorro funcional de RAM ni el objetivo global. Evidencia privada:
 artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-128.
+
+## Incremento 129 — productores de sorteos del roaming (2026-12-09)
+
+Se cerró un requisito pendiente para conectar los goals originales del3497:
+los sorteos Lua de destino/rama y los sorteos de timeout no usan el mismo
+productor. La tabla original de cryscriptsystem apunta math.random a3555c2e0;
+la llamada sin argumentos usa MSVCR100 rand, aplica resto32767 y multiplica
+por el recíproco f64 original. Su resultado es menor que1; rand32767 se vuelve
+cero. El CRT actualiza su palabra con214013 y2531011, conservando wrap uint32.
+
+En cambio, AI timeout310d6b58 importa CryCompatibleRandom de xlcommon. Los
+exports3301a940/3301ac20/3301adf0/3301aed0 cierran semilla, twist MT19937 en
+sitio, tempering y recorte15bits, compartiendo la secuencia Cry. El estado
+nativo se obtiene por TLS; su creación usa los32bits inferiores de time64.
+La implementación Go exige semillas explícitas y conserva dos estados distintos;
+no afirma reproducir el reloj, TLS o el orden de otros consumidores del proceso
+original. No reinicia los estados al crear cada goal ni cada vida. El orden
+portado es X,Y,rama Lua y después ambos sorteos Cry al construir los timeouts.
+La falta de cualquiera de los productores rechaza el ciclo sin consumir el otro.
+
+Se verificaron las instrucciones seleccionadas contra los PE originales, la
+tabla Lua y sus bytes de datos, sin ejecutar DLL ni crear índices. Los vectores
+MT se obtuvieron con el kernel independiente de CPython en el contenedor
+Python fijado, inicializado con el estado de semilla original; cubren cruces
+de dos twists y semillas con bit alto. También se comprueban bytes f64 Lua,
+separación de streams, orden de consumo y el límite32767.
+
+Pasaron355 pruebas Go focales, vet y la suite del módulo en Linux/Docker.
+La imagen aaemu10-zonego:increment129 conserva usuario65532:65532 y las431
+entradas Go probadas. Sólo se añaden estos productores y sus pruebas; el bucle
+de NPC y World no cambian. Se reutiliza la ejecución real de ambas escenas del
+incremento128; no se presenta como un nuevo recorrido ni como roaming activo.
+
+**Siguiente acción:** enlazar estos estados al propietario existente y los goals
+al controlador por vida, con navegación específica del spawn27103/3394 en su
+celda original. Revalidar la entrada idle del3497 y conservar su no agresión;
+la selección reactiva necesita autoridad World y frescura de niveles dentro de
+la mutación. No se acepta aún AI13 integrada, replay Native, ahorro funcional
+de RAM ni el objetivo global. Evidencia privada: artifacts/zonego/
+npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-129.
