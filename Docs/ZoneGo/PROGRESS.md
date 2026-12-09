@@ -3804,3 +3804,34 @@ H5: `zone-actions-probe/run-20261209T020241640811Z`. Siguiente: ligar el ray de 
 a cobertura/exclusiones de la escena y calificar modificadores/fase/target vivos.
 No se activa AI ni se acepta Leap o ahorro funcional. El paso geométrico completo
 sigue pendiente del ray real; se conservan20 tareas y el objetivo global activo.
+
+## Incremento101: cobertura real y gates físicos del ray de skills (2026-12-08)
+
+El parser existente decodifica completas las seis celdas XML de Zone179:
+6683 registros,3859 brushes y2234 referencias vegetation. Se leen6296585B del
+paquete original por sus índices/hashes, con payloads/contexto en RAM. Eso
+amplía la evidencia de fuentes; los bounds archivados de otras celdas no
+certifican ausencia física. Los siete rayos grabados de99 no tienen candidato
+XY entre las1024 partes admitidas de015014, pero eso no demuestra un miss World.
+
+Las12 unidades adicionales del World son casas Lodestone reales: modelo893,
+Prefab432, dos AnimObject del prefab origin_tower_base. Sus dos CGA originales
+contienen streams físicos; uno tiene controladores de animación. BasicEntity
+physicaliza también en Server: ni ClientOnly del FlowGraph ni distancia/ZoneID
+permiten excluirlas sin cerrar sus bounds/registro. Se conservan índices,
+MD5/SHA y directorios de assets, sin copiar el paquete ni esos modelos a disco.
+
+Se portan las máscaras de pieza y gates distancia/orientación de los exports
+Physics ya existentes, revalidados contra PE. El perfil exacto0x2048f exige bit2
+de flags actuales y conserva comparación double/float, dot Y+X luegoZ y
+producto f32 por128. Desconocimiento no se transforma en hit/miss. Detalles en
+[el contrato físico](native-physics-query-contract.v1.md#incremento101-gates-del-ray-de-skills-flags0x2048f).
+Pasaron cinco tests nuevos,301 habituales y vet sobre370 inputs; App/H5 previos
+no se vuelven a presentar como nuevas ejecuciones ni como el nuevo ELF.
+
+Siguiente bloqueo concreto: acreditar un impacto seleccionado en el obstáculo
+real existente, con flags finales/registro y contacto original. Un impacto
+válido puede probar bloqueo sin censar todo World; un despejado aún requiere
+cobertura completa. No se abre otro harness ni se activa AI/Leap. Se mantienen
+la prioridad NPC/jugador/obstáculo,20 tareas y el objetivo completo; un principal
+y como máximo un auxiliar puntual, ninguno activo al cerrar este incremento.

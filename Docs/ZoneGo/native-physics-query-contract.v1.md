@@ -128,3 +128,39 @@ El fallback de esfera del suelo acepta solamente retorno float>0. Un contacto cu
 4. Mantener el perfil Go sin consultas WaypointHuman habilitadas hasta satisfacer esas dependencias y las propiedades del agente ya identificadas como frontera independiente.
 
 No hay cambio en Go, World, AI scripts, servicios o runtime por esta investigación. No se prometen equivalencia ni ahorro. El registro horario usa clock__curr_time; último control de consulta conservado:2026-12-06 23:27:53 UTC. La hora de cierre documental y sus hashes quedan en el manifiesto final.
+
+## Incremento101: gates del ray de skills, flags0x2048f
+
+El componente `skill_ray_gates_ieee_lab.go` porta dos gates de los exports
+anteriores, revalidados contra el mismo PE Physics:351aa730 (1168 instrucciones,
+5340B) y351abc10 (459 instrucciones,1930B). No se abrió otra consulta Ghidra ni
+se ejecutó una DLL. Evidencia privada en
+`npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-101/ray-part-and-facing-pe.v1.json`.
+
+`DecodeRayPartMasksLab` conserva la construcción entera y `Matches` recibe
+flags actuales explícitos. Para0x2048f, bit400 está presente: requireAll=0,
+requireAny=2. El rayo de suelo0x2000f conserva requireAll=2/requireAny=fdff;
+ambos exigen bit2 para estas consultas concretas. El decoder conserva también
+las otras ramas originales; no asigna clases, máscaras de entidad o estados de
+registro a una pieza por su slot archivado.
+
+`EvaluateSkillRayGatesIEEELab` exige exactamente0x2048f y flags actuales conocidos.
+Comprueba contacto double estrictamente menor que distancia retenida float.
+Sólo después calcula f32(dY*nY+dX*nX), suma f32(dZ*nZ) y multiplica f32 por128.
+El resultado<=0 supera orientación; igualdad de distancias rechaza. El perfil
+finito RNE rechaza inputs/intermedios no finitos ejecutados y conserva rechazos
+tempranos sin inspeccionar datos que el original no consume en esa rama.
+
+Las distancias/normal/dirección son inputs del reductor nativo, no la fracción o
+normal World del scanner archivado. `PassesPartAndFacing` no es un hit, un miss
+ni permiso de skill. Siguen pendientes registro/clase/skip de entidad, productor
+de flags finales, construcción del contacto, materiales y vínculo a las vidas
+actuales. No se conecta un resultado condicionado como ray World conocido.
+
+Pasaron cinco tests nuevos: todas las low words de flags con ruido alto,
+ALL frente a ANY, distancia double adyacente a igualdad float, caras/ceros,
+orden f32 y barreras frente a FMA, errores y rechazos tempranos. El runner
+habitual pasó301 tests más vet; no incluye estos cinco focales, ejecutados
+aparte sobre los mismos370 inputs. No se repitieron campañas fuzz ni App/H5
+sin cambios en sus fuentes. El ELF nuevo se registra por separado, sin afirmar
+identidad con el anterior. La aceptación física de la escena sigue abierta.
