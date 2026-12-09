@@ -883,3 +883,59 @@ de admitirlo, sin copiar la política8172. Conservar adquisición, combate,
 retorno e identidad del guardia ya aceptado. No se acepta todavía equivalencia
 Native, ahorro funcional de RAM ni el objetivo global. Evidencia privada:
 `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-124`.
+
+## Incremento 125 — fórmula de percepción por niveles (2026-12-09)
+
+Se cerró el cálculo original de `use_range_mod=true`:
+`clamp(1 + (npc_level - pc_level) * 0.03, 0.5, 1) * range`.
+La fila5 de `formulas` y el enum correspondiente coinciden con el consumer
+de la Zone r575 x64 SHA-256
+`8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a`.
+
+El wrapper RVA`0xb1b950` lee bytes de nivel **sin signo**, los proyecta a f32
+y usa el NPC en contexto+0x48 y el objetivo en+0x4c; range está en+0x50.
+La fórmula5 de RVA`0xd3b840`, bloque`0xd3b9b6`, ejecuta SUBSS, MULSS con
+bits`3cf5c28f`, ADDSS1, clamp0,5..1 y MULSSrange. Devuelve el resultado f32
+promovido a f64; la conversión de vuelta del wrapper conserva ese valor.
+La tabla global es un dispatch de operadores de expresiones, no una tabla
+indexada por ID de fórmula. Se comprobaron también suma, resta y producto f32
+de ese evaluador. No se sustituyó por una evaluación global en double.
+
+La bandera se trazó desde el ordinal97/`use_range_mod` del SELECT original,
+a través del temporal NPC y la copia del registro, hasta descriptor+0x295/bit3
+que lee el wrapper. Se verificaron los bytes contra el PE. Los exports Ghidra
+duplicados fueron idénticos y el índice original permaneció sin modificaciones;
+no se importó otro índice ni se ejecutó ninguna DLL.
+
+Se incorporaron `OriginalNPCPerceptionRangeModLab` y la consulta de parámetros
+`ScenePerceptionForLevelsLab` para niveles suministrados explícitamente. El
+rango base y FOV no cambian; la corrección depende de cada objetivo para los
+rangos de ataque y visión del servidor. Estas funciones no acreditan frescura,
+permisos de target ni equivalencia del adaptador de rango de percepción AI.
+La API del runtime actual sigue rechazando la rama si faltan niveles.
+El helper numérico conserva ceros con signo, subnormales y rangos negativos
+finitos; los gates de escena positivos continúan separados.
+
+Validación: 138 vectores independientes de Fraction/IEEE754 binary32 RNE,
+incluyendo límites, niveles mayores de127, clamp y subnormales; 338 pruebas Go
+focales sin skips, vet y suite del módulo en Docker. Se contrastaron parámetros
+originales del3497/modelo10 y la invariancia del8172 con la bandera apagada.
+La aplicación original con las dos escenas pasó en
+`run-20261209T124419932486Z`: adquisición, persecución, daño World/Game,
+retorno, EOF y limpieza independientes. Se reutilizó tras corregir únicamente
+el locator de documentación/test: el ELF completo siguió idéntico, SHA-256
+`924ff065f76d49d20ee51a63e8ea8e7687372604ed993766229f69aa3507b76e`.
+
+Imagen local `aaemu10-zonego:increment125`, usuario65532:65532, con las416
+entradas de fuente iguales a las probadas. No se operaron zonas de jugadores.
+
+**Bloqueo vigente:** H4 no lleva niveles actuales; el NPC los decodifica en el
+snapshot inicial y la presencia Go no los conserva. Los niveles iniciales
+tampoco cubren una subida de nivel durante la misma vida. Antes de activar
+roaming3497, enlazar los operandos actuales al mismo par de vidas/revisiones y
+verificar su mapeo original; rechazar un dato ausente o antiguo sin asumir cero.
+Conservar los bytes/perfiles ya aceptados, el guardia8172 y su limpieza.
+Después continuar goals, temporizadores y consultas espaciales de roaming.
+No se acepta aún AI13 integrada, equivalencia Native, ahorro funcional ni el
+objetivo global. Evidencia privada:
+`artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-125`.

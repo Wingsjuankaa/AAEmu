@@ -1,0 +1,838 @@
+{
+  "schema": "aa10-perception-formula5-rne-v1",
+  "native_binary_SHA256": "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a",
+  "native_wrapper_RVA": "0xb1b950",
+  "native_arithmetic_RVA": "0xd3b9b6",
+  "coefficient_bits": 1022739087,
+  "rounding": "Fraction-derived separate IEEE754 binary32 RNE, gradual underflow; no host float or Native DLL execution",
+  "cases": [
+    {
+      "npc": 0,
+      "target": 255,
+      "base_bits": 1,
+      "expected_bits": 0
+    },
+    {
+      "npc": 0,
+      "target": 255,
+      "base_bits": 1065353216,
+      "expected_bits": 1056964608
+    },
+    {
+      "npc": 0,
+      "target": 255,
+      "base_bits": 1086324736,
+      "expected_bits": 1077936128
+    },
+    {
+      "npc": 0,
+      "target": 255,
+      "base_bits": 1103626240,
+      "expected_bits": 1095237632
+    },
+    {
+      "npc": 0,
+      "target": 255,
+      "base_bits": 1092830567,
+      "expected_bits": 1084441959
+    },
+    {
+      "npc": 0,
+      "target": 255,
+      "base_bits": 2139095039,
+      "expected_bits": 2130706431
+    },
+    {
+      "npc": 0,
+      "target": 128,
+      "base_bits": 1,
+      "expected_bits": 0
+    },
+    {
+      "npc": 0,
+      "target": 128,
+      "base_bits": 1065353216,
+      "expected_bits": 1056964608
+    },
+    {
+      "npc": 0,
+      "target": 128,
+      "base_bits": 1086324736,
+      "expected_bits": 1077936128
+    },
+    {
+      "npc": 0,
+      "target": 128,
+      "base_bits": 1103626240,
+      "expected_bits": 1095237632
+    },
+    {
+      "npc": 0,
+      "target": 128,
+      "base_bits": 1092830567,
+      "expected_bits": 1084441959
+    },
+    {
+      "npc": 0,
+      "target": 128,
+      "base_bits": 2139095039,
+      "expected_bits": 2130706431
+    },
+    {
+      "npc": 0,
+      "target": 17,
+      "base_bits": 1,
+      "expected_bits": 0
+    },
+    {
+      "npc": 0,
+      "target": 17,
+      "base_bits": 1065353216,
+      "expected_bits": 1056964608
+    },
+    {
+      "npc": 0,
+      "target": 17,
+      "base_bits": 1086324736,
+      "expected_bits": 1077936128
+    },
+    {
+      "npc": 0,
+      "target": 17,
+      "base_bits": 1103626240,
+      "expected_bits": 1095237632
+    },
+    {
+      "npc": 0,
+      "target": 17,
+      "base_bits": 1092830567,
+      "expected_bits": 1084441959
+    },
+    {
+      "npc": 0,
+      "target": 17,
+      "base_bits": 2139095039,
+      "expected_bits": 2130706431
+    },
+    {
+      "npc": 0,
+      "target": 16,
+      "base_bits": 1,
+      "expected_bits": 1
+    },
+    {
+      "npc": 0,
+      "target": 16,
+      "base_bits": 1065353216,
+      "expected_bits": 1057300152
+    },
+    {
+      "npc": 0,
+      "target": 16,
+      "base_bits": 1086324736,
+      "expected_bits": 1078439444
+    },
+    {
+      "npc": 0,
+      "target": 16,
+      "base_bits": 1103626240,
+      "expected_bits": 1095761920
+    },
+    {
+      "npc": 0,
+      "target": 16,
+      "base_bits": 1092830567,
+      "expected_bits": 1084869964
+    },
+    {
+      "npc": 0,
+      "target": 16,
+      "base_bits": 2139095039,
+      "expected_bits": 2131041975
+    },
+    {
+      "npc": 0,
+      "target": 15,
+      "base_bits": 1,
+      "expected_bits": 1
+    },
+    {
+      "npc": 0,
+      "target": 15,
+      "base_bits": 1065353216,
+      "expected_bits": 1057803469
+    },
+    {
+      "npc": 0,
+      "target": 15,
+      "base_bits": 1086324736,
+      "expected_bits": 1079194420
+    },
+    {
+      "npc": 0,
+      "target": 15,
+      "base_bits": 1103626240,
+      "expected_bits": 1096548352
+    },
+    {
+      "npc": 0,
+      "target": 15,
+      "base_bits": 1092830567,
+      "expected_bits": 1085511973
+    },
+    {
+      "npc": 0,
+      "target": 15,
+      "base_bits": 2139095039,
+      "expected_bits": 2131545292
+    },
+    {
+      "npc": 0,
+      "target": 14,
+      "base_bits": 1,
+      "expected_bits": 1
+    },
+    {
+      "npc": 0,
+      "target": 14,
+      "base_bits": 1065353216,
+      "expected_bits": 1058306786
+    },
+    {
+      "npc": 0,
+      "target": 14,
+      "base_bits": 1086324736,
+      "expected_bits": 1079949395
+    },
+    {
+      "npc": 0,
+      "target": 14,
+      "base_bits": 1103626240,
+      "expected_bits": 1097334785
+    },
+    {
+      "npc": 0,
+      "target": 14,
+      "base_bits": 1092830567,
+      "expected_bits": 1086153982
+    },
+    {
+      "npc": 0,
+      "target": 14,
+      "base_bits": 2139095039,
+      "expected_bits": 2132048609
+    },
+    {
+      "npc": 0,
+      "target": 13,
+      "base_bits": 1,
+      "expected_bits": 1
+    },
+    {
+      "npc": 0,
+      "target": 13,
+      "base_bits": 1065353216,
+      "expected_bits": 1058810102
+    },
+    {
+      "npc": 0,
+      "target": 13,
+      "base_bits": 1086324736,
+      "expected_bits": 1080704369
+    },
+    {
+      "npc": 0,
+      "target": 13,
+      "base_bits": 1103626240,
+      "expected_bits": 1098121216
+    },
+    {
+      "npc": 0,
+      "target": 13,
+      "base_bits": 1092830567,
+      "expected_bits": 1086795989
+    },
+    {
+      "npc": 0,
+      "target": 13,
+      "base_bits": 2139095039,
+      "expected_bits": 2132551925
+    },
+    {
+      "npc": 0,
+      "target": 12,
+      "base_bits": 1,
+      "expected_bits": 1
+    },
+    {
+      "npc": 0,
+      "target": 12,
+      "base_bits": 1065353216,
+      "expected_bits": 1059313418
+    },
+    {
+      "npc": 0,
+      "target": 12,
+      "base_bits": 1086324736,
+      "expected_bits": 1081459343
+    },
+    {
+      "npc": 0,
+      "target": 12,
+      "base_bits": 1103626240,
+      "expected_bits": 1098907648
+    },
+    {
+      "npc": 0,
+      "target": 12,
+      "base_bits": 1092830567,
+      "expected_bits": 1087437996
+    },
+    {
+      "npc": 0,
+      "target": 12,
+      "base_bits": 2139095039,
+      "expected_bits": 2133055241
+    },
+    {
+      "npc": 0,
+      "target": 11,
+      "base_bits": 1,
+      "expected_bits": 1
+    },
+    {
+      "npc": 0,
+      "target": 11,
+      "base_bits": 1065353216,
+      "expected_bits": 1059816735
+    },
+    {
+      "npc": 0,
+      "target": 11,
+      "base_bits": 1086324736,
+      "expected_bits": 1082172375
+    },
+    {
+      "npc": 0,
+      "target": 11,
+      "base_bits": 1103626240,
+      "expected_bits": 1099300864
+    },
+    {
+      "npc": 0,
+      "target": 11,
+      "base_bits": 1092830567,
+      "expected_bits": 1088080005
+    },
+    {
+      "npc": 0,
+      "target": 11,
+      "base_bits": 2139095039,
+      "expected_bits": 2133558558
+    },
+    {
+      "npc": 0,
+      "target": 10,
+      "base_bits": 1,
+      "expected_bits": 1
+    },
+    {
+      "npc": 0,
+      "target": 10,
+      "base_bits": 1065353216,
+      "expected_bits": 1060320052
+    },
+    {
+      "npc": 0,
+      "target": 10,
+      "base_bits": 1086324736,
+      "expected_bits": 1082549863
+    },
+    {
+      "npc": 0,
+      "target": 10,
+      "base_bits": 1103626240,
+      "expected_bits": 1099694081
+    },
+    {
+      "npc": 0,
+      "target": 10,
+      "base_bits": 1092830567,
+      "expected_bits": 1088722014
+    },
+    {
+      "npc": 0,
+      "target": 10,
+      "base_bits": 2139095039,
+      "expected_bits": 2134061875
+    },
+    {
+      "npc": 0,
+      "target": 9,
+      "base_bits": 1,
+      "expected_bits": 1
+    },
+    {
+      "npc": 0,
+      "target": 9,
+      "base_bits": 1065353216,
+      "expected_bits": 1060823368
+    },
+    {
+      "npc": 0,
+      "target": 9,
+      "base_bits": 1086324736,
+      "expected_bits": 1082927350
+    },
+    {
+      "npc": 0,
+      "target": 9,
+      "base_bits": 1103626240,
+      "expected_bits": 1100087296
+    },
+    {
+      "npc": 0,
+      "target": 9,
+      "base_bits": 1092830567,
+      "expected_bits": 1089364022
+    },
+    {
+      "npc": 0,
+      "target": 9,
+      "base_bits": 2139095039,
+      "expected_bits": 2134565191
+    },
+    {
+      "npc": 0,
+      "target": 8,
+      "base_bits": 1,
+      "expected_bits": 1
+    },
+    {
+      "npc": 0,
+      "target": 8,
+      "base_bits": 1065353216,
+      "expected_bits": 1061326684
+    },
+    {
+      "npc": 0,
+      "target": 8,
+      "base_bits": 1086324736,
+      "expected_bits": 1083304837
+    },
+    {
+      "npc": 0,
+      "target": 8,
+      "base_bits": 1103626240,
+      "expected_bits": 1100480512
+    },
+    {
+      "npc": 0,
+      "target": 8,
+      "base_bits": 1092830567,
+      "expected_bits": 1090006029
+    },
+    {
+      "npc": 0,
+      "target": 8,
+      "base_bits": 2139095039,
+      "expected_bits": 2135068507
+    },
+    {
+      "npc": 0,
+      "target": 7,
+      "base_bits": 1,
+      "expected_bits": 1
+    },
+    {
+      "npc": 0,
+      "target": 7,
+      "base_bits": 1065353216,
+      "expected_bits": 1061830001
+    },
+    {
+      "npc": 0,
+      "target": 7,
+      "base_bits": 1086324736,
+      "expected_bits": 1083682325
+    },
+    {
+      "npc": 0,
+      "target": 7,
+      "base_bits": 1103626240,
+      "expected_bits": 1100873728
+    },
+    {
+      "npc": 0,
+      "target": 7,
+      "base_bits": 1092830567,
+      "expected_bits": 1090583539
+    },
+    {
+      "npc": 0,
+      "target": 7,
+      "base_bits": 2139095039,
+      "expected_bits": 2135571824
+    },
+    {
+      "npc": 0,
+      "target": 6,
+      "base_bits": 1,
+      "expected_bits": 1
+    },
+    {
+      "npc": 0,
+      "target": 6,
+      "base_bits": 1065353216,
+      "expected_bits": 1062333317
+    },
+    {
+      "npc": 0,
+      "target": 6,
+      "base_bits": 1086324736,
+      "expected_bits": 1084059812
+    },
+    {
+      "npc": 0,
+      "target": 6,
+      "base_bits": 1103626240,
+      "expected_bits": 1101266944
+    },
+    {
+      "npc": 0,
+      "target": 6,
+      "base_bits": 1092830567,
+      "expected_bits": 1090904543
+    },
+    {
+      "npc": 0,
+      "target": 6,
+      "base_bits": 2139095039,
+      "expected_bits": 2136075140
+    },
+    {
+      "npc": 0,
+      "target": 5,
+      "base_bits": 1,
+      "expected_bits": 1
+    },
+    {
+      "npc": 0,
+      "target": 5,
+      "base_bits": 1065353216,
+      "expected_bits": 1062836634
+    },
+    {
+      "npc": 0,
+      "target": 5,
+      "base_bits": 1086324736,
+      "expected_bits": 1084437300
+    },
+    {
+      "npc": 0,
+      "target": 5,
+      "base_bits": 1103626240,
+      "expected_bits": 1101660160
+    },
+    {
+      "npc": 0,
+      "target": 5,
+      "base_bits": 1092830567,
+      "expected_bits": 1091225547
+    },
+    {
+      "npc": 0,
+      "target": 5,
+      "base_bits": 2139095039,
+      "expected_bits": 2136578457
+    },
+    {
+      "npc": 0,
+      "target": 4,
+      "base_bits": 1,
+      "expected_bits": 1
+    },
+    {
+      "npc": 0,
+      "target": 4,
+      "base_bits": 1065353216,
+      "expected_bits": 1063339950
+    },
+    {
+      "npc": 0,
+      "target": 4,
+      "base_bits": 1086324736,
+      "expected_bits": 1084814786
+    },
+    {
+      "npc": 0,
+      "target": 4,
+      "base_bits": 1103626240,
+      "expected_bits": 1102053376
+    },
+    {
+      "npc": 0,
+      "target": 4,
+      "base_bits": 1092830567,
+      "expected_bits": 1091546551
+    },
+    {
+      "npc": 0,
+      "target": 4,
+      "base_bits": 2139095039,
+      "expected_bits": 2137081773
+    },
+    {
+      "npc": 0,
+      "target": 3,
+      "base_bits": 1,
+      "expected_bits": 1
+    },
+    {
+      "npc": 0,
+      "target": 3,
+      "base_bits": 1065353216,
+      "expected_bits": 1063843267
+    },
+    {
+      "npc": 0,
+      "target": 3,
+      "base_bits": 1086324736,
+      "expected_bits": 1085192274
+    },
+    {
+      "npc": 0,
+      "target": 3,
+      "base_bits": 1103626240,
+      "expected_bits": 1102446592
+    },
+    {
+      "npc": 0,
+      "target": 3,
+      "base_bits": 1092830567,
+      "expected_bits": 1091867555
+    },
+    {
+      "npc": 0,
+      "target": 3,
+      "base_bits": 2139095039,
+      "expected_bits": 2137585090
+    },
+    {
+      "npc": 0,
+      "target": 2,
+      "base_bits": 1,
+      "expected_bits": 1
+    },
+    {
+      "npc": 0,
+      "target": 2,
+      "base_bits": 1065353216,
+      "expected_bits": 1064346583
+    },
+    {
+      "npc": 0,
+      "target": 2,
+      "base_bits": 1086324736,
+      "expected_bits": 1085569761
+    },
+    {
+      "npc": 0,
+      "target": 2,
+      "base_bits": 1103626240,
+      "expected_bits": 1102839808
+    },
+    {
+      "npc": 0,
+      "target": 2,
+      "base_bits": 1092830567,
+      "expected_bits": 1092188559
+    },
+    {
+      "npc": 0,
+      "target": 2,
+      "base_bits": 2139095039,
+      "expected_bits": 2138088406
+    },
+    {
+      "npc": 0,
+      "target": 1,
+      "base_bits": 1,
+      "expected_bits": 1
+    },
+    {
+      "npc": 0,
+      "target": 1,
+      "base_bits": 1065353216,
+      "expected_bits": 1064849900
+    },
+    {
+      "npc": 0,
+      "target": 1,
+      "base_bits": 1086324736,
+      "expected_bits": 1085947249
+    },
+    {
+      "npc": 0,
+      "target": 1,
+      "base_bits": 1103626240,
+      "expected_bits": 1103233024
+    },
+    {
+      "npc": 0,
+      "target": 1,
+      "base_bits": 1092830567,
+      "expected_bits": 1092509563
+    },
+    {
+      "npc": 0,
+      "target": 1,
+      "base_bits": 2139095039,
+      "expected_bits": 2138591723
+    },
+    {
+      "npc": 0,
+      "target": 0,
+      "base_bits": 1,
+      "expected_bits": 1
+    },
+    {
+      "npc": 0,
+      "target": 0,
+      "base_bits": 1065353216,
+      "expected_bits": 1065353216
+    },
+    {
+      "npc": 0,
+      "target": 0,
+      "base_bits": 1086324736,
+      "expected_bits": 1086324736
+    },
+    {
+      "npc": 0,
+      "target": 0,
+      "base_bits": 1103626240,
+      "expected_bits": 1103626240
+    },
+    {
+      "npc": 0,
+      "target": 0,
+      "base_bits": 1092830567,
+      "expected_bits": 1092830567
+    },
+    {
+      "npc": 0,
+      "target": 0,
+      "base_bits": 2139095039,
+      "expected_bits": 2139095039
+    },
+    {
+      "npc": 1,
+      "target": 0,
+      "base_bits": 1,
+      "expected_bits": 1
+    },
+    {
+      "npc": 1,
+      "target": 0,
+      "base_bits": 1065353216,
+      "expected_bits": 1065353216
+    },
+    {
+      "npc": 1,
+      "target": 0,
+      "base_bits": 1086324736,
+      "expected_bits": 1086324736
+    },
+    {
+      "npc": 1,
+      "target": 0,
+      "base_bits": 1103626240,
+      "expected_bits": 1103626240
+    },
+    {
+      "npc": 1,
+      "target": 0,
+      "base_bits": 1092830567,
+      "expected_bits": 1092830567
+    },
+    {
+      "npc": 1,
+      "target": 0,
+      "base_bits": 2139095039,
+      "expected_bits": 2139095039
+    },
+    {
+      "npc": 127,
+      "target": 0,
+      "base_bits": 1,
+      "expected_bits": 1
+    },
+    {
+      "npc": 127,
+      "target": 0,
+      "base_bits": 1065353216,
+      "expected_bits": 1065353216
+    },
+    {
+      "npc": 127,
+      "target": 0,
+      "base_bits": 1086324736,
+      "expected_bits": 1086324736
+    },
+    {
+      "npc": 127,
+      "target": 0,
+      "base_bits": 1103626240,
+      "expected_bits": 1103626240
+    },
+    {
+      "npc": 127,
+      "target": 0,
+      "base_bits": 1092830567,
+      "expected_bits": 1092830567
+    },
+    {
+      "npc": 127,
+      "target": 0,
+      "base_bits": 2139095039,
+      "expected_bits": 2139095039
+    },
+    {
+      "npc": 255,
+      "target": 0,
+      "base_bits": 1,
+      "expected_bits": 1
+    },
+    {
+      "npc": 255,
+      "target": 0,
+      "base_bits": 1065353216,
+      "expected_bits": 1065353216
+    },
+    {
+      "npc": 255,
+      "target": 0,
+      "base_bits": 1086324736,
+      "expected_bits": 1086324736
+    },
+    {
+      "npc": 255,
+      "target": 0,
+      "base_bits": 1103626240,
+      "expected_bits": 1103626240
+    },
+    {
+      "npc": 255,
+      "target": 0,
+      "base_bits": 1092830567,
+      "expected_bits": 1092830567
+    },
+    {
+      "npc": 255,
+      "target": 0,
+      "base_bits": 2139095039,
+      "expected_bits": 2139095039
+    }
+  ]
+}

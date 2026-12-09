@@ -141,6 +141,13 @@ func (p *GroundRoutePlannerLab) ScenePerceptionLab(template, model uint32, raw61
 	return p.environment.models.ScenePerceptionLab(template, model, raw61)
 }
 
+func (p *GroundRoutePlannerLab) ScenePerceptionForLevelsLab(template, model uint32, raw61 int32, levels ScenePerceptionLevelsLab) (ScenePerceptionParametersLab, error) {
+	if p == nil || p.environment == nil {
+		return ScenePerceptionParametersLab{}, fmt.Errorf("scene planner absent")
+	}
+	return p.environment.models.ScenePerceptionForLevelsLab(template, model, raw61, levels)
+}
+
 func (p *GroundRouteCandidateLab) Agent() GroundAgent {
 	if p == nil || p.path == nil {
 		return GroundAgent{}

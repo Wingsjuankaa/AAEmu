@@ -2377,6 +2377,31 @@
       "ZG008_cost_gate_passed": false,
       "functional_RAM_saving_accepted": false,
       "full_goal_complete": false
+    },
+    "perception_formula5_increment125": {
+      "Native_binary_SHA256": "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a",
+      "Native_wrapper_RVA": "0xb1b950",
+      "Native_formula_dispatch_RVA": "0xd3b840",
+      "Native_arithmetic_RVA": "0xd3b9b6",
+      "SQL_ordinal97_use_range_mod_to_descriptor295_bit3_proven": true,
+      "formula_precision": "separate f32 sub,mul,add,clamp,mul; unsigned levels; no global f64 evaluator substitute",
+      "independent_RNE_vectors": 138,
+      "Go_focal_tests": 338,
+      "Go_source_image_inputs": 416,
+      "Go_ELF_SHA256": "924ff065f76d49d20ee51a63e8ea8e7687372604ed993766229f69aa3507b76e",
+      "actual_original_two_scene_regression": "run-20261209T124419932486Z",
+      "actual_ELF_current_exactly_equal": true,
+      "image_tag": "aaemu10-zonego:increment125",
+      "image_id": "sha256:5c4a847cedbf20522d2afb64d393a1d217144c2627879450d78ca940e60b3a50",
+      "new_numeric_API_requires_explicit_levels": true,
+      "runtime_without_current_levels_still_rejects_formula5": true,
+      "current_H4_level_freshness_open": true,
+      "new_runtime_AI_family_admitted": false,
+      "native_equivalence_accepted": false,
+      "ZG008_cost_gate_passed": false,
+      "functional_RAM_saving_accepted": false,
+      "full_goal_complete": false,
+      "next": "Qualify current unsigned Native-level operands and bind them to exact H4 life/revision pair, including same-life level changes; no birth-snapshot fallback, preserve existing profiles and8172 regression, then integrate original roaming goals/queries."
     }
   }
 }

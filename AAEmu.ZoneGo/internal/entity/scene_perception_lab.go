@@ -18,6 +18,18 @@ type ScenePerceptionParametersLab struct {
 // only for use_range_mod=false. The formula5 branch is explicitly unsupported.
 // Raw61 is a captured, validated signed32 getter; zero is never inferred.
 func (m *MotionModels) ScenePerceptionLab(template, currentModel uint32, raw61 int32) (ScenePerceptionParametersLab, error) {
+	return m.scenePerceptionLab(template, currentModel, raw61, nil)
+}
+
+// ScenePerceptionForLevelsLab adds the original target-dependent server range
+// modifier. Callers must qualify current levels from the exact actor pair.
+// The existing runtime uses ScenePerceptionLab, which still rejects this
+// branch when levels are unavailable; no stale snapshot fallback is provided.
+func (m *MotionModels) ScenePerceptionForLevelsLab(template, currentModel uint32, raw61 int32, levels ScenePerceptionLevelsLab) (ScenePerceptionParametersLab, error) {
+	return m.scenePerceptionLab(template, currentModel, raw61, &levels)
+}
+
+func (m *MotionModels) scenePerceptionLab(template, currentModel uint32, raw61 int32, levels *ScenePerceptionLevelsLab) (ScenePerceptionParametersLab, error) {
 	fail := func() (ScenePerceptionParametersLab, error) {
 		return ScenePerceptionParametersLab{}, fmt.Errorf("NPC %d lacks admitted scene perception parameters", template)
 	}
@@ -49,7 +61,7 @@ func (m *MotionModels) ScenePerceptionLab(template, currentModel uint32, raw61 i
 		return fail()
 	}
 	useFormula, err := sourceBool(m.base.npcs, n, "use_range_mod")
-	if err != nil || useFormula {
+	if err != nil || useFormula && levels == nil {
 		return fail()
 	}
 	hostile, err := sourceBool(m.base.npcs, n, "aggression")
@@ -85,6 +97,16 @@ func (m *MotionModels) ScenePerceptionLab(template, currentModel uint32, raw61 i
 	attack = float32(baseAttack * factor)
 	sight = float32(float32(sight*sightScale) * factor)
 	fov = float32(fov * fovScale)
+	if useFormula {
+		attack, err = OriginalNPCPerceptionRangeModLab(attack, levels.NPC, levels.Target)
+		if err != nil {
+			return fail()
+		}
+		sight, err = OriginalNPCPerceptionRangeModLab(sight, levels.NPC, levels.Target)
+		if err != nil {
+			return fail()
+		}
+	}
 	// Reject unsupported negative/zero ranges rather than inventing a native
 	// clamp or treating a negative squared radius as a grant.
 	if !finiteNumber(baseAttack) || !finiteNumber(attack) || !finiteNumber(sight) || !finiteNumber(fov) || baseAttack <= 0 || attack <= 0 || sight <= 0 || fov <= 0 || factor <= 0 {
