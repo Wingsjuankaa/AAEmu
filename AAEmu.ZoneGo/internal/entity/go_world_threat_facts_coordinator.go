@@ -149,6 +149,9 @@ func (c *GoWorldThreatFactsCoordinator) ApplyWorldSnapshot(s wire.WorldThreatSna
 	if !c.live() {
 		return wire.WorldThreatAck{}, false, worldThreatFactsError("closed coordinator")
 	}
+	if s.HasGameEvidence && c.actors.owner.Profile != wire.GoActorProfileWorldSceneV6 {
+		return wire.WorldThreatAck{}, false, worldThreatFactsError("Game evidence requires SceneV6")
+	}
 	canonical, err := wire.EncodeWorldThreatSnapshot(s)
 	if err != nil {
 		return wire.WorldThreatAck{}, false, err
@@ -172,7 +175,7 @@ func (c *GoWorldThreatFactsCoordinator) ApplyWorldSnapshot(s wire.WorldThreatSna
 	digest := sha256.Sum256(canonical)
 	applied, replayed, err := c.table.ApplySnapshot(aggro.WorldThreatFactsSnapshotLab{
 		Scope: scope, Sequence: s.Sequence, WorldRevision: s.WorldRevision, PreviousRevision: s.PreviousRevision,
-		Owner: worldThreatFactsKey(owner.Ref), Baseline: s.Baseline, OwnerDead: s.OwnerDead, Rows: rows,
+		Owner: worldThreatFactsKey(owner.Ref), Baseline: s.Baseline, OwnerDead: s.OwnerDead, Rows: rows, HasGameEvidence: s.HasGameEvidence, GameEvidence: s.GameEvidence,
 	}, digest)
 	if err != nil {
 		return wire.WorldThreatAck{}, false, err

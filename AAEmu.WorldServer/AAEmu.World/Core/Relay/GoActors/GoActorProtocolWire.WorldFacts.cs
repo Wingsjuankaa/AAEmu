@@ -1,14 +1,15 @@
 using System.Buffers.Binary;
+using AAEmu.Game.Models.Game.Units;
 
 namespace AAEmu.World.Core.Relay.GoActors;
 
 public readonly record struct GoWorldThreatLife(ulong Token, uint ObjId, GoActorKind Kind, GoActorDigest SnapshotSha256);
-public readonly record struct GoWorldThreatRow(GoWorldThreatLife Source, int Damage, int Heal, int Direct)
+public readonly record struct GoWorldThreatRow(GoWorldThreatLife Source, int Damage, int Heal, int Direct, GameAggroRowEvidenceLab? AdditionEvidence = null)
 {
     public int Total => unchecked(Damage + Heal + Direct);
 }
 public readonly record struct GoWorldThreatSnapshot(ulong Epoch, ulong Sequence, GoActorEndpoint Endpoint,
-    ulong WorldRevision, ulong PreviousRevision, GoWorldThreatFactsFlags Flags, GoWorldThreatLife Owner, IReadOnlyList<GoWorldThreatRow> Rows);
+    ulong WorldRevision, ulong PreviousRevision, GoWorldThreatFactsFlags Flags, GoWorldThreatLife Owner, IReadOnlyList<GoWorldThreatRow> Rows, bool HasGameEvidence = false);
 public readonly record struct GoWorldThreatAck(ulong Epoch, ulong Sequence, GoActorEndpoint Endpoint,
     ulong WorldRevision, ulong PreviousRevision, GoActorDigest SnapshotSha256, GoWorldThreatLife Owner,
     uint RowCount, GoWorldThreatFactsFlags Flags);
@@ -55,35 +56,51 @@ public static partial class GoWorldThreatFactsProtocolWire
         ArgumentNullException.ThrowIfNull(value.Rows);
         var count = value.Rows.Count;
         ValidateCommon(value.Epoch, value.Sequence, value.Endpoint, value.WorldRevision, value.PreviousRevision, value.Flags, value.Owner, (uint)count);
-        var bytes = new byte[SnapshotHeaderBytes + count * RowBytes];
-        Header(bytes, "AA10WTF1"u8, 1); Common(bytes, value.Epoch, value.Sequence, value.Endpoint, value.WorldRevision, value.PreviousRevision);
+        var stride = value.HasGameEvidence ? EvidenceRowBytes : RowBytes;
+        var bytes = new byte[SnapshotHeaderBytes + count * stride];
+        Header(bytes, value.HasGameEvidence ? "AA10WTF2"u8 : "AA10WTF1"u8, 1); Common(bytes, value.Epoch, value.Sequence, value.Endpoint, value.WorldRevision, value.PreviousRevision);
         W32(bytes, 56, (uint)value.Flags); W32(bytes, 60, (uint)count); WriteLife(bytes.AsSpan(64, LifeBytes), value.Owner);
         uint prior = 0; var tokens = new HashSet<ulong>();
+        ulong capture = 0; var births = new HashSet<ulong>();
         for (var i = 0; i < count; i++)
         {
             // Exactly one read: validate and encode the same detached value,
             // never enumerate/re-read an externally supplied collection.
             var row = value.Rows[i]; ValidateRow(row, value.Owner, prior, tokens); prior = row.Source.ObjId;
-            var span = bytes.AsSpan(SnapshotHeaderBytes + i * RowBytes, RowBytes);
+            var span = bytes.AsSpan(SnapshotHeaderBytes + i * stride, stride);
             WriteLife(span[..LifeBytes], row.Source); W32(span, 48, unchecked((uint)row.Damage));
             W32(span, 52, unchecked((uint)row.Heal)); W32(span, 56, unchecked((uint)row.Direct));
+            if (value.HasGameEvidence)
+            {
+                WriteGameEvidence(span.Slice(RowBytes, GameEvidenceBytes), row.AdditionEvidence);
+                if (row.AdditionEvidence is { } evidence)
+                {
+                    if ((capture != 0 && capture != evidence.Creation.CaptureId) || !births.Add(evidence.Creation.Sequence)) Bad("Game evidence mixed capture/duplicate birth");
+                    capture = evidence.Creation.CaptureId;
+                }
+            }
+            else if (row.AdditionEvidence != null) Bad("Game evidence outside versioned envelope");
         }
         return bytes;
     }
     public static GoWorldThreatSnapshot DecodeWorldThreatSnapshot(ReadOnlySpan<byte> bytes)
     {
-        CheckHeader(bytes, "AA10WTF1"u8, 1, SnapshotHeaderBytes, MaxSnapshotBytes);
+        var evidence = bytes.Length >= 8 && bytes[..8].SequenceEqual("AA10WTF2"u8);
+        var stride = evidence ? EvidenceRowBytes : RowBytes;
+        CheckHeader(bytes, evidence ? "AA10WTF2"u8 : "AA10WTF1"u8, 1, SnapshotHeaderBytes, evidence ? MaxEvidenceSnapshotBytes : MaxSnapshotBytes);
         var count = R32(bytes, 60);
-        if (count > MaxRows || bytes.Length != SnapshotHeaderBytes + count * RowBytes) Bad("facts row count/exact EOF");
+        if (count > MaxRows || bytes.Length != SnapshotHeaderBytes + count * stride) Bad("facts row count/exact EOF");
         var rows = new GoWorldThreatRow[(int)count];
         for (var i = 0; i < rows.Length; i++)
         {
-            var span = bytes.Slice(SnapshotHeaderBytes + i * RowBytes, RowBytes);
-            rows[i] = new(ReadLife(span[..LifeBytes]), unchecked((int)R32(span, 48)), unchecked((int)R32(span, 52)), unchecked((int)R32(span, 56)));
+            var span = bytes.Slice(SnapshotHeaderBytes + i * stride, stride);
+            rows[i] = new(ReadLife(span[..LifeBytes]), unchecked((int)R32(span, 48)), unchecked((int)R32(span, 52)), unchecked((int)R32(span, 56)), evidence ? ReadGameEvidence(span.Slice(RowBytes, GameEvidenceBytes)) : null);
         }
         var value = new GoWorldThreatSnapshot(R64(bytes, 16), R64(bytes, 24), new(unchecked((int)R32(bytes, 32)), R32(bytes, 36)),
-            R64(bytes, 40), R64(bytes, 48), (GoWorldThreatFactsFlags)R32(bytes, 56), ReadLife(bytes.Slice(64, LifeBytes)), Array.AsReadOnly(rows));
-        ValidateSnapshot(value); return value;
+            R64(bytes, 40), R64(bytes, 48), (GoWorldThreatFactsFlags)R32(bytes, 56), ReadLife(bytes.Slice(64, LifeBytes)), Array.AsReadOnly(rows), evidence);
+        ValidateSnapshot(value);
+        if (!EncodeWorldThreatSnapshot(value).AsSpan().SequenceEqual(bytes)) Bad("facts canonical encoding");
+        return value;
     }
     public static byte[] EncodeWorldThreatAck(GoWorldThreatAck value)
     {

@@ -95,10 +95,10 @@ public sealed partial class GoPrivateActorFrontend
             {
                 if (rows[i].Source.Assignment != owner.Assignment) throw new GoActorProtocolException("facts cross-assignment row");
                 var source = Current(rows[i].Source);
-                wireRows[i] = new(FactsLife(source), rows[i].Damage, rows[i].Heal, rows[i].Direct);
+                wireRows[i] = new(FactsLife(source), rows[i].Damage, rows[i].Heal, rows[i].Direct, rows[i].AdditionEvidence);
             }
             var snapshot = new GoWorldThreatSnapshot(_ticket.Epoch, _factsSequence + 1, _ticket.Endpoint,
-                revision, book.Revision, flags, FactsLife(ownerContext), Array.AsReadOnly(wireRows));
+                revision, book.Revision, flags, FactsLife(ownerContext), Array.AsReadOnly(wireRows), _ticket.Profile == GoActorProfile.SceneV6);
             var body = GoWorldThreatFactsProtocolWire.EncodeWorldThreatSnapshot(snapshot);
             var pending = new FactsPending(snapshot, GoActorDigest.Hash(body));
             // Reserve before send: the transport seam may deliver an inline ACK.

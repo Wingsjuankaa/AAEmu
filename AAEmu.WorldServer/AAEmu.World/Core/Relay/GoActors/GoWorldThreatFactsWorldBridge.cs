@@ -201,7 +201,7 @@ public sealed partial class GoWorldThreatFactsWorldBridge : IAsyncDisposable
                         lock (_gate)
                             if (!_actors.TryGetValue(row.Source, out actor!)) throw new GoActorProtocolException("World row has no exact admitted actor binding");
                         Validate(actor, row.SourceObjId);
-                        rows[i] = new(actor.Life, row.Damage, row.Heal, row.Direct);
+                        rows[i] = new(actor.Life, row.Damage, row.Heal, row.Direct, row.AdditionEvidence);
                     }
                 }
                 if (MembershipInterrupted(membership)) break;

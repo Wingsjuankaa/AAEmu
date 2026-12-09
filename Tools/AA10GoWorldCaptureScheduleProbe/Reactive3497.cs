@@ -111,6 +111,34 @@ static partial class ApplicationBootstrap
         }),"canonical CS attack produces Game Damage, reactive World target and original NPC Basic damage").ConfigureAwait(false);
         result["damage_seen"]=damageSeen;result["World_target_seen"]=targetSeen;
         result["original_NPC_Basic_damage_seen"]=npcHitPlayer;
+        var expectedCreation=Read(npc=>npc.AggroTable[player.ObjId].GetFacts().Evidence!.Creation);
+        await Wait(()=>{
+            foreach(var entry in view.Events.Skip(eventStart))
+            {
+                if(!entry.TryGetProperty("actor",out var actor)||actor.ValueKind!=JsonValueKind.Object||
+                    !actor.TryGetProperty("HasWorldFacts",out var hasFacts)||!hasFacts.GetBoolean()||
+                    !actor.TryGetProperty("Actor",out var actorValue)||
+                    !Probe.SameCanonicalGoRef(actorValue.GetProperty("Ref"),birth.ActorRef)||
+                    !actor.TryGetProperty("WorldThreatOwner",out var stored)||
+                    !stored.GetProperty("HasGameEvidence").GetBoolean()||stored.GetProperty("Rows").ValueKind!=JsonValueKind.Array)continue;
+                var rows=stored.GetProperty("Rows").EnumerateArray().ToArray();
+                var bytes=stored.GetProperty("GameEvidence").GetBytesFromBase64();
+                check(bytes.Length==rows.Length*GoWorldThreatFactsProtocolWire.GameEvidenceBytes,"Go retained metadata aligned to exact-life rows");
+                for(var i=0;i<rows.Length;i++)
+                {
+                    var source=rows[i].GetProperty("Source");
+                    if(source.GetProperty("ID").GetUInt32()!=player.ObjId||source.GetProperty("Token").GetUInt64()!=playerLife.Token)continue;
+                    var received=GoWorldThreatFactsProtocolWire.DecodeGameEvidenceSlot(bytes.AsSpan(i*GoWorldThreatFactsProtocolWire.GameEvidenceBytes,GoWorldThreatFactsProtocolWire.GameEvidenceBytes));
+                    if(received?.Creation!=expectedCreation)continue;
+                    check(stored.GetProperty("WorldRevision").GetUInt64()==actor.GetProperty("WorldFactsAck").GetProperty("WorldRevision").GetUInt64(),
+                        "Go evidence and ACK belong to the same committed revision");
+                    result["Go_received_Game_evidence"]=new{world_revision=stored.GetProperty("WorldRevision").GetUInt64(),
+                        source=source.Clone(),creation=received.Creation,native_selection_qualified=false};
+                    return true;
+                }
+            }
+            return false;
+        },"actual Game mutation evidence reaches the exact Go owner table and revision").ConfigureAwait(false);
         JsonElement[] ReadActions()=>view.Events.Skip(eventStart).Where(e=>e.TryGetProperty("action_ack",out var a)&&a.ValueKind==JsonValueKind.Object&&MatchesObservedNpcActionLife(a,birth))
             .Select(e=>e.GetProperty("action_ack").Clone()).ToArray();
         await Wait(()=>{

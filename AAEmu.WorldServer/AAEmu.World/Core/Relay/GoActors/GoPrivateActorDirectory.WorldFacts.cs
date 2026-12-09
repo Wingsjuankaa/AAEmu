@@ -1,8 +1,10 @@
+using AAEmu.Game.Models.Game.Units;
+
 namespace AAEmu.World.Core.Relay.GoActors;
 
 [Flags]
 public enum GoWorldThreatFactsFlags : uint { None = 0, Baseline = 1, OwnerDead = 2 }
-public readonly record struct GoWorldThreatFactsRow(GoWorldDirectLifeHandle Source, int Damage, int Heal, int Direct)
+public readonly record struct GoWorldThreatFactsRow(GoWorldDirectLifeHandle Source, int Damage, int Heal, int Direct, GameAggroRowEvidenceLab? AdditionEvidence = null)
 {
     public int Total => unchecked(Damage + Heal + Direct);
 }

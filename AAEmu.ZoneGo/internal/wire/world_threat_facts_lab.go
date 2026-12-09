@@ -10,18 +10,20 @@ import (
 // World facts are private H3 bodies. Negotiation and life resolution belong to
 // the coordinator; these codecs do not authorize a session or actor.
 const (
-	WorldThreatFactsSnapshotOpcode      uint16 = 0x7f05
-	WorldThreatFactsAckOpcode           uint16 = 0x7f06
-	WorldThreatFactsSnapshotHeaderBytes        = 112
-	WorldThreatFactsRowBytes                   = 60
-	WorldThreatFactsLifeBytes                  = 48
-	WorldThreatFactsAckBytes                   = 144
-	WorldThreatFactsMaxRows                    = 128
-	WorldThreatFactsMaxSnapshotBytes           = WorldThreatFactsSnapshotHeaderBytes + WorldThreatFactsRowBytes*WorldThreatFactsMaxRows
+	WorldThreatFactsSnapshotOpcode           uint16 = 0x7f05
+	WorldThreatFactsAckOpcode                uint16 = 0x7f06
+	WorldThreatFactsSnapshotHeaderBytes             = 112
+	WorldThreatFactsRowBytes                        = 60
+	WorldThreatFactsLifeBytes                       = 48
+	WorldThreatFactsAckBytes                        = 144
+	WorldThreatFactsMaxRows                         = 128
+	WorldThreatFactsMaxSnapshotBytes                = WorldThreatFactsSnapshotHeaderBytes + WorldThreatFactsRowBytes*WorldThreatFactsMaxRows
+	WorldThreatFactsMaxEvidenceSnapshotBytes        = WorldThreatFactsSnapshotHeaderBytes + (WorldThreatFactsRowBytes+GameAggroEvidenceSlotBytes)*WorldThreatFactsMaxRows
 )
 
 var ErrWorldThreatFactsWireLab = errors.New("invalid private World threat facts body")
 var worldThreatSnapshotMagic = [8]byte{'A', 'A', '1', '0', 'W', 'T', 'F', '1'}
+var worldThreatEvidenceMagic = [8]byte{'A', 'A', '1', '0', 'W', 'T', 'F', '2'}
 var worldThreatAckMagic = [8]byte{'A', 'A', '1', '0', 'W', 'T', 'A', '1'}
 
 type WorldThreatLife struct {
@@ -48,6 +50,8 @@ type WorldThreatSnapshot struct {
 	Baseline, OwnerDead                              bool
 	Owner                                            WorldThreatLife
 	Rows                                             []WorldThreatRow
+	HasGameEvidence                                  bool
+	GameEvidence                                     []byte
 }
 type WorldThreatAck struct {
 	ZoneID                                           int32
@@ -91,6 +95,13 @@ func worldThreatHeader(zone int32, epoch, seq, rev, prev uint64, baseline, dead 
 	return nil
 }
 func (s WorldThreatSnapshot) Validate() error {
+	if s.HasGameEvidence {
+		if err := ValidateGameAggroEvidence(s.GameEvidence, len(s.Rows)); err != nil {
+			return err
+		}
+	} else if len(s.GameEvidence) != 0 {
+		return worldThreatWireBad("Game evidence outside versioned envelope")
+	}
 	if err := worldThreatHeader(s.ZoneID, s.Epoch, s.Sequence, s.WorldRevision, s.PreviousRevision, s.Baseline, s.OwnerDead, s.Owner, len(s.Rows)); err != nil {
 		return err
 	}
@@ -164,13 +175,22 @@ func EncodeWorldThreatSnapshot(s WorldThreatSnapshot) ([]byte, error) {
 	if err := s.Validate(); err != nil {
 		return nil, err
 	}
-	b := make([]byte, WorldThreatFactsSnapshotHeaderBytes+WorldThreatFactsRowBytes*len(s.Rows))
-	worldThreatPutHeader(b, worldThreatSnapshotMagic, s.Epoch, s.Sequence, s.ZoneID, s.InstanceID, s.WorldRevision, s.PreviousRevision)
+	stride := WorldThreatFactsRowBytes
+	magic := worldThreatSnapshotMagic
+	if s.HasGameEvidence {
+		stride += GameAggroEvidenceSlotBytes
+		magic = worldThreatEvidenceMagic
+	}
+	b := make([]byte, WorldThreatFactsSnapshotHeaderBytes+stride*len(s.Rows))
+	worldThreatPutHeader(b, magic, s.Epoch, s.Sequence, s.ZoneID, s.InstanceID, s.WorldRevision, s.PreviousRevision)
 	binary.LittleEndian.PutUint32(b[56:], worldThreatFlags(s.Baseline, s.OwnerDead))
 	binary.LittleEndian.PutUint32(b[60:], uint32(len(s.Rows)))
 	worldThreatPutLife(b[64:112], s.Owner)
 	for i, r := range s.Rows {
-		p := b[112+60*i : 112+60*(i+1)]
+		p := b[112+stride*i : 112+stride*(i+1)]
+		if s.HasGameEvidence {
+			copy(p[60:], s.GameEvidence[i*GameAggroEvidenceSlotBytes:(i+1)*GameAggroEvidenceSlotBytes])
+		}
 		worldThreatPutLife(p, r.Source)
 		binary.LittleEndian.PutUint32(p[48:], uint32(r.Damage))
 		binary.LittleEndian.PutUint32(p[52:], uint32(r.Heal))
@@ -180,15 +200,22 @@ func EncodeWorldThreatSnapshot(s WorldThreatSnapshot) ([]byte, error) {
 }
 func DecodeWorldThreatSnapshot(b []byte) (WorldThreatSnapshot, error) {
 	var s WorldThreatSnapshot
-	if len(b) < 112 || len(b) > WorldThreatFactsMaxSnapshotBytes {
+	if len(b) < 112 || len(b) > WorldThreatFactsMaxEvidenceSnapshotBytes {
 		return s, worldThreatWireBad("snapshot length")
 	}
-	if err := worldThreatReadHeader(b, worldThreatSnapshotMagic); err != nil {
+	magic := worldThreatSnapshotMagic
+	stride := WorldThreatFactsRowBytes
+	hasEvidence := bytes.Equal(b[:8], worldThreatEvidenceMagic[:])
+	if hasEvidence {
+		magic = worldThreatEvidenceMagic
+		stride += GameAggroEvidenceSlotBytes
+	}
+	if err := worldThreatReadHeader(b, magic); err != nil {
 		return s, err
 	}
 	flags := binary.LittleEndian.Uint32(b[56:])
 	n := binary.LittleEndian.Uint32(b[60:])
-	if flags&^uint32(3) != 0 || n > 128 || uint64(len(b)) != 112+60*uint64(n) {
+	if flags&^uint32(3) != 0 || n > 128 || uint64(len(b)) != 112+uint64(stride)*uint64(n) {
 		return s, worldThreatWireBad("flags, count or exact EOF")
 	}
 	s = WorldThreatSnapshot{ZoneID: int32(binary.LittleEndian.Uint32(b[32:])), InstanceID: binary.LittleEndian.Uint32(b[36:]), Epoch: binary.LittleEndian.Uint64(b[16:]), Sequence: binary.LittleEndian.Uint64(b[24:]), WorldRevision: binary.LittleEndian.Uint64(b[40:]), PreviousRevision: binary.LittleEndian.Uint64(b[48:]), Baseline: flags&1 != 0, OwnerDead: flags&2 != 0}
@@ -197,10 +224,17 @@ func DecodeWorldThreatSnapshot(b []byte) (WorldThreatSnapshot, error) {
 	if err != nil {
 		return WorldThreatSnapshot{}, err
 	}
-	// Decode owns its rows; no aliases into caller bytes survive.
+	s.HasGameEvidence = hasEvidence
+	if hasEvidence {
+		s.GameEvidence = make([]byte, int(n)*GameAggroEvidenceSlotBytes)
+	}
+	// Decode owns its rows and evidence; no aliases into caller bytes survive.
 	s.Rows = make([]WorldThreatRow, int(n))
 	for i := range s.Rows {
-		p := b[112+60*i : 112+60*(i+1)]
+		p := b[112+stride*i : 112+stride*(i+1)]
+		if hasEvidence {
+			copy(s.GameEvidence[i*GameAggroEvidenceSlotBytes:(i+1)*GameAggroEvidenceSlotBytes], p[60:])
+		}
 		l, e := worldThreatGetLife(p)
 		if e != nil {
 			return WorldThreatSnapshot{}, e

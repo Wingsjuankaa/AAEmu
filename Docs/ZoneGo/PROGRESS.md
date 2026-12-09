@@ -5270,3 +5270,48 @@ no hay cambios de código ejecutable y se reutilizan sus pruebas, sin otra build
 o harness. Se conservan59archivos ajenos, los workflows desactivados y un solo
 principal. El objetivo completo, sus20tareas y la medición equivalente de RAM
 permanecen activos; no se operaron servicios de jugadores.
+
+## Unidad140 — la captura del golpe llega a la tabla Go
+
+El golpe canónico de la escena original3497 genera Damage20 y Go conserva su
+captura sin cambiar entrada/aplicado, multiplicadores ni poses. Se verifica
+Source Token4/Generation4/ID272 y WorldRevision3 en el mismo hecho confirmado
+por ACK. Esto demuestra el productor Game → frontend → codec → coordinador →
+tabla Go existente, no una selección multifuente ya activa.
+
+SceneV6 transporta la variante privada AA10WTF2 en la operación existente.
+Los perfiles anteriores conservan sus bytes AA10WTF1. La evidencia opcional
+está alineada a cada vida y cubierta por el SHA del snapshot/ACK, validación
+canónica y replay. Desconocido queda explícito. El buffer sólo se conserva
+para el propietario existente; snapshots no exponen aliases y retirar una
+fuente elimina sólo su slot, conservando el de la otra en la regresión de tabla.
+No se añade otra tabla de actores, historial por golpe o timer. Ver el
+[contrato y layout](aggro-selection-rne-lab.v1.md#transporte-de-la-captura-game--unidad140).
+
+Pasan384pruebas Go, vet y build; el vector Python728B se reproduce exactamente
+con el generador versionado y se verifica también en C#. El suplemento existente
+pasa154comprobaciones, incluidas74de elegibilidad, en run-20261209T221654009294Z.
+Se corrigieron la correlación última-entrada-cero/no-cero y los rechazos de enum
+o captura inválidos; el primer App se detuvo expresamente antes de la carga
+completa y no se acepta ni se diagnostica como OOM su exit137. Se mantuvieron
+congeladas las fuentes hasta su salida y se repitieron las pruebas afectadas.
+
+La aceptación final run-20261209T221654156047Z pasa con Program.Main y datos
+originales:26pasos de regreso confirmados/2.2549148m, ambas escenas8172 y las
+cuatro sesiones canónicas SQL/EOF. Propietarios Births/Live/Pending0, capturas
+1584/1584 y1614/1614 sin timeout, World/worker exit0 y12housings preservados.
+El golpe de20es el resultado observado de esta ejecución, sin fijar su daño.
+
+Imagen local aaemu10-zonego:increment140, scratch65532:65532:
+sha256:1ea942675cd38a7b758e7869c19e7858e2ef47ad9f3b47a72097e46a6710b135.
+Coinciden456fuentes y las secciones cargables del ELF con la prueba; smoke de
+transporte aislado aprobado. Dossier ai-skill-lists-140 con freeze, comandos,
+validación y el ensayo interrumpido conservado.
+
+Siguiente: calificar historial de modificadores/provocación/grupo y mantener
+la cabeza nativa para dos jugadores canónicos, con retarget y retirada de una
+fuente sin borrar el crédito de la otra. No usar defaults, ordenar por ID,
+recalcular desde el H4 actual ni aplicar de nuevo el factor entrante a Game.
+Siguen íntegros59archivos ajenos; un principal, sin servicios de jugadores ni
+CI nuevo. El objetivo global/20tareas y el ahorro de RAM equivalente permanecen
+pendientes, sin declarar paridad completa de mecánicas.

@@ -149,3 +149,48 @@ La fuente está en ai-skill-lists-139/selection-producers-contract.v1.json:
 los exports137 y de creación reutilizados. No se ejecutó la DLL ni se copió un
 índice/cliente. Este cierre cambia los requisitos de integración, sin activar
 otro selector, alterar H3 o repetir la prueba138 con código idéntico.
+
+## Transporte de la captura Game — unidad140
+
+SceneV6 usa `AA10WTF2` en la operación privada de hechos existente0x7f05.
+No es un packet nativo. Conserva el header112B, flags y ACK144B; cada fila
+añade una captura Game de248B después de su vida48B y componentes12B. El
+SHA del mismo snapshot y su ACK cubren también esos bytes. Los perfiles
+anteriores siguen emitiendo `AA10WTF1` con filas60B; el coordinador rechaza
+la variante con evidencia fuera de SceneV6. No se habilita ZoneLoaded.
+
+| Bloque de evidencia | Bytes | Contenido |
+|---|---:|---|
+| Identificador de captura | 8 | Vida de la fuente Game; no es el stream de transporte |
+| Creación | 80 | Secuencia, tipo, entrada/aplicado, bits de multiplicadores y poses |
+| Última adición | 80 | Los mismos campos del evento más reciente |
+| Última entrada no cero | 80 | Ausente sólo con sus80bytes a cero |
+
+Cada evento contiene secuencia8B, tipo1B, máscara de poses1B, reservado2B,
+input/aplicado signed32, dos words de multiplicadores y reservado4B:32B.
+Le siguen dos poses24B: scope RuntimeWorld/Instance/Zone y XYZf32. Una pose
+desconocida conserva cero su bloque y un bit ausente. Una captura desconocida
+es el bloque completo de248B a cero; no equivale a factor1, prioridad0 o
+referencia de grupo calificada. Los words de multiplicadores siguen siendo
+datos Game, incluidos patrones raw no aptos para cálculo nativo.
+
+Ambos codecs exigen counters válidos, tipos/reservados, scope y poses finitas
+cuando son conocidas. Correlacionan creación/última/no-cero, incluso cuando la
+última entrada es cero, preservan bits como negative-zero y rechazan births
+duplicados o capturas mezcladas. C# valida el enum antes de reducirlo a byte.
+El máximo sigue acotado a128filas:39536B para la variante con evidencia.
+
+Go conserva los slots canónicos como un buffer opcional alineado a las filas
+del propietario existente. No añade otra tabla de actores ni un historial por
+golpe. Copia al aceptar y al publicar snapshots; la retirada compacta el slot
+exacto junto con su fila. El digest privado de replay incluye modo y evidencia,
+de modo que cambiarla no puede reutilizar el SHA suministrado para simular replay.
+El lookup de Source mantiene token/generación/vida y el ACK conserva la revisión.
+
+El vector binario independiente Python se comparte con C# y Go: snapshot728B,
+SHA f260d399e07369b24d6d1a7ddb9fbd2213fdb0a7c3c9c3293e0eb5ddff4d9919.
+Se reproduce con `python Scripts/BuildAa10GameAggroEvidenceVector.py`; sin
+argumentos imprime el JSON y `--output` escribe el archivo solicitado.
+No se utiliza la salida de uno como resultado esperado del otro. La selección
+multifuente sigue sin activarse hasta calificar los operandos e historial nativos;
+recibir esta captura demuestra el transporte, no esas decisiones.
