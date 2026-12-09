@@ -4270,3 +4270,32 @@ La regresión del recorrido anterior con movimiento CS original también pasó
 El siguiente riesgo operativo medido es el cierre del worker ante ErrNoRoute:
 conservar el rechazo de movimiento y tratar la ruta bloqueada sin perder el
 owner ni reutilizar un camino obsoleto. No sustituye el alcance global.
+
+
+## Incremento118: una ruta imposible conserva el worker (2026-12-09)
+
+La Scene existente trata ErrNoRoute, ErrSearchLimit y el rechazo de separación
+estática del plan como una espera sin movimiento. Borra primero la ruta anterior,
+no cambia la vida/objetivo World ni emite acciones, y mantiene fatales los errores
+de fuente, modelo, configuración y contrato. El estado acotado por NPC conserva
+la vida completa del destino y las entradas geométricas; sólo un cambio real en
+ellas permite repetir la consulta. Nuevas revisiones H4 o HP, por sí solas, no
+provocan consultas ni avisos repetidos. Retirada/reset/cierre eliminan ese estado;
+una referencia vacía de slot no debe borrar el controlador de otro NPC.
+
+La aplicación original probó un primer Character canónico ante el link dirigido
+sin ruta:96 observaciones NPC, revisión132→198, un aviso y cero acciones/lecturas
+Aim, pose/HP intactos y EOF/SQL reales. Sin reiniciar el worker ni recrear el NPC,
+el segundo Character completó positivo137, rodeo, daño World/Game, EOF y retorno
+(38,646s). El cierre dejó0 births/live/pending/sesiones, worker0 y listeners
+cerrados, sin errores de limpieza. Go325+vet/409 inputs pasan; las62 regresiones
+geométricas117 se reutilizan con fuentes sin cambios. La regresión CS del mismo
+ELF se registra en la validación del incremento.
+
+Esto acepta el comportamiento de bloqueo y recuperación de la cohorte existente,
+no física global, AI completa, login ni ahorro funcional equivalente de RAM.
+Las mediciones Linux de esta ejecución siguen separando worker, aplicación y
+MySQL; no son compromiso privado Windows ni una comparación funcional nativa.
+Las20 tareas y el objetivo completo permanecen activos, con un principal y como
+máximo un auxiliar puntual justificado, sin operar Zones de jugadores.
+Evidencia: `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-118/validation-author.v1.json`.

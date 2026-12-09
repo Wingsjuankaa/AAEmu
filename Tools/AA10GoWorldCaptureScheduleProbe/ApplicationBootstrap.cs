@@ -277,6 +277,24 @@ static class ApplicationBootstrap
             var repeatProgress = new Dictionary<string, object?> { ["passed"] = false, ["completed_sessions"] = 0 };
             if (repeatGuard) facts["repeated_guard_lifecycle_progress"] = repeatProgress;
             var source137Cohort = !skillFamilies && !repeatGuard && !multiGuard ? ReadSource137ApplicationCohort("/guard-route.json", check) : null;
+            if (source137Cohort != null)
+            {
+                using var setup = JsonDocument.Parse(File.ReadAllBytes("/guard-route.json"));
+                var rejectedGoal = setup.RootElement.GetProperty("RouteUnavailableControlGoal");
+                check(setup.RootElement.GetProperty("RouteUnavailableControlReason").GetString() == "no_route",
+                    "negative route setup was rejected by the same original-source Go proof");
+                var eventStart = workerView.Events.Length;
+                var heldCohort = source137Cohort with { AccountId = 0x7f000002, CharacterName = "Routehold",
+                    Goal = new Vector2(rejectedGoal[0].GetSingle(), rejectedGoal[1].GetSingle()),
+                    ExpectedEncounter = 0, EventStart = eventStart,
+                    EntryControl = (player, life, eof) => ObserveUnavailableRouteAsync(backend, mainWorld!, birth,
+                        workerView, player, life, eventStart, eof, consumer.Token, check) };
+                facts["route_unavailable_character"] = await CanonicalCharacterSession.RunAsync(Path.Combine(output, "route-unavailable"),
+                    game, backend, mainWorld!, birth, consumer.Token, check, workerView, "/guard-route.json", cohort: heldCohort).ConfigureAwait(false);
+                check(((Dictionary<string, object?>)facts["route_unavailable_character"]!)["passed"] is true,
+                    "unreachable route retained worker and joined original Character EOF/SQL");
+                source137Cohort = source137Cohort with { EventStart = workerView.Events.Length };
+            }
             var canonical = skillFamilies
                 ? await RunSkillFamilyCharactersAsync(output, game, backend, mainWorld!, birth, workerView, consumer.Token, check).ConfigureAwait(false)
                 : repeatGuard
@@ -1287,6 +1305,71 @@ static class ApplicationBootstrap
     // Source geometry witness for the same existing application Scene. It only
     // provisions the canonical Character before Save/Load/entry; gameplay and
     // movement remain the original production owner/World/Game operations.
+    // Same original application and controller. The first canonical Character
+    // is unreachable through the ORIGINAL directed mesh. Observe only; neither
+    // actor pose/HP nor Game relationships are assigned by this control.
+    static async Task<Dictionary<string, object?>> ObserveUnavailableRouteAsync(GoZoneBackendHost backend,
+        WorldInstance world, GoZoneBackendHostBirth birth, HostedWorkerView view, Character player,
+        GoWorldDirectLifeHandle playerLife, int eventStart, Func<Task> eof, CancellationToken ct, Action<bool,string> check)
+    {
+        float[]? baseline = null;
+        float[] Current()
+        {
+            float[] values = [];
+            WorldMutationGate.Run(world, () => {
+                check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life &&
+                    ReferenceEquals(world.GetBaseUnit(birth.ObjId), npc) && npc.CurrentTarget == null && npc.CurrentAggroTarget == null &&
+                    npc.AggroTable.IsEmpty && !npc.IsInBattle && player.IsInAggroListOf.Count == 0,
+                    "unavailable route preserves exact NPC life and empty original relationships");
+                var p = npc.Transform.World.Position;
+                values = [p.X,p.Y,p.Z,npc.Hp,player.Hp];
+                check(player.Hp > 0 && backend.Registry.PlayerSessionCount == 1 && !backend.Worker.HasExited,
+                    "blocked route keeps original Player session, NPC and worker alive");
+            });
+            return values;
+        }
+        JsonElement[] Events() => view.Events.Skip(eventStart).ToArray();
+        bool IsNpcObservation(JsonElement e) => e.TryGetProperty("actor", out var a) &&
+            a.TryGetProperty("HasObservation", out var h) && h.GetBoolean() &&
+            Probe.SameCanonicalGoRef(a.GetProperty("Actor").GetProperty("Ref"), birth.ActorRef);
+        var blocked = await view.WaitWhere(e => e.TryGetProperty("scene", out var s) &&
+            Probe.SameCanonicalGoRef(s.GetProperty("NPC"), birth.ActorRef) &&
+            s.TryGetProperty("route_block", out var b) && b.GetProperty("reason").GetString() == "no_route" &&
+            b.GetProperty("target").GetProperty("ID").GetUInt32() == player.ObjId &&
+            b.GetProperty("target").GetProperty("WorldToken").GetUInt64() == playerLife.Token,
+            "original unreachable directed route remains held").ConfigureAwait(false);
+        var targetRef = Events().Where(e => e.TryGetProperty("actor", out var a) &&
+            a.TryGetProperty("HasObservation", out var h) && h.GetBoolean() &&
+            a.GetProperty("Actor").GetProperty("Ref").GetProperty("ID").GetUInt32() == player.ObjId &&
+            a.GetProperty("Actor").GetProperty("Ref").GetProperty("WorldToken").GetUInt64() == playerLife.Token)
+            .Last().GetProperty("actor").GetProperty("Actor").GetProperty("Ref");
+        check(Probe.SameCanonicalGoRef(targetRef, blocked.GetProperty("scene").GetProperty("route_block").GetProperty("target")),
+            "route refusal identifies the current full canonical Player life");
+        baseline = Current();
+        var initial = Events().Where(IsNpcObservation).Last().GetProperty("actor").GetProperty("Observation").GetProperty("WorldStateRevision").GetUInt64();
+        var watch = Stopwatch.StartNew();
+        while(watch.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            await Task.Delay(50,ct).ConfigureAwait(false);
+            check(Current().SequenceEqual(baseline), "held route has no original NPC movement or HP mutation");
+        }
+        var observations = Events().Where(IsNpcObservation).ToArray();
+        var last = observations.Last().GetProperty("actor").GetProperty("Observation").GetProperty("WorldStateRevision").GetUInt64();
+        check(last > initial && observations.Length >= 10 && !view.HasExited && !backend.IsStopped,
+            "World H4 capture and Go worker keep progressing across an unreachable route");
+        check(!Events().Any(e => e.TryGetProperty("action_ack",out _) || e.TryGetProperty("aim_read",out _)),
+            "blocked geometry emits no gameplay action or repeated Aim read");
+        var blocks=Events().Where(e => e.TryGetProperty("scene",out var sc) && sc.TryGetProperty("route_block",out _)).ToArray();
+        check(blocks.Length == 1, "unchanged failed route has one bounded status event rather than a per-H4 retry flood");
+        await eof().ConfigureAwait(false);
+        check(!view.HasExited && backend.Registry.PlayerSessionCount == 0, "blocked canonical EOF keeps the same worker available for a reachable next Player");
+        return new() { ["passed"]=true,["route_block"]=blocked.Clone(),["npc_full_life"]=birth.ActorRef,
+            ["player_full_life"]=targetRef.Clone(),["hold_seconds"]=watch.Elapsed.TotalSeconds,
+            ["H4_revision_before"]=initial,["H4_revision_after"]=last,["H4_observations"]=observations.Length,
+            ["original_pose_and_HP_unchanged"]=true,["gameplay_actions"]=0,["blocked_status_events"]=blocks.Length,
+            ["real_EOF_joined"]=true,["worker_still_running"]=true };
+    }
+
     static CanonicalCharacterSession.Cohort? ReadSource137ApplicationCohort(string routePath, Action<bool, string> check)
     {
         const string sourceStaticSha = "ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b";

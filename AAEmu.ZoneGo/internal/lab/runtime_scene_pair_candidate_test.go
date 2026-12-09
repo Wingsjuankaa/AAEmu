@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/catalog"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/geometry"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/runtimeowner"
@@ -260,6 +261,7 @@ func TestRuntimeSceneOriginal137CorridorLab(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer lease.Close()
+	testOriginalSceneRouteFailureRecovery(t, root, scene, terrain)
 	origin := geometry.Vec2{X: 15360, Y: 14848}
 	q := mesh.NewQuery()
 	foundRoute := false
@@ -335,6 +337,7 @@ func TestRuntimeSceneOriginal137CorridorLab(t *testing.T) {
 				"Evidence": map[string]any{"Route": world, "Coverage": coverage}, "ReturnRoute": returnWorld, "TerrainPoints": grounded, "ReturnTerrainPoints": returnGrounded, "Forward": forward, "Reverse": reverse,
 				"ConfiguredStaticSetSeparated": true, "Source137OpaquePositive": true, "Source137Triangle": hit.Contact.Candidate.Triangle, "Source137Query": ray, "AcquisitionDistance": feetDistance,
 				"ObservedActorsOrWorldEncounter": false, "GameplayReady": false,
+				"RouteUnavailableControlGoal": [3]float32{15570, 14920, 148.62347}, "RouteUnavailableControlReason": "no_route",
 			}
 			if output := os.Getenv("ZONEGO_ROUTE137_RESULT"); output != "" {
 				data, err := json.Marshal(witness)
@@ -351,5 +354,91 @@ func TestRuntimeSceneOriginal137CorridorLab(t *testing.T) {
 	}
 	if !foundRoute {
 		t.Fatalf("fixed original137 corridor not admitted: pairs=%d positives=%d", len(pairs), positiveCount)
+	}
+}
+
+// Actual original catalogs/mesh/terrain and the same Scene planning path.
+// The controlled observations below are not a live World encounter claim.
+func testOriginalSceneRouteFailureRecovery(t *testing.T, root string, scene *geometry.CompiledStaticSceneLab, terrain *geometry.TerrainSurface) {
+	c, err := catalog.Load(os.Getenv("ZONEGO_GUARD_CATALOG"), "3eec314ea7ada8265fc44b37a0c2d7e662b7ff28cd8857195174305bb00147b7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, err := entity.NewContent(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := &entity.NavigationConfig{
+		NetMission: entity.NavigationAsset{Path: filepath.Join(root, "netmission0.bai"), SHA256: "3d96b098c8cfb072cb1f9edf8590cfcd175a3c62c7ac8e81da72150a0580b8c8"},
+		Vertices:   entity.NavigationAsset{Path: filepath.Join(root, "vertsmission0.bai"), SHA256: "9241f45e471989b5f65056a41787b00ccb3dd5c16adfc2a04847f3b97ca36ceb"},
+		Terrain:    entity.NavigationAsset{Path: filepath.Join(root, "heightmap.dat"), SHA256: "a84ba94deddb4d742af000139c6684879b62d7b071aa9171d986eedf5e27cec5"},
+		Models:     entity.NavigationAsset{Path: os.Getenv("ZONEGO_MOVEMENT_CATALOG"), SHA256: "ad8e9c4483a7817c51452b6e4b5a83a91451aa4a42845cc66de61418b5f61d61"},
+		Block:      [2]int{60, 58}, Cell: [2]int{15, 14}, Goals: []entity.NavigationGoal{{SpawnerID: 100200, X: 15582, Y: 14920}}}
+	motion := entity.LabMotion{Navigation: n}
+	if err := motion.PrepareNavigation(content); err != nil {
+		t.Fatal(err)
+	}
+	planner, err := n.NewGroundRoutePlannerLab()
+	if err != nil {
+		t.Fatal(err)
+	}
+	npc := entity.GoActorRef{ID: 256, Kind: wire.GoActorNPC, WorldToken: 1, Generation: 1, Epoch: 77, LocalSession: 1, ZoneID: 179}
+	target := npc
+	target.ID = 300
+	target.Kind = wire.GoActorCharacter
+	target.WorldToken = 2
+	a := entity.GoActorView{Ref: npc}
+	a.NPC.TemplateID = 8172
+	ground, ok := terrain.At(15572-15360, 14918-14336)
+	if !ok {
+		t.Fatal("source start height missing")
+	}
+	obs := entity.GoActorObservationView{WorldStateRevision: 1, State: wire.ActorObservationState{WorldPosition: [3]float32{15572, 14918, ground.Height}, Scale: 1.05, HP: 100}}
+	m := wire.NPCMobility{ModelID: 10}
+	state := runtimeSceneRun{npc: npc, phase: "idle", planner: planner, env: &runtimeSceneEnvironment{config: &RuntimeSceneConfig{MaxRouteDistance: 100}, scene: scene}, spawn: entity.Spawn{SpawnerID: 100200}}
+	good := [3]float32{15582, 14920, 146.6076}
+	bad := [3]float32{15570, 14920, 148.62347}
+	if ready, err := state.ensureRoute(a, obs, m, good, target); err != nil || !ready || state.route == nil {
+		t.Fatal("original valid route missing", ready, err)
+	}
+	old := state.route
+	if ready, err := state.ensureRoute(a, obs, m, bad, target); err != nil || ready || state.route != nil || state.next != 0 || state.routeScale != 0 || state.routeBlockReason != "no_route" {
+		t.Fatal("unreachable original directed route leaked fatal/stale path", ready, err, state.routeBlockReason)
+	}
+	event := state.event(1)
+	if event == nil || event.RouteBlock == nil || event.RouteBlock.Target != target || event.RouteBlock.Reason != "no_route" {
+		t.Fatal("blocked route not observable", event)
+	}
+	// Remove the planner only to prove unchanged H4/HP does NOT requery it. A
+	// changed geometry/life key must reach the real validator instead.
+	state.planner = nil
+	for i := 0; i < 1000; i++ {
+		obs.WorldStateRevision++
+		obs.State.HP++
+		if ready, err := state.ensureRoute(a, obs, m, bad, target); err != nil || ready {
+			t.Fatal("identical failed query retried every capture", ready, err)
+		}
+		if state.event(obs.WorldStateRevision) != nil {
+			t.Fatal("blocked diagnostic flooded")
+		}
+	}
+	changed := target
+	changed.WorldToken++
+	changed.Generation++
+	if ready, err := state.ensureRoute(a, obs, m, bad, changed); err == nil || ready || state.route != nil {
+		t.Fatal("new life inherited an old failed query", ready, err)
+	}
+	state.planner = planner
+	if ready, err := state.ensureRoute(a, obs, m, good, changed); err != nil || !ready || state.route == nil || state.route == old {
+		t.Fatal("changed reachable goal failed to recover", ready, err)
+	}
+	event = state.event(obs.WorldStateRevision)
+	if event == nil || event.RouteBlock != nil {
+		t.Fatal("recovery not observable", event)
+	}
+	// A source/model mismatch remains fatal and removes the now stale route.
+	m.ModelID++
+	if ready, err := state.ensureRoute(a, obs, m, bad, changed); err == nil || ready || state.route != nil || state.routeKeyKnown {
+		t.Fatal("invalid source model masked as ordinary route failure", ready, err)
 	}
 }

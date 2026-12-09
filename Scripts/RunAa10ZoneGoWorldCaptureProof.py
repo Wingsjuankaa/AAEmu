@@ -1457,6 +1457,10 @@ cat /out/application-bootstrap/run.log
                 if source137_setup is not None:
                     actual_source137 = (app or {}).get('source137_actual_acquisition') or {}
                     proof['source137_actual_acquisition'] = actual_source137
+                    held = (app or {}).get('route_unavailable_character') or {}
+                    proof['route_unavailable_control_accepted'] = bool(held.get('passed') and (held.get('entry_control') or {}).get('passed'))
+                    proof['route_unavailable_control'] = held.get('entry_control')
+                    proof['passed'] = proof['passed'] and proof['route_unavailable_control_accepted']
                     proof['source137_actual_encounter_accepted'] = bool(actual_source137.get('passed') and (canonical.get('combat_journey') or {}).get('passed'))
                     proof['passed'] = proof['passed'] and proof['source137_actual_encounter_accepted']
                     proof['scope'] = 'Same actual Program/GameService/Main0 Scene: explicit original-source setup before NPC factory/Character Save, real World-Go Aim and source137 opaque acquisition, original geometry detour, World/Game Basic damage, canonical EOF and return. No live pose/HP/shape override, login/global native physics/full AI/RAM claim.'
@@ -1506,11 +1510,11 @@ cat /out/application-bootstrap/run.log
                 proof['canonical_CharacterSelect_leave80_reexecuted'] = False
                 log_path = run / 'application-bootstrap/run.log'
                 log = log_path.read_text(encoding='utf-8', errors='replace') if log_path.is_file() else ''
-                canonical_sessions = canonical.get('character_sessions', []) if args.multi_guard or args.repeat_guard or args.skill_families else [canonical]
+                canonical_sessions = canonical.get('character_sessions', []) if args.multi_guard or args.repeat_guard or args.skill_families else ([app.get('route_unavailable_character') or {}, canonical] if source137_setup is not None else [canonical])
                 # A failed application can stop before publishing the aggregate.
                 # Preserve that terminal/primary and missing evidence in proof,
                 # rather than raising an unrelated post-run count assertion.
-                canonical_session_count_valid = len(canonical_sessions) == (7 if args.skill_families else 2 if args.multi_guard or args.repeat_guard else 1)
+                canonical_session_count_valid = len(canonical_sessions) == (7 if args.skill_families else 2 if args.multi_guard or args.repeat_guard or source137_setup is not None else 1)
                 proof['canonical_session_count_valid'] = canonical_session_count_valid
                 proof['canonical_application_primary_error'] = app.get('primary_error') if app else None
                 tail_logs = []
@@ -1538,12 +1542,12 @@ cat /out/application-bootstrap/run.log
                     tail_log['passed'] = (tail_log['ordered'] and not dispatch_errors and not entry_errors and
                         bool(tail_log['Notify_tail_sequence']) and bool(tail_log['Completed_CraftOrder_tail_sequence']))
                     tail_logs.append(tail_log)
-                proof['canonical_handler_tail_log_validation'] = tail_logs if args.multi_guard or args.repeat_guard or args.skill_families else tail_logs[0]
+                proof['canonical_handler_tail_log_validation'] = tail_logs if args.multi_guard or args.repeat_guard or args.skill_families or source137_setup is not None else tail_logs[0]
                 proof['multi_guard'] = args.multi_guard
                 proof['repeat_guard'] = args.repeat_guard
-                proof['canonical_character_sessions'] = canonical_sessions if args.multi_guard or args.repeat_guard or args.skill_families else None
+                proof['canonical_character_sessions'] = canonical_sessions if args.multi_guard or args.repeat_guard or args.skill_families or source137_setup is not None else None
                 proof['passed'] = (proof['passed'] and bool(canonical.get('passed')) and canonical_session_count_valid and bool(tail_logs) and
-                    all(t['passed'] for t in tail_logs) and all(bool(s.get('passed')) and bool(s.get('skill_families_control' if args.skill_families else 'combat_journey', {}).get('passed')) for s in canonical_sessions))
+                    all(t['passed'] for t in tail_logs) and all(bool(s.get('passed')) and bool(s.get('entry_control' if s.get('entry_control') else 'skill_families_control' if args.skill_families else 'combat_journey', {}).get('passed')) for s in canonical_sessions))
     save(run / 'proof.json', proof)
     if proof['passed']:
         save(OUT / ((args.mode + '-proof-latest.json') if args.mode else ('supplement-proof-latest.json' if args.supplement else 'proof-latest.json')), proof)

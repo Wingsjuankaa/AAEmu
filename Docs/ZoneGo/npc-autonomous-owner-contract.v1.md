@@ -879,3 +879,23 @@ físicas si existen y acreditar cobertura/selección. No se retienen callbacks.
 Unknown/error permanece Unsupported; los providers simulados de tests no son
 raycasts de World. Conos direccionales y fallback diminuto no quedan calificados.
 [Fuentes, pruebas y alcance](PROGRESS.md#incremento100-datos-compartidos-y-pretest-esférico-2026-12-08).
+
+
+### Espera por ruta no disponible (incremento118)
+
+En la cohorte Scene actual, ErrNoRoute/ErrSearchLimit y la separación estática
+no admitida del plan producen `scene.route_block`, no una acción ni el cierre
+del worker. `reason`, `target` (GoActorRef completo), `start` y `goal` describen
+el rechazo; el evento se emite al cambiar estado/entradas, no por cada H4.
+La fase y las relaciones World no se fabrican. Antes de replanificar se descarta
+la ruta anterior, incluso si el nuevo resultado es fatal. El cache es un único
+valor por NPC, sobre vida completa del destino, pose inicial/meta, escala,
+modelo y stance; la geometría/configuración compartida permanece inmutable.
+Sólo cambiar esas entradas permite repetir una consulta rechazada. Reset,
+retirada exacta y cierre invalidan el cache; una vida con ID reutilizado no lo
+hereda. HP/revisión/tiempo solos no autorizan otro intento. Fuentes/modelos/
+configuración/protocolo inválidos siguen fallando; no se convierten en Clear.
+Esto no extiende cobertura a colisión dinámica o terreno no soportado.
+La planificación precede la lectura Aim en adquisición; la lectura real y sus
+fences vigentes siguen siendo obligatorios antes de adquirir/atacar cuando
+existe la fuente estática instalada. Ningún resultado de ruta autoriza Move/Use.

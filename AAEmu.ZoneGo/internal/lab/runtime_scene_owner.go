@@ -52,6 +52,7 @@ func (s *runtimeSceneOwner) close() {
 		}
 		for _, state := range s.states {
 			state.clearAimRead()
+			state.clearRouteState()
 			state.staticPart = nil
 		}
 		clear(s.states)
@@ -64,19 +65,21 @@ func (s *runtimeSceneOwner) close() {
 // Retirement arrives from the same validated Owner.Handle loop. Never sweep or
 // sort the actor map on a tick, and never resolve a retired life through its ID.
 func (s *runtimeSceneOwner) forget(ref entity.GoActorRef) {
-	if s == nil {
+	if s == nil || ref == (entity.GoActorRef{}) {
 		return
 	}
 	if state := s.states[ref]; state != nil {
 		state.clearAimRead()
+		state.clearRouteState()
 		if s.slots[state.slot] == ref {
 			s.slots[state.slot] = entity.GoActorRef{}
 		}
 		delete(s.states, ref)
 	}
 	for _, state := range s.states {
-		if state.target == ref || state.aimTarget == ref {
+		if state.target == ref || state.aimTarget == ref || state.routeKeyKnown && state.routeKey.target == ref {
 			state.clearAimRead()
+			state.clearRouteState()
 		}
 	}
 }

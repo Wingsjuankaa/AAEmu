@@ -130,43 +130,48 @@ type RuntimeSceneEvent struct {
 	Encounter                uint64 `json:"encounter"`
 	CompletedEncounters      uint64 `json:"completed_encounters"`
 	NPC, Target              entity.GoActorRef
-	NPCRevision              uint64 `json:"npc_revision"`
-	SkillAttempts            int    `json:"skill_attempts"`
-	DamageObserved           bool   `json:"damage_observed"`
-	DamageObservations       int    `json:"damage_observations"`
-	ConfiguredStaticSegments int    `json:"configured_static_segments"`
-	SourceStaticBlocked      bool   `json:"source_static_blocked,omitempty"`
+	NPCRevision              uint64                       `json:"npc_revision"`
+	SkillAttempts            int                          `json:"skill_attempts"`
+	DamageObserved           bool                         `json:"damage_observed"`
+	DamageObservations       int                          `json:"damage_observations"`
+	ConfiguredStaticSegments int                          `json:"configured_static_segments"`
+	SourceStaticBlocked      bool                         `json:"source_static_blocked,omitempty"`
+	RouteBlock               *RuntimeSceneRouteBlockEvent `json:"route_block,omitempty"`
 	// This is not global collision, native flag/AI/clock or gameplay readiness.
 }
 
 type runtimeSceneRun struct {
-	env                                   *runtimeSceneEnvironment
-	staticPart                            *runtimeSceneStaticPart
-	aimTarget                             entity.GoActorRef
-	aimRead                               runtimeowner.SceneAimPairReadLab
-	aimRequested                          runtimeowner.ScenePairWitnessLab
-	aimChecked                            bool
-	aimBlocked                            bool
-	planner                               *entity.GroundRoutePlannerLab
-	spawn                                 entity.Spawn
-	slot                                  int
-	snapshotSHA                           [32]byte
-	npc, target                           entity.GoActorRef
-	home, homeRotation                    [3]float32 // Immutable observed spawn anchor, never predicted pose.
-	route                                 *entity.GroundRouteCandidateLab
-	routeScale                            float32
-	next                                  int
-	phase, lastEmitted                    string
-	issuedRevision, skillTargetRevision   uint64
-	beforeHP                              int32
-	lastSkillAttempt                      time.Duration
-	skillReceiptAt                        time.Duration
-	attempts, segments                    int
-	acceptedSkills, damageObservations    int
-	damage, skillAck                      bool
-	encounter, completedEncounters        uint64 // Local correlation, not a native AI state ID.
-	clearConfirmed                        bool
-	clearFactsFloor, stopObservationFloor uint64
+	env                                    *runtimeSceneEnvironment
+	staticPart                             *runtimeSceneStaticPart
+	aimTarget                              entity.GoActorRef
+	aimRead                                runtimeowner.SceneAimPairReadLab
+	aimRequested                           runtimeowner.ScenePairWitnessLab
+	aimChecked                             bool
+	aimBlocked                             bool
+	planner                                *entity.GroundRoutePlannerLab
+	spawn                                  entity.Spawn
+	slot                                   int
+	snapshotSHA                            [32]byte
+	npc, target                            entity.GoActorRef
+	home, homeRotation                     [3]float32 // Immutable observed spawn anchor, never predicted pose.
+	route                                  *entity.GroundRouteCandidateLab
+	routeScale                             float32
+	routeKey                               runtimeSceneRouteKey
+	routeKeyKnown                          bool
+	routeBlockReason, lastRouteBlockReason string
+	next                                   int
+	lastRouteBlockKey                      runtimeSceneRouteKey
+	phase, lastEmitted                     string
+	issuedRevision, skillTargetRevision    uint64
+	beforeHP                               int32
+	lastSkillAttempt                       time.Duration
+	skillReceiptAt                         time.Duration
+	attempts, segments                     int
+	acceptedSkills, damageObservations     int
+	damage, skillAck                       bool
+	encounter, completedEncounters         uint64 // Local correlation, not a native AI state ID.
+	clearConfirmed                         bool
+	clearFactsFloor, stopObservationFloor  uint64
 }
 
 func sceneAliveVisible(s wire.ActorObservationState) bool {
@@ -203,11 +208,16 @@ func (s *runtimeSceneRun) recordBasicProposal(target entity.GoActorObservationVi
 }
 
 func (s *runtimeSceneRun) event(revision uint64) *RuntimeSceneEvent {
-	if s == nil || s.phase == s.lastEmitted {
+	if s == nil || s.phase == s.lastEmitted && s.routeBlockReason == s.lastRouteBlockReason && (s.routeBlockReason == "" || s.routeKey == s.lastRouteBlockKey) {
 		return nil
 	}
-	s.lastEmitted = s.phase
-	return &RuntimeSceneEvent{Phase: s.phase, Encounter: s.encounter, CompletedEncounters: s.completedEncounters, NPC: s.npc, Target: s.target, NPCRevision: revision, SkillAttempts: s.attempts, DamageObserved: s.damage, DamageObservations: s.damageObservations, ConfiguredStaticSegments: s.segments, SourceStaticBlocked: s.aimBlocked}
+	s.lastEmitted, s.lastRouteBlockReason = s.phase, s.routeBlockReason
+	s.lastRouteBlockKey = s.routeKey
+	var block *RuntimeSceneRouteBlockEvent
+	if s.routeBlockReason != "" {
+		block = &RuntimeSceneRouteBlockEvent{Reason: s.routeBlockReason, Target: s.routeKey.target, Start: s.routeKey.start, Goal: s.routeKey.goal}
+	}
+	return &RuntimeSceneEvent{Phase: s.phase, Encounter: s.encounter, CompletedEncounters: s.completedEncounters, NPC: s.npc, Target: s.target, NPCRevision: revision, SkillAttempts: s.attempts, DamageObserved: s.damage, DamageObservations: s.damageObservations, ConfiguredStaticSegments: s.segments, SourceStaticBlocked: s.aimBlocked, RouteBlock: block}
 }
 func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 	if s == nil {
@@ -271,6 +281,7 @@ func (s *runtimeSceneRun) resetEncounter() {
 	// revision and last attempt clock. No reset creates World HP, pose or time.
 	s.target, s.route, s.routeScale, s.next = entity.GoActorRef{}, nil, 0, 0
 	s.clearAimRead()
+	s.clearRouteState()
 	s.skillTargetRevision, s.beforeHP, s.skillReceiptAt = 0, 0, 0
 	s.attempts, s.acceptedSkills, s.segments = 0, 0, 0
 	s.damageObservations = 0
@@ -330,7 +341,7 @@ func (s *runtimeSceneRun) plan(a entity.GoActorView, obs entity.GoActorObservati
 			return e
 		}
 		if s.env.scene.SeparateSegment(s.env.scene.Identity(), geometry.Vec2{X: a[0], Y: a[1]}, geometry.Vec2{X: b[0], Y: b[1]}, p.Agent().Radius) != geometry.StaticEnclosuresSeparatedLab {
-			return fmt.Errorf("scene route static source clearance unknown/overlap")
+			return errSceneRouteClearance
 		}
 	}
 	s.route, s.next = p, 1
@@ -413,11 +424,11 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 		if s.completedEncounters >= wire.GoActorMaxCounter {
 			return wire.Frame{}, false, event, fmt.Errorf("scene encounter correlation exhausted")
 		}
+		if ready, e := s.ensureRoute(a, obs, m, target.State.WorldPosition, ref); e != nil || !ready {
+			return wire.Frame{}, false, s.event(obs.WorldStateRevision), e
+		}
 		if frame, out, ready, _, e := s.prepareAim(o, t, ref, now); e != nil || out || !ready {
 			return frame, out, event, e
-		}
-		if e = s.plan(a, obs, m, target.State.WorldPosition); e != nil {
-			return wire.Frame{}, false, event, e
 		}
 		s.target = ref
 		f, e := o.RequestSceneTarget(t, s.npc, ref, now)
@@ -488,8 +499,8 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 			return issue(f, e, "attacking")
 		}
 		if s.route == nil {
-			if e := s.plan(a, obs, m, goal); e != nil {
-				return wire.Frame{}, false, event, e
+			if ready, e := s.ensureRoute(a, obs, m, goal, current); e != nil || !ready {
+				return wire.Frame{}, false, s.event(obs.WorldStateRevision), e
 			}
 		} else {
 			last, e := s.route.Point(s.route.PointCount() - 1)
@@ -497,8 +508,8 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 				return wire.Frame{}, false, event, e
 			}
 			if last[0] != goal[0] || last[1] != goal[1] || s.route.Agent().WireStance != byte(m.Stance) || s.route.Agent().ModelID != m.ModelID || s.routeScale != obs.State.Scale {
-				if e = s.plan(a, obs, m, goal); e != nil {
-					return wire.Frame{}, false, event, e
+				if ready, e := s.ensureRoute(a, obs, m, goal, current); e != nil || !ready {
+					return wire.Frame{}, false, s.event(obs.WorldStateRevision), e
 				}
 			}
 		}
@@ -529,8 +540,8 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 			return f, ok, s.event(obs.WorldStateRevision), e
 		}
 		if s.route == nil || s.route.Agent().WireStance != byte(m.Stance) || s.route.Agent().ModelID != m.ModelID || s.routeScale != obs.State.Scale {
-			if e := s.plan(a, obs, m, s.home); e != nil {
-				return wire.Frame{}, false, event, e
+			if ready, e := s.ensureRoute(a, obs, m, s.home, entity.GoActorRef{}); e != nil || !ready {
+				return wire.Frame{}, false, s.event(obs.WorldStateRevision), e
 			}
 		}
 	}

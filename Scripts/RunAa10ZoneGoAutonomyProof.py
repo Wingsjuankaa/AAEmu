@@ -137,7 +137,11 @@ sha256sum /out/zoneworker
         "--entrypoint", "sh", GO, "-c", shell]
     if static_fixture:
         at = command.index("--entrypoint")
-        command[at:at] = ["-e", "ZONEGO_OBSTACLE_CGF=/src/inputs/static-part.cgf",
+        command[at:at] = ["--mount", f"type=bind,source={ROOT}/artifacts/zonego/catalog/catalog.zgpack,target=/inputs/guard-catalog.zgpack,readonly",
+                         "--mount", f"type=bind,source={ROOT}/artifacts/zonego/catalog/movement.zgpack,target=/inputs/movement.zgpack,readonly",
+                         "-e", "ZONEGO_GUARD_CATALOG=/inputs/guard-catalog.zgpack",
+                         "-e", "ZONEGO_MOVEMENT_CATALOG=/inputs/movement.zgpack",
+                         "-e", "ZONEGO_OBSTACLE_CGF=/src/inputs/static-part.cgf",
                          "-e", "ZONEGO_STATIC_PART_CELL=/src/inputs/static-part-cell.dat",
                          "-e", "ZONEGO_ROUTE137_INPUTS=/src/inputs/route137",
                          "-e", "ZONEGO_ROUTE137_RESULT=/out/route137.json"]

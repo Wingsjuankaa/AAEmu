@@ -39,6 +39,7 @@ static class CanonicalCharacterSession
         // Positions in the existing bounded observer, not another event store.
         // Repeated encounters keep one NPC life but require fresh action phases.
         internal int EventStart { get; init; }
+        internal Func<Character, GoWorldDirectLifeHandle, Func<Task>, Task<Dictionary<string, object?>>>? EntryControl { get; init; }
         internal ulong ExpectedEncounter { get; init; }
         internal Func<Character, GoWorldDirectLifeHandle, Task<GoZoneBackendHostBirth>>? AfterActiveTarget { get; init; }
         internal Func<Character, GoWorldDirectLifeHandle, Func<ushort, PacketStream, Task<long>>, Task<GoZoneBackendHostBirth>>? AfterActiveTargetWithInput { get; init; }
@@ -344,7 +345,7 @@ static class CanonicalCharacterSession
             {
                 check(!WorldMutationGate.IsAnyEnteredByCurrentThread, "actual canonical EOF and joins run outside every World gate");
                 if (eofJoined) return;
-                if (cohort?.ActiveTargetControlWithInput != null)
+                if (cohort?.ActiveTargetControlWithInput != null || cohort?.EntryControl != null)
                 {
                     // The short corpse-Stop control can finish before the first
                     // unchanged ten-second keepalive. Wait for the actual Pong;
@@ -369,6 +370,13 @@ static class CanonicalCharacterSession
                         birth, selected, playerLife, cohort?.SkillFamilyCase ?? throw new InvalidOperationException("Skill-family case missing"),
                         CloseAndJoinEOF, ct, check).ConfigureAwait(false);
                     check(eofJoined, "skill-family control joins actual canonical EOF before common persistence checks");
+                }
+                else if (cohort?.EntryControl != null)
+                {
+                    facts["scope"] = "actual canonical entry/blocked original route/worker survival/EOF; no combat in this negative control";
+                    var control = await cohort.EntryControl(selected, playerLife, CloseAndJoinEOF).ConfigureAwait(false);
+                    check(control.TryGetValue("passed", out var held) && held is true && eofJoined, "entry route control joins actual EOF before common SQL/session checks");
+                    facts["entry_control"] = control;
                 }
                 else
                 {
