@@ -58,6 +58,10 @@ type MeshWorldPrimitiveRayIEEEQuery struct {
 	Ray            PhysicalRayIEEE
 	Control10      float32
 	TriangleBudget int
+	//Explicit opt-in to the qualified mode0 COBB ROOT BV predicate. A root
+	//rejection is reported separately from triangle exhaustion, never as a
+	//complete World/scene miss. Other native tree/filter semantics stay separate.
+	UseCOBBRootBVLab bool
 }
 
 type MeshWorldPrimitiveRayIEEEContact struct {
@@ -68,8 +72,9 @@ type MeshWorldPrimitiveRayIEEEContact struct {
 }
 
 type MeshWorldPrimitiveRayIEEEProgress struct {
-	Scan              MeshRayIEEEProgress
-	ContactsDelivered int
+	Scan                         MeshRayIEEEProgress
+	ContactsDelivered            int
+	RootBVChecked, RootBVOverlap bool
 }
 
 // ScanMeshWorldPrimitiveRayIEEELab reuses the exhaustive scanner and IEEE leaf,
@@ -86,6 +91,7 @@ func ScanMeshWorldPrimitiveRayIEEELab(blob *PhysicalBlob, frame PhysicalFrameIEE
 	if blob == nil || blob.Kind() != PhysicalTriMesh || visit == nil {
 		return MeshWorldPrimitiveRayIEEEProgress{}, ErrMeshRayIEEEProfile
 	}
+
 	ray, err := PhysicalFrameRayToWorldIEEELab(genericWorldRayIdentityIEEELab(), q.Ray)
 	if err != nil {
 		return MeshWorldPrimitiveRayIEEEProgress{}, err
@@ -93,6 +99,33 @@ func ScanMeshWorldPrimitiveRayIEEELab(blob *PhysicalBlob, frame PhysicalFrameIEE
 	direction, err := NormalizePhysicsWorldRayIEEELab(q.Ray.Delta)
 	if err != nil {
 		return MeshWorldPrimitiveRayIEEEProgress{}, err
+	}
+	var bvProgress MeshWorldPrimitiveRayIEEEProgress
+	if q.UseCOBBRootBVLab {
+		if q.TriangleBudget <= 0 {
+			return bvProgress, ErrMeshRayIEEEBudget
+		}
+		if !physicalFrameFinite(q.Control10) {
+			return bvProgress, ErrMeshRayIEEEProfile
+		}
+		shape, err := COBBMeshLoadShapeIEEELab(blob)
+		if err != nil {
+			return bvProgress, err
+		}
+		ray, err := GenericWorldRayToMeshBVIEEELab(frame, q.Ray)
+		if err != nil {
+			return bvProgress, err
+		}
+		overlap, err := OverlapCOBBRayBVIEEELab(shape.Box64, ray)
+		if err != nil {
+			return bvProgress, err
+		}
+		bvProgress.RootBVChecked, bvProgress.RootBVOverlap = true, overlap
+		if !overlap {
+			header, _ := blob.MeshHeader()
+			bvProgress.Scan.TrianglesTotal = int(header.TriangleCount)
+			return bvProgress, nil
+		}
 	}
 	delivered := 0
 	var contactError error
@@ -111,5 +144,6 @@ func ScanMeshWorldPrimitiveRayIEEELab(blob *PhysicalBlob, frame PhysicalFrameIEE
 		progress.Complete = false
 		err = contactError
 	}
-	return MeshWorldPrimitiveRayIEEEProgress{Scan: progress, ContactsDelivered: delivered}, err
+	bvProgress.Scan, bvProgress.ContactsDelivered = progress, delivered
+	return bvProgress, err
 }

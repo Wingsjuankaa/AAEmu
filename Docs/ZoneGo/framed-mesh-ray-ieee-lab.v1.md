@@ -170,3 +170,48 @@ Siguiente: instalar la pieza en la escena existente con identidad/epoch y
 flags vigentes; cerrar el filtro/culling requerido y enlazar las vidas y
 exclusiones del par. No hace falta repetir jerarquía, frame o scalar ya
 aceptados. El objetivo completo, AI, Leap y ahorro funcional siguen abiertos.
+
+## Incremento109: BV raíz original enlazado al escáner
+
+El par Box0/Ray3 de la tabla3520a3e0 resuelve35195ea0; Ray3/Triangle1
+resuelve35195e90. Este último son los seis bytes MOV EAX,1;RET: no añade
+un filtro geométrico. La consulta RO del índice no tenía esa función definida
+y no produjo exports; se sustituyó por decodificación directa del PE original
+con Capstone, sin crear funciones, importar o escribir en el índice. Los
+cuerpos Box/Ray352B, CRayBV35199dc0 de390B y COBB351942d0 de329B cubren
+sus rangos `.pdata` completos. Punteros, constantes y bytes quedan anclados
+al SHA físico ya usado; los tres exports auxiliares previos se reutilizan.
+
+`GenericWorldRayToMeshBVIEEELab` conserva el contexto relativo que3514fd70
+prepara para la ray-frame World NULL/identidad y el productor35199dc0.
+Calcula la traslación separada, luego transforma el origen raw y la suma.
+No equivale numéricamente a restar la posición antes de rotar: el brush137
+original aporta un contraejemplo por bits. `OverlapCOBBRayBVIEEELab` porta
+la proyección orientada y los ejes SAT de35195ea0. Acepta contacto exacto
+con la caja; no interpreta el solapamiento como impacto de un triángulo.
+El perfil exige halves no negativos y datos consumidos finitos. Las tres
+componentes SIMD relevantes conservan sus órdenes; bajo este perfil la
+cuarta no cambia el resultado. No se inventa una inversión matricial.
+
+El opt-in `MeshWorldPrimitiveRayIEEEQuery.UseCOBBRootBVLab` enlaza ese
+recorrido al escáner105/108. `RootBVChecked/RootBVOverlap` separan la
+comprobación de la raíz de `Scan.Complete`: si la caja rechaza, no se
+procesan triángulos ni se anuncia agotamiento o un miss World/escena. Se
+comprueban también presupuesto y control inválidos. El comportamiento
+previo sigue siendo el valor por defecto; no cambia protocolo ni runtime.
+
+La raíz original pasa el rayo80m del brush137 y siguen apareciendo los
+dos candidatos. El rayo exterior2m rechaza en la caja; el punto interior
+solapa su BV sin conceder hit. Tres vectores racionales independientes
+verifican rayos relativos y solapamientos. Pasan tres tests nuevos y50
+regresiones sin saltos,301 habituales+vet/390 inputs. Los controles incluyen
+un rechazo SAT aunque se solapen las proyecciones por ejes, contacto de
+borde, ceros, no finitos y helpers sin asignaciones en el caso medido.
+
+Esto cierra sólo el BV raíz del par numérico. Recorrido de hijos, hints,
+orden, clipping vigente, instalación/flags/material actuales y vidas/exclusiones
+siguen separados; no se declara contacto World ni Clear. El ctor351ac4f0
+inicializa pivots51ba43b7, por encima del umbral501502f9 del clip: es un
+hecho de fuente fresca, no evidencia de inmutabilidad World actual.
+Evidencia privada: `ai-skill-lists-109/prefilter-source-contract.v1.json`,
+`derived-obstacle-bv.v1.json`, `go-bv-tests.v1.json`.

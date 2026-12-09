@@ -4033,3 +4033,26 @@ y filtros/culling necesarios, luego enlace con vidas/exclusiones del par. No
 rehacer los datos, frame o scalar aceptados ni abrir otro harness/censo.
 No se acepta impacto/miss World, AI, Leap o ahorro de una Zone funcional.
 Objetivo completo y20 tareas activos; un principal, sin auxiliares.
+
+## Incremento109: caja física raíz usada por la consulta (2026-12-09)
+
+El escáner incorpora ahora, por opt-in, el rayo relativo y la comprobación
+de la caja raíz del original. El caso que cruza el obstáculo137 conserva
+sus dos candidatos; el caso exterior se detiene en la caja. Ese descarte
+no se presenta como revisión completa de triángulos ni como mundo libre.
+El cálculo preserva la cancelación f32 en coordenadas grandes del mapa,
+que difiere de restar la posición antes de rotar el origen del rayo.
+
+La fuente confirma además que el prefiltro Ray/Triangle acepta siempre.
+La consulta del índice falló por no tener definida esa función de seis
+bytes; se resolvió leyendo/decodificando el PE exacto, sin writer/import
+ni reintentar o duplicar índices. Se conserva la evidencia del fallo.
+Tres tests nuevos y50 regresiones sin saltos más301 habituales+vet/390
+inputs verifican el original, SAT, redondeos y errores del opt-in. No se
+repiten App/H5, fuzz ni operaciones de Zones de jugadores.
+
+Sigue pendiente instalar la pieza en la escena existente y vincularla con
+identidad/epoch, flags y vidas/exclusiones vigentes, conservando los filtros
+no cerrados como desconocidos. Los componentes fuente/pose/scalar/BV ya
+aceptados deben reutilizarse. No se acepta impacto/miss World, AI, Leap
+ni ahorro funcional. Objetivo completo y20 tareas activos, un principal.
