@@ -39,9 +39,9 @@ func TestFreshStaticPartOriginalBindingLeaseAndCandidateLab(t *testing.T) {
 		t.Fatal("leases copied the source")
 	}
 	center := info.Frame.Position
-	q := FreshStaticMeshPartQueryLab{Ray: PhysicalRayIEEE{Origin: Vec3{float32(center.X + 40), center.Y, center.Z}, Delta: Vec3{-80, 0, 0}}, RayFlags: 0x2048f, RetainedDistance32: 80, TriangleBudget: 1724}
+	q := FreshStaticMeshPartQueryLab{Ray: PhysicalRayIEEE{Origin: Vec3{float32(center.X + 40), center.Y, center.Z}, Delta: Vec3{-80, 0, 0}}, RayFlags: 0x2048f, RetainedDistance32: InitialSkillRayRetainedDistanceIEEELab(), TriangleBudget: 1724}
 	c, found, err := first.Candidate([32]byte{1}, q)
-	if err != nil || !found || !c.Progress.RootBVChecked || !c.Progress.RootBVOverlap || !c.Progress.Scan.Complete || c.Progress.ContactsDelivered != 2 || c.Surface.NativeID != 115 || !c.Surface.PhysicsFlagsKnown || c.Surface.PhysicsFlags != 3 {
+	if err != nil || !found || !c.Progress.RootBVChecked || !c.Progress.RootBVOverlap || !c.Progress.Scan.Complete || c.Progress.ContactsDelivered != 2 || c.Surface.NativeID != 115 || !c.Surface.PhysicsFlagsKnown || c.Surface.PhysicsFlags != 3 || !c.Selection.Accepted || !c.Selection.Opaque || c.Selection.SurfacePierceability != 3 || c.Selection.RetainedDistance32 != float32(c.Contact.Distance64) {
 		t.Fatal("installed Go candidate source chain", c, found, err)
 	}
 	if c.Contact.Distance64 <= 0 || c.Contact.Distance64 >= 80 {

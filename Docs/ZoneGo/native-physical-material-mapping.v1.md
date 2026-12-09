@@ -325,3 +325,17 @@ Sigue pendiente ligar la pieza instalada y sus hechos actuales, la selección
 efectiva del contacto CTriMesh y exclusiones/vidas. El material no sustituye
 esas condiciones. No se acepta aún un impacto o despejado World, AI o ahorro
 funcional de RAM. Evidencia privada: `ai-skill-lists-104/source-contract.v2.json`.
+
+## Incremento114: resolver de contacto y rama opaca
+
+El resolver35037930 de Physics queda anclado al PE original,171B/49 instrucciones.
+Con ID no negativo y mapa explícito no vacío, selecciona el ID si está dentro
+de count y entrada0 si queda fuera; sin mapa devuelve el ID original. No se
+amplía el perfil a IDs negativos. La fuente actual tiene tres entradas115.
+
+351abc10 consume surfaceFlags&15. Para2048f, el ajuste por1000 es cero y el
+umbral15 impide entrar en la rama pierceable; el toggle200 de World es irrelevante
+aquí. PhysicsFlags3 de mat_rock queda calificado como opaco en este reductor,
+sin equiparar Shader/TypeFlags con colisión. Su consumidor respeta además los
+redondeos f64→f32 entre contactos. Esto no prueba la instalación de cualquier
+entidad retail ni el recorrido completo de BV/World.

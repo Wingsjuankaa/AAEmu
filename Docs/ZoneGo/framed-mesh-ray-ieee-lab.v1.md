@@ -380,3 +380,24 @@ application-command.v1.json y validation-author.v1.json. Los150 inputs geométri
 y el protocolo/frontend C#112 no cambian: se reutiliza su evidencia vigente.
 El filtro físico final del candidato sobre el obstáculo continúa abierto;
 este intercambio de esferas no autoriza convertir Unknown en hit/clear.
+
+## Incremento114: material y slot retenido del reductor
+
+Physics351abc10 compara contacto f64 con slot f32 promovido y almacena después
+f32(contacto), entre contactos. La parte instalada usa ahora esa regla; no un
+mínimo f64.351aa730 inicializa slots con el word501502f9 (1e10), no con longitud.
+Con flags2048f,1000 está limpio y el umbral15 no es menor que surfaceFlags&15;
+la rama es opaca. El toggle200 del helper no altera ese resultado ni la prueba
+de facing. Un material desconocido no produce selección parcial.
+
+35037930 se cierra directamente contra171B/49 instrucciones del PE original:
+en el perfil de ID no negativo con mapa no vacío, fuera de count usa entrada0.
+Coincide con el resolver de la fuente instalada, cuyas tres entradas son115.
+Se reverifican los exports lógicos de World/reductor/contexto ya existentes;
+no se confunde un fragmento pdata con la función lógica completa ni se ejecuta DLL.
+
+El test con CGF original conserva el candidato y añade su selección opaca.
+Pasan317 habituales+vet/404 inputs y59 geométricos sin saltos. La elección depende
+aún del recorrido proporcionado: no afirma orden nativo de BV/contactos ni hit
+World. Evidencia privada: ai-skill-lists-114/contact-material-source-contract.v1.json,
+go-proof/proof-latest.json y go-staticpart-tests.v1.json. La lectura113 no cambia.

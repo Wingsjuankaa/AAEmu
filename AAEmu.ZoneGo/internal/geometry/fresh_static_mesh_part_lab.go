@@ -199,13 +199,14 @@ type FreshStaticMeshPartQueryLab struct {
 }
 
 type FreshStaticMeshPartCandidateLab struct {
-	Contact  MeshWorldPrimitiveRayIEEEContact
-	Surface  FreshSurfaceFlagsLab
-	Progress MeshWorldPrimitiveRayIEEEProgress
+	Selection SkillRayContactSelectionLab
+	Contact   MeshWorldPrimitiveRayIEEEContact
+	Surface   FreshSurfaceFlagsLab
+	Progress  MeshWorldPrimitiveRayIEEEProgress
 }
 
 // Candidate validates the current lease, part mask, source material mapping and
-// distance/facing gates around the109 root/primitive scan. This remains a scoped
+// distance/facing/material reducer around the109 root/primitive scan. This remains a scoped
 // Go candidate, NOT an accepted native World hit/clear: child BV traversal,
 // current native clipping and exact actor-pair/exclusions are not supplied here.
 // No positive result/error is promoted to complete World coverage or AI use.
@@ -224,6 +225,7 @@ func (p *FreshStaticMeshPartLeaseLab) Candidate(scope [32]byte, q FreshStaticMes
 	}
 	var result FreshStaticMeshPartCandidateLab
 	found := false
+	retained := q.RetainedDistance32
 	var failure error
 	progress, err := ScanMeshWorldPrimitiveRayIEEELab(s.blob, info.Frame, MeshWorldPrimitiveRayIEEEQuery{Ray: q.Ray, Control10: s.control, TriangleBudget: q.TriangleBudget, UseCOBBRootBVLab: true}, func(c MeshWorldPrimitiveRayIEEEContact) bool {
 		surface, e := s.material.ResolveMeshByte(c.Candidate.MaterialRaw, c.Candidate.MaterialPresent)
@@ -231,13 +233,14 @@ func (p *FreshStaticMeshPartLeaseLab) Candidate(scope [32]byte, q FreshStaticMes
 			failure = e
 			return false
 		}
-		gates, e := EvaluateSkillRayGatesIEEELab(SkillRayGatesIEEEInputLab{RayFlags: q.RayFlags, CurrentPartFlagsKnown: true, CurrentPartFlags: info.InitialFlags, NativeContactDistance64: c.Distance64, RetainedContactDistance32: q.RetainedDistance32, NativeContactNormal: c.Candidate.Leaf.Normal, NativeTransformedRayDirection: direction})
+		selection, e := ReduceSkillRayContactIEEELab(SkillRayGatesIEEEInputLab{RayFlags: q.RayFlags, CurrentPartFlagsKnown: true, CurrentPartFlags: info.InitialFlags, NativeContactDistance64: c.Distance64, RetainedContactDistance32: retained, NativeContactNormal: c.Candidate.Leaf.Normal, NativeTransformedRayDirection: direction}, surface)
 		if e != nil {
 			failure = e
 			return false
 		}
-		if gates.PartSelected && gates.ContactCloser && gates.PassesPartAndFacing && (!found || c.Distance64 < result.Contact.Distance64) {
-			result.Contact, result.Surface = c, surface
+		if selection.Accepted {
+			result.Contact, result.Surface, result.Selection = c, surface, selection
+			retained = selection.RetainedDistance32
 			found = true
 		}
 		return true

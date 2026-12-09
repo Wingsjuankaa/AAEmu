@@ -4162,3 +4162,25 @@ sigue siendo candidato: faltan los filtros físicos necesarios para ese positivo
 No se afirma todavía bloqueo World, selección AI, Leap o ahorro funcional.
 Objetivo completo y20 tareas activos; un principal, sin auxiliares ni Zones
 de jugadores operadas.
+
+## Incremento114: material opaco y reducción de contactos original (2026-12-09)
+
+La parte original137 ya aplica la rama de material del reductor World y actualiza
+la distancia retenida en float32 después de cada contacto. Elegir el mínimo en
+float64 podía aceptar un contacto que el original rechaza tras ese redondeo;
+el nuevo test reproduce esa diferencia. La distancia inicial original es1e10,
+no la longitud del rayo. Se conservan entradas explícitas para consultas que ya
+tengan un contacto retenido.
+
+La fuente Physics confirma que2048f no toma la rama pierceable para ninguna
+superficie válida. También se cierra el resolver de material para el perfil
+usado: IDs no negativos y una tabla explícita no vacía, con fallback a entrada0.
+No se ejecutó la DLL ni se modificaron índices. Pasan317 habituales+vet/404 inputs
+y59 pruebas geométricas, incluidas tres nuevas y el CGF original, sin saltos.
+Se reutilizan las siete lecturas reales Go/World113 y el frontend intactos.
+
+Esto califica el material y la reducción del contacto. La exploración plana
+no demuestra el orden nativo ni que sus BV hijos admitan el triángulo elegido;
+el siguiente paso se limita a esa ruta del testigo y a las condiciones de
+instalación que pueda necesitar. No se abre un censo global ni otro laboratorio,
+y aún no se afirma bloqueo World, selección AI, Leap o ahorro funcional.
