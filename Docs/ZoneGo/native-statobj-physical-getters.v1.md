@@ -86,3 +86,40 @@ La rama negativa llama al virtual brush+208h. La vtable CBrush3028aaa8 lo resuel
 Un futuro registro de catálogo podría conservar la identidad/SHA del modelo y el estado explícito `NoGeometryInInitialSimpleLoadProfile`, con sus razones y precondiciones. Es una etiqueta de perfil propuesta, no un enum nativo. No debe fabricar PhysicalBlob vacío, usar el primer chunk visual ni borrar el modelo de provenance. Debe distinguir modelo resuelto sin geometría de modelo no disponible, formato no admitido y estado runtime desconocido.
 
 Este trabajo no suma22 a cobertura geométrica ni implementa esa representación. No implica que puedan ignorarse esos brushes en toda consulta futura, ni valida World/BVH/collider vivo, readiness o RAM de Zone. Fuentes y documentos anteriores quedaron intactos; la corrección editorial del ABI en el documento NoStream fue realizada y sellada por su autor/coordinador.
+
+## Identidad archivada y apertura del modelo — incremento120
+
+El registro29 de la tabla de nombres de014_014 contiene
+`game/objects/env/01_nuia/001_ncom/ndeco_house_warehouse03.cgf `, con espacio
+ASCII final. La identidad archivada y la clave usada al abrir el archivo son
+campos distintos; no se corrige la primera para ocultar un asset no resuelto.
+
+En Engine r575 SHA256
+`5e22f8338d6e146939f4f22fc0531d78c7c2313547a1863cadb2cb5e3b8d3caf`,
+LoadStatObj RVA120e40 llega a LoadCGF RVA32de0. XlNormalizePath de xlcommon
+SHA256 `d81ba53e5df0dc6b5031d3d423a6a2720288d6ca40be0768aae85e2f30ea4113`,
+RVA1b6e0, conserva ese espacio. El Open de ArcheAgeFileSystem en crysystem
+SHA256 `960eb685dfcb509fc78fe3dfefc23e4d08f5e5add6c53a31beb8c93ff006c88a`,
+RVA5a250, normaliza y llama al helper RVA4aaf0. Éste pasa por el lowercase
+RVA52d70 y llama a `MSVCR100!isspace` en RVA4ab48 para retirar caracteres
+finales; RVA4ab75 escribe el terminador y el backend recibe el nombre resultante.
+El dossier conserva instrucciones, spans PE, vtable/RTTI y hashes, sin ejecutar DLL.
+
+[ResolveAa10ZoneGoModelSources.py](../../Scripts/ResolveAa10ZoneGoModelSources.py)
+reproduce sólo el dominio necesario: rutas virtuales normalizadas ASCII imprimible,
+lowercase A-Z y eliminación del sufijo0x20. Conserva `key` y `lookup_key`,
+verifica SHA/estabilidad del índice y rechaza entradas ambiguas. Controles,
+Unicode, separadores o componentes fuera de ese dominio quedan sin calificar;
+no se deduce su semántica de locale. Dos identidades pueden resolver al mismo
+archivo sin fusionarse. Ni un nombre ausente ni un fallo de carga equivalen a
+NoGeometry: el camino negativo original puede devolver el modelo por defecto
+del manager+168, cuyo contenido no queda resuelto por este contrato.
+
+El nombre sin espacio existe en el índice original:160904B, offset31458494976,
+MD5 `87dbc6ac2d71a3d327439296787a8361`. Las162 identidades requeridas de la
+celda resuelven a161 archivos distintos; la pareja con/sin espacio explica la
+alias. Seis pruebas Linux verifican alias/identidad, ausencia, límites del dominio,
+colecciones defectuosas, SHA y ambigüedad. Resolver archivos no habilita física,
+readiness ni la Scene142. Evidencia local:
+`artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-120/filename-rule`
+y `resolved-model-sources.v1.json` en el mismo incremento.

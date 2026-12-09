@@ -638,3 +638,28 @@ separa ventanas fuera del timeline terminal, conserva sus costes aparte y sigue
 rechazando un proceso/worker ajeno dentro del App. Cinco pruebas Linux y el
 reprocesado de ambos corpus pasan, sin repetir aplicación ni alterar evidencia.
 Esto corrige atribución, no demuestra ahorro RAM ni equivalencia funcional.
+
+## Incremento120: fuentes y poses físicas de la segunda Zone (2026-12-09)
+
+Se resolvieron las162 identidades de modelos de014_014 contra el índice original,
+conservando sus nombres archivados. Una contiene un espacio final: la regla de
+apertura original permite localizar el archivo correcto sin inventar ausencia
+física ni alterar la identidad. El resolver versionado verifica SHA/estabilidad,
+conserva alias y pasa seis pruebas Linux. El contrato nativo queda en
+[native-statobj-physical-getters.v1.md](ZoneGo/native-statobj-physical-getters.v1.md).
+
+Los lectores y la aritmética RNE existentes producen límites finitos para los
+883 brushes y703 referencias de vegetación:2858 partes, sin modelos desconocidos
+en ese subconjunto. Las29 poses alineadas usan116 muestras de altura originales;
+cuatro consultas requieren el terreno014_015 vecino, extraído de forma selectiva
+(396472B). La comprobación analítica del segmento candidato no encuentra solapes
+con esas partes, pero no es una ruta Go ni movimiento World demostrado.
+
+**El gate completo sigue cerrado:** faltan los cuatro volúmenes de agua y cuatro
+caminos, cuya mera decodificación no prueba su alcance físico. No se habilita
+Scene/AI142 ni se declara ahorro RAM. Go y C# no cambian en120; se contrastan sus
+409 y6 inputs respectivamente para reutilizar la regresión119. El siguiente paso
+es cerrar ese soporte/canal original y admitirlo en el consumidor actual antes
+de probar ambas Scenes reales. Se conservan las20 tareas, un principal y como
+máximo un auxiliar puntual justificado, CI deshabilitada y Zones de jugadores
+sin operar. Evidencia: `artifacts/zonego/npc-minimal-integrated-scene/detection-consumer-frontier/ai-skill-lists-120/validation-author.v1.json`.
