@@ -22,14 +22,14 @@ static partial class ApplicationBootstrap
         internal Task Ready=>ready.Task;
         internal Reactive3497RetargetRun(string output,Server game,GoZoneBackendHost backend,WorldInstance world,
             GoZoneBackendHostBirth birth,HostedWorkerView view,Character first,GoWorldDirectLifeHandle life,
-            CancellationToken token,Action<bool,string> check)
+            Func<ushort,PacketStream,Task<long>> firstSend,CancellationToken token,Action<bool,string> check)
         {
             stop=CancellationTokenSource.CreateLinkedTokenSource(token);
             run=Run();
             async Task<Dictionary<string,object?>> Run()
             {
                 try{return await ObserveReactive3497RetargetAsync(output,game,backend,world,birth,view,first,life,
-                    stop.Token,check,begin.Task,ready).ConfigureAwait(false);}
+                    firstSend,stop.Token,check,begin.Task,ready).ConfigureAwait(false);}
                 catch(Exception e){ready.TrySetException(e);throw;}
             }
         }
@@ -47,7 +47,8 @@ static partial class ApplicationBootstrap
     // hostility/damage inputs use its original CS handlers; no credit/HP setter.
     static async Task<Dictionary<string,object?>> ObserveReactive3497RetargetAsync(string output,Server game,
         GoZoneBackendHost backend,WorldInstance world,GoZoneBackendHostBirth birth,HostedWorkerView view,
-        Character first,GoWorldDirectLifeHandle firstLife,CancellationToken token,Action<bool,string> check,
+        Character first,GoWorldDirectLifeHandle firstLife,Func<ushort,PacketStream,Task<long>> firstSend,
+        CancellationToken token,Action<bool,string> check,
         Task beginControl,TaskCompletionSource ready)
     {
         var result=new Dictionary<string,object?>{["passed"]=false,["first_life"]=firstLife,
@@ -72,7 +73,7 @@ static partial class ApplicationBootstrap
                 await Task.Delay(50,token).ConfigureAwait(false);
             }
         }
-        JsonElement[] Scenes()=>view.Events.Where(e=>e.TryGetProperty("scene",out var s)&&s.ValueKind==JsonValueKind.Object&&
+        JsonElement[] Scenes(int start=0)=>view.Events.Skip(start).Where(e=>e.TryGetProperty("scene",out var s)&&s.ValueKind==JsonValueKind.Object&&
             Probe.SameCanonicalGoRef(s.GetProperty("NPC"),birth.ActorRef)).Select(e=>e.GetProperty("scene").Clone()).ToArray();
         static bool TargetIs(JsonElement scene,GoWorldDirectLifeHandle life)
         {
@@ -93,7 +94,7 @@ static partial class ApplicationBootstrap
             (_,_)=>Task.CompletedTask,()=>Task.CompletedTask,()=>Task.CompletedTask,1)
         {
             EventStart=view.Events.Length,
-            EntryControlScope="two concurrent canonical Players; certified Damage retarget, original Basic, active source EOF and retained incumbent credit",
+            EntryControlScope="two concurrent canonical Players; certified Damage retarget, original Basic, first attention regained by original CS Damage, inactive source EOF and retained incumbent credit",
             EntryControlWithInput=async (second,secondLife,send,eof)=>{
                 ready.TrySetResult();
                 await beginControl.WaitAsync(token).ConfigureAwait(false);
@@ -128,7 +129,7 @@ static partial class ApplicationBootstrap
                         ReferenceEquals(npc.CurrentAggroTarget,second)&&npc.IsInBattle;
                 }),"original second-source Damage promotes World attention while both credits survive").ConfigureAwait(false);
                 result["CS_second_selection_clear"]=await send(CSOffsets.CSChangeTargetPacket,new PacketStream().WriteBc(0u)).ConfigureAwait(false);
-                await Wait(()=>Read(_=>second.CurrentTarget==null&&!second.IsAutoAttack),"original second auto-attack stops").ConfigureAwait(false);
+                await Wait(()=>Read(_=>second.CurrentTarget==null&&!second.IsAutoAttack&&second.AutoAttackTask==null&&second.SkillTask==null),"original second auto-attack and current skill finish").ConfigureAwait(false);
                 await Wait(()=>Scenes().Any(s=>TargetIs(s,secondLife)&&s.GetProperty("phase").GetString()=="chasing"),
                     "Go records second attention only after World SetTarget receipt").ConfigureAwait(false);
                 await Wait(()=>Read(npc=>{
@@ -159,23 +160,69 @@ static partial class ApplicationBootstrap
                         {NativeIdentityDamage:true,UnmodifiedDamageHistory:true})return false;
                     result["two_source_Go_snapshot"]=stored.Clone();return true;
                 }),"both exact-life cumulative certificates reach the existing Go owner table").ConfigureAwait(false);
+                // Reuse the FIRST real TCP peer: its ordinary Damage must win
+                // attention while B is still live. No SetTarget/credit setter.
+                var secondCredit=Read(npc=>(Row:npc.AggroTable[second.ObjId],Components:npc.AggroTable[second.ObjId].GetComponents()));
+                var reacquireStart=view.Events.Length;
+                result["CS_first_reselect"]=await firstSend(CSOffsets.CSChangeTargetPacket,new PacketStream().WriteBc(birth.ObjId)).ConfigureAwait(false);
+                var firstBody=new PacketStream().Write((uint)2).Write((byte)0).WriteBc(first.ObjId)
+                    .Write((byte)0).WriteBc(birth.ObjId).Write((byte)0).Write((byte)0);
+                result["CS_first_attack_again"]=await firstSend(CSOffsets.CSStartSkillPacket,firstBody).ConfigureAwait(false);
+                await Wait(()=>Read(npc=>{
+                    check(first.Hp>0&&second.Hp>0&&backend.Registry.PlayerSessionCount==2,
+                        "both canonical Players remain live while first Damage regains attention");
+                    return npc.AggroTable.Count==2&&npc.AggroTable.TryGetValue(first.ObjId,out var a)&&ReferenceEquals(a,initial.Row)&&
+                        a.GetComponents().Damage>initial.Credit.Damage&&npc.AggroTable.TryGetValue(second.ObjId,out var b)&&
+                        ReferenceEquals(b,secondCredit.Row)&&b.GetComponents()==secondCredit.Components&&
+                        ReferenceEquals(npc.CurrentTarget,first)&&ReferenceEquals(npc.CurrentAggroTarget,first)&&npc.IsInBattle;
+                }),"original first Damage regains World attention without clearing the second credit").ConfigureAwait(false);
+                result["CS_first_selection_clear_again"]=await firstSend(CSOffsets.CSChangeTargetPacket,new PacketStream().WriteBc(0u)).ConfigureAwait(false);
+                await Wait(()=>Read(_=>first.CurrentTarget==null&&!first.IsAutoAttack&&first.AutoAttackTask==null&&first.SkillTask==null),
+                    "original first auto-attack and skill finish before inactive EOF").ConfigureAwait(false);
+                await Wait(()=>Scenes(reacquireStart).Any(s=>TargetIs(s,firstLife)&&s.GetProperty("phase").GetString()=="chasing"),
+                    "fresh Go receipt confirms first attention before second EOF").ConfigureAwait(false);
+                retained=Read(npc=>{
+                    check(backend.Registry.PlayerSessionCount==2&&ReferenceEquals(npc.CurrentTarget,first)&&
+                        ReferenceEquals(npc.CurrentAggroTarget,first)&&npc.AggroTable.Count==2&&
+                        ReferenceEquals(npc.AggroTable[second.ObjId],secondCredit.Row)&&
+                        npc.AggroTable[second.ObjId].GetComponents()==secondCredit.Components,
+                        "second has exact live credit but no attention immediately before its EOF");
+                    result["first_HP_before_second_EOF"]=first.Hp;
+                    result["second_credit_before_inactive_EOF"]=secondCredit.Components;
+                    return npc.AggroTable[first.ObjId].GetComponents();
+                });
+                result["first_credit_before_inactive_EOF"]=retained;
+                result["first_attention_reacquired_before_EOF"]=true;
+                result["Go_first_reacquisition"]=Scenes(reacquireStart).Last(s=>TargetIs(s,firstLife)&&s.GetProperty("phase").GetString()=="chasing");
                 Save();
+                var inactiveEofStart=view.Events.Length;
                 await eof().ConfigureAwait(false);
                 await Wait(()=>Read(npc=>backend.Registry.PlayerSessionCount==1&&first.Hp>0&&
                     npc.AggroTable.Count==1&&npc.AggroTable.TryGetValue(first.ObjId,out var a)&&ReferenceEquals(a,initial.Row)&&
                     a.GetComponents()==retained&&!npc.AggroTable.ContainsKey(secondLife.ObjId)&&
                     ReferenceEquals(npc.CurrentTarget,first)&&ReferenceEquals(npc.CurrentAggroTarget,first)&&npc.IsInBattle),
-                    "active second EOF removes only its credit and resumes the surviving first full life").ConfigureAwait(false);
-                await Wait(()=>Scenes().SkipWhile(s=>!TargetIs(s,secondLife)).Any(s=>TargetIs(s,firstLife)&&
-                    s.GetProperty("phase").GetString()=="chasing"),"Go confirms surviving first attention after second EOF").ConfigureAwait(false);
+                    "inactive second EOF removes only its credit and preserves the surviving first full life").ConfigureAwait(false);
+                await Wait(()=>view.Events.Skip(inactiveEofStart).Any(e=>{
+                    if(!e.TryGetProperty("actor",out var a)||a.ValueKind!=JsonValueKind.Object||
+                        !a.TryGetProperty("HasWorldFacts",out var h)||!h.GetBoolean()||
+                        !a.TryGetProperty("Actor",out var av)||!Probe.SameCanonicalGoRef(av.GetProperty("Ref"),birth.ActorRef)||
+                        !a.TryGetProperty("WorldThreatOwner",out var stored)||stored.GetProperty("OperationallyPruned").GetBoolean())return false;
+                    var rows=stored.GetProperty("Rows");if(rows.GetArrayLength()!=1)return false;
+                    var row=rows[0];var source=row.GetProperty("Source");
+                    if(source.GetProperty("ID").GetUInt32()!=firstLife.ObjId||source.GetProperty("Token").GetUInt64()!=firstLife.Token||
+                        row.GetProperty("Damage").GetInt32()!=retained.Damage||row.GetProperty("Heal").GetInt32()!=0||
+                        row.GetProperty("Direct").GetInt32()!=0)return false;
+                    result["Go_after_inactive_EOF"]=stored.Clone();return true;
+                }),"fresh Go H3 after inactive EOF retains only the exact first credit").ConfigureAwait(false);
                 var phases=Scenes().Where(s=>s.GetProperty("encounter").GetUInt64()==encounter).ToArray();
                 check(phases.All(s=>s.GetProperty("encounter_home").GetRawText()==home.GetRawText()&&
                     s.GetProperty("completed_encounters").GetUInt64()==completed),
-                    "both target changes preserve the same exact encounter home and ordinal");
+                    "all target changes preserve the same exact encounter home and ordinal");
                 result["retarget_phases"]=phases.Where(s=>s.GetProperty("phase").GetString()=="retargeting"||
                     s.GetProperty("phase").GetString()=="chasing").ToArray();
                 result["first_credit_after_second_EOF"]=retained;
                 result["second_EOF_joined"]=true;result["surviving_first_target_confirmed"]=true;
+                result["inactive_source_EOF"]=true;
                 Save();return new Dictionary<string,object?>{["passed"]=true,["second_EOF_joined"]=true};
             }
         };

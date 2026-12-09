@@ -1758,6 +1758,11 @@ cat /out/application-bootstrap/run.log
                             retarget.get('manual_HP_pose_target_credit_or_skill_assignment') is False and
                             second_canonical.get('passed') and second_canonical.get('canonical_EOF',{}).get('disconnect_completion_joined'))
                         proof['passed']=proof['passed'] and proof['original3497_two_source_retarget_accepted']
+                        proof['original3497_inactive_source_EOF_accepted']=bool(proof['original3497_two_source_retarget_accepted'] and
+                            retarget.get('first_attention_reacquired_before_EOF') and retarget.get('inactive_source_EOF') and
+                            retarget.get('first_credit_before_inactive_EOF') == retarget.get('first_credit_after_second_EOF') and
+                            (retarget.get('second_credit_before_inactive_EOF') or {}).get('Damage',0)>0)
+                        proof['passed']=proof['passed'] and proof['original3497_inactive_source_EOF_accepted']
                         if args.reactive_roaming3497_return_only:
                             proof['original3497_long_return_accepted'] = bool(proof['original3497_reactive_accepted'] and
                                 reactive.get('return_only_control') is True and

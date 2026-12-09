@@ -300,7 +300,24 @@ sólo el orden del estímulo: ambas sesiones entran antes del roaming sin provoc
 no se cambian HP, nivel, buffs ni tiempos. Los DLL Game/World son idénticos en
 ese intento, el suplemento210 y el App aceptado; Go390 e imagen se reutilizan.
 
-El recorrido actual retira la fuente activa. La nueva rama de limpieza de una
-fuente sin atención aún requiere su recorrido canónico, sin atribuirle este
-resultado. Tampoco acredita modificadores/provocación/grupos generales, suffix
-completo, física global, AI13 completa ni ahorro funcional equivalente de RAM.
+Ese recorrido143 retira la fuente activa. El144 verifica además la fuente
+sin atención, como se describe abajo. No acreditan modificadores/provocación/
+grupos generales, suffix completo, física global, AI13 completa ni ahorro
+funcional equivalente de RAM.
+
+
+## Retirada de crédito sin atención — unidad144
+
+El mismo control hace que A vuelva a atacar por su conexión CS original hasta
+recuperar atención, mientras B permanece conectado y conserva su fila. Sólo
+entonces ejecuta EOF de B. El pase `run-20261209T233508926926Z` observa
+A46→B65→A84, conserva B65 antes del EOF y mantiene la referencia/fila A84 y
+sus targets después. Un H3 nuevo posterior al EOF contiene únicamente A84;
+no se usa un evento anterior como prueba de limpieza. Home/encuentro permanecen
+iguales y el regreso final recorre27pasos/2.326028m.
+
+Se conserva el recorrido143 de EOF activo; no se añaden modo, sesión ni harness.
+Sólo cambian dos fuentes Tool y el verificador. Go/imagen y ambos DLL Game/World
+son idénticos a los aceptados, por lo que se reutilizan390pruebas Go y210controles
+C#. El App nuevo comprueba ambos8172, cinco sesiones SQL/EOF,12housings y cierre
+sin propietarios/leases/trabajo pendiente. No se altera la lógica de producción.

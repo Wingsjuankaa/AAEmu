@@ -68,7 +68,7 @@ static partial class ApplicationBootstrap
         Action<bool,string> check)
     {
         await using var retarget=Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REACTIVE_ROAMING3497")=="1"
-            ? new Reactive3497RetargetRun(output,game,backend,world,birth,view,player,playerLife,token,check) : null;
+            ? new Reactive3497RetargetRun(output,game,backend,world,birth,view,player,playerLife,send,token,check) : null;
         if(retarget!=null)await retarget.Ready.WaitAsync(token).ConfigureAwait(false);
         var clock=Stopwatch.StartNew();
         var samples=new List<object>();var positions=new HashSet<Vector3>();var initialHP=0;var nearest=float.MaxValue;

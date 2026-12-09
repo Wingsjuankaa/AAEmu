@@ -5440,3 +5440,32 @@ antes del EOF de B; comprobar que crédito/atención de A sobreviven. Conservar
 la evidencia143 de retirada activa y reutilizar el harness. Los20trabajos y el
 objetivo global siguen activos: modificadores/grupos/taunt generales, suffix,
 otras mecánicas y puertas de coste/escala permanecen pendientes.
+
+
+## Incremento144: retirada de fuente no seleccionada (2026-12-09)
+
+El App real run-20261209T233508926926Z pasa el mismo recorrido con una
+retirada distinta: ataques CS originales producen A46→B65→A84. B conserva
+65de crédito y sigue conectado cuando A recupera atención; su EOF elimina
+sólo B, mantiene A84 y los dos targets, y un H3 posterior confirma la única
+fila A84. Home/encuentro no cambian. Tras el EOF final de A,27pasos/
+2.326028m de regreso; ambos8172 y cinco sesiones SQL/EOF pasan.
+
+Propietarios Births/Live/Pending0, capturas1711/1711 y1742/1742 sin timeout,
+worker/World exit0, cinco personajes y12housings. Se conserva143 como prueba
+de retirada activa. Sólo cambian dos fuentes Tool y el verificador: se reutilizan
+Go390, imagen increment143 y suplemento210; ambos DLL Game/World del App son
+byteidénticos a los de ese suplemento. No se alteran estadísticas ni protecciones,
+no se crean otras copias/harness ni se operan Zones de jugadores;59rutas ajenas
+conservan sus hashes. Un principal, sin auxiliar en este incremento.
+
+**Siguiente bloqueo de alcance:** el prototipo sigue limitado por IDs de NPC.
+La compact original contiene175plantillas que coinciden con los campos estáticos
+conocidos adicionales de modelo10/AI13/param0/Base2/noagresión/strafe/delay0/
+activación/client-param; ese inventario NO acepta su comportamiento. Contrastar
+los consumidores originales de skills/defaults y relacionar spawns solo reales
+antes de ampliar una cohorte compartida, usando el harness y geometría actuales.
+Ese paso permitirá ampliar población real hacia la puerta de coste, sin presentar
+una demo reducida como ahorro equivalente. El objetivo global y sus20tareas
+siguen activos; otras AI, modificadores/grupos/taunt, suffix y coste/escala siguen
+pendientes.
