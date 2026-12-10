@@ -39,8 +39,8 @@ func decodeSharedHoldBasic4SourceLab(data []byte) (*SharedHoldPositionSourceLab,
 	for i, r := range d.Templates {
 		e, known := originalHoldBasic4ExpectedLab(r.ID)
 		if !known || r.ID != ids[i] || !qualifiedHoldTemplateCoreLab(r) || r.Level != e.level || r.Faction != e.faction ||
-			r.WeaponPack != e.pack || r.Mainhand != e.hand || r.Holdable != e.holdable || r.PostureSet != e.posture ||
-			r.DefaultAnim != e.anim || r.RowSHA != e.rowSHA {
+			r.WeaponPack != e.pack || r.Mainhand != e.hand || r.Holdable != e.holdable || *r.PostureSet != e.posture ||
+			*r.DefaultAnim != e.anim || r.RowSHA != e.rowSHA {
 			return nil, fmt.Errorf("unsupported original shared hold template")
 		}
 		s.templates[r.ID] = r
@@ -82,7 +82,7 @@ func (c *Content) validateSharedHoldBasic4SpawnLab(s Spawn, r holdPositionTempla
 	}
 	for name, want := range map[string]uint32{"model_id": r.Model, "ai_file_id": r.AI, "npc_ai_param_id": *r.Param,
 		"base_skill_id": r.Base, "npc_ai_client_param_id": *r.ClientParam, "level": r.Level, "faction_id": r.Faction,
-		"equip_weapons_id": r.WeaponPack, "npc_posture_set_id": r.PostureSet} {
+		"equip_weapons_id": r.WeaponPack, "npc_posture_set_id": *r.PostureSet} {
 		got, err := integer(c.npcs, row, name)
 		if err != nil || got != want {
 			return fmt.Errorf("shared hold source field %s changed", name)

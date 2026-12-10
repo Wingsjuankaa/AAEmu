@@ -24,12 +24,15 @@ func holdPosition3484(c *RuntimeSceneConfig) bool {
 }
 
 func holdPositionScene(c *RuntimeSceneConfig) bool {
-	return holdPosition3484(c) || c != nil && c.Policy == runtimeHoldPositionBasic4Policy
+	return holdPosition3484(c) || c != nil && c.Policy == runtimeHoldPositionBasic4Policy || holdNoPosture3597(c)
 }
 
 // The original sitting representative uses already qualified014014/059058.
 // This does not widen to other AI15 templates, groups, parameters or cells.
 func prepareRuntimeHoldPosition3484(c *RuntimeSceneConfig, zones []RuntimeAssignment, content *entity.Content) error {
+	if holdNoPosture3597(c) {
+		return prepareRuntimeHoldNoPosture3597(c, zones, content)
+	}
 	if c != nil && c.Policy == runtimeHoldPositionBasic4Policy {
 		return prepareRuntimeHoldBasic4(c, zones, content)
 	}

@@ -135,5 +135,37 @@ class HoldPopulationEvidenceTests(unittest.TestCase):
             with self.assertRaises((AssertionError,KeyError)): validate_hold_population(proof)
 
 
+class HoldNoPostureEvidenceTests(unittest.TestCase):
+    def fixture(self):
+        p = HoldPopulationEvidenceTests().fixture()
+        p.update(schema="original-hold-no-posture-population-v1", simultaneous_original_NPCs=2,
+            absent_default_posture_verified=True, extra_posture_action_ACKs=[],
+            Game_private_posture_marker_not_assigned_or_compared_to_Go=True)
+        p["extra_lives"] = p["extra_lives"][:1]; p["extra_RETIRE_ACKs"] = p["extra_RETIRE_ACKs"][:1]
+        p["samples"] = [r for r in p["samples"] if r["TemplateId"] != 7651]
+        for row in p["samples"]:
+            if row["phase"] == "three-original-idle": row["phase"] = "two-original-idle"
+            if row["TemplateId"] == 3529:
+                row.update(TemplateId=3597, Level=50, AnimActionId=0, ModelPostureType=0, posture_body_hex="0000")
+        return p
+
+    def test_original_none_ignores_private_game_marker_without_fabricating_receipt(self):
+        p = self.fixture()
+        self.assertEqual(list(validate_hold_population(p).values()), [1,2,1])
+        for row in p["samples"]:
+            if row["TemplateId"] == 3597: row["GameDefaultPostureActiveLab"] = False
+        self.assertEqual(list(validate_hold_population(p).values()), [1,2,1])
+
+    def test_type4_fake_receipt_or_missing_known_none_is_rejected(self):
+        for change in (lambda p: p["samples"][4].update(ModelPostureType=4),
+                       lambda p: p["samples"][4].update(AnimActionId=75),
+                       lambda p: p["samples"][4].update(posture_body_hex="00004b00000001"),
+                       lambda p: p.update(extra_posture_action_ACKs=[{"Status":2}]),
+                       lambda p: p.update(absent_default_posture_verified=False),
+                       lambda p: p.update(Game_private_posture_marker_not_assigned_or_compared_to_Go=False)):
+            p = self.fixture(); change(p)
+            with self.assertRaises(AssertionError): validate_hold_population(p)
+
+
 if __name__ == "__main__":
     unittest.main()

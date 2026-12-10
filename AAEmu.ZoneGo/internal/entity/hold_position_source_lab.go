@@ -28,7 +28,7 @@ func (s *SharedHoldPositionSourceLab) Contains(id uint32) bool {
 		_, ok := s.templates[id]
 		return ok
 	}
-	return s.templateID == id
+	return s.templateID != 0 && s.templateID == id
 }
 
 func (s *SharedHoldPositionSourceLab) DefaultAnimActionIDFor(id uint32) uint32 {
@@ -36,9 +36,15 @@ func (s *SharedHoldPositionSourceLab) DefaultAnimActionIDFor(id uint32) uint32 {
 		return 0
 	}
 	if s.templates != nil {
-		return s.templates[id].DefaultAnim
+		return *s.templates[id].DefaultAnim
 	}
 	return s.defaultAnimActionID
+}
+
+// The bool distinguishes a known source with no authored posture (action0)
+// from an unknown template. Zero alone is never source membership.
+func (s *SharedHoldPositionSourceLab) DefaultPostureActionLab(id uint32) (uint32, bool) {
+	return s.DefaultAnimActionIDFor(id), s.Contains(id)
 }
 
 func (s *SharedHoldPositionSourceLab) DefaultAnimActionID() uint32 {
@@ -55,8 +61,8 @@ type holdPositionTemplateLab struct {
 	WeaponPack             uint32  `json:"weapon_pack_id"`
 	Mainhand               uint32  `json:"mainhand_item_id"`
 	Holdable               uint32  `json:"holdable_id"`
-	PostureSet             uint32  `json:"posture_set_id"`
-	DefaultAnim            uint32  `json:"default_anim_action_id"`
+	PostureSet             *uint32 `json:"posture_set_id"`
+	DefaultAnim            *uint32 `json:"default_anim_action_id"`
 	SoState                *string `json:"so_state"`
 }
 
@@ -99,7 +105,7 @@ func decodeHoldPositionDocumentLab(data []byte) (holdPositionSourceDocumentLab, 
 }
 
 func qualifiedHoldTemplateCoreLab(r holdPositionTemplateLab) bool {
-	return r.Model == 10 && r.AI == 15 && r.Param != nil && *r.Param == 0 && r.Base == 2 &&
+	return r.PostureSet != nil && r.DefaultAnim != nil && r.Model == 10 && r.AI == 15 && r.Param != nil && *r.Param == 0 && r.Base == 2 &&
 		r.Aggressive != nil && !*r.Aggressive && r.Strafe != nil && *r.Strafe && r.DelayBits != nil && *r.DelayBits == 0 &&
 		r.Always != nil && !*r.Always && r.ClientParam != nil && *r.ClientParam == 0 && r.SoState != nil && *r.SoState == ""
 }
@@ -112,14 +118,17 @@ func decodeSharedHoldPositionSourceLab(data []byte) (*SharedHoldPositionSourceLa
 	r := d.Templates[0]
 	if r.ID != 3484 || !qualifiedHoldTemplateCoreLab(r) ||
 		r.Level != 5 || r.Faction != 115 || r.WeaponPack != 39 || r.Mainhand != 1830 || r.Holdable != 9 ||
-		r.PostureSet != 49 || r.DefaultAnim != 75 || r.SoState == nil || *r.SoState != "" ||
+		*r.PostureSet != 49 || *r.DefaultAnim != 75 || r.SoState == nil || *r.SoState != "" ||
 		r.RowSHA != "d89315cfdd05a4b36538f6d172d5e9154b3cb7787ad9e5c4d318a544cff7dea0" {
 		return nil, fmt.Errorf("incomplete or unsupported original hold-position contract")
 	}
-	return &SharedHoldPositionSourceLab{templateID: r.ID, defaultAnimActionID: r.DefaultAnim}, nil
+	return &SharedHoldPositionSourceLab{templateID: r.ID, defaultAnimActionID: *r.DefaultAnim}, nil
 }
 
 func (c *Content) LoadSharedHoldPositionSourceLab(input NavigationAsset) (*SharedHoldPositionSourceLab, error) {
+	if input.SHA256 == SharedHoldNoPostureSourceSHA256Lab {
+		return c.loadSharedHoldNoPostureSourceLab(input)
+	}
 	if input.SHA256 == SharedHoldBasic4SourceSHA256Lab {
 		return c.loadSharedHoldBasic4SourceLab(input)
 	}

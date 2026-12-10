@@ -19,6 +19,8 @@ type Content struct {
 	holdPositionAssets      map[NavigationAsset]bool
 	holdBasic4              *SharedHoldPositionSourceLab
 	holdBasic4Assets        map[NavigationAsset]bool
+	holdNoPosture           *SharedHoldPositionSourceLab
+	holdNoPostureAssets     map[NavigationAsset]bool
 	soloRoamingUnarmed      *SharedSoloRoamingSourceLab       // Separate original empty-mainhand definitions, not actors.
 	soloRoamingArmed        *SharedSoloRoamingSourceLab       // Separate immutable armed subset; never aliases the full idle cohort.
 	soloRoaming             *SharedSoloRoamingSourceLab       // One immutable definition per shared catalog.

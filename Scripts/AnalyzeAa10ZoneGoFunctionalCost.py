@@ -226,21 +226,31 @@ def validate_hold_population(population):
         digest = struct.pack("<4Q", *(life["SnapshotSha256"][k] for k in "ABCD"))
         assert endpoint["ZoneId"] == 179 and assignment["Epoch"] > 0 and life["Kind"] == 1 and life["Token"] > 0 and any(digest)
         return (endpoint["ZoneId"], endpoint["InstanceId"], assignment["Epoch"], life["ObjId"], life["Kind"], life["Token"], digest)
-    assert population["schema"] == "original-hold-population-v1" and population["passed"]
-    assert population["simultaneous_original_NPCs"] == 3 and population["extra_retirement_joined"]
+    no_posture = population["schema"] == "original-hold-no-posture-population-v1"
+    assert population["schema"] in ("original-hold-population-v1","original-hold-no-posture-population-v1") and population["passed"]
+    count = 2 if no_posture else 3
+    assert population["simultaneous_original_NPCs"] == count and population["extra_retirement_joined"]
+    if no_posture:
+        assert population["absent_default_posture_verified"] and population["extra_posture_action_ACKs"] == []
+        assert population["Game_private_posture_marker_not_assigned_or_compared_to_Go"] is True
     assert population["manual_NPC_pose_HP_target_or_skill"] is False and population["extra_combat_or_return_claimed"] is False
     lives = [population["primary_life"], *population["extra_lives"]]
     identities = [key(life) for life in lives]
-    assert len(identities) == len(set(identities)) == 3
-    phases = {"one-original-idle": identities[:1], "three-original-idle": identities,
+    assert len(identities) == len(set(identities)) == count
+    phases = {"one-original-idle": identities[:1], "two-original-idle" if no_posture else "three-original-idle": identities,
               "one-after-extra-retirement": identities[:1]}
-    expected = dict(zip(identities, [(3484,5,75), (3529,7,69), (7651,1,70)]))
+    expected = dict(zip(identities, [(3484,5,75),(3597,50,0)] if no_posture else [(3484,5,75), (3529,7,69), (7651,1,70)]))
     initial = {}; times = {}
     for row in population["samples"]:
         identity = key(row["Life"]); phase = row["phase"]
         assert phase in phases and identity in phases[phase] and row["ObjId"] == identity[3]
         assert (row["TemplateId"], row["Level"], row["AnimActionId"]) == expected[identity]
-        assert row["Hp"] > 0 and row["GameDefaultPostureActiveLab"] is True
+        assert row["Hp"] > 0
+        if no_posture and row["TemplateId"] == 3597:
+            assert row["ModelPostureType"] == 0 and row["posture_body_hex"] == "0000"
+            assert type(row["GameDefaultPostureActiveLab"]) is bool # Recorded, never compared to Go or forced false.
+        else:
+            assert row["GameDefaultPostureActiveLab"] is True
         state = (row["position"], row["rotation"], row["Hp"])
         assert initial.setdefault(identity, state) == state, "idle full life changed home/direction/HP"
         assert bytes.fromhex(row["posture_body_hex"]) and bytes.fromhex(row["full_state_hex"])
@@ -250,13 +260,13 @@ def validate_hold_population(population):
     assert set(times) == {(phase, identity) for phase, active in phases.items() for identity in active}
     assert all(len(values) >= 2 for values in times.values())
     receipts = population["extra_RETIRE_ACKs"]
-    assert len(receipts) == 2
+    assert len(receipts) == count-1
     for life, event in zip(lives[1:], receipts):
         identity = key(life); receipt = event["actor"]["Receipt"]
         assert event["owner_zone_id"] == 179 and event["actor_epoch"] == identity[2]
         assert receipt["Operation"] == 4 and receipt["Status"] == 1
         assert receipt["ID"] == identity[3] and receipt["Token"] == identity[5] and bytes(receipt["SnapshotSHA256"]) == identity[6]
-    return {"metrics-original-population-one-idle":1, "metrics-original-population-three-idle":3,
+    return {"metrics-original-population-one-idle":1, "metrics-original-population-two-idle" if no_posture else "metrics-original-population-three-idle":count,
             "metrics-original-population-one-after-extra":1}
 
 
@@ -264,8 +274,9 @@ def summarize_population(path):
     proof = json.loads((path / "proof.json").read_text(encoding="utf-8"))
     app = json.loads((path / "application-bootstrap/application-bootstrap.json").read_text(encoding="utf-8"))
     population = app["canonical_character"]["original_population"]
-    hold = population.get("schema") == "original-hold-population-v1"
-    assert proof["exit_code"] == 0 and proof["hold_population_accepted" if hold else "original_population_accepted"] and app["passed"]
+    no_posture = population.get("schema") == "original-hold-no-posture-population-v1"
+    hold = population.get("schema") in ("original-hold-population-v1","original-hold-no-posture-population-v1")
+    assert proof["exit_code"] == 0 and proof["hold_no_posture_accepted" if no_posture else "hold_population_accepted" if hold else "original_population_accepted"] and app["passed"]
     assert proof["focused_scenario_accepted"] and proof["canonical_session_count_valid"] and proof["scenarios_executed"] == ["hold-position" if hold else "other-roaming"]
     assert proof["Program_GameService_startup_executed"] and proof["Program_ApplicationStarted_proven_in_source_run"] and proof["Go_executed_in_application"]
     assert proof["canonical_handler_tail_log_validation"] and all(row["passed"] for row in proof["canonical_handler_tail_log_validation"])
@@ -303,6 +314,7 @@ def summarize_population(path):
         if hold:
             sample_phase = {"metrics-original-population-one-idle":"one-original-idle",
                 "metrics-original-population-three-idle":"three-original-idle",
+                "metrics-original-population-two-idle":"two-original-idle",
                 "metrics-original-population-one-after-extra":"one-after-extra-retirement"}[phase]
             per_life = {}
             for row in population["samples"]:
@@ -326,7 +338,7 @@ def summarize_population(path):
             "limits":[("Original owner179 hold_position idle population only; the other two179 actors, owner142 and shared World/MySQL remain included."
                        if hold else "Original owner149 idle population only; sibling configured owners and shared World/MySQL remain included."),
                       "All measured slots and their shared source data were configured before the first window; this compares activation, not full slot provisioning cost.",
-                      ("The two extra hold actors prove idle posture and exact retirement; their combat/translated return is not claimed." if hold else
+                      ("The extra hold actors prove their original defined/absent posture and exact retirement; their combat/translated return is not claimed." if hold else
                        "The extra actor has source-qualified idle movement and exact retirement; its combat/translated return is not claimed."),
                       "Read windows are serial and non-atomic; no forced GC or overhead subtraction.",
                       ("Hold process windows intersect the first/last World sample of every active life, excluding birth/withdrawal transitions; CSharp managed snapshots remain phase-marker observations."
@@ -457,7 +469,7 @@ def main():
             path = args.population_run.resolve(); log = path / "application-bootstrap/go-runtime.jsonl"
             assert 0 < log.stat().st_size <= 64 * 1024 * 1024
             population = json.loads((path / "application-bootstrap/original-population.json").read_text(encoding="utf-8"))
-            assert population.get('schema') != 'original-hold-population-v1', 'idle hold population has no continuous successful move ACK workload; active latency remains unmeasured'
+            assert population.get('schema') not in ('original-hold-population-v1','original-hold-no-posture-population-v1'), 'idle hold population has no continuous successful move ACK workload; active latency remains unmeasured'
             with log.open(encoding="utf-8") as source:
                 result["action_latency"] = population_action_latency((json.loads(line) for line in source), population, result["windows"])
             result["action_latency"]["raw_transcript_SHA256"] = H(log)

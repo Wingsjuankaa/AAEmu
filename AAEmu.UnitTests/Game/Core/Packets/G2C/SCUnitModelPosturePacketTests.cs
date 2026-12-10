@@ -31,6 +31,54 @@ public class SCUnitModelPosturePacketTests
         };
     }
 
+    private static RecordingNpc OriginalAbsentPosture() => new()
+    {
+        ObjId = 0x123456, TemplateId = 3597, ModelId = 10,
+        Template = new NpcTemplate { Id = 3597, ModelId = 10, NpcPostureSetId = 0, NpcPostureSets = [] }
+    };
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task NoAuthoredPostureSerializesOnlyNoneAndLootedRegardlessOfInactiveAnimationFlag(bool existingFlag)
+    {
+        var npc = OriginalAbsentPosture();
+        npc.GameDefaultPostureActiveLab = existingFlag; // Serializer fixture only, not a World pose assignment.
+        await Assert.That(npc.AnimActionId).IsEqualTo(0u);
+        await Assert.That(npc.ModelPostureType).IsEqualTo(ModelPostureType.None);
+        var nested = new PacketStream();
+        Unit.ModelPosture(nested, npc, npc.AnimActionId, npc.GameDefaultPostureActiveLab);
+        await Assert.That(Convert.ToHexStringLower(nested.GetBytes())).IsEqualTo("0000");
+        var state = new PacketStream();
+        UnitStateRelationSerializer.Write(state, new UnitStateWireContext(npc, BaseUnitType.Npc));
+        var positive = new PacketStream();
+        UnitStateRelationSerializer.Write(positive, new UnitStateWireContext(OriginalPosture(), BaseUnitType.Npc));
+        await Assert.That(state.GetBytes().Length).IsEqualTo(positive.GetBytes().Length - 5);
+        await Assert.That(state.GetBytes().AsSpan(0, state.GetBytes().Length - 2)
+            .SequenceEqual(positive.GetBytes().AsSpan(0, positive.GetBytes().Length - 7))).IsTrue();
+        await Assert.That(Convert.ToHexStringLower(state.GetBytes().AsSpan(^2))).IsEqualTo("0000");
+        await Assert.That(npc.Packets.Count).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task PositivePostureApplicationRejectsAbsentSourceBeforeMutationAndBroadcast(bool requestedEnabled)
+    {
+        var npc = OriginalAbsentPosture();
+        var checks = 0;
+        await Assert.That(() => GameNpcDefaultPostureLab.ApplyKnownHoldPosition(npc, requestedEnabled, () => checks++))
+            .Throws<InvalidOperationException>();
+        await Assert.That(checks).IsEqualTo(1);
+        await Assert.That(npc.GameDefaultPostureActiveLab).IsTrue();
+        await Assert.That(npc.ModelPostureType).IsEqualTo(ModelPostureType.None);
+        await Assert.That(npc.Packets.Count).IsEqualTo(0);
+        await Assert.That(() => GameNpcDefaultPostureLab.ApplyOriginal3484(npc, requestedEnabled, () => { }))
+            .Throws<InvalidOperationException>();
+        await Assert.That(npc.GameDefaultPostureActiveLab).IsTrue();
+        await Assert.That(npc.Packets.Count).IsEqualTo(0);
+    }
+
     [Test]
     [Arguments(3484u, 75u, true, "56341204004b00000001", "04004b00000001")]
     [Arguments(3484u, 75u, false, "56341204004b00000000", "04004b00000000")]

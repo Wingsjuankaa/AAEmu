@@ -777,15 +777,84 @@ def compile_hold_basic4_source(source: Path, output: Path) -> dict:
     return document
 
 
+def _hold_no_posture_document(npc, parameters, skills, weapons, basic, sets, postures, fist):
+    expected = dict(zip(SOLO_FIELDS, (3597, 10, 15, 0, 2, "f", "t", 0.0, "f", 0)))
+    expected.update(level=50, faction_id=101, equip_weapons_id=130, npc_posture_set_id=0, so_state="")
+    if (npc != expected or set(npc) != set(HOLD_FIELDS) or
+            any(type(npc[k]) is not type(v) for k, v in expected.items()) or
+            struct.pack("<f", npc["base_skill_delay"]) != bytes(4) or
+            parameters != [] or skills != [] or sets != [] or postures != []):
+        raise ValueError("Require original3597 and positive query evidence of absent set0/postures/parameters/NpSkills")
+    weapon = {"template_id": 3597, "equip_weapons_id": 130, "pack_id": 130, "mainhand_id": 0,
+              "weapon_id": None, "item_id": None, "holdable_id": None, "resolved_holdable_id": None, "min_range": None, "max_range": None}
+    if (weapons != [weapon] or any(type(v) is not int for r in weapons for v in r.values() if v is not None) or
+            basic != {"id": 2, "min_range": 0, "max_range": 25, "weapon_slot_for_range_id": 15} or
+            any(type(v) is not int for v in basic.values()) or
+            fist != {"id": 0, "name": "fist", "min_range": 0, "max_range": 3} or
+            any(type(v) is not (str if k == "name" else int) for k,v in fist.items())):
+        raise ValueError("Original3597 pack130/explicit empty mainhand and original fist0 range0..3 required")
+    return {"schema_version": 1, "scope": "aa10-original-hold-position-no-posture3597-v1",
+        "templates": [{"template_id": 3597, "model_id": 10, "ai_file_id": 15, "ai_param_id": 0,
+            "base_skill_id": 2, "aggressive": False, "base_skill_strafe": True, "base_skill_delay_bits": 0,
+            "activate_ai_always": False, "ai_client_param_id": 0, "level": 50, "faction_id": 101,
+            "weapon_pack_id": 130, "mainhand_item_id": 0, "holdable_id": 0, "posture_set_id": 0,
+            "default_anim_action_id": 0, "so_state": "", "source_row_sha256": _row_sha(npc)}],
+        "parameters": [], "idle_skills": [], "additional_skills": [],
+        "idle_contract": {"continuous_stick": False, "saves_idle_direction": True,
+            "return_spawn_position_when_absent": True, "return_threshold_metres": 3,
+            "update_timeout_seconds": 2, "idle_use_skill_flags": 4, "idle_allow_base": False},
+        "provenance": {"source_role": "authoritative_full_r575", "source_sqlite_sha256": SOURCE_SHA256,
+            "source_sqlite_bytes": SOURCE_BYTES, "decoder_sha256": _decoder_sha(), "decoder_source_normalization": "utf8-lf",
+            "npc_query": HOLD_QUERY, "npc_query_parameters": [3597], "npc_rows": [npc],
+            "parameter_query": PARAM_QUERY, "parameter_query_parameters": [0],
+            "skill_query": "SELECT * FROM np_skills WHERE owner_id=? ORDER BY id", "skill_query_parameters": [3597],
+            "equipment_rows": weapons, "Basic2": basic, "fist_query": FIST_BASIC3_QUERY, "fist": fist,
+            "posture_set_query": "SELECT * FROM npc_posture_sets WHERE id=?", "posture_set_parameters": [0], "posture_sets": sets,
+            "posture_query": "SELECT * FROM npc_postures WHERE npc_posture_set_id=? ORDER BY id", "posture_parameters": [0], "postures": postures,
+            "native_server_sha256": "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a",
+            "native_posture_lookup_rva": "0xaf0af0", "native_default_selection_rva": "0xb3440", "native_default_posture_rva": "0xb34d0",
+            "character_bytecode_sha256": "2693f4c0044a7631f27e7cd1deb8b57cf59146591af27618c1e46a4c800cc9cd",
+            "behavior_bytecode_sha256": "640a1e155a47189a3a6d7dc283ecdafeea54ccaf99b1259140c95837be69d481"},
+        "meaning": "Original3597 has no default posture: neither enter nor destructor emits a type4 change or fabricated World NoChange; not runtime admission, geometry, hostility or World skill permission"}
+
+
+def compile_hold_no_posture_source(source: Path, output: Path) -> dict:
+    source, output = source.resolve(), output.resolve()
+    before = source.stat()
+    if source == output or before.st_size != SOURCE_BYTES or _sha(source) != SOURCE_SHA256:
+        raise ValueError("Require preserved pinned authoritative full r575 SQLite")
+    with closing(sqlite3.connect(source.as_uri() + "?mode=ro&immutable=1", uri=True)) as c:
+        c.execute("PRAGMA query_only=ON"); c.row_factory = sqlite3.Row
+        if dict(c.execute("SELECT id,name FROM ai_files WHERE id=15").fetchone() or {}) != {"id": 15, "name": "hold_position"}:
+            raise ValueError("Original AI15 mapping changed")
+        document = _hold_no_posture_document(dict(c.execute(HOLD_QUERY, (3597,)).fetchone() or {}),
+            [dict(r) for r in c.execute(PARAM_QUERY, (0,))],
+            [dict(r) for r in c.execute("SELECT * FROM np_skills WHERE owner_id=? ORDER BY id", (3597,))],
+            [dict(r) for r in c.execute(ARMED_BASIC4_QUERY.format(ids="?"), (3597,))],
+            dict(c.execute(ARMED_BASIC4_SKILL_QUERY).fetchone() or {}),
+            [dict(r) for r in c.execute("SELECT * FROM npc_posture_sets WHERE id=?", (0,))],
+            [dict(r) for r in c.execute("SELECT * FROM npc_postures WHERE npc_posture_set_id=? ORDER BY id", (0,))],
+            dict(c.execute(FIST_BASIC3_QUERY).fetchone() or {}))
+    after = source.stat()
+    if (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
+        raise ValueError("Original source changed during no-posture compilation")
+    _write_atomic(output, document)
+    return document
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--npc-id", type=int)
-    parser.add_argument("--profile", choices=("ai27-sequence-v1", "roaming3497-idle-v1", "solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1", "hold-position3484-v1", "hold-position-basic4-v1"), default="ai27-sequence-v1")
+    parser.add_argument("--profile", choices=("ai27-sequence-v1", "roaming3497-idle-v1", "solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1", "hold-position3484-v1", "hold-position-basic4-v1", "hold-position-no-posture3597-v1"), default="ai27-sequence-v1")
     args = parser.parse_args()
     try:
-        if args.profile == "hold-position-basic4-v1":
+        if args.profile == "hold-position-no-posture3597-v1":
+            if args.npc_id is not None:
+                raise ValueError("The no-posture profile selects only its exact original source")
+            document = compile_hold_no_posture_source(args.source, args.output)
+        elif args.profile == "hold-position-basic4-v1":
             if args.npc_id is not None:
                 raise ValueError("Shared hold profile does not select --npc-id")
             document = compile_hold_basic4_source(args.source, args.output)

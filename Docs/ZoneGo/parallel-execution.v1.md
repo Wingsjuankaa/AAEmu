@@ -519,3 +519,52 @@ intactos; esta ejecución focal no los repite ni se los atribuye. Continúan las
 restricciones sobre parámetros, grupos, otras plantillas y capacidades sin prueba.
 El objetivo global y sus20tareas siguen activos; se preservan los59 archivos
 ajenos, CI deshabilitado y el control del usuario sobre las Zones de jugadores.
+
+
+## AI15 sin postura predeterminada — incremento 159
+
+La ejecución run-20261210T215024257832Z pasó con el original3597/4859/3494,
+Model10, nivel50, facción101, pack130 y mainhand0 explícito. Reutiliza el contrato
+fist0/rango0..3 ya reconstruido. Su set0 y la consulta de posturas vacía están
+confirmados en los datos originales. Los exports Native390b3440/39af0af0 y
+390b34d0 cierran la selección ausente: no hay cambio de postura al entrar ni en
+el destructor. El controlador avanza localmente sin inventar animación0, frame
+tipo4 ni receipt World NoChange. El decoder diferencia ceros presentes de campos
+omitidos/null y la pertenencia conocida de un template desconocido.
+
+World observó uno→dos→uno AI15, con cuatro→cinco→cuatro NPCs totales en el worker.
+3597 mantuvo AnimActionId0 y ModelPostureType.None, sin ACKs de acción de postura,
+y se retiró por su vida exacta. El indicador privado GameDefaultPostureActiveLab
+empieza true universalmente; en None no se serializa. Se registró true sin
+asignarlo, forzarlo false ni compararlo con el mirror Go. El permiso World de
+aplicar postura rechaza3597 antes de Game; se reutilizan los guards/rango fist3
+existentes después de validar sus datos AI15 exactos. Pasaron los negativos de
+tipo4, source/equipo desconocido y receipt inventado, y el body None original0000.
+
+El recorrido continuó con Character5 ordinario, Damage/Basic/target/persecución,
+retorno y postura de3484, EOF/SQL y retirada; dos owners, worker y World cerraron
+sin errores.3597 acredita reposo/ausencia de postura/retirada, no combate,
+retorno, muerte, quest ni equivalencia de todaAI15. El candidato11999 no se
+activó: el lector productivo mostró la ruta AIPath_179_moang_29/point0. Esa
+referencia no se omite ni se cuenta como soporte de seguimiento de rutas.
+
+Se eligió3597 sin ruta authored y se calificó sólo060059 dentro de015014, celda
+ya usada por el guard. Los dos assets originales suman375244bytes; no hubo copia
+del paquete/proyecto. Ida y vuelta pasan con sus580 registros/1024 piezas
+conservadas como envolventes. No se elimina la geometría ni se atribuye el
+refinamiento opcional1412 del guard como permiso de rayos del nuevo NPC.
+
+El analizador existente verificó198 muestras World y la retirada completa.
+RSS Go mediana53,203/53,215/53,227MiB; CPU1,389/1,460/1,460% de un núcleo en
+las ventanas uno/dos/uno. Game/World junto al Tool quedan incluidos aparte;
+no es memoria marginal por NPC ni comparación Native. La latencia de población
+activa y ZG-008 continúan pendientes.
+
+Pasaron428 pruebas Go con vet/build,30 casos C# y46 Python entre compiladores
+y analizador. La imagen rootless aaemu10-zonego:validated-159 contiene los491
+inputs probados, secciones ejecutables coincidentes y smoke positivo. Se
+reutiliza158 para la población3484/3529/7651;157 para los lifecycles intactos y
+156 para default6. El foco nuevo no se atribuye esos casos omitidos. Un único
+auxiliar puntual cerró el guard/protocolo C# y quedó inactivo; el principal
+conservó controlador, runner y Tool. Permanecen el objetivo global y20tareas,
+los59 archivos ajenos, CI deshabilitado y el control sobre Zones de jugadores.

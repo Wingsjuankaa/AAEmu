@@ -21,11 +21,12 @@ type runtimeSceneHoldRun struct {
 }
 
 type RuntimeSceneHoldEvent struct {
-	PostureKnown    bool       `json:"posture_known"`
-	PostureEnabled  bool       `json:"posture_enabled"`
-	IdleDirection   [3]float32 `json:"idle_direction"`
-	IdleSkillResult uint8      `json:"idle_skill_result"`
-	WaitSeconds     float32    `json:"wait_seconds"`
+	DefaultPostureDefined bool       `json:"default_posture_defined"`
+	PostureKnown          bool       `json:"posture_known"`
+	PostureEnabled        bool       `json:"posture_enabled"`
+	IdleDirection         [3]float32 `json:"idle_direction"`
+	IdleSkillResult       uint8      `json:"idle_skill_result"`
+	WaitSeconds           float32    `json:"wait_seconds"`
 }
 
 func (s *runtimeSceneRun) holdEvent() *RuntimeSceneHoldEvent {
@@ -33,10 +34,20 @@ func (s *runtimeSceneRun) holdEvent() *RuntimeSceneHoldEvent {
 		return nil
 	}
 	h := s.hold
-	return &RuntimeSceneHoldEvent{h.postureKnown, h.postureEnabled, s.homeRotation, 3, 2}
+	return &RuntimeSceneHoldEvent{!holdNoPosture3597(s.env.config), h.postureKnown, h.postureEnabled, s.homeRotation, 3, 2}
 }
 
 func (s *runtimeSceneRun) requestHoldPosture(o *runtimeowner.Owner, t runtimeowner.Ticket, obs entity.GoActorObservationView, enabled bool, next string, now time.Duration) (wire.Frame, bool, *RuntimeSceneEvent, error) {
+	if holdNoPosture3597(s.env.config) {
+		// Native390b34d0 returns before emitting anything when selection is null.
+		// Advance local goal state; never manufacture a World NoChange receipt.
+		h := s.hold
+		h.postureKnown, h.postureEnabled, h.posturePending, h.requestedPosture = true, false, false, false
+		h.afterPosture = ""
+		h.wait, h.waitActive = entity.OriginalGoalTimeoutLab{}, false
+		s.phase = next
+		return wire.Frame{}, false, s.event(obs.WorldStateRevision), nil
+	}
 	f, err := o.RequestSceneDefaultPostureLab(t, s.npc, enabled, now)
 	if err != nil {
 		return wire.Frame{}, false, s.event(obs.WorldStateRevision), err
@@ -156,8 +167,11 @@ func (s *runtimeSceneRun) stepHoldObservation(o *runtimeowner.Owner, t runtimeow
 		}
 		return result(f, sent, err)
 	}
-	if !h.postureKnown || !h.postureEnabled {
+	if !holdNoPosture3597(s.env.config) && (!h.postureKnown || !h.postureEnabled) {
 		return s.requestHoldPosture(o, t, obs, true, "hold_enter", now)
+	}
+	if holdNoPosture3597(s.env.config) {
+		h.postureKnown, h.postureEnabled = true, false
 	}
 	// IF_CAN_MOVE and distance LESS than3 skip return; the existing return
 	// state has its own <=2 arrival/Stop. Do not create a straight fallback.

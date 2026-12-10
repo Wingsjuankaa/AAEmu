@@ -115,8 +115,9 @@ static partial class ApplicationBootstrap
             return(Position:new Vector3(p.X,p.Y,p.Z),Rotation:new Vector3(r.X,r.Y,r.Z));});
         facts["idle_before_Character"]=Read(Capture);Save();
         Dictionary<string,object?>? population=null;
-        if(input.TryGetProperty("population",out _))
-            population=await ObserveOriginalHoldPopulationAsync(output,backend,world,birth,view,token,check,mark).ConfigureAwait(false);
+        var noPosture=File.Exists("/hold-no-posture-route.json");
+        if(input.TryGetProperty("population",out _)||noPosture)
+            population=await ObserveOriginalHoldPopulationAsync(output,backend,world,birth,view,token,check,mark,noPosture).ConfigureAwait(false);
         var start=route.GetProperty("PlayerStart");var goal=new Vector2(start[0].GetSingle(),start[1].GetSingle());
         var staticSha=route.GetProperty("StaticSceneSHA").GetString()!;
         var cohort=new CanonicalCharacterSession.Cohort(0,0,0x7f000008,"Holdtester",goal,
@@ -156,11 +157,11 @@ static partial class ApplicationBootstrap
     // prove idle/posture/withdrawal only. Their combat and return are not credited.
     static async Task<Dictionary<string,object?>> ObserveOriginalHoldPopulationAsync(string output,GoZoneBackendHost backend,
         WorldInstance world,GoZoneBackendHostBirth primary,HostedWorkerView view,CancellationToken token,
-        Action<bool,string> check,Action<string>? mark)
+        Action<bool,string> check,Action<string>? mark,bool noPosture=false)
     {
-        check(backend.Plan.Mapping.SpatialZoneId==179&&backend.Plan.InitialNpcSlots==5,"three hold sources share the original179 owner");
-        var result=new Dictionary<string,object?>{["schema"]="original-hold-population-v1",["passed"]=false,
-            ["simultaneous_original_NPCs"]=3,["primary_life"]=primary.Life,["extra_combat_or_return_claimed"]=false,
+        check(backend.Plan.Mapping.SpatialZoneId==179&&backend.Plan.InitialNpcSlots==(noPosture?4:5),"original hold sources share the179 owner");
+        var result=new Dictionary<string,object?>{["schema"]=noPosture?"original-hold-no-posture-population-v1":"original-hold-population-v1",["passed"]=false,
+            ["simultaneous_original_NPCs"]=noPosture?2:3,["primary_life"]=primary.Life,["extra_combat_or_return_claimed"]=false,
             ["manual_NPC_pose_HP_target_or_skill"]=false};
         var samples=new List<object>();var initial=new Dictionary<uint,(Vector3 Position,Vector3 Rotation,int HP)>();
         var clock=Stopwatch.StartNew();
@@ -170,7 +171,10 @@ static partial class ApplicationBootstrap
             check(backend.Owner.TryGetNpc(birth.ObjId,out var npc,out var life)&&life==birth.Life&&
                 ReferenceEquals(world.GetBaseUnit(birth.ObjId),npc)&&ReferenceEquals(npc.ParentWorld,world)&&
                 npc.Transform.ZoneId==179&&GoSceneHoldPositionTemplateGuard.Matches(npc),"each original hold life retains source, equipment and World identity");
-            idle=npc.Hp>0&&npc.GameDefaultPostureActiveLab&&!npc.IsInBattle&&npc.CurrentTarget==null&&npc.CurrentAggroTarget==null&&npc.AggroTable.IsEmpty;
+            // Game initializes its private marker true even for None. It is
+            // not serialized for None and is neither set nor compared to Go.
+            idle=npc.Hp>0&&(npc.TemplateId==3597?npc.AnimActionId==0&&npc.ModelPostureType==ModelPostureType.None:npc.GameDefaultPostureActiveLab)&&
+                !npc.IsInBattle&&npc.CurrentTarget==null&&npc.CurrentAggroTarget==null&&npc.AggroTable.IsEmpty;
         });return idle&&view.Events.Any(e=>e.TryGetProperty("scene",out var s)&&s.ValueKind==JsonValueKind.Object&&
             Probe.SameCanonicalGoRef(s.GetProperty("NPC"),birth.ActorRef)&&s.GetProperty("phase").GetString()=="hold_wait");}
         async Task Ready(GoZoneBackendHostBirth birth){var wait=Stopwatch.StartNew();while(!Idle(birth)){
@@ -186,7 +190,7 @@ static partial class ApplicationBootstrap
                 var posture=new PacketStream();Unit.ModelPosture(posture,npc,npc.AnimActionId,npc.GameDefaultPostureActiveLab);
                 var full=new PacketStream();new SCUnitStatePacket(npc).Write(full);
                 samples.Add(new{phase,utc=DateTime.UtcNow,seconds=clock.Elapsed.TotalSeconds,birth.ObjId,birth.Life,npc.TemplateId,npc.Level,npc.Hp,
-                    npc.AnimActionId,npc.GameDefaultPostureActiveLab,position=new[]{p.X,p.Y,p.Z},rotation=new[]{r.X,r.Y,r.Z},
+                    npc.AnimActionId,npc.ModelPostureType,npc.GameDefaultPostureActiveLab,position=new[]{p.X,p.Y,p.Z},rotation=new[]{r.X,r.Y,r.Z},
                     posture_body_hex=Convert.ToHexString(posture.GetBytes()).ToLowerInvariant(),full_state_hex=Convert.ToHexString(full.GetBytes()).ToLowerInvariant()});
             }});}
         async Task Window(string phase,string metric,params GoZoneBackendHostBirth[] births){mark?.Invoke(metric);var wait=Stopwatch.StartNew();
@@ -194,7 +198,10 @@ static partial class ApplicationBootstrap
         await Ready(primary).ConfigureAwait(false);
         await Window("one-original-idle","metrics-original-population-one-idle",primary).ConfigureAwait(false);
         var extras=new List<GoZoneBackendHostBirth>();
-        foreach(var expected in new[]{(Slot:3,Spawner:15755u,Template:3529u),(Slot:4,Spawner:15821u,Template:7651u)}){
+        var eventStart=view.Events.Length;
+        var descriptors=noPosture?new[]{(Slot:3,Spawner:4859u,Template:3597u)}:
+            new[]{(Slot:3,Spawner:15755u,Template:3529u),(Slot:4,Spawner:15821u,Template:7651u)};
+        foreach(var expected in descriptors){
             var descriptor=backend.Plan.InitialNpcSpawns[expected.Slot];
             check(descriptor.SpawnerId==expected.Spawner&&descriptor.TemplateId==expected.Template,"extra slot is its exact original authored source");
             var birth=await backend.RequestInitialNpcAsync(expected.Slot,token).ConfigureAwait(false);
@@ -203,7 +210,15 @@ static partial class ApplicationBootstrap
             extras.Add(birth);await Ready(birth).ConfigureAwait(false);
         }
         result["extra_lives"]=extras.Select(b=>b.Life).ToArray();Save();
-        await Window("three-original-idle","metrics-original-population-three-idle",new[]{primary}.Concat(extras).ToArray()).ConfigureAwait(false);
+        await Window(noPosture?"two-original-idle":"three-original-idle",noPosture?"metrics-original-population-two-idle":"metrics-original-population-three-idle",new[]{primary}.Concat(extras).ToArray()).ConfigureAwait(false);
+        if(noPosture){
+            var extra=extras.Single();
+            var postureAcks=view.Events.Skip(eventStart).Where(e=>e.TryGetProperty("action_ack",out var a)&&a.ValueKind==JsonValueKind.Object&&
+                MatchesObservedNpcActionLife(a,extra)&&a.GetProperty("Kind").GetUInt16()==(ushort)GoZoneActionKind.DefaultPosture).ToArray();
+            check(postureAcks.Length==0,"absent source posture does not manufacture a World posture action/NoChange receipt");
+            result["extra_posture_action_ACKs"]=postureAcks;result["absent_default_posture_verified"]=true;
+            result["Game_private_posture_marker_not_assigned_or_compared_to_Go"]=true;
+        }
         var receipts=new List<JsonElement>();
         foreach(var extra in extras){Task? retirement=null;WorldMutationGate.Run(world,()=>{
             check(backend.Owner.TryGetNpc(extra.ObjId,out var npc,out var life)&&life==extra.Life&&Idle(extra),"retirement names only the current original idle hold life");

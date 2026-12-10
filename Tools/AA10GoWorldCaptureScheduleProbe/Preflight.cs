@@ -49,13 +49,17 @@ static partial class ApplicationBootstrap
             {
                 var primary=plans.Single(p=>p.Mapping.SpatialZoneId==179);
                 var population=File.Exists("/hold-population-route.json");
-                var slots=population?5:3;
+                var noPosture=File.Exists("/hold-no-posture-route.json");
+                check(!population||!noPosture,"hold focuses use one qualified population input at a time");
+                var slots=population?5:noPosture?4:3;
                 check(primary.InitialNpcSlots==slots&&primary.InitialNpcSpawns.Count==slots&&
                     primary.InitialNpcSpawns.Count(s=>s.SpawnerId==4795&&s.TemplateId==3484)==1,
                     "hold-position producer/consumer agree on distinct original initial179 slots");
                 if(population)check(focus=="hold-position"&&primary.InitialNpcSpawns[3].SpawnerId==15755&&primary.InitialNpcSpawns[3].TemplateId==3529&&
                     primary.InitialNpcSpawns[4].SpawnerId==15821&&primary.InitialNpcSpawns[4].TemplateId==7651&&
                     Enumerable.Range(0,slots).All(i=>!primary.IsDeathRespawnSlot(i)),"extra hold slots retain original identities and no unqualified death population");
+                if(noPosture)check(focus=="hold-position"&&primary.InitialNpcSpawns[3].SpawnerId==4859&&primary.InitialNpcSpawns[3].TemplateId==3597&&
+                    Enumerable.Range(0,slots).All(i=>!primary.IsDeathRespawnSlot(i)),"no-posture3597 preserves the exact source slot without unqualified death population");
                 if(focus=="hold-lifecycle")check(Enumerable.Range(0,primary.InitialNpcSlots).All(i=>primary.IsDeathRespawnSlot(i)==(i==2)),
                     "AI15 lifecycle enables population only for its exact original3484 slot");
             }
@@ -71,6 +75,9 @@ static partial class ApplicationBootstrap
                 if(focus=="other-roaming"&&template is not (1599 or 3626 or 551))continue;
                 if((focus is "hold-position" or "hold-lifecycle")&&template!=3484){
                     if(File.Exists("/hold-population-route.json")&&template is 3529 or 7651)
+                        rows.Add(new{owner,spawner,template,character_session_planned=false,metadata=ReadPreflightMetadata(template,owner,
+                            source.GetProperty("basic_skill_id").GetUInt32(),source.GetProperty("basic_max_range").GetSingle(),check)});
+                    if(File.Exists("/hold-no-posture-route.json")&&template==3597)
                         rows.Add(new{owner,spawner,template,character_session_planned=false,metadata=ReadPreflightMetadata(template,owner,
                             source.GetProperty("basic_skill_id").GetUInt32(),source.GetProperty("basic_max_range").GetSingle(),check)});
                     continue;
@@ -134,8 +141,8 @@ static partial class ApplicationBootstrap
                 var mainhand=Convert.ToUInt32(row["mainhand_id"]);
                 if(basic!=0 && mainhand==0)
                 {
-                    check(template==551 && profileRange==3 && row.IsDBNull(4) && row.IsDBNull(5),
-                        "only qualified original551 explicit empty mainhand uses the Basic3 source band");
+                    check(template is 551 or 3597 && profileRange==3 && row.IsDBNull(4) && row.IsDBNull(5),
+                        "only qualified original551/3597 explicit empty mainhand uses the Basic3 source band");
                     emptyMainhand=true;
                 }
                 else if(basic!=0)

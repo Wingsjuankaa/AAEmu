@@ -1,17 +1,26 @@
 using AAEmu.Game.GameData;
 using AAEmu.Game.Models.Game.Items.Templates;
 using AAEmu.Game.Models.Game.NPChar;
+using AAEmu.Game.Models.Game.Units;
 
 namespace AAEmu.World.Core.Relay.GoActors;
 
-// Source eligibility for the three qualified original nongroup templates only. This grants
+// Source eligibility for the qualified original nongroup templates only. This grants
 // neither combat nor an actor life. Current ownership/baseline remain separate.
 public static class GoSceneHoldPositionTemplateGuard
 {
     // Canonical Damage may set IsInBattle before the remote AI processes H3.
     // Native idle destructor must finish before AI target/Basic admission; the
     // raw Game damage flag alone is not evidence that attack has been entered.
-    public static bool AttackPostureReady(Npc npc) => npc.TemplateId is not (3484 or 3529 or 7651) || !npc.GameDefaultPostureActiveLab;
+    public static bool AttackPostureReady(Npc npc) => npc.TemplateId == 3597
+        ? npc.Template is { Id: 3597, NpcPostureSetId: 0, NpcPostureSets.Count: 0 } &&
+          npc.AnimActionId == 0 && npc.ModelPostureType == ModelPostureType.None
+        : npc.TemplateId is not (3484 or 3529 or 7651) || !npc.GameDefaultPostureActiveLab;
+
+    // An absent source posture is not permission to send animation0, nor an
+    // Applied/NoChange result. This gate precedes the Game mutation helper.
+    public static bool DefaultPostureActionSource(Npc? npc) =>
+        npc?.TemplateId is 3484 or 3529 or 7651 && Matches(npc);
 
     public static bool Matches(Npc? npc)
     {
@@ -21,21 +30,31 @@ public static class GoSceneHoldPositionTemplateGuard
             3484 => (Level: 5, Faction: 115u, Pack: 39u, Mainhand: 1830u, Holdable: 9u, PostureSet: 49u, Action: 75u, Talk: "fist_pos_sit_crouch_gang_talk"),
             3529 => (Level: 7, Faction: 101u, Pack: 19u, Mainhand: 2674u, Holdable: 2u, PostureSet: 63u, Action: 69u, Talk: "fist_pos_stn_soldier_archer_talk"),
             7651 => (Level: 1, Faction: 101u, Pack: 19u, Mainhand: 2674u, Holdable: 2u, PostureSet: 53u, Action: 70u, Talk: "fist_pos_sit_crouch_investigation_talk"),
+            3597 => (Level: 50, Faction: 101u, Pack: 130u, Mainhand: 0u, Holdable: 0u, PostureSet: 0u, Action: 0u, Talk: ""),
             _ => default
         };
-        if (expected.Action == 0 || t.Id != npc.TemplateId || npc.ModelId != 10 || t.ModelId != 10 ||
+        if (npc.TemplateId is not (3484 or 3529 or 7651 or 3597) || t.Id != npc.TemplateId || npc.ModelId != 10 || t.ModelId != 10 ||
             !t.NativeRoamingSourceFieldsKnown || t.AiFileId != 15 || t.AiFileName != "hold_position" ||
             t.NpcAiParamId != 0 || t.NpcAiClientParamId != 0 || t.BaseSkillId != 2 || t.Aggression ||
             !t.BaseSkillStrafe || BitConverter.SingleToUInt32Bits(t.BaseSkillDelay) != 0 || t.ActivateAiAlways ||
             t.Level != expected.Level || (uint)t.FactionId != expected.Faction || t.EquipWeaponsId != expected.Pack ||
             t.NativeRoamingSourceWeaponPackId != expected.Pack || t.NativeRoamingSourceMainhandId != expected.Mainhand ||
-            t.NpcPostureSetId != expected.PostureSet || t.NpcPostureSets is not { Count: 1 } ||
-            t.NpcPostureSets[0] is not { } posture || posture.NpcPostureSetId != expected.PostureSet ||
-            posture.AnimActionId != expected.Action || posture.StartTodTime != 0 || posture.TalkAnim != expected.Talk ||
+            t.NpcPostureSetId != expected.PostureSet || t.NpcPostureSets == null ||
             npc.AnimActionId != expected.Action || !NpcGameData.Instance.TryGetNpcSkillCount(t.Id, out var count) || count != 0 || t.Skills == null)
             return false;
         foreach (var rows in t.Skills.Values)
             if (rows == null || rows.Count != 0) return false;
+        if (npc.TemplateId == 3597)
+        {
+            // Original set0 has no rows. Keep the existing Game flag untouched:
+            // it starts true for all Npcs but is not serialized for None.
+            return t.NpcPostureSets.Count == 0 && npc.ModelPostureType == ModelPostureType.None &&
+                t.Items is { Mainhand: 0 } && GoSceneSoloRoamingTemplateGuard.HasQualifiedEmptyMainhandSource(npc) &&
+                GoSceneSoloRoamingTemplateGuard.TryGetQualifiedBasicRange(npc, out var band) && band.Min == 0 && band.Max == 3;
+        }
+        if (t.NpcPostureSets is not { Count: 1 } || t.NpcPostureSets[0] is not { } posture ||
+            posture.NpcPostureSetId != expected.PostureSet || posture.AnimActionId != expected.Action ||
+            posture.StartTodTime != 0 || posture.TalkAnim != expected.Talk) return false;
         return npc.Equipment.GetItemBySlot(15)?.Template is WeaponTemplate { HoldableTemplate: { MinRange: 0, MaxRange: 4 } holdable } weapon &&
             weapon.Id == expected.Mainhand && holdable.Id == expected.Holdable &&
             GoSceneSoloRoamingTemplateGuard.HasExplicitBasic4Weapon(npc);

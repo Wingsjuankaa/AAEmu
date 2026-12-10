@@ -476,12 +476,13 @@ def summarize_runtime_metrics(run, rows, summary, app, artifact_prefix="runtime-
     if population:
         # Character-start becomes a transition into the explicit population
         # windows. Require every real idle window AND the later canonical case.
-        hold = population.get('schema') == 'original-hold-population-v1'
+        hold = population.get('schema') in ('original-hold-population-v1','original-hold-no-posture-population-v1')
+        three = hold and population.get('simultaneous_original_NPCs') == 3
         required_phases = ('before-World.Program.Main', 'metrics-idle-before-Character',
-            'metrics-original-population-one-idle', 'metrics-original-population-three-idle' if hold else 'metrics-original-population-two-idle',
+            'metrics-original-population-one-idle', 'metrics-original-population-three-idle' if three else 'metrics-original-population-two-idle',
             'metrics-original-population-one-after-extra', 'hold-position-after-population-idle' if hold else 'other-roaming-after-population-idle',
             'metrics-idle-after-return')
-        summary['measurement_scope'] = 'original one/'+('three' if hold else 'two')+'/one idle activation windows, canonical case and startup/cleanup'
+        summary['measurement_scope'] = 'original one/'+('three' if three else 'two')+'/one idle activation windows, canonical case and startup/cleanup'
     summary['required_application_phases'] = required_phases
     if (app or {}).get('npc_corpse_stop'):
         # This separate lifecycle control stops the host before corpse expiry.
@@ -638,6 +639,8 @@ def main():
     parser.add_argument('--solo-roaming-sha256')
     parser.add_argument('--hold-position-inputs', type=Path)
     parser.add_argument('--hold-position-sha256')
+    parser.add_argument('--hold-no-posture-inputs', type=Path)
+    parser.add_argument('--hold-no-posture-sha256')
     parser.add_argument('--reactive-roaming3497', action='store_true')
     parser.add_argument('--reactive-roaming3497-return-only', action='store_true', help='same canonical scene; reuse prior backoff evidence and stop Player input after NPC displacement exceeds4m')
     parser.add_argument('--roaming-death-respawn', action='store_true', help='same original3497 slot: canonical combat death, original50s respawn, fresh life and corpse cleanup')
@@ -672,6 +675,8 @@ def main():
     assert bool(args.hold_position_inputs) == bool(args.hold_position_sha256)
     assert not args.hold_position_inputs or (args.focus_scenario in ('hold-position', 'hold-lifecycle') and args.roaming3497_inputs and args.two_zones and args.application_bootstrap_only and not args.solo_roaming_inputs)
     assert args.focus_scenario not in ('hold-position', 'hold-lifecycle') or args.hold_position_inputs
+    assert bool(args.hold_no_posture_inputs) == bool(args.hold_no_posture_sha256)
+    assert not args.hold_no_posture_inputs or (args.focus_scenario == 'hold-position' and args.hold_position_inputs)
     assert not args.solo_roaming_inputs or (args.roaming3497_inputs and args.two_zones and args.application_bootstrap_only)
     assert not args.reactive_roaming3497 or args.roaming3497_inputs
     assert not args.reactive_roaming3497_return_only or args.reactive_roaming3497
@@ -887,6 +892,23 @@ def main():
         assert hq['schema'] == 'source3484-original-hold-ground-routes-v1' and same_spawn_descriptor(hq['Spawn'], hold_inputs['spawn'])
         assert hq['OriginalPlacementVerified'] and not hq['ObservedActorsOrWorldEncounter'] and not hq['GameplayReady']
         assert hq['StaticSceneSHA'] == (hold_population or second_motion)['files']['static']['sha256'] and len(hq['PlayerReturnPull']['Points']) >= 2
+    no_posture_inputs = None
+    if args.hold_no_posture_inputs:
+        assert not hold_population, 'one qualified hold population source per focus'
+        p = args.hold_no_posture_inputs.resolve()
+        assert p.is_relative_to(ROOT/'artifacts/zonego') and p.stat().st_size <= 32 << 10 and H(p.read_bytes()) == args.hold_no_posture_sha256
+        no_posture_inputs = read(p)
+        assert no_posture_inputs['schema'] == 'source-qualified-hold-no-posture-inputs-v1'
+        assert set(no_posture_inputs['files']) == {'definition','net','vertices','terrain','static'}
+        private_inputs[str(p)] = args.hold_no_posture_sha256
+        for key, record in no_posture_inputs['files'].items():
+            source = Path(record['path']).resolve()
+            assert source.is_relative_to(ROOT) and source.stat().st_size <= 2 << 20 and H(source.read_bytes()) == record['sha256']
+            private_inputs[str(source)] = record['sha256']
+            extension = '.bai' if key in ('net','vertices') else '.dat' if key == 'terrain' else '.json'
+            guard_mounts += ['--mount',f'type=bind,source={source},target=/hold-no-posture-{key}{extension},readonly']
+        assert no_posture_inputs['files']['definition']['sha256'] == 'da683a439f64e6113224559d2bd9676afc4fdc1abfac7492f20c58fe1d9f6ddc'
+        assert no_posture_inputs['files']['static']['sha256'] == 'ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b'
     solo_inputs = None
     solo_population = None
     assert bool(args.solo_population_inputs) == bool(args.solo_population_sha256) == bool(args.solo_population_proof)
@@ -952,6 +974,20 @@ def main():
         assert worker['source_base_commit'] == BASE
     assert Path(worker['run_relative']).name == worker['run_relative']
     binary_directory = go_proof.parent if go_proof.parent.name == worker['run_relative'] else go_proof.parent / worker['run_relative']
+    no_posture_route = None
+    if no_posture_inputs:
+        record = worker['hold_no_posture_result']; source = binary_directory/record['file']
+        assert record['file'] == 'hold-no-posture.json' and not record['actual_actor_encounter'] and H(source.read_bytes()) == record['SHA256']
+        assert worker['hold_no_posture_sources'][str(args.hold_no_posture_inputs.resolve())] == args.hold_no_posture_sha256
+        no_posture_route = read(source)
+        assert no_posture_route['schema'] == 'original-no-default-posture3597-source-v1' and no_posture_route['OriginalPlacementVerified']
+        assert no_posture_route['Spawn']['spawner_id'] == 4859 and no_posture_route['Spawn']['template_id'] == 3597
+        assert no_posture_route['DefaultPostureDefined'] is False and no_posture_route['DefaultPostureChangesExpected'] == 0
+        assert not no_posture_route['ObservedActorsOrWorldEncounter'] and not no_posture_route['GameplayReady']
+        assert no_posture_route['DefinitionSHA'] == no_posture_inputs['files']['definition']['sha256']
+        assert no_posture_route['StaticSceneSHA'] == no_posture_inputs['files']['static']['sha256']
+        private_inputs[str(source)] = record['SHA256']
+        guard_mounts += ['--mount',f'type=bind,source={source},target=/hold-no-posture-route.json,readonly']
     if hold_population:
         population_record = worker['hold_population_result']
         assert population_record['file'] == 'hold-population.json' and not population_record['actual_actor_encounter']
@@ -1347,6 +1383,27 @@ def main():
             if args.focus_scenario == 'hold-lifecycle':
                 assert hq['OriginalRespawnDelaySeconds'] == 45
                 hold_scene['death_respawn'] = True
+        if no_posture_inputs:
+            root_assignment = runtime['zones'][0]
+            root_assignment['capacity'] = 8
+            runtime['world_threat_facts_limits']['max_owners'] = 8
+            p = no_posture_route['Spawn']
+            root_assignment['expected_npc_spawns'].append(p)
+            no_posture_scene = json.loads(json.dumps(root_assignment['scene']))
+            no_posture_scene.update(policy='world-hold-no-default-posture3597-lab-v1',basic_skill_id=2,basic_max_range=3,death_respawn=False,
+                hold_position=dict(definition=dict(path='/hold-no-posture-definition.json',sha256=no_posture_inputs['files']['definition']['sha256']),
+                    placements=dict(path='/hold-position-placements.g',sha256=hold_inputs['files']['placements']['sha256'])),
+                static_source=dict(path='/hold-no-posture-static.json',sha256=no_posture_inputs['files']['static']['sha256']))
+            # Retain all580 records/1024 broad parts; the guard's optional1412
+            # refinement grants no clearance for this new source scene.
+            no_posture_scene.pop('fresh_static_part137',None)
+            no_posture_scene.pop('static_mesh_projections',None)
+            no_posture_scene['navigation'].update(netmission=dict(path='/hold-no-posture-net.bai',sha256=no_posture_inputs['files']['net']['sha256']),
+                vertices=dict(path='/hold-no-posture-vertices.bai',sha256=no_posture_inputs['files']['vertices']['sha256']),
+                terrain=dict(path='/hold-no-posture-terrain.dat',sha256=no_posture_inputs['files']['terrain']['sha256']),
+                path_block=[60,59],terrain_cell=[15,14],additional_blocks=[],
+                goals=[dict(spawner_id=p['spawner_id'],X=no_posture_route['Idle'][0],Y=no_posture_route['Idle'][1])])
+            root_assignment['spawn_scenes'].append(dict(spawner_id=p['spawner_id'],scene=no_posture_scene))
         if solo_inputs:
             # Same process/catalogs, another original owner and its qualified
             # immutable cell; no replacement of the existing179/142 journeys.
@@ -2166,6 +2223,16 @@ cat /out/application-bootstrap/run.log
                                     population.get('extra_combat_or_return_claimed') is False and population.get('manual_NPC_pose_HP_target_or_skill') is False)
                                 proof['hold_population_accepted'] = population_accepted
                                 focused_accepted = focused_accepted and population_accepted
+                            if no_posture_inputs:
+                                population = canonical.get('original_population') or {}
+                                accepted = bool(population.get('passed') and population.get('schema') == 'original-hold-no-posture-population-v1' and
+                                    population.get('simultaneous_original_NPCs') == 2 and population.get('extra_retirement_joined') and
+                                    len(population.get('extra_lives') or []) == 1 and len(population.get('extra_RETIRE_ACKs') or []) == 1 and
+                                    population.get('absent_default_posture_verified') and population.get('extra_posture_action_ACKs') == [] and
+                                    population.get('Game_private_posture_marker_not_assigned_or_compared_to_Go') and
+                                    population.get('extra_combat_or_return_claimed') is False and population.get('manual_NPC_pose_HP_target_or_skill') is False)
+                                proof['hold_no_posture_accepted'] = accepted
+                                focused_accepted = focused_accepted and accepted
                         if args.focus_scenario == 'aggro-two-players':
                             retarget = reactive.get('two_source_retarget') or {}
                             second_session = retarget.get('second_canonical_session') or {}

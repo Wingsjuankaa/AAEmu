@@ -9,7 +9,7 @@ public sealed partial class GoZoneBackendOwner
     private GoZoneActionAck ExecuteScenePostureAction(Birth birth, Npc npc, GoZoneActionRequest request, GoActorDigest hash)
     {
         var rejected = ActionAck(request, hash, GoZoneActionStatus.RejectedBeforeCommit);
-        if (!GoSceneHoldPositionTemplateGuard.Matches(npc) ||
+        if (!GoSceneHoldPositionTemplateGuard.DefaultPostureActionSource(npc) ||
             !TrySceneBaseline(npc, birth.Life, request.BaselineRevision, out var digest, out var value) ||
             digest != request.BaselineDigest || value.Hp <= 0 || npc.IsLooted ||
             (value.Flags & GoActorObservationFlags.Dead) != 0) return rejected;

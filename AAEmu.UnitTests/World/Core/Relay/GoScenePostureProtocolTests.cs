@@ -21,16 +21,22 @@ public class GoScenePostureProtocolTests
         .GetField("s_instance", BindingFlags.Static | BindingFlags.NonPublic)!;
     private static readonly FieldInfo SkillInstance = typeof(Singleton<SkillManager>)
         .GetField("s_instance", BindingFlags.Static | BindingFlags.NonPublic)!;
+    private static readonly FieldInfo ItemInstance = typeof(Singleton<ItemManager>)
+        .GetField("s_instance", BindingFlags.Static | BindingFlags.NonPublic)!;
+    private static readonly FieldInfo HoldableRows = typeof(ItemManager)
+        .GetField("_holdables", BindingFlags.Instance | BindingFlags.NonPublic)!;
     private static readonly FieldInfo SkillRowsLoaded = typeof(NpcGameData)
         .GetField("_skillRowsLoaded", BindingFlags.Instance | BindingFlags.NonPublic)!;
     private object _previousNpcData;
     private object _previousSkill;
+    private object _previousItems;
 
     [Before(Test)]
     public void Setup()
     {
         _previousNpcData = NpcDataInstance.GetValue(null);
         _previousSkill = SkillInstance.GetValue(null);
+        _previousItems = ItemInstance.GetValue(null);
         var data = new NpcGameData();
         // Model a completed empty np_skills load, independently of Template.Skills.
         SkillRowsLoaded.SetValue(data, true);
@@ -38,6 +44,14 @@ public class GoScenePostureProtocolTests
         var skills = new SkillManager(Mock.Of<IAnimationManager>().Object, Mock.Of<IPlotManager>().Object);
         skills.SetSkillForTest(new SkillTemplate { Id = 2, WeaponSlotForRangeId = 15 });
         SkillInstance.SetValue(null, skills);
+        // Only this already-qualified original fist row is read by the guard.
+        // No item/inventory is created and no Game service is started.
+        var items = new ItemManager(null!, null!, null!, null!, null!, null!);
+        HoldableRows.SetValue(items, new Dictionary<uint, Holdable>
+        {
+            [0] = new Holdable { Id = 0, MinRange = 0, MaxRange = 3 }
+        });
+        ItemInstance.SetValue(null, items);
     }
 
     [After(Test)]
@@ -45,6 +59,7 @@ public class GoScenePostureProtocolTests
     {
         NpcDataInstance.SetValue(null, _previousNpcData);
         SkillInstance.SetValue(null, _previousSkill);
+        ItemInstance.SetValue(null, _previousItems);
     }
 
     private static Npc QualifiedPosture(uint templateId)
@@ -70,6 +85,97 @@ public class GoScenePostureProtocolTests
         return npc;
     }
 
+    private static Npc QualifiedAbsentPosture() => new()
+    {
+        TemplateId = 3597, ModelId = 10,
+        Template = new NpcTemplate
+        {
+            Id = 3597, ModelId = 10, Level = 50, FactionId = (FactionsEnum)101,
+            AiFileId = 15, AiFileName = "hold_position", NativeRoamingSourceFieldsKnown = true,
+            NpcAiClientParamId = 0, BaseSkillId = 2, BaseSkillStrafe = true,
+            EquipWeaponsId = 130, NativeRoamingSourceWeaponPackId = 130,
+            NativeRoamingSourceMainhandId = 0, NpcPostureSetId = 0, NpcPostureSets = []
+        }
+    };
+
+    [Test]
+    public async Task AbsentPostureSourceIsKnownButNeverGrantsDefaultPostureAction()
+    {
+        var npc = QualifiedAbsentPosture();
+        await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(npc)).IsTrue();
+        await Assert.That(GoSceneSoloRoamingTemplateGuard.Matches(npc)).IsFalse();
+        await Assert.That(GoSceneSoloRoamingTemplateGuard.TryGetQualifiedBasicRange(npc, out var band)).IsTrue();
+        await Assert.That(band.Min).IsEqualTo(0d);
+        await Assert.That(band.Max).IsEqualTo(3d);
+        await Assert.That(GoSceneHoldPositionTemplateGuard.DefaultPostureActionSource(npc)).IsFalse();
+        await Assert.That(GoSceneHoldPositionTemplateGuard.AttackPostureReady(npc)).IsTrue();
+        await Assert.That(npc.GameDefaultPostureActiveLab).IsTrue(); // Irrelevant for None; no synthetic disable.
+        npc.GameDefaultPostureActiveLab = false;
+        await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(npc)).IsTrue();
+        await Assert.That(GoSceneHoldPositionTemplateGuard.AttackPostureReady(npc)).IsTrue();
+        await Assert.That(GoSceneHoldPositionTemplateGuard.DefaultPostureActionSource(npc)).IsFalse();
+    }
+
+    [Test]
+    public async Task MissingOrChangedNoPostureSourceNeverBecomesAbsence()
+    {
+        Action<Npc>[] mutations =
+        [
+            n => n.TemplateId = n.Template.Id = 11999,
+            n => n.Template.Id++,
+            n => n.ModelId = 11,
+            n => n.Template.ModelId = 11,
+            n => n.Template.NativeRoamingSourceFieldsKnown = false,
+            n => n.Template.AiFileId = 13,
+            n => n.Template.AiFileName = "roaming",
+            n => n.Template.NpcAiClientParamId = null,
+            n => n.Template.NpcAiParamId = 1,
+            n => n.Template.Level = 49,
+            n => n.Template.FactionId = (FactionsEnum)115,
+            n => n.Template.BaseSkillId = 0,
+            n => n.Template.BaseSkillStrafe = false,
+            n => n.Template.BaseSkillDelay = BitConverter.UInt32BitsToSingle(0x80000000),
+            n => n.Template.ActivateAiAlways = true,
+            n => n.Template.Aggression = true,
+            n => n.Template.NativeRoamingSourceWeaponPackId = null,
+            n => n.Template.NativeRoamingSourceMainhandId = null,
+            n => n.Template.NativeRoamingSourceMainhandId = 1830,
+            n => n.Template.EquipWeaponsId = 0,
+            n => n.Template.Items = null!,
+            n => n.Template.Items.Mainhand = 1830,
+            n => n.Template.NpcPostureSetId = 49,
+            n => n.Template.NpcPostureSets = null!,
+            n => n.Template.NpcPostureSets.Add(new NpcPosture { NpcPostureSetId = 0, AnimActionId = 0 }),
+            n => n.Template.NpcPostureSets.Add(new NpcPosture { NpcPostureSetId = 0, AnimActionId = 75 }),
+            n => n.Template.Skills = null!,
+            n => n.Template.Skills.Add(default, [new NpcSkill()]),
+            n => n.Template.Skills.Add(default, null!),
+            n => n.Equipment.Items.Add(new Weapon { Slot = 15, Template = new WeaponTemplate
+                { Id = 1830, HoldableTemplate = new Holdable { Id = 9, MinRange = 0, MaxRange = 4 } } })
+        ];
+        foreach (var mutate in mutations)
+        {
+            var npc = QualifiedAbsentPosture(); mutate(npc);
+            await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(npc)).IsFalse();
+            await Assert.That(GoSceneHoldPositionTemplateGuard.DefaultPostureActionSource(npc)).IsFalse();
+        }
+        var holdables = (Dictionary<uint, Holdable>)HoldableRows.GetValue(ItemManager.Instance)!;
+        holdables[0].MaxRange = 4;
+        await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(QualifiedAbsentPosture())).IsFalse();
+        holdables[0].MaxRange = 3;
+        SkillManager.Instance.SetSkillForTest(new SkillTemplate { Id = 2, WeaponSlotForRangeId = 0 });
+        await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(QualifiedAbsentPosture())).IsFalse();
+        SkillManager.Instance.SetSkillForTest(new SkillTemplate { Id = 2, WeaponSlotForRangeId = 15 });
+        holdables.Clear();
+        await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(QualifiedAbsentPosture())).IsFalse();
+        HoldableRows.SetValue(ItemManager.Instance, new Dictionary<uint, Holdable>
+        {
+            [0] = new Holdable { Id = 0, MinRange = 0, MaxRange = 3 }
+        });
+        SkillRowsLoaded.SetValue(NpcGameData.Instance, false);
+        await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(QualifiedAbsentPosture())).IsFalse();
+    }
+
     [Test]
     [Arguments(3484u)]
     [Arguments(3529u)]
@@ -77,6 +183,7 @@ public class GoScenePostureProtocolTests
     public async Task SourceAdmissionRemainsExactForEachOriginalTemplate(uint templateId)
     {
         await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(QualifiedPosture(templateId))).IsTrue();
+        await Assert.That(GoSceneHoldPositionTemplateGuard.DefaultPostureActionSource(QualifiedPosture(templateId))).IsTrue();
         Action<Npc>[] mutations =
         [
             n => n.TemplateId = n.Template.Id = 999999,

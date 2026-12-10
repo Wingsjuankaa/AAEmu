@@ -1,0 +1,121 @@
+{
+  "additional_skills": [],
+  "idle_contract": {
+    "continuous_stick": false,
+    "idle_allow_base": false,
+    "idle_use_skill_flags": 4,
+    "return_spawn_position_when_absent": true,
+    "return_threshold_metres": 3,
+    "saves_idle_direction": true,
+    "update_timeout_seconds": 2
+  },
+  "idle_skills": [],
+  "meaning": "Original3597 has no default posture: neither enter nor destructor emits a type4 change or fabricated World NoChange; not runtime admission, geometry, hostility or World skill permission",
+  "parameters": [],
+  "provenance": {
+    "Basic2": {
+      "id": 2,
+      "max_range": 25,
+      "min_range": 0,
+      "weapon_slot_for_range_id": 15
+    },
+    "behavior_bytecode_sha256": "640a1e155a47189a3a6d7dc283ecdafeea54ccaf99b1259140c95837be69d481",
+    "character_bytecode_sha256": "2693f4c0044a7631f27e7cd1deb8b57cf59146591af27618c1e46a4c800cc9cd",
+    "decoder_sha256": "150a711620197f2d03fbd73fac9f108d59294496c3c6b735b7f478c6a6b7f117",
+    "decoder_source_normalization": "utf8-lf",
+    "equipment_rows": [
+      {
+        "equip_weapons_id": 130,
+        "holdable_id": null,
+        "item_id": null,
+        "mainhand_id": 0,
+        "max_range": null,
+        "min_range": null,
+        "pack_id": 130,
+        "resolved_holdable_id": null,
+        "template_id": 3597,
+        "weapon_id": null
+      }
+    ],
+    "fist": {
+      "id": 0,
+      "max_range": 3,
+      "min_range": 0,
+      "name": "fist"
+    },
+    "fist_query": "SELECT id,name,min_range,max_range FROM holdables WHERE id=0",
+    "native_default_posture_rva": "0xb34d0",
+    "native_default_selection_rva": "0xb3440",
+    "native_posture_lookup_rva": "0xaf0af0",
+    "native_server_sha256": "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a",
+    "npc_query": "SELECT id,model_id,ai_file_id,npc_ai_param_id,base_skill_id,aggression,base_skill_strafe,base_skill_delay,activate_ai_always,npc_ai_client_param_id,level,faction_id,equip_weapons_id,npc_posture_set_id,so_state FROM npcs WHERE id=?",
+    "npc_query_parameters": [
+      3597
+    ],
+    "npc_rows": [
+      {
+        "activate_ai_always": "f",
+        "aggression": "f",
+        "ai_file_id": 15,
+        "base_skill_delay": 0.0,
+        "base_skill_id": 2,
+        "base_skill_strafe": "t",
+        "equip_weapons_id": 130,
+        "faction_id": 101,
+        "id": 3597,
+        "level": 50,
+        "model_id": 10,
+        "npc_ai_client_param_id": 0,
+        "npc_ai_param_id": 0,
+        "npc_posture_set_id": 0,
+        "so_state": ""
+      }
+    ],
+    "parameter_query": "SELECT id,ai_param FROM npc_ai_params WHERE id=?",
+    "parameter_query_parameters": [
+      0
+    ],
+    "posture_parameters": [
+      0
+    ],
+    "posture_query": "SELECT * FROM npc_postures WHERE npc_posture_set_id=? ORDER BY id",
+    "posture_set_parameters": [
+      0
+    ],
+    "posture_set_query": "SELECT * FROM npc_posture_sets WHERE id=?",
+    "posture_sets": [],
+    "postures": [],
+    "skill_query": "SELECT * FROM np_skills WHERE owner_id=? ORDER BY id",
+    "skill_query_parameters": [
+      3597
+    ],
+    "source_role": "authoritative_full_r575",
+    "source_sqlite_bytes": 552178688,
+    "source_sqlite_sha256": "87531f4bf066904b4b82d0324c6a9c741de38df4fbf9fc95d0ba211287e3702f"
+  },
+  "schema_version": 1,
+  "scope": "aa10-original-hold-position-no-posture3597-v1",
+  "templates": [
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 15,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "default_anim_action_id": 0,
+      "faction_id": 101,
+      "holdable_id": 0,
+      "level": 50,
+      "mainhand_item_id": 0,
+      "model_id": 10,
+      "posture_set_id": 0,
+      "so_state": "",
+      "source_row_sha256": "4be4cf9da72067fa4d436bd65a45822e417ca421e3479738b3d15d6df1379716",
+      "template_id": 3597,
+      "weapon_pack_id": 130
+    }
+  ]
+}

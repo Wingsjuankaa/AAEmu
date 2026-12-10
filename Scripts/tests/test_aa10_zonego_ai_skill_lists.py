@@ -433,5 +433,34 @@ class SharedHoldBasic4SourceTests(unittest.TestCase):
                 compiler._hold_basic4_document(*args)
 
 
+class HoldNoPostureSourceTests(unittest.TestCase):
+    def fixture(self):
+        p = SCRIPT.parent.parent / "AAEmu.ZoneGo/internal/entity/testdata/hold-position-no-posture3597-source.v1.json"
+        d = json.loads(p.read_text(encoding="utf-8")); v = d["provenance"]
+        return [v["npc_rows"][0], [], [], v["equipment_rows"], v["Basic2"], v["posture_sets"], v["postures"], v["fist"]]
+
+    def test_confirmed_absent_source_is_no_action_not_animation_zero(self):
+        args = self.fixture(); d = compiler._hold_no_posture_document(*args)
+        self.assertEqual(d["templates"][0]["posture_set_id"], 0)
+        self.assertEqual(d["templates"][0]["default_anim_action_id"], 0)
+        self.assertEqual(d["provenance"]["posture_sets"], [])
+        self.assertEqual(d["provenance"]["postures"], [])
+        self.assertIn("neither enter nor destructor emits", d["meaning"])
+        self.assertEqual(compiler._json(d), compiler._json(compiler._hold_no_posture_document(*copy.deepcopy(args))))
+
+    def test_unknown_or_changed_source_cannot_become_absence(self):
+        changes = [lambda a: a[0].pop("npc_posture_set_id"), lambda a: a[0].update(npc_posture_set_id=False),
+            lambda a: a[0].update(npc_posture_set_id=49), lambda a: a[0].update(base_skill_delay=-0.0),
+            lambda a: a[0].update(so_state=None), lambda a: a[1].append({"id":0}),
+            lambda a: a[2].append({"skill_id":2}), lambda a: a[5].append({"id":0}),
+            lambda a: a[6].append({"npc_posture_set_id":0,"anim_action_id":75}),
+            lambda a: a.__setitem__(5,None), lambda a: a.__setitem__(6,None),
+            lambda a: a[3][0].update(mainhand_id=8143), lambda a: a[3][0].update(min_range=False),
+            lambda a: a[7].update(max_range=4), lambda a: a[4].update(weapon_slot_for_range_id=0)]
+        for index, change in enumerate(changes):
+            args = self.fixture(); change(args)
+            with self.subTest(index=index), self.assertRaises(ValueError): compiler._hold_no_posture_document(*args)
+
+
 if __name__ == "__main__":
     unittest.main()

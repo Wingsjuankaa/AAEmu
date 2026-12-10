@@ -233,7 +233,7 @@ static partial class ApplicationBootstrap
             GoZoneBackendHostBirth? roamingBirth = null;
             if (roaming3497)
             {
-                var initialSlots=focusScenario is "hold-position" or "hold-lifecycle"?(File.Exists("/hold-population-route.json")?5:3):2;
+                var initialSlots=focusScenario is "hold-position" or "hold-lifecycle"?(File.Exists("/hold-population-route.json")?5:File.Exists("/hold-no-posture-route.json")?4:3):2;
                 check(backend.Plan.InitialNpcSlots == initialSlots && backend.Plan.InitialNpcSpawns.Count == initialSlots,
                     "original3497 shares the179 owner with its guard and optional distinct original3484 slot");
                 var second = await backend.RequestInitialNpcAsync(1, startup.Token).ConfigureAwait(false);
