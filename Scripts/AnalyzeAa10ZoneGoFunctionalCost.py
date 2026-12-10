@@ -221,16 +221,21 @@ def summarize_profile(path):
 
 def validate_hold_population(population):
     """Require every observed full life and exact withdrawal, not a source catalog count."""
+    multi = population["schema"] == "original-hold-multi-owner-population-v1"
     def key(life):
         assignment = life["Assignment"]; endpoint = assignment["Endpoint"]
         digest = struct.pack("<4Q", *(life["SnapshotSha256"][k] for k in "ABCD"))
-        assert endpoint["ZoneId"] == 179 and assignment["Epoch"] > 0 and life["Kind"] == 1 and life["Token"] > 0 and any(digest)
-        return (endpoint["ZoneId"], endpoint["InstanceId"], assignment["Epoch"], life["ObjId"], life["Kind"], life["Token"], digest)
-    mixed = population["schema"] == "original-hold-mixed-population-v1"
+        assert endpoint["ZoneId"] in ((179,142) if multi else (179,)) and assignment["Epoch"] > 0 and life["Kind"] == 1 and life["Token"] > 0 and any(digest)
+        identity = (endpoint["ZoneId"], endpoint["InstanceId"], assignment["Epoch"], life["ObjId"], life["Kind"], life["Token"], digest)
+        if multi:
+            assert assignment["Profile"] == 5 and all(type(assignment[k]) is int and assignment[k]>0 for k in ("Directory","ConnectionSerial"))
+            identity += (assignment["Directory"], assignment["ConnectionSerial"], assignment["Profile"])
+        return identity
+    mixed = multi or population["schema"] == "original-hold-mixed-population-v1"
     no_posture = mixed or population["schema"] == "original-hold-no-posture-population-v1"
-    assert population["schema"] in ("original-hold-population-v1","original-hold-no-posture-population-v1","original-hold-mixed-population-v1") and population["passed"]
-    count = 4 if mixed else 2 if no_posture else 3
-    middle = {2:"two",3:"three",4:"four"}[count]
+    assert population["schema"] in ("original-hold-population-v1","original-hold-no-posture-population-v1","original-hold-mixed-population-v1","original-hold-multi-owner-population-v1") and population["passed"]
+    count = 5 if multi else 4 if mixed else 2 if no_posture else 3
+    middle = {2:"two",3:"three",4:"four",5:"five"}[count]
     assert population["simultaneous_original_NPCs"] == count and population["extra_retirement_joined"]
     if no_posture:
         assert population["absent_default_posture_verified"] and population["extra_posture_action_ACKs"] == []
@@ -244,6 +249,11 @@ def validate_hold_population(population):
     profiles = [(3484,5,75), (3529,7,69), (7651,1,70)]
     if mixed: profiles.append((3597,50,0))
     elif no_posture: profiles = [(3484,5,75),(3597,50,0)]
+    if multi:
+        profiles.append((10584,7,0))
+        assert population["owner_zone_ids"] == [179,142]
+        assert [identity[0] for identity in identities] == [179,179,179,179,142]
+        assert {key(life) for life in population["absent_default_posture_lives"]} == set(identities[-2:])
     expected = dict(zip(identities, profiles))
     initial = {}; times = {}
     for row in population["samples"]:
@@ -251,7 +261,7 @@ def validate_hold_population(population):
         assert phase in phases and identity in phases[phase] and row["ObjId"] == identity[3]
         assert (row["TemplateId"], row["Level"], row["AnimActionId"]) == expected[identity]
         assert row["Hp"] > 0
-        if no_posture and row["TemplateId"] == 3597:
+        if no_posture and row["TemplateId"] in (3597,10584):
             assert row["ModelPostureType"] == 0 and row["posture_body_hex"] == "0000"
             assert type(row["GameDefaultPostureActiveLab"]) is bool # Recorded, never compared to Go or forced false.
         else:
@@ -268,7 +278,7 @@ def validate_hold_population(population):
     assert len(receipts) == count-1
     for life, event in zip(lives[1:], receipts):
         identity = key(life); receipt = event["actor"]["Receipt"]
-        assert event["owner_zone_id"] == 179 and event["actor_epoch"] == identity[2]
+        assert event["owner_zone_id"] == identity[0] and event["actor_epoch"] == identity[2]
         assert receipt["Operation"] == 4 and receipt["Status"] == 1
         assert receipt["ID"] == identity[3] and receipt["Token"] == identity[5] and bytes(receipt["SnapshotSHA256"]) == identity[6]
     return {"metrics-original-population-one-idle":1, "metrics-original-population-"+middle+"-idle":count,
@@ -279,10 +289,11 @@ def summarize_population(path):
     proof = json.loads((path / "proof.json").read_text(encoding="utf-8"))
     app = json.loads((path / "application-bootstrap/application-bootstrap.json").read_text(encoding="utf-8"))
     population = app["canonical_character"]["original_population"]
-    mixed = population.get("schema") == "original-hold-mixed-population-v1"
+    multi = population.get("schema") == "original-hold-multi-owner-population-v1"
+    mixed = multi or population.get("schema") == "original-hold-mixed-population-v1"
     no_posture = population.get("schema") == "original-hold-no-posture-population-v1"
     hold = mixed or population.get("schema") in ("original-hold-population-v1","original-hold-no-posture-population-v1")
-    acceptance = "hold_mixed_population_accepted" if mixed else "hold_no_posture_accepted" if no_posture else "hold_population_accepted" if hold else "original_population_accepted"
+    acceptance = "hold_armed_no_posture_population_accepted" if multi else "hold_mixed_population_accepted" if mixed else "hold_no_posture_accepted" if no_posture else "hold_population_accepted" if hold else "original_population_accepted"
     assert proof["exit_code"] == 0 and proof[acceptance] and app["passed"]
     assert proof["focused_scenario_accepted"] and proof["canonical_session_count_valid"] and proof["scenarios_executed"] == ["hold-position" if hold else "other-roaming"]
     assert proof["Program_GameService_startup_executed"] and proof["Program_ApplicationStarted_proven_in_source_run"] and proof["Go_executed_in_application"]
@@ -295,9 +306,16 @@ def summarize_population(path):
     metrics = proof["runtime_metrics"]; reclassified = False
     if not metrics["measurement_accepted"]:
         missing = metrics["missing_required_coverage"]
-        # Only the obsolete transition-window requirement can use this path.
-        # Other failed measurements or functional runs remain rejected.
-        assert not proof["passed"] and missing and all(row["phase"] == "metrics-Character-start" for row in missing)
+        # Reuse original raw measurements only for these exact obsolete phase
+        # classifications. All current windows/identities/errors are revalidated;
+        # the failed original runner report is preserved, never rewritten.
+        obsolete_transition = missing and all(row["phase"] == "metrics-Character-start" for row in missing)
+        obsolete_multi_owner = (multi and proof.get("hold_armed_no_posture_population_accepted") is True and missing and
+            {row["phase"] for row in missing} == {"metrics-original-population-two-idle","other-roaming-after-population-idle"} and
+            "metrics-original-population-two-idle" in metrics["required_application_phases"] and
+            "other-roaming-after-population-idle" in metrics["required_application_phases"] and
+            "metrics-original-population-five-idle" not in metrics["required_application_phases"])
+        assert not proof["passed"] and (obsolete_transition or obsolete_multi_owner)
         assert metrics["collector_joined"] and not metrics["errors"] and not metrics["application_identity_mismatches"]
         from RunAa10ZoneGoWorldCaptureProof import summarize_runtime_metrics
         rows = [json.loads(line) for line in (path/"runtime-metrics.jsonl").open(encoding="utf-8")]
@@ -322,6 +340,7 @@ def summarize_population(path):
             sample_phase = {"metrics-original-population-one-idle":"one-original-idle",
                 "metrics-original-population-three-idle":"three-original-idle",
                 "metrics-original-population-four-idle":"four-original-idle",
+                "metrics-original-population-five-idle":"five-original-idle",
                 "metrics-original-population-two-idle":"two-original-idle",
                 "metrics-original-population-one-after-extra":"one-after-extra-retirement"}[phase]
             per_life = {}
@@ -339,11 +358,13 @@ def summarize_population(path):
             "analyzer_SHA256":H(Path(__file__)),"method_SHA256":H(path/"method-run-author.py"),
             "source_runner_report_passed":proof["passed"],"functional_population_accepted":True,
             "measurement_reclassified_from_original_raw_records":reclassified,"metric_validation":metrics,
+            **({"measurement_reclassification_reason":"Obsolete population phase requirements; current classifier revalidates original raw records. Original runner report remains failed."} if reclassified else {}),
             "application_reexecuted_by_analyzer":False,
-            ("original_hold_actors_in_owner179_by_window" if hold else "original_actors_in_owner149_by_window"):counts,
+            ("original_hold_actors_across_owners_by_window" if multi else "original_hold_actors_in_owner179_by_window" if hold else "original_actors_in_owner149_by_window"):counts,
             "windows":values,("Csharp_managed_phase_marker_snapshots" if hold else "Csharp_managed_snapshots"):managed,"measured_environment":environment,
             "Native_functional_equivalence":False,"functional_memory_saving_measured":False,"full_goal_complete":False,
-            "limits":[("Original owner179 hold_position idle population only; the other two179 actors, owner142 and shared World/MySQL remain included."
+            "limits":[("Original179/142 hold_position idle population only; the other two179 actors, original142 guard and shared World/MySQL remain included."
+                       if multi else "Original owner179 hold_position idle population only; the other two179 actors, owner142 and shared World/MySQL remain included."
                        if hold else "Original owner149 idle population only; sibling configured owners and shared World/MySQL remain included."),
                       "All measured slots and their shared source data were configured before the first window; this compares activation, not full slot provisioning cost.",
                       ("The extra hold actors prove their original defined/absent posture and exact retirement; their combat/translated return is not claimed." if hold else
@@ -477,7 +498,7 @@ def main():
             path = args.population_run.resolve(); log = path / "application-bootstrap/go-runtime.jsonl"
             assert 0 < log.stat().st_size <= 64 * 1024 * 1024
             population = json.loads((path / "application-bootstrap/original-population.json").read_text(encoding="utf-8"))
-            assert population.get('schema') not in ('original-hold-population-v1','original-hold-no-posture-population-v1','original-hold-mixed-population-v1'), 'idle hold population has no continuous successful move ACK workload; active latency remains unmeasured'
+            assert population.get('schema') not in ('original-hold-population-v1','original-hold-no-posture-population-v1','original-hold-mixed-population-v1','original-hold-multi-owner-population-v1'), 'idle hold population has no continuous successful move ACK workload; active latency remains unmeasured'
             with log.open(encoding="utf-8") as source:
                 result["action_latency"] = population_action_latency((json.loads(line) for line in source), population, result["windows"])
             result["action_latency"]["raw_transcript_SHA256"] = H(log)

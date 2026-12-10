@@ -49,4 +49,22 @@ class Metrics(unittest.TestCase):
   app,rows=fixture();app["timeline"].pop();result=self.summarize(app,rows)
   self.assertFalse(result["measurement_accepted"])
 
+ def test_five_original_hold_windows_are_required_instead_of_two_roaming(self):
+  phases=["before-World.Program.Main","metrics-idle-before-Character","metrics-original-population-one-idle",
+   "metrics-original-population-five-idle","metrics-original-population-one-after-extra","hold-position-after-population-idle",
+   "metrics-idle-after-return","completed"]
+  app=dict(timeline=[dict(phase=p,utc=utc(10+i*10),process_id=101) for i,p in enumerate(phases)],worker_pid=202,timeline_dropped=0,
+   canonical_character=dict(original_population=dict(schema="original-hold-multi-owner-population-v1",simultaneous_original_NPCs=5)))
+  rows=[]
+  for t in [11,13,21,23,31,33,41,43,51,53,61,63,71,73]:
+   rows+=[row(t,"sdk",[process("application",101),process("go_worker",202)]),row(t,"mysql",[process("mysql",303)])]
+  result=self.summarize(app,rows)
+  self.assertTrue(result["measurement_accepted"])
+  self.assertIn("metrics-original-population-five-idle",result["required_application_phases"])
+  self.assertNotIn("metrics-original-population-two-idle",result["required_application_phases"])
+  rows=[r for r in rows if r["snapshot"]["clock"]["utc"] not in (utc(41),utc(43))]
+  result=self.summarize(app,rows)
+  self.assertFalse(result["measurement_accepted"])
+  self.assertTrue(any(r["phase"]=="metrics-original-population-five-idle" for r in result["missing_required_coverage"]))
+
 if __name__=="__main__":unittest.main()

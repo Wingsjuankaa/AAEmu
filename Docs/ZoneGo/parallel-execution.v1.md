@@ -761,3 +761,57 @@ activo;3597 mantiene su protección de facción. ZG-008, ahorro frente a Native
 funcionalmente equivalente, otras parametrizaciones y el objetivo global siguen
 pendientes. No se atribuye esta aceptación al recorrido default omitido ni a
 otras familias. El auxiliar puntual terminó y quedó inactivo.
+
+
+## Incremento163 — cinco perfiles AI15 simultáneos entre179 y142
+
+La ejecución run-20261210T234815798806Z observó uno→cinco→uno NPC AI15
+originales:3484,3529,7651,3597 en179 y10584 en142. Se verificaron sus vidas
+World completas, casa/dirección/HP constantes en reposo, las tres posturas
+originales y los dos perfiles None sin ACKs artificiales entre nacimiento y
+retirada. Las cuatro retiradas se correlacionaron con su owner/epoch/token/hash,
+sin confundir al actor de142 con la179. Después pasaron el combate/retorno de3484
+con Character ordinario5, EOF/SQL y ambos owners/worker/World limpios. Los extras
+prueban reposo y retirada; no se atribuye combate simultáneo a esos cuatro.
+
+El Tool y el recorrido funcional pasaron en252,77s; el informe original del
+runner quedó `passed=false` porque el clasificador aún exigía dos ventanas de
+roaming ajenas a este caso. Se añadieron únicamente el schema de cinco perfiles
+y el número cinco a su clasificación. El analizador existente revalidó los raw
+originales y todos los intervalos/identidades requeridos con esa corrección,
+sin repetir World ni modificar el informe rechazado. El informe derivado conserva
+`source_runner_report_passed=false`, `functional_population_accepted=true` y
+`measurement_reclassified_from_original_raw_records=true`. El diff posterior a
+la captura está acotado a esas dos líneas de clasificación del runner; el Tool,
+Game, World y Go usados para el encuentro permanecieron intactos.
+
+Pasaron13 controles del analizador y6 del recolector, incluido el negativo que
+rechaza la ausencia real de la ventana de cinco. Tres manipulaciones del informe
+real se rechazaron: falta de startup, población no aceptada y clasificador no
+reconocido. El informe histórico de cuatro del161 conserva todos sus resultados,
+salvo el hash del analizador nuevo. Se reutilizan434 Go,38 C# e imagen rootless162
+porque sus fuentes relevantes no cambiaron; no hubo otra extracción, consulta
+Native, celda, harness ni auxiliar.
+
+| AI15 en reposo | Worker PSS mediana (MiB) | Worker CPU (% de un núcleo) | Game/World/Tool PSS mediana (MiB) |
+| --- | ---: | ---: | ---: |
+| 1 inicial | 59,43 | 1,34 | 2183,57 |
+| 5 | 62,50 | 1,46 | 2194,92 |
+| 1 tras retirar extras | 65,54 | 1,47 | 2200,22 |
+
+Ocho muestras válidas de memoria por ventana; CPU ponderada por intervalos.
+Es el worker completo, con otros actores y datos compartidos ya configurados;
+no es coste marginal por NPC ni por Zone completa. La memoria no descendió en
+esa ventana de retirada. No se fuerza GC, no se resta la observación y no se
+atribuye esa variación sólo a los actores. MySQL permaneció en207,39MiB PSS de
+mediana. Siguen pendientes población activa/latencia, escala y Native equivalente
+para ZG-008/ahorro; las20tareas y el objetivo completo permanecen vigentes.
+
+La revisión del inventario original179 conserva149 placements/122 plantillas
+AI15, con sólo un placement por cada una de las cuatro plantillas ya admitidas
+allí. Más densidad necesita calificar otros originales; el inventario no los
+acredita como simulados. El siguiente paso es verificar un representante con
+múltiples placements en la celda ya usada y sus contratos originales, reutilizar
+la calificación de AI15 y ampliar población sólo donde contrato y geometría
+estén demostrados. No se autoriza a operar Zones de jugadores; CI permanece
+deshabilitado y los59 archivos ajenos se conservan.

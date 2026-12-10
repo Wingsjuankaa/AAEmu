@@ -207,5 +207,54 @@ class HoldMixedPopulationEvidenceTests(unittest.TestCase):
             with self.assertRaises((AssertionError,KeyError)): validate_hold_population(p)
 
 
+class HoldMultiOwnerPopulationEvidenceTests(unittest.TestCase):
+    # Synthetic report controls only; the actual World run supplies acceptance.
+    def fixture(self):
+        p = HoldMixedPopulationEvidenceTests().fixture()
+        p.update(schema="original-hold-multi-owner-population-v1", simultaneous_original_NPCs=5, owner_zone_ids=[179,142])
+        extra = copy.deepcopy(p["extra_lives"][-1])
+        extra.update(ObjId=282,Token=2)
+        extra["Assignment"].update(Epoch=8)
+        extra["Assignment"]["Endpoint"]["ZoneId"]=142
+        p["extra_lives"].append(extra)
+        for life in [p["primary_life"],*p["extra_lives"]]:
+            life["Assignment"].update(Directory=1,ConnectionSerial=2 if life["Assignment"]["Endpoint"]["ZoneId"]==142 else 1,Profile=5)
+        p["absent_default_posture_lives"] = copy.deepcopy(p["extra_lives"][-2:])
+        absent = [copy.deepcopy(row) for row in p["samples"] if row["TemplateId"]==3597]
+        for row in p["samples"]:
+            if row["phase"]=="four-original-idle":row["phase"]="five-original-idle"
+        for row in absent:
+            row.update(phase="five-original-idle",ObjId=extra["ObjId"],Life=extra,TemplateId=10584,Level=7)
+            p["samples"].append(row)
+        receipt=copy.deepcopy(p["extra_RETIRE_ACKs"][-1])
+        receipt.update(owner_zone_id=142,actor_epoch=8)
+        receipt["actor"]["Receipt"].update(ID=extra["ObjId"],Token=extra["Token"])
+        p["extra_RETIRE_ACKs"].append(receipt)
+        return p
+
+    def test_five_original_lives_with_both_none_profiles_and_exact_owner_retirements(self):
+        p=self.fixture()
+        self.assertEqual(list(validate_hold_population(p).values()),[1,5,1])
+        for row in p["samples"]:
+            if row["TemplateId"] in (3597,10584):row["GameDefaultPostureActiveLab"]=False
+        self.assertEqual(list(validate_hold_population(p).values()),[1,5,1])
+
+    def test_wrong_owner_stale_binding_missing_none_or_fake_posture_rejected(self):
+        for change in (
+            lambda p:p["extra_RETIRE_ACKs"][-1].update(owner_zone_id=179),
+            lambda p:p["extra_RETIRE_ACKs"][-1].update(actor_epoch=7),
+            lambda p:p["samples"][-1]["Life"]["Assignment"].update(ConnectionSerial=99),
+            lambda p:p["samples"][-1].update(Life=copy.deepcopy(p["extra_lives"][2])),
+            lambda p:p["samples"][-1].update(ModelPostureType=4),
+            lambda p:p["samples"][-1].update(posture_body_hex="00004b00000001"),
+            lambda p:p["absent_default_posture_lives"].pop(),
+            lambda p:p.update(owner_zone_ids=[179]),
+            lambda p:p.update(samples=[r for r in p["samples"] if r["TemplateId"]!=10584]),
+            lambda p:p.update(extra_posture_action_ACKs=[{"Status":2}]),
+        ):
+            p=self.fixture();change(p)
+            with self.assertRaises((AssertionError,KeyError)):validate_hold_population(p)
+
+
 if __name__ == "__main__":
     unittest.main()

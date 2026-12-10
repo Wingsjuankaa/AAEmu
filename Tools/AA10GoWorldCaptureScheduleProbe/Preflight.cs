@@ -46,6 +46,7 @@ static partial class ApplicationBootstrap
             facts["Go_runtime_preflight"]=go.Clone();phases["runtime_sources"]=phase.Elapsed.TotalSeconds;phase.Restart();
             var focus=Environment.GetEnvironmentVariable("AAEMU_ZONEGO_FOCUS_SCENARIO");
             var armedNone=File.Exists("/hold-armed-no-posture-route.json");
+            var combinedHold=armedNone&&File.Exists("/hold-population-route.json")&&File.Exists("/hold-no-posture-route.json");
             if(focus is "hold-position" or "hold-lifecycle")
             {
                 var primary=plans.Single(p=>p.Mapping.SpatialZoneId==179);
@@ -62,7 +63,7 @@ static partial class ApplicationBootstrap
                 if(noPosture)check(focus=="hold-position"&&primary.InitialNpcSpawns[noPostureSlot].SpawnerId==4859&&primary.InitialNpcSpawns[noPostureSlot].TemplateId==3597&&
                     Enumerable.Range(0,slots).All(i=>!primary.IsDeathRespawnSlot(i)),"no-posture3597 preserves the exact source slot without unqualified death population");
                 if(armedNone){var other=plans.Single(p=>p.Mapping.SpatialZoneId==142);
-                    check((focus is "hold-position" or "hold-lifecycle")&&!population&&!noPosture&&other.InitialNpcSlots==2&&other.InitialNpcSpawns.Count==2&&
+                    check((focus is "hold-position" or "hold-lifecycle")&&((!population&&!noPosture)||(focus=="hold-position"&&population&&noPosture))&&other.InitialNpcSlots==2&&other.InitialNpcSpawns.Count==2&&
                         other.InitialNpcSpawns[1].SpawnerId==66016&&other.InitialNpcSpawns[1].TemplateId==10584&&
                         Enumerable.Range(0,2).All(i=>other.IsDeathRespawnSlot(i)==(focus=="hold-lifecycle"&&i==1)),"armed None selects its exact original142 slot and source lifecycle control");
                     check(Enumerable.Range(0,primary.InitialNpcSlots).All(i=>!primary.IsDeathRespawnSlot(i)),"armed None lifecycle does not enable an unrelated179 slot");}
@@ -79,12 +80,12 @@ static partial class ApplicationBootstrap
                     "Go-prepared source identifies an exact original host descriptor");
                 if((focus is "roaming-lifecycle" or "reactive-roaming" or "aggro-two-players") && template!=3497)continue;
                 if(focus=="other-roaming"&&template is not (1599 or 3626 or 551))continue;
-                if((focus is "hold-position" or "hold-lifecycle")&&armedNone&&template!=10584)continue;
-                if((focus is "hold-position" or "hold-lifecycle")&&!armedNone&&template!=3484){
+                if((focus is "hold-position" or "hold-lifecycle")&&armedNone&&!combinedHold&&template!=10584)continue;
+                if((focus is "hold-position" or "hold-lifecycle")&&(!armedNone||combinedHold)&&template!=3484){
                     if(File.Exists("/hold-population-route.json")&&template is 3529 or 7651)
                         rows.Add(new{owner,spawner,template,character_session_planned=false,metadata=ReadPreflightMetadata(template,owner,
                             source.GetProperty("basic_skill_id").GetUInt32(),source.GetProperty("basic_max_range").GetSingle(),check)});
-                    if(File.Exists("/hold-no-posture-route.json")&&template==3597)
+                    if((File.Exists("/hold-no-posture-route.json")&&template==3597)||(combinedHold&&template==10584))
                         rows.Add(new{owner,spawner,template,character_session_planned=false,metadata=ReadPreflightMetadata(template,owner,
                             source.GetProperty("basic_skill_id").GetUInt32(),source.GetProperty("basic_max_range").GetSingle(),check)});
                     continue;
