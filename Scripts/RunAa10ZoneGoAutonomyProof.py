@@ -42,6 +42,8 @@ def main():
     parser.add_argument("--roaming-navigation", type=Path)
     parser.add_argument("--roaming-static", type=Path)
     parser.add_argument("--roaming-static-sha256")
+    parser.add_argument("--solo-roaming-inputs", type=Path)
+    parser.add_argument("--solo-roaming-sha256")
     parser.add_argument("--second-zone-assets", type=Path)
     parser.add_argument("--second-zone-static", type=Path)
     parser.add_argument("--second-zone-static-sha256")
@@ -85,6 +87,22 @@ def main():
         assert roaming_static.is_relative_to(ROOT / "artifacts/zonego")
         roaming_sources[roaming_static]=args.roaming_static_sha256
         assert all(path.is_file() and path.stat().st_size <= 2 << 20 and sha(path) == expected for path, expected in roaming_sources.items())
+    solo_sources, solo_inputs = {}, None
+    assert bool(args.solo_roaming_inputs) == bool(args.solo_roaming_sha256)
+    if args.solo_roaming_inputs:
+        assert args.with_static_part_fixture, "shared original catalogs required"
+        path = args.solo_roaming_inputs.resolve()
+        assert path.is_relative_to(ROOT / "artifacts/zonego") and path.stat().st_size <= 128 << 10
+        assert sha(path) == args.solo_roaming_sha256
+        solo_inputs = json.loads(path.read_text(encoding="utf-8"))
+        assert solo_inputs["schema"] == "source-qualified-solo-roaming-scene-v1"
+        assert set(solo_inputs["files"]) == {"definition", "static", "net", "vertices", "terrain"}
+        solo_sources[path] = args.solo_roaming_sha256
+        for record in solo_inputs["files"].values():
+            asset = Path(record["path"]).resolve()
+            assert asset.is_relative_to(ROOT / "artifacts/zonego") and asset.stat().st_size <= 2 << 20
+            assert sha(asset) == record["sha256"]
+            solo_sources[asset] = record["sha256"]
     assert 1 <= len(overlays) <= 48
     assert all(p.startswith("AAEmu.ZoneGo/") and sha(REPO / p) == h for p, h in overlays.items())
     payload, manifest = source_context(list(overlays))
@@ -147,6 +165,11 @@ def main():
     run.mkdir()
     save(run / "source-manifest.json", manifest)
     (run / "source-freeze-input.json").write_bytes(freeze_path.read_bytes())
+    if solo_inputs:
+        mapped = json.loads(json.dumps(solo_inputs))
+        for name, record in mapped["files"].items():
+            record["path"] = "/inputs/solo-" + name
+        save(run / "solo-roaming-inputs.json", mapped)
     shell = """set -eu
 tar -xf - -C /src
 cd /src
@@ -164,6 +187,8 @@ sha256sum /out/zoneworker
         skipped_source_tests.append("TestRuntimeSceneOriginal142MotionCorridorLab")
     if not roaming_sources:
         skipped_source_tests.append("TestRuntimeOriginalGroundRoaming3497SourceLab")
+    if not solo_inputs:
+        skipped_source_tests.append("TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab")
     if skipped_source_tests:
         pattern = "^(" + "|".join(skipped_source_tests) + ")$"
         shell = shell.replace("./cmd/zoneworker -count=1 -v", "./cmd/zoneworker -skip '" + pattern + "' -count=1 -v")
@@ -207,6 +232,14 @@ sha256sum /out/zoneworker
                          "-e", "ZONEGO_ROAMING_STATIC_SHA="+args.roaming_static_sha256,
                          "-e", "ZONEGO_ROAMING_NAV_INPUTS=/inputs/roaming-nav",
                          "-e", "ZONEGO_ROAMING_RESULT=/out/roaming3497.json"]
+    if solo_inputs:
+        at = command.index("--entrypoint")
+        mounts = ["--mount", f"type=bind,source={run}/solo-roaming-inputs.json,target=/inputs/solo-scene-inputs.json,readonly",
+                  "-e", "ZONEGO_SOLO_ROAMING_INPUTS=/inputs/solo-scene-inputs.json",
+                  "-e", "ZONEGO_SOLO_ROAMING_RESULT=/out/solo-roaming.json"]
+        for name, record in solo_inputs["files"].items():
+            mounts += ["--mount", f"type=bind,source={Path(record['path']).resolve()},target=/inputs/solo-{name},readonly"]
+        command[at:at] = mounts
     started = dt.datetime.now(dt.timezone.utc).isoformat()
     with (run / "execution.log").open("wb") as log:
         result = subprocess.run(command, input=payload, stdout=log, stderr=subprocess.STDOUT, timeout=240)
@@ -214,7 +247,7 @@ sha256sum /out/zoneworker
     stable = (all(sha(REPO / p) == h for p, h in manifest["source_sha256"].items()) and
               all(sha(REPO / p) == h for p, h in overlays.items()) and
               sha(FACT_VECTOR) == FACT_SHA and sha(RNE_VECTOR) == RNE_SHA)
-    stable = stable and all(sha(path) == expected for path, expected in {**second_sources, **roaming_sources}.items())
+    stable = stable and all(sha(path) == expected for path, expected in {**second_sources, **roaming_sources, **solo_sources}.items())
     passed = [n.decode() for n in re.findall(rb"^--- PASS: (Test\w+)", log, re.M)]
     skipped = [n.decode() for n in re.findall(rb"^--- SKIP: (\w+)", log, re.M)]
     ok = result.returncode == 0 and stable and not skipped and b"go version go1.27.4 linux/amd64" in log
@@ -245,7 +278,18 @@ sha256sum /out/zoneworker
         assert roaming["StaticSceneSHA"] == args.roaming_static_sha256
         assert roaming["PartSelectionProfile"] == "aa10-fresh-treefir-aux1-ray2-pwi3-v1"
         roaming_result = dict(file=path.name, SHA256=sha(path), actual_actor_encounter=False)
+    solo_result = None
+    if solo_inputs and result.returncode == 0:
+        path = run / "solo-roaming.json"
+        solo = json.loads(path.read_text(encoding="utf-8"))
+        assert solo["schema"] == "shared-solo-original-roaming-ground-routes-v1" and len(solo["Reports"]) == 3
+        assert not solo["ObservedActorsOrWorldEncounter"] and not solo["NativeRNGReplay"]
+        assert solo["Spawn"] == solo_inputs["spawn"] and solo["OwnerZoneID"] == solo_inputs["owner_zone_id"]
+        assert solo["StaticSceneSHA"] == solo_inputs["files"]["static"]["sha256"]
+        assert "TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab" in passed
+        solo_result = dict(file=path.name, SHA256=sha(path), actual_actor_encounter=False)
     proof = dict(source137_corridor_result=corridor_result, source142_corridor_result=second_corridor_result,
+        solo_roaming_result=solo_result, solo_roaming_sources={str(path): expected for path, expected in solo_sources.items()},
         roaming3497_result=roaming_result, roaming_navigation_sources={str(p): h for p,h in roaming_sources.items()},
         second_zone_sources={str(path): expected for path, expected in second_sources.items()},
         optional_second_zone_test_not_executed=not bool(second_sources), schema_version=1, succeeded=ok, source_base_commit=base,

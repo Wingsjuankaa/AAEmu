@@ -176,3 +176,91 @@ func TestRuntimeOriginalGroundRoaming3497SourceLab(t *testing.T) {
 		}
 	}
 }
+
+// The same production preflight/planner on a different original NPC and cell.
+// This proves source/route math, not a World-spawned actor or faction permission.
+func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
+	path := os.Getenv("ZONEGO_SOLO_ROAMING_INPUTS")
+	if path == "" {
+		t.Skip("explicit qualified other-cell source inputs required")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var input struct {
+		Schema     string                            `json:"schema"`
+		Owner      int32                             `json:"owner_zone_id"`
+		Origin     [2]float32                        `json:"zone_origin"`
+		Block      [2]int                            `json:"path_block"`
+		Cell       [2]int                            `json:"terrain_cell"`
+		Spawn      entity.Spawn                      `json:"spawn"`
+		StaticSpec geometry.StaticSceneSpecLab       `json:"static_spec"`
+		Files      map[string]entity.NavigationAsset `json:"files"`
+	}
+	if err = json.Unmarshal(data, &input); err != nil {
+		t.Fatal(err)
+	}
+	if input.Schema != "source-qualified-solo-roaming-scene-v1" || input.Owner != 178 || input.Spawn.TemplateID != 3626 || input.Spawn.SpawnerID != 4643 || input.Spawn.SpawnerType != 3523 || input.Origin != [2]float32{14336, 13312} {
+		t.Fatal("different original source identity")
+	}
+	cat, err := catalog.Load(os.Getenv("ZONEGO_GUARD_CATALOG"), "3eec314ea7ada8265fc44b37a0c2d7e662b7ff28cd8857195174305bb00147b7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, err := entity.NewContent(cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idle := [3]float32{input.Origin[0] + input.Spawn.X, input.Origin[1] + input.Spawn.Y, input.Spawn.Z}
+	nav := &entity.NavigationConfig{NetMission: input.Files["net"], Vertices: input.Files["vertices"], Terrain: input.Files["terrain"], Models: entity.NavigationAsset{Path: os.Getenv("ZONEGO_MOVEMENT_CATALOG"), SHA256: "ad8e9c4483a7817c51452b6e4b5a83a91451aa4a42845cc66de61418b5f61d61"}, Block: input.Block, Cell: input.Cell, Goals: []entity.NavigationGoal{{SpawnerID: input.Spawn.SpawnerID, X: idle[0], Y: idle[1]}}}
+	seed := uint32(1)
+	sceneConfig := &RuntimeSceneConfig{Policy: runtimeRoaming3497Policy, Navigation: nav, StaticSource: input.Files["static"], StaticSpec: input.StaticSpec, MaxRouteDistance: 100, Roaming: &RuntimeSceneRoamingConfig{IdleSource: input.Files["definition"], LuaSeed: &seed, CrySeed: &seed}}
+	config := &RuntimeConfig{Profile: ZoneSceneProfile, Scene: sceneConfig, Zones: []RuntimeAssignment{{RuntimeMapping: RuntimeMapping{ZoneID: input.Owner, SpatialZoneID: uint32(input.Owner)}, Capacity: 2, Spawns: []entity.Spawn{input.Spawn}}}}
+	if err = prepareRuntimeSceneGroup(config, content); err != nil {
+		t.Fatalf("actual shared source preflight: %v", err)
+	}
+	scene := config.sceneEnvironment.scene
+	planner, err := nav.NewGroundRoutePlannerLab()
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := entity.GroundRouteRequestLab{UnitID: 1, SpawnerID: input.Spawn.SpawnerID, TemplateID: input.Spawn.TemplateID, ModelID: 10, Scale: input.Spawn.Scale, Stance: 1, WorldStart: idle, MaxDistance: 100, StaticScene: scene}
+	var reports []any
+	for _, draws := range [][2]float64{{.5, .5}, {.25, .75}, {.75, .25}} {
+		candidate, e := planner.PlanOriginalGroundRoamingLab(request, idle, [2]float64{1, 6}, draws)
+		if e != nil {
+			t.Fatalf("other original template draw%v: %v", draws, e)
+		}
+		evidence := candidate.Route.Evidence()
+		if evidence.Agent.ModelID != 10 || evidence.Agent.ActorModelID != 1 || evidence.Agent.Radius != float32(.55) {
+			t.Fatal("other original agent dimensions changed", evidence.Agent)
+		}
+		var points [][3]float32
+		for i := 0; i < candidate.Route.PointCount(); i++ {
+			point, e := candidate.Route.Point(i)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if i > 0 {
+				prev := points[i-1]
+				a, b := geometry.Vec2{X: prev[0], Y: prev[1]}, geometry.Vec2{X: point[0], Y: point[1]}
+				if scene.SeparateSegmentForQueryLab(scene.Identity(), a, b, evidence.Agent.Radius, geometry.StaticMotionEntityMaskLab) != geometry.StaticEnclosuresSeparatedLab || scene.SeparateSegmentForQueryLab(scene.Identity(), b, a, evidence.Agent.Radius, geometry.StaticMotionEntityMaskLab) != geometry.StaticEnclosuresSeparatedLab {
+					t.Fatal("other-cell original route lacks bidirectional static separation")
+				}
+			}
+			points = append(points, point)
+		}
+		reports = append(reports, map[string]any{"Draws": draws, "Reference": candidate.Reference, "Evidence": evidence, "Points": points, "BidirectionalStaticSeparation": true})
+	}
+	witness := map[string]any{"schema": "shared-solo-original-roaming-ground-routes-v1", "Spawn": input.Spawn, "OwnerZoneID": input.Owner, "Idle": idle, "ZoneOrigin": input.Origin, "PathBlock": input.Block, "TerrainCell": input.Cell, "StaticSceneSHA": input.Files["static"].SHA256, "Reports": reports, "ObservedActorsOrWorldEncounter": false, "NativeRNGReplay": false, "GameplayReady": false}
+	if path := os.Getenv("ZONEGO_SOLO_ROAMING_RESULT"); path != "" {
+		b, e := json.Marshal(witness)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = os.WriteFile(path, append(b, '\n'), 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+}

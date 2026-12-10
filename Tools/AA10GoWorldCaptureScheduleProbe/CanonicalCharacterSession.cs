@@ -259,7 +259,7 @@ static class CanonicalCharacterSession
             var seed = actualConnection.Characters.Values.Single();
             check(seed.Level == requestedLevel && seed.AccessLevel == expectedAccess && seed.ObjId == 0 && WorldManager.Instance.GetCharacterById(seed.Id) == null,
                 "original seed has its declared config-derived access and remains unindexed with no Tool ObjectId assignment");
-            var acquisition = ReadAcquisition(backend, birth, world, check);
+            var acquisition = ReadAcquisition(backend, birth, world, requestedLevel, check);
             WorldMutationGate.Run(world, () => {
                 var x = cohort?.Goal.X ?? (skillFamilies ? acquisition.Home.X + 14f : view == null ? acquisition.Home.X + 64f : 15723.26171875f);
                 var y = cohort?.Goal.Y ?? (skillFamilies || view == null ? acquisition.Home.Y : 15086.3916015625f);
@@ -270,7 +270,7 @@ static class CanonicalCharacterSession
                 if (view == null)
                     check(squared > MathF.Max(acquisition.Base * acquisition.Base, acquisition.Effective * acquisition.Effective),
                         "canonical seed is outside both original and fresh effective NPC acquisition ranges");
-                else if (!skillFamilies)
+                else if (!skillFamilies && acquisition.Aggressive)
                     check(squared <= MathF.Min(acquisition.Base * acquisition.Base, acquisition.Effective * acquisition.Effective),
                         "canonical combat seed uses the admitted Goal inside the actual original NPC acquisition ranges");
                 seed.Transform.ApplyWorldSpawnPosition(new WorldSpawnPosition { WorldId = 0, ZoneId = backend.Plan.Mapping.SpatialZoneId, X = x, Y = y, Z = z, Yaw = 0 });
@@ -502,12 +502,20 @@ static class CanonicalCharacterSession
                 ?? throw new InvalidOperationException("Original backend leave did not publish its retained completion Task");
     }
 
-    static (Vector3 Home, float Base, float Effective, double Raw, object Source) ReadAcquisition(
-        GoZoneBackendHost backend, GoZoneBackendHostBirth birth, WorldInstance world, Action<bool, string> check)
+    static (Vector3 Home, float Base, float Effective, double Raw, bool Aggressive, object Source) ReadAcquisition(
+        GoZoneBackendHost backend, GoZoneBackendHostBirth birth, WorldInstance world, byte targetLevel, Action<bool, string> check)
     {
+        Vector3 home = default; double raw = double.NaN; uint templateId = 0; byte npcLevel = 0;
+        WorldMutationGate.Run(world, () => {
+            check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life,
+                "precombat seed samples the exact live original NPC under its productive World gate");
+            home = npc.Transform.World.Position; raw = npc.CalculateWithBonuses(0, UnitAttribute.AggroRangeMul);
+            templateId = npc.TemplateId; npcLevel = npc.Level;
+        });
         using var connection = AAEmu.Game.Utils.DB.SQLite.CreateConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT n.model_id,n.use_range_mod,n.aggression,n.attack_start_range_scale,n.sight_range_scale,n.sight_fov_scale,m.sub_type,m.sub_id,a.attack_start_range,a.sight_range,a.sight_fov FROM npcs n JOIN models m ON m.id=n.model_id JOIN actor_models a ON a.id=m.sub_id WHERE n.id=8172";
+        command.CommandText = "SELECT n.model_id,n.use_range_mod,n.aggression,n.attack_start_range_scale,n.sight_range_scale,n.sight_fov_scale,m.sub_type,m.sub_id,a.attack_start_range,a.sight_range,a.sight_fov FROM npcs n JOIN models m ON m.id=n.model_id JOIN actor_models a ON a.id=m.sub_id WHERE n.id=@npc";
+        command.Parameters.AddWithValue("@npc", templateId);
         using var r = command.ExecuteReader();
         check(r.Read(), "original compact contains the NPC/model/ActorModel acquisition source rows");
         var model = Convert.ToUInt32(r["model_id"]); var actor = Convert.ToUInt32(r["sub_id"]);
@@ -515,24 +523,23 @@ static class CanonicalCharacterSession
         var aggression = Convert.ToString(r["aggression"]);
         var scale = Convert.ToSingle(r["attack_start_range_scale"], CultureInfo.InvariantCulture);
         var attack = Convert.ToSingle(r["attack_start_range"], CultureInfo.InvariantCulture);
-        var source = new { model, actor, subtype, use_range_mod = rangeMod, aggression, attack_start_range_scale = scale,
+        var source = new { template_id = templateId, npc_level = npcLevel, target_level = targetLevel, model, actor, subtype, use_range_mod = rangeMod, aggression, attack_start_range_scale = scale,
             attack_start_range = attack, sight_range_scale = Convert.ToSingle(r["sight_range_scale"], CultureInfo.InvariantCulture),
             sight_fov_scale = Convert.ToSingle(r["sight_fov_scale"], CultureInfo.InvariantCulture),
             sight_range = Convert.ToSingle(r["sight_range"], CultureInfo.InvariantCulture), sight_fov = Convert.ToSingle(r["sight_fov"], CultureInfo.InvariantCulture) };
-        check(model == 10 && actor == 1 && subtype == "ActorModel" && rangeMod == "f" && aggression == "t" && !r.Read(),
-            "canonical precombat cohort consumes its exact original acquisition branch without a range fallback");
-        Vector3 home = default; double raw = double.NaN;
-        WorldMutationGate.Run(world, () => {
-            check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life,
-                "precombat seed samples the exact live original NPC under its productive World gate");
-            home = npc.Transform.World.Position; raw = npc.CalculateWithBonuses(0, UnitAttribute.AggroRangeMul);
-        });
+        check(model == 10 && actor == 1 && subtype == "ActorModel" && (rangeMod is "t" or "f") && (aggression is "t" or "f") && !r.Read(),
+            "canonical seed consumes its actual NPC/model source without borrowing another template");
+        // Native formula5 clamps to1 when NPC level is at least Player level.
+        // These ordinary idle/reactive cohorts use that exact closed branch;
+        // no approximation for another level domain is introduced by this Tool.
+        check(rangeMod == "f" || npcLevel >= targetLevel,
+            "range-modified seed is in the original formula5 clamp1 level branch");
         check(double.IsFinite(raw) && raw >= int.MinValue && raw <= int.MaxValue && Math.Truncate(raw) == raw && (double)(float)raw == raw,
             "fresh World range getter is exact finite signed32/integral/f32 as required by the existing mobility contract");
         var baseRange = attack * scale; var factor = ((float)(int)raw + 100f) / 100f; var effective = baseRange * factor;
         check(float.IsFinite(baseRange) && baseRange > 0 && float.IsFinite(effective) && effective >= 0,
             "existing Go acquisition source arithmetic yields finite ranges without hardcoded25");
-        return (home, baseRange, effective, raw, source);
+        return (home, baseRange, effective, raw, aggression == "t", source);
     }
 
     static object ReadSaved(uint characterId, uint accountId = AccountId)

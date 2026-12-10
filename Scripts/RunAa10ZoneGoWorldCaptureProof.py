@@ -559,6 +559,8 @@ def main():
     parser.add_argument('--two-zones', action='store_true')
     parser.add_argument('--roaming3497-inputs', type=Path)
     parser.add_argument('--roaming3497-sha256')
+    parser.add_argument('--solo-roaming-inputs', type=Path)
+    parser.add_argument('--solo-roaming-sha256')
     parser.add_argument('--reactive-roaming3497', action='store_true')
     parser.add_argument('--reactive-roaming3497-return-only', action='store_true', help='same canonical scene; reuse prior backoff evidence and stop Player input after NPC displacement exceeds4m')
     parser.add_argument('--second-zone-source', type=Path)
@@ -585,6 +587,8 @@ def main():
     parser.add_argument('--go-runtime-diagnostics', action='store_true', help='opt-in file-only worker heap/CPU diagnostics; profiling changes measured overhead')
     args = parser.parse_args()
     assert bool(args.roaming3497_inputs) == bool(args.roaming3497_sha256)
+    assert bool(args.solo_roaming_inputs) == bool(args.solo_roaming_sha256)
+    assert not args.solo_roaming_inputs or (args.roaming3497_inputs and args.two_zones and args.application_bootstrap_only)
     assert not args.reactive_roaming3497 or args.roaming3497_inputs
     assert not args.reactive_roaming3497_return_only or args.reactive_roaming3497
     assert not args.level_read_control or (args.application_bootstrap_only and args.application_bootstrap and args.mode == 'guard-main-world' and not any((args.multi_guard, args.repeat_guard, args.continuous_combat, args.skill_families)))
@@ -748,6 +752,22 @@ def main():
         rq=read(Path(roaming3497['files']['route']['path']))
         assert rq['schema']=='source3497-original-roaming-ground-routes-v1' and rq['SpawnerID']==27103 and rq['TemplateID']==3497
         assert rq['StaticSceneSHA']==second_motion['files']['static']['sha256'] and not rq['ObservedActorsOrWorldEncounter']
+    solo_inputs = None
+    if args.solo_roaming_inputs:
+        sp = args.solo_roaming_inputs.resolve()
+        assert sp.is_relative_to(ROOT/'artifacts/zonego') and sp.stat().st_size <= 128 << 10
+        assert H(sp.read_bytes()) == args.solo_roaming_sha256
+        private_inputs[str(sp)] = args.solo_roaming_sha256
+        solo_inputs = read(sp)
+        assert solo_inputs['schema'] == 'source-qualified-solo-roaming-scene-v1'
+        assert solo_inputs['owner_zone_id'] == 178 and solo_inputs['spawn']['template_id'] == 3626
+        assert set(solo_inputs['files']) == {'definition','static','net','vertices','terrain'}
+        for name, record in solo_inputs['files'].items():
+            source = Path(record['path']).resolve()
+            assert source.is_relative_to(ROOT/'artifacts/zonego') and source.stat().st_size <= 2 << 20
+            assert H(source.read_bytes()) == record['sha256']
+            private_inputs[str(source)] = record['sha256']
+            guard_mounts += ['--mount',f'type=bind,source={source},target=/solo-{name},readonly']
     if args.multi_guard:
         second_root = (args.second_nav_root or ROOT / 'artifacts/zonego/npc-minimal-integrated-scene/second-guard-100203-geometry').resolve()
         assert second_root.is_relative_to(ROOT / 'artifacts/zonego') and second_root.is_dir()
@@ -792,6 +812,19 @@ def main():
         assert worker['source_base_commit'] == BASE
     assert Path(worker['run_relative']).name == worker['run_relative']
     binary_directory = go_proof.parent if go_proof.parent.name == worker['run_relative'] else go_proof.parent / worker['run_relative']
+    solo_route = None
+    if solo_inputs:
+        record = worker['solo_roaming_result']
+        assert record['file'] == 'solo-roaming.json' and not record['actual_actor_encounter']
+        source = binary_directory / record['file']
+        assert source.is_file() and source.stat().st_size <= 2 << 20 and H(source.read_bytes()) == record['SHA256']
+        private_inputs[str(source)] = record['SHA256']
+        solo_route = read(source)
+        assert solo_route['schema'] == 'shared-solo-original-roaming-ground-routes-v1'
+        assert solo_route['Spawn'] == solo_inputs['spawn'] and solo_route['OwnerZoneID'] == solo_inputs['owner_zone_id']
+        assert solo_route['StaticSceneSHA'] == solo_inputs['files']['static']['sha256']
+        assert len(solo_route['Reports']) == 3 and not solo_route['ObservedActorsOrWorldEncounter']
+        guard_mounts += ['--mount',f'type=bind,source={source},target=/solo-roaming-route.json,readonly']
     if source137_setup is not None:
         setup_record=worker['source137_corridor_result']
         assert setup_record['file']=='route137.json' and setup_record['SHA256']==source137_setup_sha and not setup_record['actual_actor_encounter']
@@ -1111,8 +1144,33 @@ def main():
                 vertices=dict(path='/roaming-verts3497.bai',sha256=roaming3497['files']['vertices']['sha256']),
                 path_block=[59,58],goals=[dict(spawner_id=27103,X=rq['Idle'][0],Y=rq['Idle'][1])])
             root_assignment['spawn_scenes']=[dict(spawner_id=27103,scene=roaming_scene)]
+        if solo_inputs:
+            # Same process/catalogs, another original owner and its qualified
+            # immutable cell; no replacement of the existing179/142 journeys.
+            other = {k:v for k,v in runtime['zones'][1].items() if k not in ('scene','spawn_scenes')}
+            other.update(owner_zone_id=solo_inputs['owner_zone_id'],spatial_zone_id=solo_inputs['owner_zone_id'],
+                         capacity=2,expected_npc_spawns=[solo_inputs['spawn']])
+            other_scene = json.loads(json.dumps(roaming_scene))
+            other_scene.update(policy='world-idle-roaming3497-lab-v1',basic_skill_id=0,basic_max_range=0,
+                static_source=dict(path='/solo-static',sha256=solo_inputs['files']['static']['sha256']),
+                static_spec=solo_inputs['static_spec'],
+                roaming=dict(idle_source=dict(path='/solo-definition',sha256=solo_inputs['files']['definition']['sha256']),lua_seed=1,cry_seed=1))
+            navigation = other_scene['navigation']
+            navigation.update(netmission=dict(path='/solo-net',sha256=solo_inputs['files']['net']['sha256']),
+                vertices=dict(path='/solo-vertices',sha256=solo_inputs['files']['vertices']['sha256']),
+                terrain=dict(path='/solo-terrain',sha256=solo_inputs['files']['terrain']['sha256']),
+                path_block=solo_inputs['path_block'],terrain_cell=solo_inputs['terrain_cell'],
+                goals=[dict(spawner_id=solo_inputs['spawn']['spawner_id'],X=solo_route['Idle'][0],Y=solo_route['Idle'][1])])
+            navigation.pop('additional_blocks',None)
+            other['scene'] = other_scene
+            runtime['zones'].append(other)
         boot_inputs = run / 'application-inputs'
         boot_inputs.mkdir()
+        if solo_inputs:
+            mapped = json.loads(json.dumps(solo_inputs))
+            for name, record in mapped['files'].items(): record['path'] = '/solo-' + name
+            save(boot_inputs/'solo-roaming-inputs.json',mapped)
+            guard_mounts += ['--mount',f'type=bind,source={boot_inputs}/solo-roaming-inputs.json,target=/solo-roaming-inputs.json,readonly']
         save(boot_inputs / 'runtime.json', runtime)
         world_config = dict(GameContentRoot='/src/AAEmu.Game',
             GameBridge=dict(Enabled=False), ZoneHost=dict(Enabled=False),
@@ -1309,7 +1367,7 @@ def main():
         manifest['World_mutation_exclusion'] = 'Actual cold factory MainWorld0 shared by CS Decode, original region tick and Go dispatch; one real World/owner, no new crossWorld claim.'
         manifest['actual_factory_Main0_scene'] = True
         manifest['planned_World_count'] = 1
-        manifest['planned_owner_count'] = 2 if args.two_zones else 1
+        manifest['planned_owner_count'] = 3 if solo_inputs else 2 if args.two_zones else 1
         manifest['planned_second_scene_enabled'] = second_motion is not None
         manifest['planned_backend_composition'] = 'GoZoneBackendHost owns process, private listeners, registry, player factory and periodic capture; Program/GameService compile only'
     manifest['selected_mode'] = args.mode
@@ -1410,6 +1468,8 @@ cat /out/application-bootstrap/run.log
                 ('AAEMU_ZONEGO_REACTIVE_ROAMING3497_RETURN_ONLY=1 ' if args.reactive_roaming3497_return_only else ''))
         if args.level_read_control:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 ', 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_LEVEL_READ_CONTROL=1 ')
+        if solo_inputs:
+            bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 ', 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_OTHER_SOLO_ROAMING=1 ')
         if args.application_bootstrap_only:
             shell = shell[:shell.index('test ! -e /src/Data\n')] + bootstrap_shell
         else:
@@ -1780,7 +1840,23 @@ cat /out/application-bootstrap/run.log
                 # A failed application can stop before publishing the aggregate.
                 # Preserve that terminal/primary and missing evidence in proof,
                 # rather than raising an unrelated post-run count assertion.
-                canonical_session_count_valid = len(canonical_sessions) == (5 if args.reactive_roaming3497 else 4 if roaming3497 is not None else 7 if args.skill_families else 3 if args.two_zones else 2 if args.multi_guard or args.repeat_guard or source137_setup is not None else 1)
+                if solo_inputs:
+                    proof['scope'] = 'Actual Program/GameService/Main0, one Go worker and owners179/142/178. Both original8172 source scenes and original3497 reactive/retarget/return remain accepted. Original3626/4643/type3523 owner178 demonstrates source-qualified idle World moves, in-range original CS/SC Fired without protected-faction damage or aggro, exact retirement and canonical EOF/SQL. No new3626 reactive combat, full AI/physics equivalence, Login, scale or functional RAM saving acceptance.'
+                    proof['World_mutation_exclusion'] = 'Actual cold factory MainWorld0 shared by original CS Decode, region tick and Go dispatch; three owners use the same World gate. No crossWorld claim.'
+                    proof['routing_scope'] = 'Existing original Program relay callbacks for owners179/142/178 in MainWorld0; no mixed Native/Go routing or global physics acceptance.'
+                    other_session = (app or {}).get('other_solo_roaming_character') or {}
+                    control = other_session.get('entry_control') or {}
+                    canonical_sessions.append(other_session)
+                    proof['other_solo_roaming_character'] = other_session
+                    proof['other_solo_roaming_accepted'] = bool(other_session.get('passed') and control.get('passed') and
+                        control.get('retirement_joined') and control.get('Player_EOF_joined') and
+                        control.get('legal_attack_rejected') and control.get('unprovoked_idle_World_movement') and
+                        bool(control.get('original_SC_Fired')) and bool(control.get('protected_attack_range')) and
+                        control.get('manual_NPC_pose_HP_target_or_skill') is False and
+                        len((app or {}).get('zone_owners_after_stop') or []) == 3)
+                    proof['passed'] = proof['passed'] and proof['other_solo_roaming_accepted']
+                expected_sessions = (5 if args.reactive_roaming3497 else 4 if roaming3497 is not None else 7 if args.skill_families else 3 if args.two_zones else 2 if args.multi_guard or args.repeat_guard or source137_setup is not None else 1) + bool(solo_inputs)
+                canonical_session_count_valid = len(canonical_sessions) == expected_sessions
                 proof['canonical_session_count_valid'] = canonical_session_count_valid
                 proof['canonical_application_primary_error'] = (app or {}).get('primary_error') if app else None
                 tail_logs = []

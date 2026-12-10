@@ -103,6 +103,9 @@ static partial class ApplicationBootstrap
                 Probe.SameCanonicalGoRef(s.GetProperty("NPC"),birth.ActorRef)&&s.TryGetProperty("roaming",out _))
             .Select(e=>e.GetProperty("scene").Clone()).ToArray();
         var cycles=phases.Select(s=>s.GetProperty("roaming").GetProperty("cycle").GetUInt64()).Where(c=>c>0).Distinct().ToArray();
+        File.WriteAllText(Path.Combine(output,"roaming3497-precombat.json"),JsonSerializer.Serialize(new {
+            nearest_Player_m=nearest,World_samples=samples,distinct_positions=positions.Count,cycle_ids=cycles,
+            action_receipts=actions,phases},Json));
         check(nearest<=4 && positions.Count>=4 && positions.Max(p=>Vector2.Distance(new(p.X,p.Y),new(home.X,home.Y)))>.3f,
             "actual original3497 changed World positions while a canonical Player was nearby");
         check(cycles.Length>=2 && actions.Count(a=>a.GetProperty("Kind").GetUInt16()==1&&a.GetProperty("Status").GetUInt16()==1)>=3 &&

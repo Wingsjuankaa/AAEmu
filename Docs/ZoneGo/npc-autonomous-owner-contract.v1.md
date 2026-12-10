@@ -996,3 +996,26 @@ slots/materiales comprobados y sin callbacks/runtime externo. Esto no acredita
 NativeEligibility ni ausencia global de colisión en el motor retail.
 La fuente de 1.761.312 bytes aún requiere su validación Go y una escena World
 para el nuevo NPC: compilar estos datos no concede activación ni ahorro de RAM.
+
+
+### Incremento147: source3626/owner178 integrado, alcance protegido
+
+La evidencia App run-20261210T095203982739Z integra un tercer owner178 en el
+mismo Main0/worker y conserva179/142. Su NPC3626/spawn4643/type3523 usa punto,
+modelo10, celda014013, nav059053 y facción originales. El preflight Go usa el
+mismo prepareRuntimeSceneGroup y planner productivos; no sustituye actores World.
+La observación posterior demuestra movimientos/ACK de la misma vida, sin
+provocación ni acciones de combate, y retiro/EOF/SQL exactos.
+
+La negativa de daño exige simultáneamente LoggedOn expirado, distancia
+shape-to-shape dentro de la banda original Skill.Use, SCSkillFired del par
+Player/NPC tras su CS, HP intacto y ausencia de aggro/combate. El original
+World.CanAttack protege la facción101/madre148 en zona148. No se reescribe esa
+regla ni se usa la prueba para autorizar combate reactivo del3626. La guardia
+actual de fuente/skills y todos los fences de ownership se conservan.
+
+Los límites Tool de captura64MiB/32.768eventos y consumer210s sólo aplican al
+App de tres owners; el ring productivo, la cadencia y las mecánicas no cambian.
+Se preservan las regresiones3497 retarget/EOF/regreso, ambos8172 y seis
+sesiones canónicas. No se amplían por ello NativeEligibility, protocolo Login,
+AI global, escala ni equivalencia de memoria.

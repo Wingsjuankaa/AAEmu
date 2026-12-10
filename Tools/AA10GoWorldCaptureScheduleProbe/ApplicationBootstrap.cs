@@ -44,6 +44,7 @@ static partial class ApplicationBootstrap
         var skillFamilies = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_SKILL_FAMILIES") == "1";
         var twoZones = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_TWO_ZONES") == "1";
         var roaming3497 = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_ROAMING3497") == "1";
+        var otherSoloRoaming = OtherSoloRoamingEnabled;
         var multiGuard = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_MULTI_GUARD") == "1";
         var repeatGuard = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REPEAT_GUARD") == "1";
         var deathRespawn = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_DEATH_RESPAWN") == "1";
@@ -60,6 +61,7 @@ static partial class ApplicationBootstrap
         if (deathRespawn && !repeatGuard) throw new ArgumentException("NPC death/automatic respawn requires the existing repeated canonical consumer");
         if (multiGuard && repeatGuard) throw new ArgumentException("Repeated encounters and simultaneous two-guard cohorts are distinct bounded consumers");
         if (roaming3497 && (!twoZones || multiGuard || repeatGuard || skillFamilies || continuousCombat || deathRespawn)) throw new ArgumentException("Roaming3497 uses the existing two-source application and its normal journeys");
+        if (otherSoloRoaming && !roaming3497) throw new ArgumentException("Other solo source extends the existing original roaming/two-zone application");
         var path = Path.Combine(output, "application-bootstrap.json");
         var watch = Stopwatch.StartNew();
         const int timelineLimit = 32;
@@ -78,7 +80,7 @@ static partial class ApplicationBootstrap
         }
         var facts = new Dictionary<string, object?> {
             ["scope"] = "actual World.Program -> Game.Program -> GameService, Linux isolated bootstrap",
-            ["two_zones"] = twoZones,
+            ["two_zones"] = twoZones, ["other_solo_roaming_enabled"] = otherSoloRoaming,
             ["ApplicationStarted"] = false, ["passed"] = false, ["multi_guard"] = multiGuard, ["repeat_guard"] = repeatGuard, ["npc_death_respawn"] = deathRespawn, ["npc_corpse_stop"] = corpseStop, ["npc_forced_retire_death"] = forcedRetireDeath, ["npc_live_retire_auto"] = liveRetireAuto,
             ["continuous_combat_enabled"] = continuousCombat,
             ["skill_families_control_enabled"] = skillFamilies,
@@ -169,7 +171,8 @@ static partial class ApplicationBootstrap
             // along a qualified destination before EOF, requiring a translated
             // NPC return. This is only its isolated test deadline, not AI time.
             var longReturn3497 = roaming3497 && Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REACTIVE_ROAMING3497") == "1";
-            var consumerSeconds = deathRespawn ? 600 : skillFamilies ? 300 : repeatGuard ? 180 : longReturn3497 ? 150 : 90;
+            // Third owner adds its22s idle observation, <=30s natural range wait and joined EOF.
+            var consumerSeconds = deathRespawn ? 600 : skillFamilies ? 300 : repeatGuard ? 180 : otherSoloRoaming ? 210 : longReturn3497 ? 150 : 90;
             using var consumer = new CancellationTokenSource(TimeSpan.FromSeconds(consumerSeconds));
             facts["canonical_consumer_timeout_seconds_after_ApplicationStarted"] = consumerSeconds;
             facts["startup_seconds"] = watch.Elapsed.TotalSeconds;
@@ -316,6 +319,9 @@ static partial class ApplicationBootstrap
                     "unreachable route retained worker and joined original Character EOF/SQL");
                 source137Cohort = source137Cohort with { EventStart = workerView.Events.Length };
             }
+            if (otherSoloRoaming)
+                facts["other_solo_roaming_character"] = await RunOtherSoloRoamingCharacterAsync(output, game, backend, mainWorld!,
+                    workerView, consumer.Token, check).ConfigureAwait(false);
             if (roamingBirth is { } actualRoaming)
                 facts["roaming3497_character"] = await RunRoaming3497CharacterAsync(output,game,backend,mainWorld!,
                     actualRoaming,workerView,consumer.Token,check).ConfigureAwait(false);
@@ -1356,7 +1362,7 @@ static partial class ApplicationBootstrap
         var node=JsonNode.Parse(original)!;var plans=Read(node);
         check(plans.Count==node["zones"]!.AsArray().Count,"all explicit owner plans validate before any shared resource is created");
         var controls=new List<string>();
-        if(plans.Count==2)
+        if(plans.Count>=2)
         {
             foreach(var name in new[]{"duplicate_scope","wrong_runtime","empty_spawns","too_many_owners"})
             {
@@ -1379,8 +1385,8 @@ static partial class ApplicationBootstrap
     {
         using var stop=CancellationTokenSource.CreateLinkedTokenSource(ct);var token=stop.Token;
         using var setup=JsonDocument.Parse(File.ReadAllBytes("/guard-second-zone.json"));var data=setup.RootElement;
-        check(data.GetProperty("zone_key").GetUInt32()==142 && data.GetProperty("World").GetUInt32()==0 && root.ZoneHosts.Count==2,
-            "composition selects exactly original Main0 spatial179/142");
+        check(data.GetProperty("zone_key").GetUInt32()==142 && data.GetProperty("World").GetUInt32()==0 && root.ZoneHosts.Count==(OtherSoloRoamingEnabled?3:2),
+            "composition retains original Main0 spatial179/142 and the explicitly selected owner count");
         var other=root.ForZone(142);
         check(ReferenceEquals(root.ForZone(179),root) && !ReferenceEquals(other,root) &&
             ReferenceEquals(other.Worker,root.Worker) && ReferenceEquals(other.Registry,root.Registry) && ReferenceEquals(other.Directory,root.Directory) &&
@@ -1440,7 +1446,7 @@ static partial class ApplicationBootstrap
             var secondResult=await secondary.ConfigureAwait(false);
             check(primary["passed"] is true && secondResult["passed"] is true,"both original canonical zone sessions and SQL/EOF complete");
             primary["secondary_zone_character"]=secondResult;
-            primary["two_zone_composition"]=new {passed=true,same_Main0=true,same_worker=true,root.Worker.ProcessId,owner_count=2,
+            primary["two_zone_composition"]=new {passed=true,same_Main0=true,same_worker=true,root.Worker.ProcessId,owner_count=root.ZoneHosts.Count,
                 keys=root.ZoneHosts.Select(z=>z.Plan.Key).ToArray(),independent_EOF=true,
                 primary_original137_chase_World_damage_return=true,secondary_Scene_enabled=false,
                 two_zone_AI_physics_or_functional_RAM_equivalence=false};
@@ -1499,7 +1505,7 @@ static partial class ApplicationBootstrap
             check(primary["passed"] is true && secondary["passed"] is true && root.Registry.PlayerSessionCount==0 && !root.Worker.HasExited,
                 "both source scenes complete their original movement/damage/EOF/return/SQL through one live worker");
             primary["secondary_zone_character"]=secondary;
-            primary["two_zone_composition"]=new {passed=true,same_Main0=true,same_worker=true,root.Worker.ProcessId,owner_count=2,
+            primary["two_zone_composition"]=new {passed=true,same_Main0=true,same_worker=true,root.Worker.ProcessId,owner_count=root.ZoneHosts.Count,
                 keys=root.ZoneHosts.Select(z=>z.Plan.Key).ToArray(),independent_EOF=true,primary_original137_chase_World_damage_return=true,
                 secondary_Scene_enabled=true,two_original_source_scenes_executed=true,secondary_motion_entity_mask=0x10107,
                 secondary_static_source_sha256=source,full_native_AI_physics_or_functional_RAM_equivalence=false};

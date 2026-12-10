@@ -5553,3 +5553,42 @@ equivalencia completa ni ahorro funcional de RAM. El objetivo global y sus
 20 tareas se conservan. Un único auxiliar entregó World y quedó inactivo;
 el principal revisó, corrigió y validó. Las59 rutas ajenas permanecen intactas;
 no se operaron servicios de jugadores ni se crearon copias completas.
+
+
+### Incremento147 — tercer propietario original con facción protegida (2026-12-10)
+
+El App real run-20261210T095203982739Z acepta ahora el NPC3626, spawn4643/type3523
+en owner178, además de179/142, dentro del mismo Main0 y worker Go. Consume su
+nav059053, terreno014013 y fuente estática propia; las tres rutas originales
+pasan el preflight productivo Go. El NPC conserva modelo10, fuente roaming y
+facción101/madre148 en su zona148: realiza movimientos World sin provocación,
+sin SetTarget ni Basic, y mantiene su identidad durante el recorrido.
+
+El Player canónico lanza CS Basic2 a1.9782243m, dentro de la banda original0..4,
+tras expirar LoggedOn. La captura confirma SCSkillFired del par exacto; World
+conserva HP, aggro vacío y ausencia de combate. Selección, EOF, SQL y RETIRE/ACK
+cierran sin cambiar posición, HP, facción, target o skill del NPC. Esto acredita
+el caso protegido, no combate reactivo para3626 ni AI/physics completa.
+
+Se preservan las escenas de ambos8172 y del3497: créditos A19→B46→A55, EOF
+inactiva de B conserva A55, y regreso de26pasos/2.2584932m. Seis sesiones SQL/EOF,
+seis personajes y12housings; los tres owners quedan Births/Live/Pending0.
+Capturas2654/2654,2709/2709 y2689/2689 sin timeouts; worker/World cierran.
+El App tarda256.746s incluido startup110.380s. Game/World son byteidénticos al
+suplemento316 previamente aceptado, que se reutiliza; Go395/vet/build y la imagen147
+se conservan sin recompilar mecánicas ni ampliar el runtime de producción.
+
+Los fallos previos se conservan: el primer ataque quedó fuera de rango; una
+cancelación Aggregate esperada ocultó el fallo primario; hubo un import omitido
+y después el registro Tool alcanzó32MiB en13.932eventos. Sólo el Tool ajusta su
+capacidad a64MiB y plazo a210s para este recorrido adicional; retiene20.537eventos
+(50.105.847B), sin pérdidas, con el mismo tope32.768eventos y ring productivo.
+El runner final corrige también etiquetas históricas de scope de uno/dos owners;
+la evidencia cruda y su método original permanecen inmutables.
+
+El objetivo global y20tareas siguen abiertos. No hay aceptación de escala,
+equivalencia global ni ahorro funcional de RAM. Siguiente bloqueo funcional:
+calificar otro recorrido que permita combate legal desde su fuente original,
+incluyendo arma/rango y geometría, reutilizando el mismo App. Ninguna facción
+protegida se convierte en hostil para producir un positivo. Principal único,
+sin auxiliares activos;59rutas ajenas intactas y ningún servicio de jugadores operado.

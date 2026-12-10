@@ -39,6 +39,8 @@ static partial class ApplicationBootstrap
             stop.Cancel();
             try{await run.ConfigureAwait(false);}
             catch(OperationCanceledException) when(stop.IsCancellationRequested){}
+            catch(AggregateException e) when(stop.IsCancellationRequested &&
+                e.Flatten().InnerExceptions.All(inner=>inner is OperationCanceledException)){}
             finally{stop.Dispose();}
         }
     }
