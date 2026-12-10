@@ -606,5 +606,17 @@ siguen idénticas; el preflight verificó el snapshot publicado. Los lifecycles1
 y default6 de156 siguen como evidencia de sus recorridos intactos, sin atribuirlos
 a este foco. Continúan el objetivo completo y20tareas,59 archivos ajenos,
 CI deshabilitado y el control del usuario sobre sus Zones. El siguiente bloqueo
-funcional es el combate/retorno del AI15 sin postura ya admitido3597: resolverlo
-con el mismo consumidor y geometría, sin abrir una celda o plantilla nueva.
+funcional es el combate/retorno de AI15 sin postura. La revisión previa al
+arranque descarta3597 como estímulo de combate ordinario: su facción101 tiene
+madre148 y el mapa179 pertenece a148; el CanAttack original protege al NPC
+frente al Character. No se modifica esa regla ni se atribuye una prueba World
+negativa a esta revisión de fuente. Su aceptación de reposo/retirada sigue vigente.
+
+Reutilizando la proyección productiva de placements y el SQLite original, el
+candidato10584 en142 ofrece AI15/Model10, set0, nivel7, facción115, Basic2,
+pack38/mainhand1830, parámetros0 y ninguna np_skill. Sus tres placements66016,
+66018 y66020 son candidatos, no actores simulados. Primero se verificará uno
+con el lector productivo y su celda014013/block057053: los representantes ya
+admitidos sin postura están protegidos, y no se usarán sus permisos de geometría
+para la celda nueva. Se calificará sólo la celda necesaria antes de reutilizar
+el consumidor de combate existente; no hay otro harness ni paridad global aceptada.
