@@ -18,6 +18,16 @@ import tarfile
 import time
 import threading
 
+def same_spawn_descriptor(actual, expected):
+    # These descriptor fields are float32 on both producer and wire. Compare
+    # their exact bits rather than Python double renderings of the same value.
+    if actual.keys() != expected.keys():
+        return False
+    floats = {"x", "y", "z", "heading", "scale"}
+    return all(struct.pack("<f", actual[key]) == struct.pack("<f", expected[key])
+               if key in floats else actual[key] == expected[key] for key in actual)
+
+
 sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parents[1]
 ROOT = REPO.parents[1]
@@ -336,7 +346,7 @@ class OwnedRuntimeMetrics:
         return summary
 
 
-def summarize_runtime_metrics(run, rows, summary, app, artifact_prefix="runtime-metrics"):
+def summarize_runtime_metrics(run, rows, summary, app, artifact_prefix="runtime-metrics", write_phases=True):
     """Absolute measured costs only. A functional Native baseline is absent."""
     def stamp(value):
         return dt.datetime.fromisoformat(value.replace('Z', '+00:00')).timestamp()
@@ -462,6 +472,16 @@ def summarize_runtime_metrics(run, rows, summary, app, artifact_prefix="runtime-
         result_groups.append(group)
     required_phases = ('before-World.Program.Main', 'metrics-idle-before-Character',
         'metrics-Character-start', 'metrics-idle-after-return')
+    population = (app or {}).get('canonical_character', {}).get('original_population')
+    if population:
+        # Character-start becomes a transition into the explicit population
+        # windows. Require every real idle window AND the later canonical case.
+        required_phases = ('before-World.Program.Main', 'metrics-idle-before-Character',
+            'metrics-original-population-one-idle', 'metrics-original-population-two-idle',
+            'metrics-original-population-one-after-extra', 'other-roaming-after-population-idle',
+            'metrics-idle-after-return')
+        summary['measurement_scope'] = 'original one/two/one idle activation windows, canonical case and startup/cleanup'
+    summary['required_application_phases'] = required_phases
     if (app or {}).get('npc_corpse_stop'):
         # This separate lifecycle control stops the host before corpse expiry.
         # It has no post-return worker phase; retain startup/active sampling and
@@ -500,9 +520,10 @@ def summarize_runtime_metrics(run, rows, summary, app, artifact_prefix="runtime-
         measurement_accepted=bool(summary.get('collector_joined') and not summary.get('errors') and
             not missing and application_pid_agrees and terminal and not identity_mismatches and (app or {}).get('timeline_dropped') == 0))
     # Annotated per-sample phase data remains separate from the compact summary.
-    with (run / (artifact_prefix + '-phases.jsonl')).open('w', encoding='utf-8', newline='\n') as output:
-        for row in rows:
-            output.write(json.dumps(row, ensure_ascii=True) + '\n')
+    if write_phases:
+        with (run / (artifact_prefix + '-phases.jsonl')).open('w', encoding='utf-8', newline='\n') as output:
+            for row in rows:
+                output.write(json.dumps(row, ensure_ascii=True) + '\n')
     save(run / (artifact_prefix + '-summary.json'), summary)
     return summary
 
@@ -560,6 +581,10 @@ def main():
     parser.add_argument('--roaming3497-inputs', type=Path)
     parser.add_argument('--roaming3497-sha256')
     parser.add_argument('--solo-roaming-inputs', type=Path)
+    parser.add_argument('--solo-population-inputs', type=Path)
+    parser.add_argument('--solo-population-sha256')
+    parser.add_argument('--solo-population-proof', type=Path)
+    parser.add_argument('--population-lua-seed', type=int, default=1, help='explicit original Lua RNG initialization for the population laboratory; not native process RNG replay')
     parser.add_argument('--solo-roaming-sha256')
     parser.add_argument('--reactive-roaming3497', action='store_true')
     parser.add_argument('--reactive-roaming3497-return-only', action='store_true', help='same canonical scene; reuse prior backoff evidence and stop Player input after NPC displacement exceeds4m')
@@ -765,6 +790,10 @@ def main():
         assert rq['schema']=='source3497-original-roaming-ground-routes-v1' and rq['SpawnerID']==27103 and rq['TemplateID']==3497
         assert rq['StaticSceneSHA']==second_motion['files']['static']['sha256'] and not rq['ObservedActorsOrWorldEncounter']
     solo_inputs = None
+    solo_population = None
+    assert bool(args.solo_population_inputs) == bool(args.solo_population_sha256) == bool(args.solo_population_proof)
+    assert not args.solo_population_inputs or (args.focus_scenario == 'other-roaming' and args.solo_roaming_inputs)
+    assert 0 <= args.population_lua_seed <= 0xffffffff and (args.solo_population_inputs or args.population_lua_seed == 1)
     if args.solo_roaming_inputs:
         sp = args.solo_roaming_inputs.resolve()
         assert sp.is_relative_to(ROOT/'artifacts/zonego') and sp.stat().st_size <= 128 << 10
@@ -772,11 +801,12 @@ def main():
         private_inputs[str(sp)] = args.solo_roaming_sha256
         solo_inputs = read(sp)
         assert solo_inputs['schema'] == 'source-qualified-solo-roaming-scene-v1'
+        assert not solo_inputs.get('population_idle_only', False), 'idle-only population source cannot replace a canonical encounter/return witness'
         assert (solo_inputs['owner_zone_id'], solo_inputs['spawn']['template_id']) in ((178,3626),(149,1599),(133,551))
-        assert set(solo_inputs['files']) == {'definition','static','net','vertices','terrain'}
+        assert set(solo_inputs['files']) in ({'definition','static','net','vertices','terrain'}, {'definition','static','net','vertices','terrain','placements'})
         for name, record in solo_inputs['files'].items():
             source = Path(record['path']).resolve()
-            assert source.is_relative_to(ROOT/'artifacts/zonego') and source.stat().st_size <= (3 << 20 if name == 'static' else 2 << 20)
+            assert source.is_relative_to(ROOT / ('zones/retail-zone-server-r575' if name == 'placements' else 'artifacts/zonego')) and source.stat().st_size <= (3 << 20 if name == 'static' else 2 << 20)
             assert H(source.read_bytes()) == record['sha256']
             private_inputs[str(source)] = record['sha256']
             guard_mounts += ['--mount',f'type=bind,source={source},target=/solo-{name},readonly']
@@ -833,7 +863,7 @@ def main():
         private_inputs[str(source)] = record['SHA256']
         solo_route = read(source)
         assert solo_route['schema'] == 'shared-solo-original-roaming-ground-routes-v1'
-        assert solo_route['Spawn'] == solo_inputs['spawn'] and solo_route['OwnerZoneID'] == solo_inputs['owner_zone_id']
+        assert same_spawn_descriptor(solo_route['Spawn'], solo_inputs['spawn']) and solo_route['OwnerZoneID'] == solo_inputs['owner_zone_id']
         assert solo_route['StaticSceneSHA'] == solo_inputs['files']['static']['sha256']
         assert len(solo_route['Reports']) == 3 and not solo_route['ObservedActorsOrWorldEncounter']
         guard_mounts += ['--mount',f'type=bind,source={source},target=/solo-roaming-route.json,readonly']
@@ -851,6 +881,35 @@ def main():
         assert roaming_record['SHA256']==roaming3497['files']['route']['sha256']
         assert (binary_directory/roaming_record['file']).resolve()==Path(roaming3497['files']['route']['path']).resolve()
 
+    if args.solo_population_inputs:
+        pop_path = args.solo_population_inputs.resolve()
+        proof_path = args.solo_population_proof.resolve()
+        assert pop_path.is_relative_to(ROOT/'artifacts/zonego') and proof_path.is_relative_to(ROOT/'artifacts/zonego')
+        assert pop_path.stat().st_size <= 128 << 10 and proof_path.stat().st_size <= 512 << 10
+        assert H(pop_path.read_bytes()) == args.solo_population_sha256
+        pop = read(pop_path); population_proof = read(proof_path)
+        assert solo_inputs['owner_zone_id'] == 149 and solo_inputs['spawn']['spawner_id'] == 36555
+        assert pop['schema'] == solo_inputs['schema'] and pop.get('population_idle_only') is True
+        assert pop['owner_zone_id'] == 149 and pop['spawn']['spawner_id'] == 36552 and pop['spawn']['template_id'] == 1599
+        assert pop['files'] == solo_inputs['files'] and pop['static_spec'] == solo_inputs['static_spec']
+        assert pop['zone_origin'] == solo_inputs['zone_origin'] and pop['path_block'] == solo_inputs['path_block'] and pop['terrain_cell'] == solo_inputs['terrain_cell']
+        assert population_proof['succeeded'] and population_proof['source_base_commit'] == BASE
+        assert population_proof['source_sha256'] == worker['source_sha256'] and population_proof['CLI_ELF_SHA256'] == worker['CLI_ELF_SHA256']
+        assert population_proof['solo_roaming_sources'][str(pop_path)] == args.solo_population_sha256
+        assert all(H(Path(p).read_bytes()) == h for p,h in population_proof['solo_roaming_sources'].items())
+        record = population_proof['solo_roaming_result']
+        assert record['population_idle_only'] and not record['actual_actor_encounter'] and record['file'] == 'solo-roaming.json'
+        run_name = population_proof['run_relative']; assert Path(run_name).name == run_name
+        witness_path = (proof_path.parent if proof_path.parent.name == run_name else proof_path.parent/run_name)/record['file']
+        assert H(witness_path.read_bytes()) == record['SHA256']
+        witness = read(witness_path)
+        assert witness['PopulationIdleOnly'] and witness['OriginalPlacementVerified'] and witness['PlayerReturnPull'] is None
+        assert same_spawn_descriptor(witness['Spawn'], pop['spawn']) and witness['OwnerZoneID'] == 149 and len(witness['Reports']) == 3
+        assert witness['StaticSceneSHA'] == pop['files']['static']['sha256'] and not witness['ObservedActorsOrWorldEncounter']
+        solo_population = dict(input=pop, witness=witness)
+        for path in (pop_path, proof_path, witness_path): private_inputs[str(path)] = H(path.read_bytes())
+        private_inputs.update(population_proof['solo_roaming_sources'])
+        guard_mounts += ['--mount',f'type=bind,source={witness_path},target=/solo-population-route.json,readonly']
     binary = binary_directory / 'zoneworker'
     assert binary.resolve().is_relative_to(ROOT / 'artifacts/zonego')
     assert H(binary.read_bytes()) == worker['CLI_ELF_SHA256']
@@ -1172,7 +1231,7 @@ def main():
                 basic_skill_id=2 if combat_other else 0,basic_max_range=other_range if combat_other else 0,
                 static_source=dict(path='/solo-static',sha256=solo_inputs['files']['static']['sha256']),
                 static_spec=solo_inputs['static_spec'],
-                roaming=dict(idle_source=dict(path='/solo-definition',sha256=solo_inputs['files']['definition']['sha256']),lua_seed=1,cry_seed=1))
+                roaming=dict(idle_source=dict(path='/solo-definition',sha256=solo_inputs['files']['definition']['sha256']),lua_seed=args.population_lua_seed if solo_population else 1,cry_seed=1))
             navigation = other_scene['navigation']
             navigation.update(netmission=dict(path='/solo-net',sha256=solo_inputs['files']['net']['sha256']),
                 vertices=dict(path='/solo-vertices',sha256=solo_inputs['files']['vertices']['sha256']),
@@ -1180,6 +1239,12 @@ def main():
                 path_block=solo_inputs['path_block'],terrain_cell=solo_inputs['terrain_cell'],
                 goals=[dict(spawner_id=solo_inputs['spawn']['spawner_id'],X=solo_route['Idle'][0],Y=solo_route['Idle'][1])])
             navigation.pop('additional_blocks',None)
+            if solo_population:
+                extra = solo_population['input']['spawn']
+                other['capacity'] = 3
+                other['expected_npc_spawns'].append(extra)
+                home = solo_population['witness']['Idle']
+                navigation['goals'].append(dict(spawner_id=extra['spawner_id'],X=home[0],Y=home[1]))
             other['scene'] = other_scene
             runtime['zones'].append(other)
         boot_inputs = run / 'application-inputs'
@@ -1189,6 +1254,11 @@ def main():
             for name, record in mapped['files'].items(): record['path'] = '/solo-' + name
             save(boot_inputs/'solo-roaming-inputs.json',mapped)
             guard_mounts += ['--mount',f'type=bind,source={boot_inputs}/solo-roaming-inputs.json,target=/solo-roaming-inputs.json,readonly']
+        if solo_population:
+            mapped = json.loads(json.dumps(solo_population['input']))
+            for name,record in mapped['files'].items(): record['path'] = '/solo-' + name
+            save(boot_inputs/'solo-population-inputs.json',mapped)
+            guard_mounts += ['--mount',f'type=bind,source={boot_inputs}/solo-population-inputs.json,target=/solo-population-inputs.json,readonly']
         save(boot_inputs / 'runtime.json', runtime)
         world_config = dict(GameContentRoot='/src/AAEmu.Game',
             GameBridge=dict(Enabled=False), ZoneHost=dict(Enabled=False),
@@ -1497,6 +1567,8 @@ cat /out/application-bootstrap/run.log
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 ', 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_LEVEL_READ_CONTROL=1 ')
         if solo_inputs:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 ', 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_OTHER_SOLO_ROAMING=1 ')
+        if solo_population:
+            bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 ', 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_SOLO_POPULATION=1 ')
         if args.focus_scenario:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 ',
                 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_FOCUS_SCENARIO=' + args.focus_scenario + ' ')
@@ -1955,6 +2027,13 @@ cat /out/application-bootstrap/run.log
                     proof['scope'] = 'Actual original Program/Main0 focused ' + args.focus_scenario + ': authentic canonical entry and selected original state transitions, exact EOF/SQL and all-owner/worker cleanup. Omitted default scenes, global readiness and functional RAM saving are not accepted by this run.'
                     proof['routing_scope'] = 'Configured Main0 owners share the actual worker; no omitted scene gameplay or full multi-zone population acceptance.'
                     proof['passed'] = bool(proof['passed'] and focused_accepted and proof['scenarios_executed'] == [args.focus_scenario])
+                if solo_population:
+                    population = ((app or {}).get('canonical_character') or {}).get('original_population') or {}
+                    proof['original_population'] = population
+                    proof['population_fixture_lua_seed'] = args.population_lua_seed
+                    proof['population_native_RNG_replay_claimed'] = False
+                    proof['original_population_accepted'] = bool(population.get('passed') and population.get('simultaneous_original_NPCs') == 2 and population.get('extra_retirement_joined'))
+                    proof['passed'] = bool(proof['passed'] and proof['original_population_accepted'])
                 canonical_session_count_valid = len(canonical_sessions) == expected_sessions
                 proof['canonical_session_count_valid'] = canonical_session_count_valid
                 proof['canonical_application_primary_error'] = (app or {}).get('primary_error') if app else None

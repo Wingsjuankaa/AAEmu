@@ -183,6 +183,24 @@ class IndexedPartQualification(unittest.TestCase):
         return ({"source_cell_SHA256": cell, "source_enclosures_SHA256": "bounds", "records": rows},
                 {"schema": "source-indexed-part-triangle-enclosures-v1", "cell_SHA256": cell, "source_bounds_SHA256": "bounds", "records": records})
 
+    def test_silo_profile_keeps_all929_faces_and_rejects_slum_binding(self):
+        data, proof = self.fixture()
+        cell = "f4feb3aa9d442dbf34eaa9dade5850c0511b155bc2a69ed733edef0f598b30d1"
+        data["source_cell_SHA256"] = proof["cell_SHA256"] = cell
+        row = copy.deepcopy(data["records"][1592]); row["record_row"] = 809
+        row["key"] = "game/objects/env/01_nuia/01_sol/sol_silohouse_a.cgf"
+        part = row["parts"][0];part.update(physical_id=33,node_id=35,mesh_id=34)
+        data["records"] = [None] * 810;data["records"][809] = row
+        record = proof["records"][0];record.update(record_row=809,binding=[809,33,35,34,0],
+            blob_SHA256="cff2956a6366b913e14a1f9fdd636abf036b29e5298a6e99f8bd4eff9de52009",source_vertices=1466,source_triangles=929)
+        record["triangles"] = [copy.deepcopy(record["triangles"][0]) for _ in range(929)]
+        for i,t in enumerate(record["triangles"]):t["face"] = i
+        proof["records"] = [record]
+        self.assertEqual(source.apply_indexed_triangle_enclosures(data, proof), 1)
+        self.assertEqual(len(part["indexed_triangles"]["interval_bits"]), 929)
+        del part["indexed_triangles"];record["binding"] = [809,35,37,36,0]
+        with self.assertRaises(ValueError):source.apply_indexed_triangle_enclosures(data, proof)
+
     def test_complete_indexed_mesh_and_source_binding(self):
         data, proof = self.fixture()
         self.assertEqual(source.apply_indexed_triangle_enclosures(data, proof), 2)

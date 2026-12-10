@@ -19,13 +19,15 @@ using AAEmu.World.Core.Relay.GoActors;
 
 static partial class ApplicationBootstrap
 {
+    static bool SoloPopulationEnabled => Environment.GetEnvironmentVariable("AAEMU_ZONEGO_SOLO_POPULATION") == "1";
+
     static bool OtherSoloRoamingEnabled => Environment.GetEnvironmentVariable("AAEMU_ZONEGO_OTHER_SOLO_ROAMING") == "1";
 
     // Another actual source NPC, through the same Program, Main0, owner and
     // canonical Character lifecycle. A protected faction is never rewritten to
     // manufacture combat; the two exact source cases keep their original rights.
     static async Task<Dictionary<string, object?>> RunOtherSoloRoamingCharacterAsync(string output, Server game,
-        GoZoneBackendHost root, WorldInstance world, HostedWorkerView view, CancellationToken token, Action<bool, string> check)
+        GoZoneBackendHost root, WorldInstance world, HostedWorkerView view, CancellationToken token, Action<bool, string> check, Action<string>? mark = null)
     {
         using var inputs = JsonDocument.Parse(File.ReadAllBytes("/solo-roaming-inputs.json"));
         using var routes = JsonDocument.Parse(File.ReadAllBytes("/solo-roaming-route.json"));
@@ -59,7 +61,7 @@ static partial class ApplicationBootstrap
             ReferenceEquals(backend.Worker, root.Worker) && ReferenceEquals(backend.Registry, root.Registry) &&
             ReferenceEquals(backend.Directory, root.Directory) && !ReferenceEquals(backend.Owner, root.Owner) &&
             backend.Plan.Mapping.SpatialZoneId == ownerId && backend.Plan.Mapping.RuntimeWorldId == 0 &&
-            backend.Plan.InitialNpcSpawns.Count == 1 && backend.Plan.InitialNpcSlots == 1,
+            backend.Plan.InitialNpcSpawns.Count == (SoloPopulationEnabled ? 2 : 1) && backend.Plan.InitialNpcSlots == (SoloPopulationEnabled ? 2 : 1),
             "third original owner shares the existing worker/registry/directory and exact Main0 without another simulation");
         var descriptor = backend.Plan.InitialNpcSpawns[0];
         check(descriptor.SpawnerId == source.GetProperty("spawner_id").GetUInt32() && descriptor.SpawnerType == source.GetProperty("spawner_type").GetUInt32() && descriptor.TemplateId == templateId &&
@@ -86,6 +88,16 @@ static partial class ApplicationBootstrap
             // existing canonical sessions; the NPC is observed, never placed.
             playerGoal = new(p.X + 2, p.Y);
         });
+        Dictionary<string, object?>? population = null;
+        if (SoloPopulationEnabled)
+        {
+            check(armedSource, "population uses the original armed1599 representative");
+            population = await ObserveOriginalSoloPopulationAsync(output, backend, world, birth, view, token, check, mark).ConfigureAwait(false);
+            WorldMutationGate.Run(world, () => {
+                check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life, "primary life survives extra population retirement");
+                var current = npc.Transform.World.Position; playerGoal = new(current.X + 2, current.Y);
+            });
+        }
         var folder = Path.Combine(output, "other-solo-roaming"); Directory.CreateDirectory(folder);
         var eventStart = view.Events.Length;
         var cohort = new CanonicalCharacterSession.Cohort(0, 0, 0x7f000006, "Otherroamer", playerGoal,
@@ -102,6 +114,7 @@ static partial class ApplicationBootstrap
         };
         var session = await CanonicalCharacterSession.RunAsync(folder, game, backend, world, birth, token, check, view,
             "/solo-roaming-route.json", cohort).ConfigureAwait(false);
+        if (population != null) session["original_population"] = population;
         var control = (Dictionary<string, object?>)session["entry_control"]!;
         var playerLife = (GoWorldDirectLifeHandle)control["Player_life"]!;
         var inputEvidence = JsonSerializer.SerializeToElement(protectedSource ? control["original_CS_rejected_attack"]
@@ -127,7 +140,12 @@ static partial class ApplicationBootstrap
         Vector3 home, int eventStart, Func<ushort, PacketStream, Task<long>> send, Func<Task> eof, CancellationToken token, Action<bool, string> check, bool protectedSource)
     {
         var ownerId = backend.Plan.Mapping.SpatialZoneId;
-        var templateId = backend.Plan.InitialNpcSpawns.Single().TemplateId;
+        uint templateId = 0;
+        WorldMutationGate.Run(world, () => {
+            check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var currentLife) && currentLife == birth.Life,
+                "canonical control resolves the template from its exact current NPC life");
+            templateId = npc.TemplateId;
+        });
         var result = new Dictionary<string, object?> { ["passed"] = false, ["NPC_life"] = birth.Life, ["Player_life"] = playerLife,
             ["manual_NPC_pose_HP_target_or_skill"] = false, ["native_scheduler_parity"] = false, ["new_reactive_combat_accepted"] = false };
         void Save() => File.WriteAllText(Path.Combine(output, "other-solo-roaming.json"), JsonSerializer.Serialize(result, Json));
@@ -276,4 +294,95 @@ static partial class ApplicationBootstrap
         }
         catch { result["World_samples"] = samples; result["last_owner"] = backend.Owner.Summary; Save(); throw; }
     }
+
+    static async Task<Dictionary<string, object?>> ObserveOriginalSoloPopulationAsync(string output, GoZoneBackendHost backend,
+        WorldInstance world, GoZoneBackendHostBirth primary, HostedWorkerView view, CancellationToken token,
+        Action<bool, string> check, Action<string>? mark)
+    {
+        using var input = JsonDocument.Parse(File.ReadAllBytes("/solo-population-inputs.json"));
+        using var route = JsonDocument.Parse(File.ReadAllBytes("/solo-population-route.json"));
+        var source = input.RootElement.GetProperty("spawn"); var witness = route.RootElement;
+        check(input.RootElement.GetProperty("population_idle_only").GetBoolean() && witness.GetProperty("PopulationIdleOnly").GetBoolean() &&
+            witness.GetProperty("OriginalPlacementVerified").GetBoolean() && witness.GetProperty("PlayerReturnPull").ValueKind == JsonValueKind.Null &&
+            !witness.GetProperty("ObservedActorsOrWorldEncounter").GetBoolean(), "extra original source is idle/navigation qualification, not a combat/return claim");
+        var descriptor = backend.Plan.InitialNpcSpawns[1];
+        check(backend.Plan.Mapping.SpatialZoneId == 149 && descriptor.SpawnerId == 36552 && descriptor.SpawnerType == 1575 && descriptor.TemplateId == 1599 &&
+            descriptor.Member == 0 && descriptor.Part == 0 && descriptor.Table == 0 && descriptor.GroupType == 0 && descriptor.GroupId == 0 && descriptor.GroupMember == 0 &&
+            descriptor.X == source.GetProperty("x").GetSingle() && descriptor.Y == source.GetProperty("y").GetSingle() && descriptor.Z == source.GetProperty("z").GetSingle() &&
+            descriptor.Heading == source.GetProperty("heading").GetSingle() && descriptor.Scale == source.GetProperty("scale").GetSingle(), "extra slot retains the actual original singleton descriptor");
+        var result = new Dictionary<string, object?> { ["passed"] = false, ["simultaneous_original_NPCs"] = 2,
+            ["primary_life"] = primary.Life, ["extra_combat_or_return_claimed"] = false, ["manual_NPC_pose_HP_target_or_skill"] = false };
+        var samples = new List<object>(); var positions = new Dictionary<uint, HashSet<Vector3>>();var initialHP = new Dictionary<uint,int>();
+        var clock = Stopwatch.StartNew();
+        void Save() { result["samples"] = samples;result["seconds"] = clock.Elapsed.TotalSeconds;
+            File.WriteAllText(Path.Combine(output,"original-population.json"),JsonSerializer.Serialize(result,Json)); }
+        void Sample(string phase, params GoZoneBackendHostBirth[] births)
+        {
+            WorldMutationGate.Run(world, () => {
+                check(samples.Count < 900 && backend.Registry.PlayerSessionCount == 0, "bounded population window has no Character workload");
+                foreach (var birth in births)
+                {
+                    check(backend.Owner.TryGetNpc(birth.ObjId,out var npc,out var life) && life == birth.Life && npc.TemplateId == 1599 && npc.Level == 29 &&
+                        ReferenceEquals(world.GetBaseUnit(birth.ObjId),npc) && ReferenceEquals(npc.ParentWorld,world) && npc.Transform.ZoneId == 149 &&
+                        GoSceneSoloRoamingTemplateGuard.Matches(npc) && GoSceneSoloRoamingTemplateGuard.HasExplicitBasic4Weapon(npc) &&
+                        npc.Hp > 0 && !npc.IsInBattle && npc.CurrentTarget == null && npc.CurrentAggroTarget == null && npc.AggroTable.IsEmpty,
+                        "each original population life remains separately indexed and idle under current World guards");
+                    if (!initialHP.TryGetValue(birth.ObjId,out var hp)) initialHP[birth.ObjId] = hp = npc.Hp;
+                    check(npc.Hp == hp,"no unprovoked population Damage");
+                    var p = npc.Transform.World.Position;var position = new Vector3(p.X,p.Y,p.Z);
+                    if (!positions.TryGetValue(birth.ObjId,out var points)) positions[birth.ObjId] = points = [];
+                    points.Add(position);
+                    samples.Add(new { phase,utc=DateTime.UtcNow,seconds=clock.Elapsed.TotalSeconds,birth.ObjId,birth.Life,position=new[]{p.X,p.Y,p.Z},npc.Hp,npc.Level });
+                }
+            });
+        }
+        mark?.Invoke("metrics-original-population-one-idle");
+        var single = Stopwatch.StartNew();
+        while(single.Elapsed < TimeSpan.FromSeconds(10)) { Sample("one-original-idle",primary);await Task.Delay(200,token).ConfigureAwait(false); }
+        var eventStart = view.Events.Length;
+        var extra = await backend.RequestInitialNpcAsync(1,token).ConfigureAwait(false);
+        check(extra == await backend.RequestInitialNpcAsync(1,token).ConfigureAwait(false) && extra.ObjId != primary.ObjId && extra.Life != primary.Life,
+            "second original slot has an idempotent distinct full life");
+        result["extra_life"] = extra.Life;Save();
+        WorldMutationGate.Run(world, () => {
+            check(backend.Owner.TryGetNpc(primary.ObjId,out var a,out _) && backend.Owner.TryGetNpc(extra.ObjId,out var b,out _) && ReferenceEquals(a.Template,b.Template),
+                "two original actors share the current NPC template");
+            result["owner_with_two_lives"] = backend.Owner.Summary;
+            // Births counts retained birth records, not only pending creates.
+            // Live capture may legitimately have queued observation work.
+            check(backend.Owner.Summary is {Births:2,Live:2,Closed:false,Revoking:false}, "both original birth records remain live in the same owner");
+        });
+        mark?.Invoke("metrics-original-population-two-idle");var together = Stopwatch.StartNew();
+        do {
+            Sample("two-original-idle",primary,extra);Save();
+            check(together.Elapsed < TimeSpan.FromSeconds(60),"both original lives produce multiple current World positions within the bounded observation window");
+            await Task.Delay(200,token).ConfigureAwait(false);
+        } while(together.Elapsed < TimeSpan.FromSeconds(10) || positions[primary.ObjId].Count < 4 || positions[extra.ObjId].Count < 4);
+        var moves=view.Events.Skip(eventStart).Where(e=>e.TryGetProperty("action_ack",out var a)&&a.ValueKind==JsonValueKind.Object&&MatchesObservedNpcActionLife(a,extra))
+            .Select(e=>e.GetProperty("action_ack").Clone()).Where(a=>a.GetProperty("Kind").GetUInt16()==1&&a.GetProperty("Status").GetUInt16()==1).ToArray();
+        check(moves.Length >= 3,"extra population movement is acknowledged for its exact life");result["extra_World_move_ACKs"] = moves;
+        Task? retirement = null;
+        WorldMutationGate.Run(world, () => {
+            check(backend.Owner.TryGetNpc(extra.ObjId,out var npc,out var life) && life == extra.Life && npc.AggroTable.IsEmpty && npc.CurrentTarget == null,
+                "extra retirement names only the idle original extra life");
+            retirement = backend.Owner.RetireNpcAsync(backend.Owner.Ticket,npc,extra.Life);
+        });
+        await (retirement ?? throw new InvalidOperationException("extra retirement absent")).WaitAsync(token).ConfigureAwait(false);
+        await backend.Owner.DrainAsync().WaitAsync(token).ConfigureAwait(false);
+        var receipt=await backend.Worker.WaitForEventAsync("actor",0,token,e=>e.GetProperty("owner_zone_id").GetUInt32()==149 &&
+            e.GetProperty("actor_epoch").GetUInt64()==extra.Life.Assignment.Epoch && e.TryGetProperty("actor",out var a)&&a.TryGetProperty("HasReceipt",out var h)&&h.GetBoolean()&&
+            a.GetProperty("Receipt").GetProperty("Operation").GetUInt16()==4 && a.GetProperty("Receipt").GetProperty("Status").GetUInt16()==1 &&
+            a.GetProperty("Receipt").GetProperty("ID").GetUInt32()==extra.ObjId && a.GetProperty("Receipt").GetProperty("Token").GetUInt64()==extra.Life.Token &&
+            GoActorDigest.Read(a.GetProperty("Receipt").GetProperty("SnapshotSHA256").EnumerateArray().Select(x=>x.GetByte()).ToArray())==extra.Life.SnapshotSha256).ConfigureAwait(false);
+        WorldMutationGate.Run(world, () => check(!backend.Owner.TryGetNpc(extra.ObjId,out _,out _) && world.GetBaseUnit(extra.ObjId)==null &&
+            !backend.Directory.TryGetLive(extra.Life.Assignment.Endpoint,extra.ObjId,out _) && backend.Owner.TryGetNpc(primary.ObjId,out _,out var life)&&life==primary.Life&&
+            backend.Owner.Summary is {Births:1,Live:1,Closed:false,Revoking:false} && !backend.Worker.HasExited,"exact extra retirement leaves the original primary alive and worker running"));
+        result["extra_RETIRE_ACK"]=receipt.Clone();result["extra_retirement_joined"]=true;
+        mark?.Invoke("metrics-original-population-one-after-extra");var after=Stopwatch.StartNew();
+        while(after.Elapsed<TimeSpan.FromSeconds(10)){Sample("one-after-extra-retirement",primary);await Task.Delay(200,token).ConfigureAwait(false);}
+        mark?.Invoke("other-roaming-after-population-idle");
+        result["distinct_World_positions"]=positions.ToDictionary(x=>x.Key,x=>x.Value.Count);result["passed"]=true;Save();
+        return result;
+    }
+
 }

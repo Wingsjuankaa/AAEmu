@@ -5,6 +5,7 @@ import (
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/catalog"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/geometry"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/placement"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/spawn"
 	"os"
 	"path/filepath"
@@ -220,23 +221,41 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 		t.Fatal(err)
 	}
 	var input struct {
-		Schema     string                            `json:"schema"`
-		Owner      int32                             `json:"owner_zone_id"`
-		Origin     [2]float32                        `json:"zone_origin"`
-		Block      [2]int                            `json:"path_block"`
-		Cell       [2]int                            `json:"terrain_cell"`
-		Spawn      entity.Spawn                      `json:"spawn"`
-		StaticSpec geometry.StaticSceneSpecLab       `json:"static_spec"`
-		Files      map[string]entity.NavigationAsset `json:"files"`
+		Schema             string                            `json:"schema"`
+		Owner              int32                             `json:"owner_zone_id"`
+		Origin             [2]float32                        `json:"zone_origin"`
+		Block              [2]int                            `json:"path_block"`
+		Cell               [2]int                            `json:"terrain_cell"`
+		Spawn              entity.Spawn                      `json:"spawn"`
+		StaticSpec         geometry.StaticSceneSpecLab       `json:"static_spec"`
+		Files              map[string]entity.NavigationAsset `json:"files"`
+		PopulationIdleOnly bool                              `json:"population_idle_only"`
 	}
 	if err = json.Unmarshal(data, &input); err != nil {
 		t.Fatal(err)
 	}
 	protectedSource := input.Owner == 178 && input.Spawn.TemplateID == 3626 && input.Spawn.SpawnerID == 4643 && input.Spawn.SpawnerType == 3523 && input.Origin == [2]float32{14336, 13312} && input.Block == [2]int{59, 53} && input.Cell == [2]int{14, 13}
-	monsterSource := input.Owner == 149 && input.Spawn.TemplateID == 1599 && input.Spawn.SpawnerID == 36555 && input.Spawn.SpawnerType == 1575 && input.Origin == [2]float32{11264, 9216} && input.Block == [2]int{50, 45} && input.Cell == [2]int{12, 11}
+	monsterSource := input.Owner == 149 && input.Spawn.TemplateID == 1599 && (input.Spawn.SpawnerID == 36555 || input.Spawn.SpawnerID == 36552) && input.Spawn.SpawnerType == 1575 && input.Origin == [2]float32{11264, 9216} && input.Block == [2]int{50, 45} && input.Cell == [2]int{12, 11}
 	unarmedSource := input.Owner == 133 && input.Spawn.TemplateID == 551 && input.Spawn.SpawnerID == 15386 && input.Spawn.SpawnerType == 530 && input.Origin == [2]float32{10240, 10240} && input.Block == [2]int{42, 48} && input.Cell == [2]int{10, 12}
 	if input.Schema != "source-qualified-solo-roaming-scene-v1" || !(protectedSource || monsterSource || unarmedSource) {
 		t.Fatal("different original source identity")
+	}
+	if input.PopulationIdleOnly && input.Spawn.SpawnerID != 36552 {
+		t.Fatal("separately qualified original population source required")
+	}
+	if source, supplied := input.Files["placements"]; supplied || input.Spawn.SpawnerID == 36552 {
+		original, err := placement.Load(source.Path, source.SHA256)
+		if err != nil {
+			t.Fatal("original placement source required", err)
+		}
+		p, exists := original.Find(input.Spawn.SpawnerID)
+		if !exists || p.SpawnerType != input.Spawn.SpawnerType || p.Area || p.PointCount != 1 || p.TriangleCount != 0 || p.PathCount != 0 || p.HasRoamingArea || input.Spawn.Member != 0 || input.Spawn.Part != 0 || input.Spawn.Table != 0 {
+			t.Fatal("ordinary original singleton point required")
+		}
+		point, exists := original.Point(int(p.PointStart))
+		if !exists || point.Position != (placement.Vec3{X: input.Spawn.X, Y: input.Spawn.Y, Z: input.Spawn.Z}) || point.Heading != input.Spawn.Heading {
+			t.Fatal("configured descriptor differs from actual original parser point")
+		}
 	}
 	cat, err := catalog.Load(os.Getenv("ZONEGO_GUARD_CATALOG"), "3eec314ea7ada8265fc44b37a0c2d7e662b7ff28cd8857195174305bb00147b7")
 	if err != nil {
@@ -268,7 +287,14 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 		t.Fatal(err)
 	}
 	request := entity.GroundRouteRequestLab{UnitID: 1, SpawnerID: input.Spawn.SpawnerID, TemplateID: input.Spawn.TemplateID, ModelID: 10, Scale: input.Spawn.Scale, Stance: 1, WorldStart: idle, MaxDistance: 100, StaticScene: scene}
+
 	drawCases := [][2]float64{{.5, .5}, {.25, .75}, {.75, .25}}
+	if input.Spawn.SpawnerID == 36552 {
+		if _, err := planner.PlanOriginalGroundRoamingLab(request, idle, [2]float64{1, 6}, [2]float64{.25, .75}); err == nil {
+			t.Fatal("additional armed source crossed retained silo faces")
+		}
+		drawCases = [][2]float64{{.5, .5}, {.75, .5}, {.9, .5}}
+	}
 	if unarmedSource {
 		// This source is outside a house. A draw towards its roof/walls MUST
 		// remain blocked, although the unfiltered navigation graph has a route.
@@ -314,6 +340,21 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 		}
 		reports = append(reports, map[string]any{"Draws": draws, "Reference": candidate.Reference, "Evidence": evidence, "Points": points, "BidirectionalStaticSeparation": true})
 	}
+	if input.PopulationIdleOnly {
+		// A population idle-source qualification does not need a Character
+		// destination and MUST NOT be passed off as a translated-return witness.
+		witness := map[string]any{"schema": "shared-solo-original-roaming-ground-routes-v1", "Spawn": input.Spawn, "OwnerZoneID": input.Owner, "Idle": idle, "ZoneOrigin": input.Origin, "PathBlock": input.Block, "TerrainCell": input.Cell, "StaticSceneSHA": input.Files["static"].SHA256, "SourcePolicy": sceneConfig.Policy, "DefinitionSHA": input.Files["definition"].SHA256, "Reports": reports, "PopulationIdleOnly": true, "PlayerReturnPull": nil, "OriginalPlacementVerified": true, "ObservedActorsOrWorldEncounter": false, "NativeRNGReplay": false, "GameplayReady": false}
+		if path := os.Getenv("ZONEGO_SOLO_ROAMING_RESULT"); path != "" {
+			b, e := json.Marshal(witness)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if e = os.WriteFile(path, append(b, '\n'), 0600); e != nil {
+				t.Fatal(e)
+			}
+		}
+		return
+	}
 	pullRequest := request
 	pullRequest.WorldGoal = geometry.Vec2{X: idle[0] + 10, Y: idle[1]}
 	pull, err := planner.Plan(pullRequest)
@@ -328,7 +369,7 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 		}
 		attempts := 0
 		minPull, maxPull := float64(16), float64(20)
-		if unarmedSource {
+		if unarmedSource || input.Spawn.SpawnerID == 36552 {
 			// Bounded Player stimulus in this narrow street, still beyond the
 			// native 2m return Stop band. Actual translated return must also be
 			// demonstrated by World; this source witness grants no acceptance.

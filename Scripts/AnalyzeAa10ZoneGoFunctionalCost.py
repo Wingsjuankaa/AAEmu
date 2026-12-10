@@ -1,6 +1,7 @@
 """Read existing original App/collector evidence; never run or retime actors."""
 from pathlib import Path
 import argparse
+import copy
 import datetime as dt
 import hashlib
 import json
@@ -59,6 +60,16 @@ def summarize(case, path, plan):
         assert not memory["forcing_collection"]
         managed[label] = {key: memory.get(key) for key in ["estimated_managed_bytes_excluding_fragmentation", "cumulative_allocated_bytes_approx", "total_gc_pause_seconds", "collection_counts_before", "collection_counts_after", "collections_changed_during_read", "atomic_snapshot"]}
         managed[label]["last_completed_collection"] = memory["last_completed_collection"]
+    output, environment, source = summarize_process_windows(case, path, app, windows, pids)
+    return {"case": case, "run": path.name, "source_proof_SHA256": H(path / "proof.json"),
+            "raw_metric_SHA256": H(source), "method_SHA256": plan["method_SHA256"], "configured_source_scenes": count,
+            "functional_original_journeys": canonical, "windows": output, "Csharp_managed_snapshots": managed, "measured_environment": environment,
+            "Go_live_reserved_heap_or_CPU_profile_captured": False, "Native_functional_equivalence": False}
+
+
+
+def summarize_process_windows(case, path, app, windows, pids):
+    """Existing same-process/read-window rules, reused by population evidence."""
     values = {label: {"roles": {}, "paired": [], "cpu_intervals": {}} for label in windows}
     environment = {}
     previous = {}
@@ -142,11 +153,7 @@ def summarize(case, path, plan):
         output[label] = {"UTC_begin": dt.datetime.fromtimestamp(windows[label][0], dt.timezone.utc).isoformat(),
                          "UTC_end": dt.datetime.fromtimestamp(windows[label][1], dt.timezone.utc).isoformat(),
                          "roles": roles, "paired": {field: stats([v[field] for v in paired if field in v]) for field in paired[0] if field != "sequence"}}
-    return {"case": case, "run": path.name, "source_proof_SHA256": H(path / "proof.json"),
-            "raw_metric_SHA256": H(source), "method_SHA256": plan["method_SHA256"], "configured_source_scenes": count,
-            "functional_original_journeys": canonical, "windows": output, "Csharp_managed_snapshots": managed, "measured_environment": environment,
-            "Go_live_reserved_heap_or_CPU_profile_captured": False, "Native_functional_equivalence": False}
-
+    return output, environment, source
 
 
 def summarize_profile(path):
@@ -194,14 +201,76 @@ def summarize_profile(path):
                        "Current one-NPC-per-source-scene cohort, not a completeZone or comparable Native baseline."]}
 
 
+def summarize_population(path):
+    proof = json.loads((path / "proof.json").read_text(encoding="utf-8"))
+    app = json.loads((path / "application-bootstrap/application-bootstrap.json").read_text(encoding="utf-8"))
+    population = app["canonical_character"]["original_population"]
+    assert proof["exit_code"] == 0 and proof["original_population_accepted"] and app["passed"]
+    assert proof["focused_scenario_accepted"] and proof["canonical_session_count_valid"] and proof["scenarios_executed"] == ["other-roaming"]
+    assert proof["Program_GameService_startup_executed"] and proof["Program_ApplicationStarted_proven_in_source_run"] and proof["Go_executed_in_application"]
+    assert proof["canonical_handler_tail_log_validation"] and all(row["passed"] for row in proof["canonical_handler_tail_log_validation"])
+    assert app["cleanup_errors"] == [] and app["WorldMain_completed"] and app["WorldMain_exit"] == 0 and app["host_after_stop"]["worker_exit"] == 0
+    assert all(owner["IsStopped"] and owner["owner"]["Births"] == owner["owner"]["Live"] == owner["owner"]["Pending"] == 0 for owner in app["zone_owners_after_stop"])
+    canonical = app["canonical_character"]; control = canonical["entry_control"]; combat = control["reactive_combat"]
+    assert canonical["passed"] and control["passed"] and control["retirement_joined"] and control["Player_EOF_joined"]
+    assert all(combat[key] is True for key in ["passed","damage_seen","World_target_seen","original_NPC_Basic_damage_seen","return_completed","Player_EOF_joined"])
+    metrics = proof["runtime_metrics"]; reclassified = False
+    if not metrics["measurement_accepted"]:
+        missing = metrics["missing_required_coverage"]
+        # Only the obsolete transition-window requirement can use this path.
+        # Other failed measurements or functional runs remain rejected.
+        assert not proof["passed"] and missing and all(row["phase"] == "metrics-Character-start" for row in missing)
+        assert metrics["collector_joined"] and not metrics["errors"] and not metrics["application_identity_mismatches"]
+        from RunAa10ZoneGoWorldCaptureProof import summarize_runtime_metrics
+        rows = [json.loads(line) for line in (path/"runtime-metrics.jsonl").open(encoding="utf-8")]
+        metrics = summarize_runtime_metrics(path,rows,copy.deepcopy(metrics),app,"population-metrics-revalidated",write_phases=False)
+        reclassified = True
+    assert metrics["measurement_accepted"]
+    assert proof["passed"] or reclassified
+    assert population["passed"] and population["simultaneous_original_NPCs"] == 2 and population["extra_retirement_joined"]
+    assert population["manual_NPC_pose_HP_target_or_skill"] is False and population["extra_combat_or_return_claimed"] is False
+    assert len(population["distinct_World_positions"]) == 2 and min(population["distinct_World_positions"].values()) >= 4
+    timeline = app["timeline"]; assert not app["timeline_dropped"] and timeline[-1]["phase"] == "completed"
+    pids = {entry["process_id"] for entry in timeline}; assert len(pids) == 1
+    windows = {}; managed = {}
+    counts = {"metrics-original-population-one-idle":1,"metrics-original-population-two-idle":2,"metrics-original-population-one-after-extra":1}
+    for phase in counts:
+        entries = [i for i,entry in enumerate(timeline) if entry["phase"] == phase]; assert len(entries) == 1
+        index = entries[0]; windows[phase] = (stamp(timeline[index]["utc"]),stamp(timeline[index+1]["utc"]))
+        managed[phase] = timeline[index]["managed_memory"]; assert not managed[phase]["forcing_collection"]
+    values, environment, source = summarize_process_windows("original-population",path,app,windows,pids)
+    return {"schema":"original-population-functional-cost-v1","run":str(path),"source_proof_SHA256":H(path/"proof.json"),
+            "source_population_SHA256":H(path/"application-bootstrap/original-population.json"),"raw_metric_SHA256":H(source),
+            "analyzer_SHA256":H(Path(__file__)),"method_SHA256":H(path/"method-run-author.py"),
+            "source_runner_report_passed":proof["passed"],"functional_population_accepted":True,
+            "measurement_reclassified_from_original_raw_records":reclassified,"metric_validation":metrics,
+            "application_reexecuted_by_analyzer":False,
+            "original_actors_in_owner149_by_window":counts,"windows":values,"Csharp_managed_snapshots":managed,"measured_environment":environment,
+            "Native_functional_equivalence":False,"functional_memory_saving_measured":False,"full_goal_complete":False,
+            "limits":["Original owner149 idle population only; sibling configured owners and shared World/MySQL remain included.",
+                      "Both slots and their shared source data were configured before the first window; this compares activation, not full slot provisioning cost.",
+                      "The extra actor has source-qualified idle movement and exact retirement; its combat/translated return is not claimed.",
+                      "Read windows are serial and non-atomic; no forced GC or overhead subtraction.",
+                      "One execution cannot establish marginal per-actor RAM, scale, latency SLA or Native saving."]}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--comparison", type=Path)
+    parser.add_argument("--population-run", type=Path)
+    parser.add_argument("--population-output", type=Path)
     parser.add_argument("--runtime-profile-run", type=Path, action="append", default=[])
     parser.add_argument("--profile-output", type=Path)
     parser.add_argument("--runs-root", type=Path)
     parser.add_argument("--allow-partial", action="store_true")
     args = parser.parse_args()
+    if args.population_run:
+        assert args.population_output and not args.comparison and not args.runtime_profile_run
+        result = summarize_population(args.population_run.resolve())
+        args.population_output.write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+        print(json.dumps({"run":result["run"],"windows":list(result["windows"]),"Native_saving_accepted":False}))
+        return
+    assert not args.population_output
     if args.runtime_profile_run:
         assert args.profile_output and not args.comparison and not args.runs_root and not args.allow_partial
         paths = [path.resolve() for path in args.runtime_profile_run]

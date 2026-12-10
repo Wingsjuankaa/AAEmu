@@ -13,9 +13,20 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import struct
 import tarfile
 
 from BuildAa10ZoneGoImage import REPO, source_context
+
+def same_spawn_descriptor(actual, expected):
+    # These descriptor fields are float32 on both producer and wire. Compare
+    # their exact bits rather than Python double renderings of the same value.
+    if actual.keys() != expected.keys():
+        return False
+    floats = {"x", "y", "z", "heading", "scale"}
+    return all(struct.pack("<f", actual[key]) == struct.pack("<f", expected[key])
+               if key in floats else actual[key] == expected[key] for key in actual)
+
 
 ROOT = REPO.parents[1]
 BASE = "bbcca4ab119443f2e0f71bdac72376a694a750b0"
@@ -96,11 +107,11 @@ def main():
         assert sha(path) == args.solo_roaming_sha256
         solo_inputs = json.loads(path.read_text(encoding="utf-8"))
         assert solo_inputs["schema"] == "source-qualified-solo-roaming-scene-v1"
-        assert set(solo_inputs["files"]) == {"definition", "static", "net", "vertices", "terrain"}
+        assert set(solo_inputs["files"]) in ({"definition", "static", "net", "vertices", "terrain"}, {"definition", "static", "net", "vertices", "terrain", "placements"})
         solo_sources[path] = args.solo_roaming_sha256
         for name, record in solo_inputs["files"].items():
             asset = Path(record["path"]).resolve()
-            assert asset.is_relative_to(ROOT / "artifacts/zonego") and asset.stat().st_size <= ((3 if name == "static" else 2) << 20)
+            assert asset.is_relative_to(ROOT / ("zones/retail-zone-server-r575" if name == "placements" else "artifacts/zonego")) and asset.stat().st_size <= ((3 if name == "static" else 2) << 20)
             assert sha(asset) == record["sha256"]
             solo_sources[asset] = record["sha256"]
     assert 1 <= len(overlays) <= 48
@@ -284,10 +295,15 @@ sha256sum /out/zoneworker
         solo = json.loads(path.read_text(encoding="utf-8"))
         assert solo["schema"] == "shared-solo-original-roaming-ground-routes-v1" and len(solo["Reports"]) == 3
         assert not solo["ObservedActorsOrWorldEncounter"] and not solo["NativeRNGReplay"]
-        assert solo["Spawn"] == solo_inputs["spawn"] and solo["OwnerZoneID"] == solo_inputs["owner_zone_id"]
+        assert same_spawn_descriptor(solo["Spawn"], solo_inputs["spawn"]) and solo["OwnerZoneID"] == solo_inputs["owner_zone_id"]
         assert solo["StaticSceneSHA"] == solo_inputs["files"]["static"]["sha256"]
         assert "TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab" in passed
-        solo_result = dict(file=path.name, SHA256=sha(path), actual_actor_encounter=False)
+        population_idle_only = solo_inputs.get("population_idle_only", False)
+        assert type(population_idle_only) is bool and population_idle_only == solo.get("PopulationIdleOnly", False)
+        if population_idle_only:
+            assert solo["OriginalPlacementVerified"] and solo["PlayerReturnPull"] is None
+        solo_result = dict(file=path.name, SHA256=sha(path), actual_actor_encounter=False,
+                           population_idle_only=population_idle_only)
     proof = dict(source137_corridor_result=corridor_result, source142_corridor_result=second_corridor_result,
         solo_roaming_result=solo_result, solo_roaming_sources={str(path): expected for path, expected in solo_sources.items()},
         roaming3497_result=roaming_result, roaming_navigation_sources={str(p): h for p,h in roaming_sources.items()},

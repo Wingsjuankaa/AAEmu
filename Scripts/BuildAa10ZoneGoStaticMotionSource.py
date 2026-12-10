@@ -175,28 +175,36 @@ def apply_indexed_triangle_enclosures(source, refinement):
 
     The compiler keeps the original part and its broad bounds. The query may use
     these smaller supersets only after checking every original mapped triangle.
-    This profile is limited to the measured slum parts of cell010012.
+    Profiles are limited to the measured slum and silo source parts below.
     """
-    if (refinement.get("schema") != "source-indexed-part-triangle-enclosures-v1"
+    profiles = {
+        "0275451b7b4f1f36aefa30c98bc7267c2eccd8eade3f4d52e000cb553fd2df38":
+            ((1592, 1884), [35, 37, 36, 0], "game/objects/env/01_nuia/01_sol/sol_crescent_slum_c.cgf",
+             "7964c7e83712f260b54c0901f72fe1c222ce8ffd2f46adef29bb8f554e7bc52c", 190, 110),
+        "f4feb3aa9d442dbf34eaa9dade5850c0511b155bc2a69ed733edef0f598b30d1":
+            ((809,), [33, 35, 34, 0], "game/objects/env/01_nuia/01_sol/sol_silohouse_a.cgf",
+             "cff2956a6366b913e14a1f9fdd636abf036b29e5298a6e99f8bd4eff9de52009", 1466, 929),
+    }
+    profile = profiles.get(refinement.get("cell_SHA256"))
+    if (refinement.get("schema") != "source-indexed-part-triangle-enclosures-v1" or profile is None
             or refinement.get("cell_SHA256") != source.get("source_cell_SHA256")
-            or refinement.get("cell_SHA256") != "0275451b7b4f1f36aefa30c98bc7267c2eccd8eade3f4d52e000cb553fd2df38"
             or refinement.get("source_bounds_SHA256") != source.get("source_enclosures_SHA256")
-            or len(refinement.get("records", [])) != 2):
+            or len(refinement.get("records", [])) != len(profile[0])):
         raise ValueError("indexed source/cell qualification differs")
     seen = set()
     for record in refinement["records"]:
         row = record["record_row"]
-        if (row not in (1592, 1884) or row in seen
-                or record["binding"] != [row, 35, 37, 36, 0]
-                or record["blob_SHA256"] != "7964c7e83712f260b54c0901f72fe1c222ce8ffd2f46adef29bb8f554e7bc52c"
-                or record["source_vertices"] != 190 or record["source_triangles"] != 110
+        if (row not in profile[0] or row in seen
+                or record["binding"] != [row, *profile[1]]
+                or record["blob_SHA256"] != profile[3]
+                or record["source_vertices"] != profile[4] or record["source_triangles"] != profile[5]
                 or record["vertex_map_applied"] is not True or record["pose_families"] != 4
-                or len(record["triangles"]) != 110):
+                or len(record["triangles"]) != profile[5]):
             raise ValueError("complete original indexed part required")
         seen.add(row)
         original = source["records"][row]
         if (original["record_row"] != row or original["kind"] != 1
-                or original["key"] != "game/objects/env/01_nuia/01_sol/sol_crescent_slum_c.cgf"):
+                or original["key"] != profile[2]):
             raise ValueError("indexed model/placement differs")
         parts = [p for p in original["parts"] if [p["physical_id"], p["node_id"], p["mesh_id"], p["slot"]] == record["binding"][1:]]
         if len(parts) != 1:
@@ -217,7 +225,7 @@ def apply_indexed_triangle_enclosures(source, refinement):
                     raise ValueError("indexed triangle outside original enclosure")
             intervals.append(bits)
         part["indexed_triangles"] = {"profile": "aa10-all-mapped-triangle-enclosures-rne-v1",
-            "blob_SHA256": record["blob_SHA256"], "count": 110, "interval_bits": intervals}
+            "blob_SHA256": record["blob_SHA256"], "count": profile[5], "interval_bits": intervals}
     return len(seen)
 
 

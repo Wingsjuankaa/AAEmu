@@ -212,3 +212,50 @@ continuar con hold_position/AI15. Se conservan las20tareas, el baseline Native
 funcionalmente equivalente pendiente, el objetivo completo, un principal y
 como máximo un auxiliar puntual, CI deshabilitado y el control del usuario
 sobre las Zones de jugadores.
+
+
+## Aplicación del método — incremento 152
+
+El Tool y runner existentes añaden una segunda vida original1599 del owner149:
+spawner36552/type1575 junto a36555. El lector Go de placements comprueba el
+punto original, sin cambiar pose, nivel, facción o HP. Ambas vidas se mueven,
+comparten la plantilla de Game y el mismo owner/planner/datos Go; se retira
+sólo la adicional y la principal conserva Damage/target/Basic, retorno y EOF.
+El cierre de los tres owners, worker y World termina sin errores. El actor
+adicional sólo acredita roaming y retirada; no combate, retorno o respawn85s.
+
+Se conservan929 triángulos mapeados y las cuatro variantes RNE del silo que
+bloqueaba el nuevo punto con su caja amplia. El compilador admite sólo ese
+binding/celda/blob original, mantiene todas las caras y el negativo hacia el
+silo. La fuente de población no ofrece PlayerReturnPull ni puede sustituir
+un test de encuentro canónico. Los34 puntos del inventario siguen siendo
+candidatos; esta ejecución prueba dos vidas originales simultáneas.
+
+La prueba detectó y corrigió dos supuestos del Tool: Births cuenta registros
+retenidos, y la lista de spawns ya no es singleton. Se revisaron los controles
+antes de repetir. La semilla explícita de laboratorio61 permite observar
+trayectos seguros usando el generador original y sus consumos intactos; no
+reproduce el TLS/orden temporal de un proceso Native. Los rechazos geométricos
+persisten. El criterio de cobertura de métricas ahora exige las ventanas
+one/two/one y el recorrido canónico, en lugar de pedir muestras de la antigua
+transición Character-start. Se reclasificaron los registros originales del
+recorrido completo, conservando intacto su informe anterior: la aplicación
+pasó; el informe combinado anterior quedó falso por aquel criterio de métricas.
+La nueva clasificación exige siete fases; quitar la ventana de dos NPC vuelve
+a rechazarla. No se arrancó World otra vez para corregir el informe.
+
+Las ventanas de esta única ejecución muestran RSS mediana del worker Go de
+56,35MiB →72,71MiB →74,02MiB y CPU de1,84% →1,92% →1,60% de un núcleo.
+El worker incluye los otros owners; ambos slots/datos estaban configurados
+antes de activar la segunda vida. World/Game, MySQL y observación permanecen
+incluidos. Estas cifras no prueban una pendiente por NPC, una fuga, latencia
+SLA ni ahorro Native. El crecimiento que permanece tras retirar requiere
+atribución con los diagnósticos Go existentes antes de optimizar o extrapolar.
+
+Game/World y el ejecutable Go mantienen los bytes de producción del151.
+Se reutiliza esa regresión de producción; el nuevo control del Tool pasó en
+el recorrido real. Las404 pruebas Go y11 Python afectadas respaldan fuentes
+y geometría. El analizador conserva exactamente los resultados archivados
+one/two tras extraer su sampler compartido. Continúan las20tareas y el objetivo
+global, con Native equivalente/ZG-008 pendiente, CI deshabilitado y sin operar
+Zones de jugadores.

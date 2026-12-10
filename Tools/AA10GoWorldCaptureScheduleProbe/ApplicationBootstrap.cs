@@ -313,7 +313,7 @@ static partial class ApplicationBootstrap
                 canonical = focusScenario == "roaming-lifecycle"
                     ? await RunRoamingDeathRespawnCharacterAsync(output,game,backend,mainWorld!,roamingBirth!.Value,workerView,consumer.Token,check).ConfigureAwait(false)
                     : focusScenario == "other-roaming"
-                    ? await RunOtherSoloRoamingCharacterAsync(output,game,backend,mainWorld!,workerView,consumer.Token,check).ConfigureAwait(false)
+                    ? await RunOtherSoloRoamingCharacterAsync(output,game,backend,mainWorld!,workerView,consumer.Token,check,Save).ConfigureAwait(false)
                     : await RunRoaming3497CharacterAsync(output,game,backend,mainWorld!,roamingBirth!.Value,workerView,consumer.Token,check).ConfigureAwait(false);
                 check(canonical["passed"] is true,"selected focused canonical scenario completed with EOF/SQL");
                 facts["canonical_character"] = canonical;
@@ -341,7 +341,7 @@ static partial class ApplicationBootstrap
             }
             if (otherSoloRoaming)
                 facts["other_solo_roaming_character"] = await RunOtherSoloRoamingCharacterAsync(output, game, backend, mainWorld!,
-                    workerView, consumer.Token, check).ConfigureAwait(false);
+                    workerView, consumer.Token, check, Save).ConfigureAwait(false);
             if (roamingBirth is { } actualRoaming)
                 facts["roaming3497_character"] = await RunRoaming3497CharacterAsync(output,game,backend,mainWorld!,
                     actualRoaming,workerView,consumer.Token,check).ConfigureAwait(false);
