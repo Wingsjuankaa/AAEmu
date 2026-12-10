@@ -568,3 +568,43 @@ reutiliza158 para la población3484/3529/7651;157 para los lifecycles intactos y
 auxiliar puntual cerró el guard/protocolo C# y quedó inactivo; el principal
 conservó controlador, runner y Tool. Permanecen el objetivo global y20tareas,
 los59 archivos ajenos, CI deshabilitado y el control sobre Zones de jugadores.
+
+## Cuatro originales AI15 en la misma población — incremento 160
+
+El preflight run-20261210T220238755090Z pasó en61,76s, con compilación sin
+errores. La ejecución focal run-20261210T220348735052Z pasó en249,67s:
+World observó uno→cuatro→uno AI15 con3484/3529/7651/3597, en el owner179
+existente y con cuatro→siete→cuatro NPCs totales en el worker. Se reutilizaron
+las definiciones, geometrías y celdas aceptadas, sin otra consulta Native,
+harness, familia ni capacidad de combate añadida a los tres extras.
+
+Las289 muestras World conservaron cada vida, casa, dirección y HP. Se mantuvieron
+las posturas75/69/70 y el None/Anim0 de3597, sin acción o receipt de postura
+inventados. Las tres retiradas se confirmaron individualmente y conservaron al
+principal. Después pasaron el Character5 ordinario, Damage/Basic/target,
+persecución/retorno/postura de3484, EOF/SQL y retirada. Ambos owners, worker y
+World terminaron sin errores. No se acredita combate, muerte o retorno de los
+extras ni cobertura de todaAI15.
+
+El analizador exige las cuatro vidas completas y recorta cada ventana al
+solapamiento de sus muestras World. Once pruebas focales pasan, incluidos
+negativos de vida ausente/duplicada, snapshot obsoleto, postura incorrecta y
+receipt inventado. El analizador actual también conserva la aceptación de las
+ejecuciones158 y159 a partir de sus registros originales. El recorrido sin
+población adicional y las variantes previas conservan sus condiciones.
+
+RSS Go mediana53,291/53,301/55,332MiB; CPU ponderada1,214/1,278/1,215% de
+un núcleo en las ventanas uno/cuatro/uno. Game/World junto al Tool registraron
+2186,484/2192,645/2116,275MiB RSS; MySQL232,031MiB aparte. Son ventanas
+pequeñas de activación con todos los slots y fuentes configurados previamente.
+Ni la subida posterior de Go ni la bajada de Game se atribuyen a memoria marginal
+por actor. No se midió latencia de población activa ni ahorro Native/ZG-008.
+
+Cambian sólo Tool, runner, analizador y sus pruebas/documentación. Se reutilizan
+Go428/vet/build, C#30 y el payload rootless491 de159: sus fuentes productivas
+siguen idénticas; el preflight verificó el snapshot publicado. Los lifecycles157
+y default6 de156 siguen como evidencia de sus recorridos intactos, sin atribuirlos
+a este foco. Continúan el objetivo completo y20tareas,59 archivos ajenos,
+CI deshabilitado y el control del usuario sobre sus Zones. El siguiente bloqueo
+funcional es el combate/retorno del AI15 sin postura ya admitido3597: resolverlo
+con el mismo consumidor y geometría, sin abrir una celda o plantilla nueva.

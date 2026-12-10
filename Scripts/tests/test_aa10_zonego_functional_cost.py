@@ -167,5 +167,45 @@ class HoldNoPostureEvidenceTests(unittest.TestCase):
             with self.assertRaises(AssertionError): validate_hold_population(p)
 
 
+class HoldMixedPopulationEvidenceTests(unittest.TestCase):
+    def fixture(self):
+        p = HoldPopulationEvidenceTests().fixture()
+        p.update(schema="original-hold-mixed-population-v1", simultaneous_original_NPCs=4,
+            absent_default_posture_verified=True, extra_posture_action_ACKs=[],
+            Game_private_posture_marker_not_assigned_or_compared_to_Go=True)
+        none = HoldNoPostureEvidenceTests().fixture()
+        life = copy.deepcopy(none["extra_lives"][0])
+        life.update(ObjId=281, Token=9, SnapshotSha256=dict(zip("ABCD",struct.unpack("<4Q",bytes(range(96,128))))))
+        p["extra_lives"].append(life)
+        for row in p["samples"]:
+            if row["phase"] == "three-original-idle": row["phase"] = "four-original-idle"
+        for row in none["samples"]:
+            if row["TemplateId"] == 3597:
+                row.update(phase="four-original-idle", Life=life, ObjId=life["ObjId"])
+                p["samples"].append(row)
+        receipt = none["extra_RETIRE_ACKs"][0]
+        receipt["actor"]["Receipt"].update(ID=life["ObjId"],Token=life["Token"],
+            SnapshotSHA256=list(struct.pack("<4Q",*(life["SnapshotSha256"][k] for k in "ABCD"))))
+        p["extra_RETIRE_ACKs"].append(receipt)
+        return p
+
+    def test_four_independent_lives_keep_three_authored_postures_and_original_none(self):
+        self.assertEqual(list(validate_hold_population(self.fixture()).values()), [1,4,1])
+
+    def test_missing_life_stale_snapshot_wrong_posture_or_fabricated_ack_is_rejected(self):
+        for change in (
+            lambda p: p["extra_lives"].pop(),
+            lambda p: p["extra_lives"].__setitem__(2,p["extra_lives"][1]),
+            lambda p: p["extra_RETIRE_ACKs"][2]["actor"]["Receipt"]["SnapshotSHA256"].__setitem__(0,0),
+            lambda p: p["samples"][-1].update(AnimActionId=75),
+            lambda p: p["samples"][-1].update(posture_body_hex="04"),
+            lambda p: p.update(extra_posture_action_ACKs=[{"Status":1}]),
+            lambda p: p.update(samples=[r for r in p["samples"] if r["TemplateId"]!=7651]),
+            lambda p: p["extra_RETIRE_ACKs"].pop(),
+        ):
+            p = self.fixture(); change(p)
+            with self.assertRaises((AssertionError,KeyError)): validate_hold_population(p)
+
+
 if __name__ == "__main__":
     unittest.main()

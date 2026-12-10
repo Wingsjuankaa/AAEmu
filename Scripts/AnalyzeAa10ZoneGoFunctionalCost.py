@@ -220,15 +220,17 @@ def summarize_profile(path):
 
 
 def validate_hold_population(population):
-    """Require three observed full lives and exact withdrawal, not a source catalog count."""
+    """Require every observed full life and exact withdrawal, not a source catalog count."""
     def key(life):
         assignment = life["Assignment"]; endpoint = assignment["Endpoint"]
         digest = struct.pack("<4Q", *(life["SnapshotSha256"][k] for k in "ABCD"))
         assert endpoint["ZoneId"] == 179 and assignment["Epoch"] > 0 and life["Kind"] == 1 and life["Token"] > 0 and any(digest)
         return (endpoint["ZoneId"], endpoint["InstanceId"], assignment["Epoch"], life["ObjId"], life["Kind"], life["Token"], digest)
-    no_posture = population["schema"] == "original-hold-no-posture-population-v1"
-    assert population["schema"] in ("original-hold-population-v1","original-hold-no-posture-population-v1") and population["passed"]
-    count = 2 if no_posture else 3
+    mixed = population["schema"] == "original-hold-mixed-population-v1"
+    no_posture = mixed or population["schema"] == "original-hold-no-posture-population-v1"
+    assert population["schema"] in ("original-hold-population-v1","original-hold-no-posture-population-v1","original-hold-mixed-population-v1") and population["passed"]
+    count = 4 if mixed else 2 if no_posture else 3
+    middle = {2:"two",3:"three",4:"four"}[count]
     assert population["simultaneous_original_NPCs"] == count and population["extra_retirement_joined"]
     if no_posture:
         assert population["absent_default_posture_verified"] and population["extra_posture_action_ACKs"] == []
@@ -237,9 +239,12 @@ def validate_hold_population(population):
     lives = [population["primary_life"], *population["extra_lives"]]
     identities = [key(life) for life in lives]
     assert len(identities) == len(set(identities)) == count
-    phases = {"one-original-idle": identities[:1], "two-original-idle" if no_posture else "three-original-idle": identities,
+    phases = {"one-original-idle": identities[:1], middle+"-original-idle": identities,
               "one-after-extra-retirement": identities[:1]}
-    expected = dict(zip(identities, [(3484,5,75),(3597,50,0)] if no_posture else [(3484,5,75), (3529,7,69), (7651,1,70)]))
+    profiles = [(3484,5,75), (3529,7,69), (7651,1,70)]
+    if mixed: profiles.append((3597,50,0))
+    elif no_posture: profiles = [(3484,5,75),(3597,50,0)]
+    expected = dict(zip(identities, profiles))
     initial = {}; times = {}
     for row in population["samples"]:
         identity = key(row["Life"]); phase = row["phase"]
@@ -266,7 +271,7 @@ def validate_hold_population(population):
         assert event["owner_zone_id"] == 179 and event["actor_epoch"] == identity[2]
         assert receipt["Operation"] == 4 and receipt["Status"] == 1
         assert receipt["ID"] == identity[3] and receipt["Token"] == identity[5] and bytes(receipt["SnapshotSHA256"]) == identity[6]
-    return {"metrics-original-population-one-idle":1, "metrics-original-population-two-idle" if no_posture else "metrics-original-population-three-idle":count,
+    return {"metrics-original-population-one-idle":1, "metrics-original-population-"+middle+"-idle":count,
             "metrics-original-population-one-after-extra":1}
 
 
@@ -274,9 +279,11 @@ def summarize_population(path):
     proof = json.loads((path / "proof.json").read_text(encoding="utf-8"))
     app = json.loads((path / "application-bootstrap/application-bootstrap.json").read_text(encoding="utf-8"))
     population = app["canonical_character"]["original_population"]
+    mixed = population.get("schema") == "original-hold-mixed-population-v1"
     no_posture = population.get("schema") == "original-hold-no-posture-population-v1"
-    hold = population.get("schema") in ("original-hold-population-v1","original-hold-no-posture-population-v1")
-    assert proof["exit_code"] == 0 and proof["hold_no_posture_accepted" if no_posture else "hold_population_accepted" if hold else "original_population_accepted"] and app["passed"]
+    hold = mixed or population.get("schema") in ("original-hold-population-v1","original-hold-no-posture-population-v1")
+    acceptance = "hold_mixed_population_accepted" if mixed else "hold_no_posture_accepted" if no_posture else "hold_population_accepted" if hold else "original_population_accepted"
+    assert proof["exit_code"] == 0 and proof[acceptance] and app["passed"]
     assert proof["focused_scenario_accepted"] and proof["canonical_session_count_valid"] and proof["scenarios_executed"] == ["hold-position" if hold else "other-roaming"]
     assert proof["Program_GameService_startup_executed"] and proof["Program_ApplicationStarted_proven_in_source_run"] and proof["Go_executed_in_application"]
     assert proof["canonical_handler_tail_log_validation"] and all(row["passed"] for row in proof["canonical_handler_tail_log_validation"])
@@ -314,6 +321,7 @@ def summarize_population(path):
         if hold:
             sample_phase = {"metrics-original-population-one-idle":"one-original-idle",
                 "metrics-original-population-three-idle":"three-original-idle",
+                "metrics-original-population-four-idle":"four-original-idle",
                 "metrics-original-population-two-idle":"two-original-idle",
                 "metrics-original-population-one-after-extra":"one-after-extra-retirement"}[phase]
             per_life = {}
@@ -469,7 +477,7 @@ def main():
             path = args.population_run.resolve(); log = path / "application-bootstrap/go-runtime.jsonl"
             assert 0 < log.stat().st_size <= 64 * 1024 * 1024
             population = json.loads((path / "application-bootstrap/original-population.json").read_text(encoding="utf-8"))
-            assert population.get('schema') not in ('original-hold-population-v1','original-hold-no-posture-population-v1'), 'idle hold population has no continuous successful move ACK workload; active latency remains unmeasured'
+            assert population.get('schema') not in ('original-hold-population-v1','original-hold-no-posture-population-v1','original-hold-mixed-population-v1'), 'idle hold population has no continuous successful move ACK workload; active latency remains unmeasured'
             with log.open(encoding="utf-8") as source:
                 result["action_latency"] = population_action_latency((json.loads(line) for line in source), population, result["windows"])
             result["action_latency"]["raw_transcript_SHA256"] = H(log)

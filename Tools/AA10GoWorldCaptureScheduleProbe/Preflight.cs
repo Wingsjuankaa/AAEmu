@@ -50,15 +50,15 @@ static partial class ApplicationBootstrap
                 var primary=plans.Single(p=>p.Mapping.SpatialZoneId==179);
                 var population=File.Exists("/hold-population-route.json");
                 var noPosture=File.Exists("/hold-no-posture-route.json");
-                check(!population||!noPosture,"hold focuses use one qualified population input at a time");
-                var slots=population?5:noPosture?4:3;
+                var slots=3+(population?2:0)+(noPosture?1:0);
                 check(primary.InitialNpcSlots==slots&&primary.InitialNpcSpawns.Count==slots&&
                     primary.InitialNpcSpawns.Count(s=>s.SpawnerId==4795&&s.TemplateId==3484)==1,
                     "hold-position producer/consumer agree on distinct original initial179 slots");
                 if(population)check(focus=="hold-position"&&primary.InitialNpcSpawns[3].SpawnerId==15755&&primary.InitialNpcSpawns[3].TemplateId==3529&&
                     primary.InitialNpcSpawns[4].SpawnerId==15821&&primary.InitialNpcSpawns[4].TemplateId==7651&&
                     Enumerable.Range(0,slots).All(i=>!primary.IsDeathRespawnSlot(i)),"extra hold slots retain original identities and no unqualified death population");
-                if(noPosture)check(focus=="hold-position"&&primary.InitialNpcSpawns[3].SpawnerId==4859&&primary.InitialNpcSpawns[3].TemplateId==3597&&
+                var noPostureSlot=population?5:3;
+                if(noPosture)check(focus=="hold-position"&&primary.InitialNpcSpawns[noPostureSlot].SpawnerId==4859&&primary.InitialNpcSpawns[noPostureSlot].TemplateId==3597&&
                     Enumerable.Range(0,slots).All(i=>!primary.IsDeathRespawnSlot(i)),"no-posture3597 preserves the exact source slot without unqualified death population");
                 if(focus=="hold-lifecycle")check(Enumerable.Range(0,primary.InitialNpcSlots).All(i=>primary.IsDeathRespawnSlot(i)==(i==2)),
                     "AI15 lifecycle enables population only for its exact original3484 slot");

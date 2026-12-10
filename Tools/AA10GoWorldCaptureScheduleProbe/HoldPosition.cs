@@ -116,8 +116,9 @@ static partial class ApplicationBootstrap
         facts["idle_before_Character"]=Read(Capture);Save();
         Dictionary<string,object?>? population=null;
         var noPosture=File.Exists("/hold-no-posture-route.json");
-        if(input.TryGetProperty("population",out _)||noPosture)
-            population=await ObserveOriginalHoldPopulationAsync(output,backend,world,birth,view,token,check,mark,noPosture).ConfigureAwait(false);
+        var definedPopulation=input.TryGetProperty("population",out _);
+        if(definedPopulation||noPosture)
+            population=await ObserveOriginalHoldPopulationAsync(output,backend,world,birth,view,token,check,mark,noPosture,definedPopulation).ConfigureAwait(false);
         var start=route.GetProperty("PlayerStart");var goal=new Vector2(start[0].GetSingle(),start[1].GetSingle());
         var staticSha=route.GetProperty("StaticSceneSHA").GetString()!;
         var cohort=new CanonicalCharacterSession.Cohort(0,0,0x7f000008,"Holdtester",goal,
@@ -157,11 +158,12 @@ static partial class ApplicationBootstrap
     // prove idle/posture/withdrawal only. Their combat and return are not credited.
     static async Task<Dictionary<string,object?>> ObserveOriginalHoldPopulationAsync(string output,GoZoneBackendHost backend,
         WorldInstance world,GoZoneBackendHostBirth primary,HostedWorkerView view,CancellationToken token,
-        Action<bool,string> check,Action<string>? mark,bool noPosture=false)
+        Action<bool,string> check,Action<string>? mark,bool noPosture,bool definedPopulation)
     {
-        check(backend.Plan.Mapping.SpatialZoneId==179&&backend.Plan.InitialNpcSlots==(noPosture?4:5),"original hold sources share the179 owner");
-        var result=new Dictionary<string,object?>{["schema"]=noPosture?"original-hold-no-posture-population-v1":"original-hold-population-v1",["passed"]=false,
-            ["simultaneous_original_NPCs"]=noPosture?2:3,["primary_life"]=primary.Life,["extra_combat_or_return_claimed"]=false,
+        var holdCount=1+(definedPopulation?2:0)+(noPosture?1:0);
+        check(backend.Plan.Mapping.SpatialZoneId==179&&backend.Plan.InitialNpcSlots==holdCount+2,"original hold sources share the179 owner");
+        var result=new Dictionary<string,object?>{["schema"]=noPosture&&definedPopulation?"original-hold-mixed-population-v1":noPosture?"original-hold-no-posture-population-v1":"original-hold-population-v1",["passed"]=false,
+            ["simultaneous_original_NPCs"]=holdCount,["primary_life"]=primary.Life,["extra_combat_or_return_claimed"]=false,
             ["manual_NPC_pose_HP_target_or_skill"]=false};
         var samples=new List<object>();var initial=new Dictionary<uint,(Vector3 Position,Vector3 Rotation,int HP)>();
         var clock=Stopwatch.StartNew();
@@ -199,8 +201,9 @@ static partial class ApplicationBootstrap
         await Window("one-original-idle","metrics-original-population-one-idle",primary).ConfigureAwait(false);
         var extras=new List<GoZoneBackendHostBirth>();
         var eventStart=view.Events.Length;
-        var descriptors=noPosture?new[]{(Slot:3,Spawner:4859u,Template:3597u)}:
-            new[]{(Slot:3,Spawner:15755u,Template:3529u),(Slot:4,Spawner:15821u,Template:7651u)};
+        var descriptors=new List<(int Slot,uint Spawner,uint Template)>();
+        if(definedPopulation)descriptors.AddRange([(3,15755u,3529u),(4,15821u,7651u)]);
+        if(noPosture)descriptors.Add((definedPopulation?5:3,4859u,3597u));
         foreach(var expected in descriptors){
             var descriptor=backend.Plan.InitialNpcSpawns[expected.Slot];
             check(descriptor.SpawnerId==expected.Spawner&&descriptor.TemplateId==expected.Template,"extra slot is its exact original authored source");
@@ -210,9 +213,10 @@ static partial class ApplicationBootstrap
             extras.Add(birth);await Ready(birth).ConfigureAwait(false);
         }
         result["extra_lives"]=extras.Select(b=>b.Life).ToArray();Save();
-        await Window(noPosture?"two-original-idle":"three-original-idle",noPosture?"metrics-original-population-two-idle":"metrics-original-population-three-idle",new[]{primary}.Concat(extras).ToArray()).ConfigureAwait(false);
+        var middle=holdCount==4?"four":holdCount==3?"three":"two";
+        await Window(middle+"-original-idle","metrics-original-population-"+middle+"-idle",new[]{primary}.Concat(extras).ToArray()).ConfigureAwait(false);
         if(noPosture){
-            var extra=extras.Single();
+            var extra=extras.Last(); // The exact3597 descriptor is appended last.
             var postureAcks=view.Events.Skip(eventStart).Where(e=>e.TryGetProperty("action_ack",out var a)&&a.ValueKind==JsonValueKind.Object&&
                 MatchesObservedNpcActionLife(a,extra)&&a.GetProperty("Kind").GetUInt16()==(ushort)GoZoneActionKind.DefaultPosture).ToArray();
             check(postureAcks.Length==0,"absent source posture does not manufacture a World posture action/NoChange receipt");

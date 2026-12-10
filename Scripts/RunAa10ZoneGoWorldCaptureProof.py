@@ -476,13 +476,13 @@ def summarize_runtime_metrics(run, rows, summary, app, artifact_prefix="runtime-
     if population:
         # Character-start becomes a transition into the explicit population
         # windows. Require every real idle window AND the later canonical case.
-        hold = population.get('schema') in ('original-hold-population-v1','original-hold-no-posture-population-v1')
-        three = hold and population.get('simultaneous_original_NPCs') == 3
+        hold = population.get('schema') in ('original-hold-population-v1','original-hold-no-posture-population-v1','original-hold-mixed-population-v1')
+        middle = {2:'two',3:'three',4:'four'}[population['simultaneous_original_NPCs']] if hold else 'two'
         required_phases = ('before-World.Program.Main', 'metrics-idle-before-Character',
-            'metrics-original-population-one-idle', 'metrics-original-population-three-idle' if three else 'metrics-original-population-two-idle',
+            'metrics-original-population-one-idle', 'metrics-original-population-'+middle+'-idle',
             'metrics-original-population-one-after-extra', 'hold-position-after-population-idle' if hold else 'other-roaming-after-population-idle',
             'metrics-idle-after-return')
-        summary['measurement_scope'] = 'original one/'+('three' if three else 'two')+'/one idle activation windows, canonical case and startup/cleanup'
+        summary['measurement_scope'] = 'original one/'+middle+'/one idle activation windows, canonical case and startup/cleanup'
     summary['required_application_phases'] = required_phases
     if (app or {}).get('npc_corpse_stop'):
         # This separate lifecycle control stops the host before corpse expiry.
@@ -894,7 +894,6 @@ def main():
         assert hq['StaticSceneSHA'] == (hold_population or second_motion)['files']['static']['sha256'] and len(hq['PlayerReturnPull']['Points']) >= 2
     no_posture_inputs = None
     if args.hold_no_posture_inputs:
-        assert not hold_population, 'one qualified hold population source per focus'
         p = args.hold_no_posture_inputs.resolve()
         assert p.is_relative_to(ROOT/'artifacts/zonego') and p.stat().st_size <= 32 << 10 and H(p.read_bytes()) == args.hold_no_posture_sha256
         no_posture_inputs = read(p)
@@ -2215,23 +2214,21 @@ cat /out/application-bootstrap/run.log
                         if args.focus_scenario == 'hold-position':
                             focused_accepted = bool(focused_accepted and control.get('hold_position_restored') and
                                 control.get('original_idle_direction_restored') and control.get('NPC_retired'))
-                            if hold_population:
+                            if hold_population or no_posture_inputs:
                                 population = canonical.get('original_population') or {}
-                                population_accepted = bool(population.get('passed') and population.get('schema') == 'original-hold-population-v1' and
-                                    population.get('simultaneous_original_NPCs') == 3 and population.get('extra_retirement_joined') and
-                                    len(population.get('extra_lives') or []) == 2 and len(population.get('extra_RETIRE_ACKs') or []) == 2 and
+                                mixed = bool(hold_population and no_posture_inputs)
+                                expected_schema = 'original-hold-mixed-population-v1' if mixed else 'original-hold-population-v1' if hold_population else 'original-hold-no-posture-population-v1'
+                                expected_count = 4 if mixed else 3 if hold_population else 2
+                                accepted = bool(population.get('passed') and population.get('schema') == expected_schema and
+                                    population.get('simultaneous_original_NPCs') == expected_count and population.get('extra_retirement_joined') and
+                                    len(population.get('extra_lives') or []) == expected_count-1 and len(population.get('extra_RETIRE_ACKs') or []) == expected_count-1 and
                                     population.get('extra_combat_or_return_claimed') is False and population.get('manual_NPC_pose_HP_target_or_skill') is False)
-                                proof['hold_population_accepted'] = population_accepted
-                                focused_accepted = focused_accepted and population_accepted
-                            if no_posture_inputs:
-                                population = canonical.get('original_population') or {}
-                                accepted = bool(population.get('passed') and population.get('schema') == 'original-hold-no-posture-population-v1' and
-                                    population.get('simultaneous_original_NPCs') == 2 and population.get('extra_retirement_joined') and
-                                    len(population.get('extra_lives') or []) == 1 and len(population.get('extra_RETIRE_ACKs') or []) == 1 and
-                                    population.get('absent_default_posture_verified') and population.get('extra_posture_action_ACKs') == [] and
-                                    population.get('Game_private_posture_marker_not_assigned_or_compared_to_Go') and
-                                    population.get('extra_combat_or_return_claimed') is False and population.get('manual_NPC_pose_HP_target_or_skill') is False)
-                                proof['hold_no_posture_accepted'] = accepted
+                                if no_posture_inputs:
+                                    accepted = bool(accepted and population.get('absent_default_posture_verified') and population.get('extra_posture_action_ACKs') == [] and
+                                        population.get('Game_private_posture_marker_not_assigned_or_compared_to_Go') is True)
+                                    proof['hold_no_posture_accepted'] = accepted
+                                if hold_population: proof['hold_population_accepted'] = accepted
+                                if mixed: proof['hold_mixed_population_accepted'] = accepted
                                 focused_accepted = focused_accepted and accepted
                         if args.focus_scenario == 'aggro-two-players':
                             retarget = reactive.get('two_source_retarget') or {}
