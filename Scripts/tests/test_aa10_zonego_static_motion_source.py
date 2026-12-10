@@ -41,6 +41,24 @@ class StaticMotionSource(unittest.TestCase):
         self.assertEqual(result["query_entity_mask"] & (1 << 5), 0)
         self.assertEqual(result["records"][2]["status"], "NoArchivedRoadCollision_FreshCompiledProfile")
 
+    def test_generic_cell_requires_its_own_qualified_enclosures(self):
+        p, b, n = inputs()
+        legacy = self.compile(p, b, n)
+        b.update(schema="aa10-cell-brush-vegetation-enclosures-v1", source_cell_SHA256="cell")
+        self.assertEqual(self.compile(p, b, n), legacy)
+        # Even a matching new native channel cannot reuse another cell's bounds.
+        p["input_sha256"] = n["source_cell_SHA256"] = "another-cell"
+        with self.assertRaises(ValueError): self.compile(p, b, n)
+        b["source_cell_SHA256"] = "another-cell"
+        self.compile(p, b, n)
+        del b["source_cell_SHA256"]
+        with self.assertRaises(ValueError): self.compile(p, b, n)
+
+    def test_unknown_cell_schema_never_grants_qualification(self):
+        p, b, n = inputs()
+        b.update(schema="unqualified", source_cell_SHA256="cell")
+        with self.assertRaises(ValueError): self.compile(p, b, n)
+
     def test_missing_or_foreign_physical_join_never_becomes_empty(self):
         for mutation in ["missing", "duplicate", "identity", "kind"]:
             p, b, n = inputs()

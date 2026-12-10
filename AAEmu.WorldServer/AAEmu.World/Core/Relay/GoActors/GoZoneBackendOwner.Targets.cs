@@ -74,11 +74,11 @@ public sealed partial class GoZoneBackendOwner
             return ActionAck(request, hash, changed ? GoZoneActionStatus.Applied : GoZoneActionStatus.NoChange);
         }
 
-        // Guard8172 alone may acquire with Direct+1. The original3497 can
+        // Guard8172 alone may acquire with Direct+1. Qualified solo roaming can
         // react only to existing qualified canonical Damage sources;
         // no proximity/level read grants hostility and no Direct is fabricated.
-        var reactive3497 = npc.TemplateId == 3497;
-        if (npc.TemplateId != 8172 && !reactive3497) return rejected;
+        var reactiveRoaming = IsSoloRoamingTemplate(npc);
+        if (npc.TemplateId != 8172 && !reactiveRoaming) return rejected;
 
         if (!TrySceneTargetReference(request.Target, out var player, out var playerLife) ||
             !TrySceneBaseline(player, playerLife, request.Target.ObservationRevision, out var playerDigest, out var playerValue) ||
@@ -86,9 +86,9 @@ public sealed partial class GoZoneBackendOwner
         var blocked = GoActorObservationFlags.Dead | GoActorObservationFlags.NoFight | GoActorObservationFlags.Returning;
         if ((npcValue.Flags & blocked) != 0 || (playerValue.Flags & blocked) != 0 || npc.Hp <= 0 || player.Hp <= 0 ||
             npc.Faction == null || player.Faction == null || !npc.CanAttack(player) || !npc.CanSeeTarget(player)) return rejected;
-        var certified = reactive3497 && request.Target.ThreatRevision != 0;
+        var certified = reactiveRoaming && request.Target.ThreatRevision != 0;
         ReactiveSceneCredit[] credits = [];
-        if (reactive3497 && !TryCaptureReactive3497Credits(birth, npc, player, request.Target.ThreatRevision, certified, out credits)) return rejected;
+        if (reactiveRoaming && !TryCaptureReactiveSceneCredits(birth, npc, player, request.Target.ThreatRevision, certified, out credits)) return rejected;
         var target = SceneLife(playerLife);
         if (birth.SceneTargetActive && birth.SceneTarget == target && npc.IsInBattle && ReferenceEquals(npc.CurrentTarget, player) && ReferenceEquals(npc.CurrentAggroTarget, player) && npc.HasExactGameAggroRelationship(player))
             return ActionAck(request, hash, GoZoneActionStatus.NoChange);
@@ -100,7 +100,7 @@ public sealed partial class GoZoneBackendOwner
         if (certified && !HasRecordedSceneAttention(birth, npc, player)) return rejected;
         if (npc.AggroTable.TryGetValue(player.ObjId, out var beforeRow) && !ReferenceEquals(beforeRow.Owner, player)) return rejected;
         if (beforeRow == null && npc.AggroTable.Count >= _reservation.Options.MaxRows) return rejected;
-        if (reactive3497)
+        if (reactiveRoaming)
         {
             // Attention changes never clear the prior relation or add Direct.
             // A live original application must finish before retargeting.
@@ -165,7 +165,7 @@ public sealed partial class GoZoneBackendOwner
         var key = SceneLife(life);
         Birth[] affected;
         lock (_gate) affected = _births.Values.Where(b => b.SceneTarget == key && b.SceneTargetActive ||
-            b.Npc is { } npc && IsReactive3497Template(npc) && npc.HasExactGameAggroRelationship(player)).ToArray();
+            b.Npc is { } npc && GoSceneSoloRoamingTemplateGuard.HasAttachedRelationshipForCleanup(npc, b.Source, player)).ToArray();
         try
         {
             foreach (var birth in affected)
@@ -186,8 +186,8 @@ public sealed partial class GoZoneBackendOwner
         bool Controlled(Npc owner)
         {
             lock (_gate) return _births.TryGetValue(owner.ObjId, out var b) && ReferenceEquals(b.Npc, owner) &&
-                (b.SceneTarget == key && b.SceneTargetActive || IsReactive3497Template(owner) &&
-                    b.Source != null && ReferenceEquals(owner.GameAggroFacts, b.Source) && owner.HasExactGameAggroRelationship(player));
+                (b.SceneTarget == key && b.SceneTargetActive ||
+                    GoSceneSoloRoamingTemplateGuard.HasAttachedRelationshipForCleanup(owner, b.Source, player));
         }
         _bridge.PreflightSceneReplicaCleanup(player, life, Controlled);
     }

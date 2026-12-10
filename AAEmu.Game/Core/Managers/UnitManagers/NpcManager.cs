@@ -870,7 +870,8 @@ public class NpcManager(
 
                 // Load the actual Npc list
                 command.CommandText =
-                    "SELECT npcs.*, ai_files.name AS ai_file_name FROM npcs " +
+                    "SELECT npcs.*, ai_files.name AS ai_file_name, " +
+                    "NOT EXISTS(SELECT 1 FROM npc_ai_params WHERE id=0) AS roaming_zero_parameter_absent FROM npcs " +
                     "LEFT JOIN ai_files ON ai_files.id = npcs.ai_file_id";
                 command.Prepare();
                 using (var sqliteDataReader = command.ExecuteReader())
@@ -979,6 +980,7 @@ public class NpcManager(
                             }
                         }
 
+                        GameNpcSoloRoamingSourceLab.RetainSourcePresence(template, reader);
                         Templates.Add(template.Id, template);
 
                         if (template.EquipClothsId > 0)

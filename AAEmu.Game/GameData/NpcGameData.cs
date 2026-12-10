@@ -18,6 +18,17 @@ public class NpcGameData : Singleton<NpcGameData>, IGameDataLoader
     /// List of skill for NpcTemplateIds
     /// </summary>
     private Dictionary<uint, List<NpcSkill>> SkillsForNpc { get; } = [];
+    private bool _skillRowsLoaded;
+
+    // Absence is meaningful only after the original np_skills SELECT completed.
+    // Read the existing list; no second template graph or copied skill catalog.
+    public bool TryGetNpcSkillCount(uint npcId, out int count)
+    {
+        count = 0;
+        if (!_skillRowsLoaded) return false;
+        if (SkillsForNpc.TryGetValue(npcId, out var rows)) count = rows.Count;
+        return true;
+    }
     /// <summary>
     /// Passive buffs for NpcTemplateid
     /// </summary>
@@ -41,6 +52,7 @@ public class NpcGameData : Singleton<NpcGameData>, IGameDataLoader
     /// <param name="connection"></param>
     public void Load(SqliteConnection connection)
     {
+        _skillRowsLoaded = false;
         SkillsForNpc.Clear();
         PassivesForNpc.Clear();
         NpcSpawnerTemplateNpcs.Clear();
@@ -72,6 +84,8 @@ public class NpcGameData : Singleton<NpcGameData>, IGameDataLoader
                 SkillsForNpc[template.OwnerId].Add(template);
             }
         }
+
+        _skillRowsLoaded = true;
 
         using (var command = connection.CreateCommand())
         {

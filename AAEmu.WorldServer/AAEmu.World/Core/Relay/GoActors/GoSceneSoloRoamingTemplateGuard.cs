@@ -1,0 +1,36 @@
+using AAEmu.Game.GameData;
+using AAEmu.Game.Models.Game.NPChar;
+using AAEmu.Game.Models.Game.Units;
+
+namespace AAEmu.World.Core.Relay.GoActors;
+
+// Source eligibility only. The current World/life/credit/visibility/faction,
+// revision, skill-lease and original Skill.Use guards remain separate.
+public static class GoSceneSoloRoamingTemplateGuard
+{
+    // ZSR1 remains compatibility for the already accepted original descriptor;
+    // widening source membership does not widen that older unfenced request.
+    public static bool CreditProtocolAllowed(uint templateId, bool certified) => certified || templateId == 3497;
+
+    // The caller still proves the owned birth and exact Player life. Cleanup
+    // must remain possible after a current template/skill mutation revokes
+    // combat eligibility; this predicate therefore never calls Matches.
+    public static bool HasAttachedRelationshipForCleanup(Npc npc, GameAggroFactsSource? source, Unit player) =>
+        source != null && ReferenceEquals(npc.GameAggroFacts, source) && npc.HasExactGameAggroRelationship(player);
+
+    public static bool Matches(Npc npc) => Matches(npc, NpcGameData.Instance);
+
+    public static bool Matches(Npc? npc, NpcGameData? skills)
+    {
+        if (npc == null || skills == null) return false;
+        var t = npc.Template;
+        if (t == null || npc.TemplateId == 0 || npc.TemplateId != t.Id || npc.ModelId != 10 || t.ModelId != 10 ||
+            !t.NativeRoamingSourceFieldsKnown || t.AiFileId != 13 || t.AiFileName != "roaming" ||
+            t.NpcAiParamId != 0 || t.NpcAiClientParamId != 0 || t.BaseSkillId != 2 || t.Aggression ||
+            !t.BaseSkillStrafe || BitConverter.SingleToUInt32Bits(t.BaseSkillDelay) != 0 || t.ActivateAiAlways ||
+            !skills.TryGetNpcSkillCount(t.Id, out var count) || count != 0 || t.Skills == null) return false;
+        foreach (var row in t.Skills.Values)
+            if (row == null || row.Count != 0) return false;
+        return true;
+    }
+}

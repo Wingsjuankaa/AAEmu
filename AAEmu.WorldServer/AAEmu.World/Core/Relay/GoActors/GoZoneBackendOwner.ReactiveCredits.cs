@@ -10,18 +10,16 @@ public sealed partial class GoZoneBackendOwner
     private readonly record struct ReactiveSceneCredit(uint Id, Aggro Row, AggroComponents Components,
         GoWorldDirectLifeHandle Life, GameAggroRowEvidenceLab? Evidence);
 
-    private static bool IsReactive3497Template(Npc npc) => npc.TemplateId == 3497 &&
-        npc.Template.AiFileId == 13 && npc.Template.NpcAiParamId == 0 &&
-        !npc.Template.Aggression && npc.Template.BaseSkillId == 2;
+    private static bool IsSoloRoamingTemplate(Npc npc) => GoSceneSoloRoamingTemplateGuard.Matches(npc);
 
     // World admission, not another ranking implementation. Go's native-derived
     // head comparison proposes a source; World proves current canonical credit,
     // original input qualification and every referenced life before committing.
-    private bool TryCaptureReactive3497Credits(Birth birth, Npc npc, Character selected,
+    private bool TryCaptureReactiveSceneCredits(Birth birth, Npc npc, Character selected,
         ulong revision, bool certified, out ReactiveSceneCredit[] credits)
     {
         credits = [];
-        if (!IsReactive3497Template(npc)) return false;
+        if (!IsSoloRoamingTemplate(npc) || !GoSceneSoloRoamingTemplateGuard.CreditProtocolAllowed(npc.TemplateId, certified)) return false;
         GameAggroFactsRow[] rows;
         if (certified)
         {
@@ -68,7 +66,7 @@ public sealed partial class GoZoneBackendOwner
     private void ValidateReactiveCreditsUnchanged(Birth birth, Npc npc, Character selected, ulong revision,
         bool certified, ReactiveSceneCredit[] before)
     {
-        if (!TryCaptureReactive3497Credits(birth, npc, selected, revision, certified, out var after) || after.Length != before.Length)
+        if (!TryCaptureReactiveSceneCredits(birth, npc, selected, revision, certified, out var after) || after.Length != before.Length)
             throw new GoActorProtocolException("reactive retarget changed its canonical credit cohort");
         foreach (var row in before)
             if (!after.Any(current => current.Id == row.Id && ReferenceEquals(current.Row, row.Row) &&

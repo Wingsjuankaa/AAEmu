@@ -5506,3 +5506,50 @@ consumidor World necesarios para ampliar la población real en el mismo harness.
 El objetivo completo y sus 20 tareas siguen activos; otras AI, modificadores,
 grupos/taunt, suffix y las puertas de coste/escala siguen pendientes. No se ha
 medido todavía ahorro funcional de RAM equivalente.
+
+
+## Incremento146: fuente actual World y nueva celda física (2026-12-09)
+
+World reemplaza la dependencia del ID3497 por calificación estricta del perfil
+original actual. Conserva presencia/tipos por plantilla, client-param nullable
+y la ausencia real de NpSkills sólo después de completar su SELECT. Revalida
+antes de seleccionar, admitir Basic y aplicar su cuerpo. Datos desconocidos o
+skills añadidas no heredan permisos. La limpieza de crédito depende de la
+fuente/relación exactas, incluso tras perder elegibilidad. Guard8172, facciones,
+vida/revisión/H3, leases y Skill.Use conservan sus controles. Nuevas plantillas
+requieren H3 certificado. [Contrato y límites](npc-autonomous-owner-contract.v1.md#calificación-world-de-la-cohorte-compartida-incremento146).
+
+Pasan 316 controles del suplemento C# run-20261210T002311073933Z y el App real
+run-20261210T003232941621Z: CS originales A19→B36→A48, EOF inactiva de B conserva
+A48 y atención; regreso de 27 pasos/2.3252292m. Ambos8172 y cinco sesiones SQL/EOF
+pasan; propietarios Births/Live/Pending0, capturas1605/1605 y1640/1640 sin timeout,
+worker/World0, cinco personajes y12housings. Game/World son byteidénticos a los
+del suplemento. Go394 e imagen145 se reutilizan: sus 464 entradas no cambiaron.
+
+Se conservan los fallos previos. El primer suplemento encontró una excepción
+real diferente al omitir una columna SQLite; se corrigió el rechazo de esa
+familia de excepción. El primer App pasó retarget/EOF pero el jugador murió
+durante el desplazamiento. El estímulo usaba distancia de80ms aunque cada
+intervalo real era mayor; ahora usa el tiempo real con margen y comprueba el
+presupuesto XYZ cuantizado en cada CS. La prueba final conserva velocidad1m/s,
+49 entradas y HP mínimo52; no se cambian estadísticas, protecciones ni timers.
+
+La nueva celda014013/nav059053 ya tiene una fuente compilada de1.761.312B,
+3.183 registros y4.227 partes. Resuelve368 identidades, reutiliza128 modelos,
+lee240 modelos nuevos mediante slices y calcula24 alineaciones con96 muestras
+de altura dentro de su propio terreno. Las dos esferas se anclaron al
+materializador/getter AA10 mediante dos exports idénticos y cotejo PE; las
+fuentes vacías se limitan a productores del archivo compilado, incluidos sus
+LODs presentes, sin prometer ausencia NativeWorld. El compilador admite otras
+celdas sólo si sus enclosures declaran el mismo SHA de celda; pasan ocho pruebas
+Python, incluida la negativa que impide reutilizar cotas de otra celda.
+
+**Siguiente bloqueo:** cargar esa fuente y demostrar rutas del NPC original
+3626/4643/type3523 owner178 en el runner Go existente; después integrar el tercer
+propietario y jugador en el mismo App. Conservar su facción protegida y el
+rechazo de ataque original, sin reubicar NPCs ni sustituirlos por otro3497.
+Esta fuente compilada todavía no acepta una nueva escena, NativeEligibility,
+equivalencia completa ni ahorro funcional de RAM. El objetivo global y sus
+20 tareas se conservan. Un único auxiliar entregó World y quedó inactivo;
+el principal revisó, corrigió y validó. Las59 rutas ajenas permanecen intactas;
+no se operaron servicios de jugadores ni se crearon copias completas.

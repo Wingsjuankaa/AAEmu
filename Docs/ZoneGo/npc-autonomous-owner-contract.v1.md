@@ -961,3 +961,38 @@ plantillas. Su fuente compartida no amplía derechos de combate. Las pruebas de
 3626/4643/3523 owner178 certifican datos y pertenencia al spawner, no una escena
 integrada: requiere su celda014013/nav059053 y comprobar su facción real. No se
 sustituye por otro spawn del3497 ni se altera su facción para obtener un positivo.
+
+
+### Calificación World de la cohorte compartida (incremento146)
+
+World comprueba el perfil original actual antes de seleccionar un objetivo,
+admitir Basic y aplicar su cuerpo: identidad de plantilla/modelo, AI13 roaming,
+param0 explícitamente ausente, client-param0 conocido, Base2, noagresión,
+strafe, delay+0 y noalways. El loader conserva presencia y tipos originales
+por plantilla compartida; los defaults CLR/getters no acreditan esos hechos.
+La ausencia de NpSkills sólo vale después de completar su SELECT original y
+se contrasta además con las skills actualmente ligadas a la plantilla. No se
+copia otro catálogo por NPC. NULL, columna ausente o recarga fallida revocan
+la calificación. Se conserva el error de carga real cuando corresponde.
+
+Las nuevas plantillas requieren crédito H3 certificado y los fences actuales
+de vida/stream/revisión/digest. La compatibilidad ZSR1 del3497 también exige
+la calificación; otras plantillas no la heredan. Guard8172 mantiene su rama.
+No se sustituyen World.CanAttack, visibilidad, leases ni Skill.Use. La limpieza
+de una relación fuente/jugador exacta depende de su ownership, incluso cuando
+una modificación actual de plantilla/skills ya impide combatir; no deja crédito
+varado por haber perdido la elegibilidad. El rango real del arma y la geometría
+siguen siendo gates separados antes de activar combate para otro NPC.
+
+La celda014013 dispone de una fuente compilada propia con sus 3.183 registros
+y 4.227 partes, incluyendo las 24 poses alineadas al terreno. Se reutiliza la
+política inicial de agua/roads y el filtro auxiliar previamente calificado.
+Para las dos esferas observadas se verificaron el materializador Physics
+RVA1aeac0 y el getter RVA38cb0 contra el PE SHA b558cd33; la caja archivada
+coincide con sus centros/radios y se aplica el proyector RNE existente. El lector
+raw4/5 conserva su contrato anterior. Las fuentes vacías se restringen a los
+productores del archivo compilado, incluidos todos sus LODs presentes, con
+slots/materiales comprobados y sin callbacks/runtime externo. Esto no acredita
+NativeEligibility ni ausencia global de colisión en el motor retail.
+La fuente de 1.761.312 bytes aún requiere su validación Go y una escena World
+para el nuevo NPC: compilar estos datos no concede activación ni ahorro de RAM.

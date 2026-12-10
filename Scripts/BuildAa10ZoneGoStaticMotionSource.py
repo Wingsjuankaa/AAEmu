@@ -1,4 +1,4 @@
-"""Combine qualified source142 enclosures with the exact fresh motion channel.
+"""Combine qualified cell enclosures with the exact fresh motion channel.
 
 This stage does not derive physical shapes or native facts. Its three inputs
 must be independently qualified and SHA pinned. It retains every source row,
@@ -41,7 +41,10 @@ def finite_points(row):
 
 
 def compile_source(placements, bounds, native, placement_sha, bounds_sha, radius):
-    if (bounds["schema"] != "aa10-zone142-brush-vegetation-enclosures-v1"
+    generic_cell = bounds["schema"] == "aa10-cell-brush-vegetation-enclosures-v1"
+    if generic_cell and bounds.get("source_cell_SHA256") != placements["input_sha256"]:
+        raise ValueError("qualified enclosures belong to another source cell")
+    if (bounds["schema"] not in ("aa10-zone142-brush-vegetation-enclosures-v1", "aa10-cell-brush-vegetation-enclosures-v1")
             or bounds["unknown_models"] or bounds["whole_scene_admitted"]
             or native["schema"] != "aa10-initial-water2-road13-motion-channel-qualification-v1"
             or native["accepted_motion_source_component"] is not True

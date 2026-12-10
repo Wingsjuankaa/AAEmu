@@ -63,6 +63,10 @@ public class NpcTemplate
     public uint AiFileId { get; set; }
     public string AiFileName { get; set; } = string.Empty;
     public uint NpcAiParamId { get; set; }
+    /// <summary>Explicit original-source metadata; an absent/NULL client parameter is not zero.</summary>
+    public uint? NpcAiClientParamId { get; internal set; }
+    /// <summary>Required native roaming fields had exact source types and parameter zero was explicitly absent.</summary>
+    public bool NativeRoamingSourceFieldsKnown { get; internal set; }
     public bool Specialty { get; set; }
     public bool TradeGoodBuy { get; set; }
     public uint SpecialtyCoinId { get; set; }

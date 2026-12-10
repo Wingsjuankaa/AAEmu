@@ -10,6 +10,7 @@ static partial class Probe
         AdditionEvidenceControls(s.Data.First, output);
         NativeIdentityEvidenceControls(s.Data.First, output);
         ReactiveCreditControls(s.Data.First, output);
+        SoloRoamingTemplateControls(s.Data.First, output);
         await s.Open(binary, 8);
         var first = await s.Spawn(s.First, 0, 1); await s.Spawn(s.First, 1, 2);
         await s.Spawn(s.Second, 0, 1); await s.Spawn(s.Second, 1, 2);

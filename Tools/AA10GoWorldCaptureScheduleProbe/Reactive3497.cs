@@ -184,8 +184,13 @@ static partial class ApplicationBootstrap
                 var delta=goal-new Vector2(p.X,p.Y);var distance=delta.Length();
                 var speed=player.BaseMoveSpeed*player.MoveSpeedMul;
                 check(float.IsFinite(speed)&&speed>0,"close-range input uses original Player speed");
+                var now=Stopwatch.GetTimestamp();var elapsed=(double)(now-previousTick)/Stopwatch.Frequency;
                 var xy=new Vector2(p.X,p.Y);
-                if(distance>margin)xy+=delta/distance*MathF.Min(distance-margin,MathF.Min(maximumStep,speed*.08f));
+                // Use the actual client interval, including receipt latency.
+                // The old fixed80ms distance slowed this ordinary level1 Player
+                // further whenever the canonical round trip took longer.
+                // Keep headroom for height/quantization and the exact XYZ check.
+                if(distance>margin)xy+=delta/distance*MathF.Min(distance-margin,MathF.Min(maximumStep,(float)(speed*elapsed*.9)));
                 var z=world.Template.GetHeight(xy.X,xy.Y);
                 check(float.IsFinite(z)&&z!=0,"close-range input uses the original terrain surface");
                 var move=new UnitMoveType{Type=MoveTypeEnum.Unit,Time=unchecked((uint)Environment.TickCount64),
@@ -194,15 +199,15 @@ static partial class ApplicationBootstrap
                 var raw=packet.GetBytes();var reader=new PacketStream(raw){StrictReads=true};
                 check(reader.ReadBc()==player.ObjId&&reader.ReadByte()==(byte)MoveTypeEnum.Unit,"close-range CS names the exact canonical Player");
                 var quantized=new UnitMoveType();quantized.Read(reader);var expected=new Vector3(quantized.X,quantized.Y,quantized.Z);
-                var now=Stopwatch.GetTimestamp();var elapsed=(double)(now-previousTick)/Stopwatch.Frequency;
                 check(raw.Length==36&&reader.LeftBytes==0&&Vector3.Distance(p,expected)<=speed*elapsed,
                     "close-range quantized input stays within unchanged actual-elapsed XYZ budget");
-                return(raw,expected,now,distance,speed,HP:player.Hp);
+                return(raw,expected,now,distance,speed,elapsed,HP:player.Hp);
             });
             var seq=await send(CSOffsets.CSMoveUnitPacket,new PacketStream(prepared.raw)).ConfigureAwait(false);
             await Wait(()=>Read(_=>player.Transform.World.Position==prepared.expected),label,10).ConfigureAwait(false);
             inputs.Add(new{sequence=seq,body_hex=Convert.ToHexString(prepared.raw),destination_distance_before=prepared.distance,
-                expected_World=new[]{prepared.expected.X,prepared.expected.Y,prepared.expected.Z},World_speed_mps=prepared.speed,Player_HP=prepared.HP});
+                expected_World=new[]{prepared.expected.X,prepared.expected.Y,prepared.expected.Z},World_speed_mps=prepared.speed,
+                elapsed_seconds=prepared.elapsed,XYZ_budget_m=prepared.speed*prepared.elapsed,Player_HP=prepared.HP});
             previousTick=prepared.now;
         }
         if(!returnOnly){
