@@ -724,7 +724,12 @@ def main():
         private_inputs[str(rp)]=args.roaming3497_sha256
         roaming3497=read(rp)
         assert roaming3497['schema']=='source3497-roaming-application-inputs-v1'
-        expected3497={'idle':'ec96f6a9de823b866b734c980ef410f0299b2e7ad53d3ad019956ea0b0d0b581',
+        # The shared definition widens source qualification, not this probe's
+        # accepted reactive descriptor or World combat authority.
+        idle_sha = roaming3497['files']['idle']['sha256']
+        assert idle_sha in ('ec96f6a9de823b866b734c980ef410f0299b2e7ad53d3ad019956ea0b0d0b581',
+                            '61ba0f390122eea5e0c004aae2ccf9daaa845b7571f232619cd6e08c51ada4b4')
+        expected3497={'idle':idle_sha,
                       'net':'781200b811513e302eadb0c858eea2db4ab929e42e5323a1270669d9179a90cf',
                       'vertices':'4f4589ddd1b93d95a642c27d041d8785ae719416cc98367348744204fddb6515'}
         targets3497={'idle':'/roaming-idle3497.json','net':'/roaming-net3497.bai','vertices':'/roaming-verts3497.bai','route':'/roaming-route3497.json'}

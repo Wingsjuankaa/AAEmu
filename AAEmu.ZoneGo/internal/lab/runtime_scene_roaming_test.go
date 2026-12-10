@@ -2,6 +2,7 @@ package lab
 
 import (
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/asset"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/catalog"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/geometry"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/runtimeowner"
@@ -193,5 +194,42 @@ func TestReactiveRetargetReceiptPreservesEncounterAndPriorAttentionLab(t *testin
 		if event == nil || event.EncounterHome != state.home || event.Target != want {
 			t.Fatal("diagnostic home/attention inconsistent")
 		}
+	}
+}
+
+// Data preflight only. Full prepareRuntimeSceneGroup still requires matching
+// navigation/terrain/static source and population rules before owner creation.
+func TestSharedSoloRoamingPreflightDoesNotGrantReactiveCombatLab(t *testing.T) {
+	path := os.Getenv("ZONEGO_GUARD_CATALOG")
+	if path == "" {
+		t.Skip("explicit original catalog required")
+	}
+	cat, e := catalog.Load(path, "3eec314ea7ada8265fc44b37a0c2d7e662b7ff28cd8857195174305bb00147b7")
+	if e != nil {
+		t.Fatal(e)
+	}
+	content, e := entity.NewContent(cat)
+	if e != nil {
+		t.Fatal(e)
+	}
+	seed := uint32(1)
+	config := &RuntimeSceneConfig{Policy: runtimeRoaming3497Policy, StaticSpec: geometry.StaticSceneSpecLab{PartSelectionProfile: geometry.StaticMotionAuxiliaryProfileLab}, Roaming: &RuntimeSceneRoamingConfig{LuaSeed: &seed, CrySeed: &seed, IdleSource: entity.NavigationAsset{Path: filepath.Join("..", "entity", "testdata", "solo-roaming-model10-source.v1.json"), SHA256: entity.SharedSoloRoamingSourceSHA256Lab}}}
+	zones := []RuntimeAssignment{{RuntimeMapping: RuntimeMapping{ZoneID: 178}, Spawns: []entity.Spawn{{SpawnerID: 4643, SpawnerType: 3523, TemplateID: 3626, Scale: 1, X: 922.739, Y: 334.468, Z: 106.969, Heading: -2.44346}}}}
+	if e = prepareRuntimeRoaming3497(config, zones, content); e != nil {
+		t.Fatal("data-qualified idle preflight", e)
+	}
+	config.Policy = runtimeReactiveRoaming3497Policy
+	config.BasicSkillID = 2
+	config.BasicMaxRange = 4
+	if e = prepareRuntimeRoaming3497(config, zones, content); e == nil {
+		t.Fatal("shared source expanded combat permission")
+	}
+	zones[0].ZoneID = 179
+	if e = prepareRuntimeRoaming3497(config, zones, content); e == nil {
+		t.Fatal("changing owner bypassed reactive descriptor guard")
+	}
+	zones[0].Spawns = []entity.Spawn{{SpawnerID: 27103, SpawnerType: 3394, TemplateID: 3497, Scale: 1, X: 815.012, Y: 1550.69, Z: 151.477, Heading: .959931}}
+	if e = prepareRuntimeRoaming3497(config, zones, content); e != nil {
+		t.Fatal("accepted reactive descriptor cannot consume shared source", e)
 	}
 }

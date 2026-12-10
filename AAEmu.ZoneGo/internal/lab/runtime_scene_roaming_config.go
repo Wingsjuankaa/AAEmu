@@ -41,22 +41,42 @@ func newRuntimeRoamingStreams(c *RuntimeSceneConfig) *runtimeRoamingStreams {
 }
 func prepareRuntimeRoaming3497(c *RuntimeSceneConfig, zones []RuntimeAssignment, content *entity.Content) error {
 	r := c.Roaming
-	if r == nil || r.LuaSeed == nil || r.CrySeed == nil || r.IdleSource.SHA256 != runtimeRoaming3497IdleSourceSHA ||
+	if r == nil || r.LuaSeed == nil || r.CrySeed == nil ||
+		(r.IdleSource.SHA256 != runtimeRoaming3497IdleSourceSHA && r.IdleSource.SHA256 != entity.SharedSoloRoamingSourceSHA256Lab) ||
 		(!reactiveRoaming3497(c) && (c.BasicSkillID != 0 || c.BasicMaxRange != 0) ||
 			reactiveRoaming3497(c) && (c.BasicSkillID != 2 || c.BasicMaxRange != 4)) || c.DeathRespawn || c.FreshStaticPart137 != nil || len(c.MeshProjections) != 0 ||
 		c.StaticSpec.PartSelectionProfile != geometry.StaticMotionAuxiliaryProfileLab {
 		return fmt.Errorf("explicit original3497 idle source, seeds and ground query profile required")
 	}
-	if _, err := asset.Read(r.IdleSource.Path, r.IdleSource.SHA256, 16384); err != nil {
-		return err
+	var shared *entity.SharedSoloRoamingSourceLab
+	if r.IdleSource.SHA256 == entity.SharedSoloRoamingSourceSHA256Lab {
+		var err error
+		shared, err = content.LoadSharedSoloRoamingSourceLab(r.IdleSource)
+		if err != nil {
+			return err
+		}
+	} else {
+		if _, err := asset.Read(r.IdleSource.Path, r.IdleSource.SHA256, 16384); err != nil {
+			return err
+		}
 	}
 	for _, zone := range zones {
-		if zone.ZoneID != 179 {
+		if (shared == nil || reactiveRoaming3497(c)) && zone.ZoneID != 179 {
 			return fmt.Errorf("original3497 source belongs to owner179")
 		}
 		for _, spawn := range zone.Spawns {
-			if err := content.ValidateOriginalRoaming3497Lab(spawn); err != nil {
-				return err
+			if shared != nil {
+				if err := content.ValidateSharedSoloRoamingSpawnLab(spawn, shared); err != nil {
+					return err
+				}
+			}
+			// Shared idle data does not widen World combat rights. Until the
+			// World consumer is qualified, reactive scenes keep the exact
+			// accepted original descriptor even when reading the shared source.
+			if shared == nil || reactiveRoaming3497(c) {
+				if err := content.ValidateOriginalRoaming3497Lab(spawn); err != nil {
+					return err
+				}
 			}
 		}
 	}

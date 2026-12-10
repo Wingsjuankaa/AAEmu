@@ -460,16 +460,89 @@ def compile_roaming_idle(source: Path, output: Path, npc_id: int = 3497) -> dict
     _write_atomic(output, document)
     return document
 
+
+SOLO_FIELDS = ("id", "model_id", "ai_file_id", "npc_ai_param_id", "base_skill_id", "aggression",
+               "base_skill_strafe", "base_skill_delay", "activate_ai_always", "npc_ai_client_param_id")
+SOLO_QUERY = "SELECT " + ",".join(SOLO_FIELDS) + " FROM npcs ORDER BY id"
+
+
+def _solo_roaming_document(npcs: list[dict], parameters: list[dict], skill_owners: set[int]) -> dict:
+    if parameters:
+        raise ValueError("Parameter zero must be absent in the authoritative source")
+    templates = []
+    excluded = []
+    previous = 0
+    for row in npcs:
+        if set(row) != set(SOLO_FIELDS) or type(row["id"]) is not int or row["id"] <= previous:
+            raise ValueError("Complete strictly ordered original NPC rows required")
+        previous = row["id"]
+        if not (all(type(row[k]) is int for k in ("model_id", "ai_file_id", "npc_ai_param_id", "base_skill_id", "npc_ai_client_param_id")) and
+                row["model_id"] == 10 and row["ai_file_id"] == 13 and row["npc_ai_param_id"] == 0 and
+                row["base_skill_id"] == 2 and row["aggression"] == "f" and row["base_skill_strafe"] == "t" and
+                type(row["base_skill_delay"]) in (int, float) and row["base_skill_delay"] == 0 and struct.pack("<f", row["base_skill_delay"]) == bytes(4) and
+                row["activate_ai_always"] == "f" and row["npc_ai_client_param_id"] == 0):
+            continue
+        if row["id"] in skill_owners:
+            excluded.append(row["id"])
+            continue
+        templates.append({"template_id": row["id"], "model_id": 10, "ai_file_id": 13, "ai_param_id": 0,
+                          "base_skill_id": 2, "aggressive": False, "base_skill_strafe": True,
+                          "base_skill_delay_bits": 0, "activate_ai_always": False, "ai_client_param_id": 0,
+                          "source_row_sha256": _row_sha(row)})
+    if not templates or len(templates) > 256:
+        raise ValueError("Bounded nonempty original roaming cohort required")
+    return {"schema_version": 1, "scope": "aa10-shared-solo-roaming-model10-v1", "templates": templates,
+            "parameters": [], "idle_skills": [], "additional_skills": [], "roaming_distances": [1, 6],
+            "caller_profile": {"pipe": "roaming_Base", "operation": "useskill", "blocking": True,
+                               "flags": 4, "allow_base": False},
+            "provenance": {"source_role": "authoritative_full_r575", "source_sqlite_sha256": SOURCE_SHA256,
+                           "source_sqlite_bytes": SOURCE_BYTES, "decoder_sha256": _decoder_sha(),
+                           "decoder_source_normalization": "utf8-lf", "npc_query": SOLO_QUERY,
+                           "parameter_query": PARAM_QUERY, "parameter_query_parameters": [0],
+                           "skill_owner_query": "SELECT DISTINCT owner_id FROM np_skills ORDER BY owner_id",
+                           "excluded_nonempty_skill_owners": excluded, "character_lua_sha256": ROAMING_CHARACTER_SHA256,
+                           "behavior_lua_sha256": ROAMING_BEHAVIOR_SHA256, "pipe_lua_sha256": GOAL_PIPE_LUA_SHA256,
+                           "native_server_sha256": "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a",
+                           "native_idle_table_producer_rva": "0x265e50", "native_set_skill_list_rva": "0x354860"},
+            "meaning": "Shared immutable definitions only; runtime spawn, geometry, World eligibility and lifecycle remain separately validated"}
+
+
+def compile_solo_roaming_cohort(source: Path, output: Path) -> dict:
+    source = source.resolve(strict=True)
+    output = output.resolve()
+    before = source.stat()
+    if source == output or before.st_size != SOURCE_BYTES or _sha(source) != SOURCE_SHA256:
+        raise ValueError("Require preserved pinned authoritative full r575 SQLite")
+    with closing(sqlite3.connect(source.as_uri() + "?mode=ro&immutable=1", uri=True)) as connection:
+        connection.execute("PRAGMA query_only=ON")
+        connection.row_factory = sqlite3.Row
+        if dict(connection.execute("SELECT id,name FROM ai_files WHERE id=13").fetchone() or {}) != {"id": 13, "name": "roaming"}:
+            raise ValueError("Original roaming script mapping changed")
+        npcs = [dict(row) for row in connection.execute(SOLO_QUERY)]
+        parameters = [dict(row) for row in connection.execute(PARAM_QUERY, (0,))]
+        owners = {row[0] for row in connection.execute("SELECT DISTINCT owner_id FROM np_skills ORDER BY owner_id")}
+    document = _solo_roaming_document(npcs, parameters, owners)
+    after = source.stat()
+    if (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
+        raise ValueError("Original source changed during read-only cohort compilation")
+    _write_atomic(output, document)
+    return document
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--npc-id", type=int, default=8172)
-    parser.add_argument("--profile", choices=("ai27-sequence-v1", "roaming3497-idle-v1"), default="ai27-sequence-v1")
+    parser.add_argument("--npc-id", type=int)
+    parser.add_argument("--profile", choices=("ai27-sequence-v1", "roaming3497-idle-v1", "solo-roaming-model10-v1"), default="ai27-sequence-v1")
     args = parser.parse_args()
     try:
-        compile_source = compile_roaming_idle if args.profile == "roaming3497-idle-v1" else compile_ai_skill_lists
-        document = compile_source(args.source, args.output, args.npc_id)
+        if args.profile == "solo-roaming-model10-v1":
+            if args.npc_id is not None:
+                raise ValueError("Shared cohort compilation does not select a single --npc-id")
+            document = compile_solo_roaming_cohort(args.source, args.output)
+        else:
+            compile_source = compile_roaming_idle if args.profile == "roaming3497-idle-v1" else compile_ai_skill_lists
+            document = compile_source(args.source, args.output, 8172 if args.npc_id is None else args.npc_id)
     except (OSError, ValueError, sqlite3.Error) as failure:
         parser.exit(2, str(failure) + "\n")
     print(json.dumps({"output": str(args.output), "sha256": _sha(args.output),

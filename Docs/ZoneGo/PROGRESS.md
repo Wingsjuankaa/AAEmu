@@ -5469,3 +5469,40 @@ Ese paso permitirá ampliar población real hacia la puerta de coste, sin presen
 una demo reducida como ahorro equivalente. El objetivo global y sus20tareas
 siguen activos; otras AI, modificadores/grupos/taunt, suffix y coste/escala siguen
 pendientes.
+
+
+## Incremento145: definición original compartida de roaming (2026-12-09)
+
+El compilador usa la SQLite completa r575 y los consumidores originales ya
+trazados en130/139. Obtiene 158 plantillas con modelo10/AI13/param0/Base2 y
+campos explícitos compatibles; excluye 17 con skills adicionales. No convierte
+NULL ni una fuente desconocida en una lista vacía. Content guarda una sola
+definición inmutable por catálogo y valida cada spawn contra datos/pertenencia;
+no copia el catálogo por NPC. El preflight idle admite esa fuente compartida;
+el combate conserva el descriptor3497 ya aprobado hasta calificar World para
+otras plantillas. [Contrato y límites](npc-autonomous-owner-contract.v1.md#definición-compartida-de-roaming-original-incremento145).
+
+Pasan 15 pruebas del compilador y 394 comprobaciones Go, vet/build. La imagen
+local aaemu10-zonego:increment145, usuario65532:65532, coincide en las 464
+entradas de compilación y las secciones cargables del ELF probado. El App real
+run-20261210T000659970073Z pasa usando la fuente compartida: CS originales
+A19→B28→A46, EOF inactiva de B sin perder A46/atención, H3 fresco de una fila
+y regreso de 27 pasos/2.326028m. Ambos8172 y cinco sesiones SQL/EOF pasan;
+Births/Live/Pending y sesiones finales0, capturas sin timeout y worker/World0.
+Se reutiliza el suplemento C#210 porque ambos DLL Game/World siguen idénticos.
+
+El NPC3626/4643/type3523 de owner178 pasa datos/pertenencia, todavía sin escena
+integrada. Se extrajeron sólo 11 entradas necesarias (5,29MB) de su celda014013
+y nav059053. Su fuente tiene 3.183 registros; 265 de sus 354 identidades brush
+no están en el conjunto físico120 reutilizado. Es un bloqueo de geometría,
+no un resultado Clear. Además su facción está protegida por la zona: conservar
+el rechazo legal de ataque, sin cambiar facción, estadísticas ni posición.
+No se presenta otro spawn3497 como prueba de una plantilla distinta.
+
+Un auxiliar puntual entregó el inventario y quedó inactivo; el principal
+implementó y validó. Se conservan las 59 rutas ajenas, los workflows desactivados
+y los servicios de jugadores. El siguiente paso es calificar la geometría y el
+consumidor World necesarios para ampliar la población real en el mismo harness.
+El objetivo completo y sus 20 tareas siguen activos; otras AI, modificadores,
+grupos/taunt, suffix y las puertas de coste/escala siguen pendientes. No se ha
+medido todavía ahorro funcional de RAM equivalente.

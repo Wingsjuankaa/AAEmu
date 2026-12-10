@@ -934,3 +934,30 @@ El Game wire externo conserva sus bytes. Las dos aceptaciones originales
 (backoff y regreso largo), con ambos guardias y las cuatro sesiones/SQL/EOF,
 pasaron por separado sobre los mismos binarios de producción. Consultar
 PROGRESS para evidencia, límites y el alcance del protocolo privado.
+
+
+### Definición compartida de roaming original (incremento145)
+
+`solo-roaming-model10-v1` compila una única definición desde la SQLite completa
+r575 SHA87531, con AI13 `roaming`, modelo10, parámetro0 ausente, Base2,
+noagresión, strafe activo, delay+0, activación permanente desactivada y
+parámetro cliente0 explícitos. Excluye cualquier plantilla con filas NpSkill;
+no interpreta una lista desconocida o NULL como vacía. La fuente actual contiene
+158 plantillas y registra las 17 exclusiones por skills adicionales. Se conserva
+el compilador anterior y su artefacto histórico de3497.
+
+Content verifica el SHA exacto, conserva sólo un vector inmutable de IDs y
+comparte su referencia entre configuraciones del catálogo. Cada alias de asset
+se verifica antes de reutilizarla. No crea otro grafo NPC ni estado por vida.
+El preflight vuelve a comprobar campos explícitos y pertenencia/escala del
+spawner en el catálogo compartido; no concede colisión, posición, facción,
+selección, ataque ni propiedad de una Zone. La preparación completa mantiene
+los gates separados de navegación, terreno, estáticos y reglas de población.
+
+El perfil idle existente puede consumir esa definición sin fijar una plantilla
+o Zone por número. La rama reactiva conserva el descriptor original
+3497/27103/3394 y owner179 hasta calificar su consumidor World para otras
+plantillas. Su fuente compartida no amplía derechos de combate. Las pruebas de
+3626/4643/3523 owner178 certifican datos y pertenencia al spawner, no una escena
+integrada: requiere su celda014013/nav059053 y comprobar su facción real. No se
+sustituye por otro spawn del3497 ni se altera su facción para obtener un positivo.

@@ -15,6 +15,8 @@ type memberRef struct{ spawner, row uint32 }
 // without copying every NPC/spawner into a second object model.
 type Content struct {
 	motionMu                sync.Mutex
+	soloRoaming             *SharedSoloRoamingSourceLab       // One immutable definition per shared catalog.
+	soloRoamingAssets       map[NavigationAsset]bool          // Preflight identities, never per-actor state.
 	motionCatalogs          map[NavigationAsset]*MotionModels // Preflight-only shared immutable sources, not actor state.
 	catalog                 *catalog.Catalog
 	npcs, spawners, members *catalog.Table

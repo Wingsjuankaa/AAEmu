@@ -255,5 +255,41 @@ class RoamingIdleSourceTests(unittest.TestCase):
             self.assertEqual(output.read_bytes(), b"prior")
             self.assertEqual(source.read_bytes(), b"wrong source")
 
+
+class SharedSoloRoamingSourceTests(unittest.TestCase):
+    def row(self, identity=3626):
+        return dict(id=identity, model_id=10, ai_file_id=13, npc_ai_param_id=0, base_skill_id=2,
+                    aggression="f", base_skill_strafe="t", base_skill_delay=0.0, activate_ai_always="f", npc_ai_client_param_id=0)
+
+    def test_source_cohort_excludes_real_additional_skills_and_retains_source_order(self):
+        rows=[self.row(3497),self.row(3626),self.row(3700)]
+        doc=compiler._solo_roaming_document(rows,[],{3700})
+        self.assertEqual([r["template_id"] for r in doc["templates"]],[3497,3626])
+        self.assertEqual(doc["provenance"]["excluded_nonempty_skill_owners"],[3700])
+        self.assertEqual(doc["templates"][1]["source_row_sha256"],compiler._row_sha(rows[1]))
+        self.assertEqual(doc["parameters"],[])
+        self.assertEqual(doc["additional_skills"],[])
+        self.assertEqual(doc["idle_skills"],[])
+        self.assertFalse(doc["caller_profile"]["allow_base"])
+        with self.assertRaises(ValueError): compiler._solo_roaming_document(rows[::-1],[],set())
+        with self.assertRaises(ValueError): compiler._solo_roaming_document(rows,[{"id":0}],set())
+        with self.assertRaises(ValueError): compiler._solo_roaming_document([rows[0],rows[0]],[],set())
+
+    def test_unknown_or_incompatible_fields_never_become_empty_default_profile(self):
+        for change in [{"npc_ai_param_id":None},{"npc_ai_param_id":False},{"npc_ai_client_param_id":False},
+                       {"base_skill_strafe":None},{"base_skill_delay":-0.0},{"aggression":"t"},{"model_id":11},
+                       {"activate_ai_always":"t"},{"base_skill_id":3}]:
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                compiler._solo_roaming_document([{**self.row(),**change}],[],set())
+        with self.assertRaises(ValueError): compiler._solo_roaming_document([self.row()],[],{3626})
+        with self.assertRaises(ValueError): compiler._solo_roaming_document([{**self.row(),"unknown":0}],[],set())
+
+    def test_wrong_database_cannot_publish_a_shared_cohort(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source=Path(directory)/"unknown.sqlite3";source.write_bytes(b"not pinned")
+            output=Path(directory)/"cohort.json";output.write_bytes(b"keep")
+            with self.assertRaises(ValueError):compiler.compile_solo_roaming_cohort(source,output)
+            self.assertEqual(output.read_bytes(),b"keep")
+
 if __name__ == "__main__":
     unittest.main()
