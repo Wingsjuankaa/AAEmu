@@ -27,16 +27,18 @@ type RuntimeAttackBackoffEvent struct {
 }
 
 func (s *runtimeSceneRun) backoffEvent() *RuntimeAttackBackoffEvent {
-	if s.roaming == nil || s.roaming.backoff == nil {
+	r := s.originalAttack()
+	if r == nil || r.backoff == nil {
 		return nil
 	}
-	b := s.roaming.backoff
+	b := r.backoff
 	return &RuntimeAttackBackoffEvent{b.Reference, b.Distance, b.Radius, b.Stage, b.Result}
 }
 func (s *runtimeSceneRun) finishAttackBackoff(result uint8, stage string) {
-	b := s.roaming.backoff
+	r := s.originalAttack()
+	b := r.backoff
 	b.active, b.completed, b.Result, b.Stage = false, true, result, stage
-	s.roaming.backoffDue = false
+	r.backoffDue = false
 	s.clearRouteState()
 	s.phase = "chasing"
 }
@@ -56,8 +58,8 @@ func (s *runtimeSceneRun) stepAttackBackoff(o *runtimeowner.Owner, t runtimeowne
 	result := func(f wire.Frame, sent, handled bool, e error) (wire.Frame, bool, *RuntimeSceneEvent, bool, error) {
 		return f, sent, s.event(obs.WorldStateRevision), handled, e
 	}
-	r := s.roaming
-	if r == nil || !r.combat || !reactiveRoaming3497(s.env.config) {
+	r := s.originalAttack()
+	if r == nil || !r.combat || !reactiveOriginalScene(s.env.config) {
 		return result(wire.Frame{}, false, false, nil)
 	}
 	if m.ObservationRevision != obs.WorldStateRevision {

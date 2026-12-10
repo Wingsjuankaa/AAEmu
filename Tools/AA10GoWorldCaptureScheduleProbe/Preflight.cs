@@ -45,6 +45,13 @@ static partial class ApplicationBootstrap
                 "original runtime source preparation returns without transports or actors");
             facts["Go_runtime_preflight"]=go.Clone();phases["runtime_sources"]=phase.Elapsed.TotalSeconds;phase.Restart();
             var focus=Environment.GetEnvironmentVariable("AAEMU_ZONEGO_FOCUS_SCENARIO");
+            if(focus=="hold-position")
+            {
+                var primary=plans.Single(p=>p.Mapping.SpatialZoneId==179);
+                check(primary.InitialNpcSlots==3&&primary.InitialNpcSpawns.Count==3&&
+                    primary.InitialNpcSpawns.Count(s=>s.SpawnerId==4795&&s.TemplateId==3484)==1,
+                    "hold-position producer/consumer agree on three distinct initial179 slots");
+            }
             var rows=new List<object>();
             foreach(var source in go.GetProperty("sources").EnumerateArray())
             {
@@ -55,8 +62,9 @@ static partial class ApplicationBootstrap
                     "Go-prepared source identifies an exact original host descriptor");
                 if((focus is "roaming-lifecycle" or "reactive-roaming" or "aggro-two-players") && template!=3497)continue;
                 if(focus=="other-roaming"&&template is not (1599 or 3626 or 551))continue;
+                if(focus=="hold-position"&&template!=3484)continue;
                 var level=template==551?(byte)27:template==1599?CanonicalCharacterSession.OtherArmedRoamingLevel:
-                    focus=="roaming-lifecycle"?CanonicalCharacterSession.RoamingLifecycleLevel:CanonicalCharacterSession.BaseProbeLevel;
+                    template==3484?(byte)5:focus=="roaming-lifecycle"?CanonicalCharacterSession.RoamingLifecycleLevel:CanonicalCharacterSession.BaseProbeLevel;
                 level=CanonicalCharacterSession.ResolveRequestedLevel(level);
                 var acquisition=CanonicalCharacterSession.ReadAcquisitionSource(template,level,check,"/original");
                 var metadata=ReadPreflightMetadata(template,owner,source.GetProperty("basic_skill_id").GetUInt32(),

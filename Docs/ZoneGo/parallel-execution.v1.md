@@ -377,3 +377,39 @@ La aceptación funcional sigue en154; AI15 permanece pendiente hasta demostrar
 reposo/postura, combate, regreso con dirección original, identidad y limpieza
 con el runner/Tool existentes. Continúan el objetivo completo, sus20tareas,
 Native equivalente/ZG-008 y las restricciones de servicios y CI.
+
+## AI15 integrado sin grupo — incremento 156
+
+El representante original3484/4795 conserva su propia definición y controlador
+hold_position. Guarda idlePos/idleDir de nacimiento y comparte el ataque,
+créditos, navegación y aplicación World/Game existentes; la adquisición no
+reescribe su posición de reposo. Reutiliza014014/059058, sin otra celda ni harness.
+La lista idle vacía termina con resultado3 y espera2s; no concede Basic en reposo.
+
+Una intención privada de postura valida ticket, vida completa, revisión y digest
+en World antes de emitir el cuerpo original tipo4/acción75/activate. La recepción
+no fabrica H4. UnitState conserva el mismo activate por objeto/vida. El destructor
+de reposo desactiva la postura antes de adquirir o atacar; World también rechaza
+adquisición, Basic y aplicación diferida con la postura activa. El flag IsInBattle
+que Game puede marcar al recibir daño no sustituye esa transición de AI.
+
+La prueba focal real run-20261210T185920867566Z pasó con Character original de
+nivel5: daño canónico, objetivo y Basic originales, persecución de más de4m,
+EOF y regreso trasladado de26 pasos/2,264m. Restauró la dirección inicial a la
+precisión del wire, reactivó la postura y retiró la vida exacta. Se corrigió en
+el consumidor compartido una omisión que hacía saltar la consulta real de aim
+a este controlador; el negativo impide aceptar esa ausencia como permiso.
+No se modifican pose, HP, nivel, amenaza o skill del NPC desde el Tool.
+
+Pasaron416 pruebas Go, vet/build y seis casos focales C# de codec, postura,
+estado completo y rechazo. La regresión default run-20261210T190323101004Z
+pasó sus seis sesiones canónicas y cerró los tres owners, worker y World.
+Coinciden las fuentes probadas y el payload ejecutable de la imagen rootless
+aaemu10-zonego:validated-156; sólo difieren las notas de identidad del ELF.
+Step sigue sin escapar al heap. Se preservaron los59 archivos ajenos y el CI.
+
+Esta aceptación cubre únicamente el representante sin grupo y el recorrido
+descrito. Muerte/cadáver/reaparición de AI15, grupos, parámetros, mayor población,
+otros dominios y Native equivalente/ZG-008 siguen pendientes. Continuar desde
+estos componentes, con un principal y como máximo un auxiliar puntual para un
+bloqueo independiente; permanecen el objetivo global y las20tareas.

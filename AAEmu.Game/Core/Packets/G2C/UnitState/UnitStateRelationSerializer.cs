@@ -20,7 +20,7 @@ internal static class UnitStateRelationSerializer
         WriteAttachment(stream, context);
         WriteBonding(stream, context);
         UnitModelPostureSerializer.Write(
-            stream, context.Unit, context.Npc?.AnimActionId ?? 0, activateAnimation: true);
+            stream, context.Unit, context.Npc?.AnimActionId ?? 0, activateAnimation: context.Npc?.GameDefaultPostureActiveLab ?? true);
     }
 
     private static void WriteAttachment(PacketStream stream, UnitStateWireContext context)

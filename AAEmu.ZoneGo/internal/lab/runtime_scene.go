@@ -18,6 +18,7 @@ import (
 // The AI adapter's live mapping remains open: the source server range is an
 // explicit World61 proxy here, never presented as a captured native AI getter.
 type RuntimeSceneConfig struct {
+	HoldPosition       *RuntimeSceneHoldPositionConfig       `json:"hold_position,omitempty"`
 	Roaming            *RuntimeSceneRoamingConfig            `json:"roaming,omitempty"`
 	Policy             string                                `json:"policy"`
 	Navigation         *entity.NavigationConfig              `json:"navigation"`
@@ -168,13 +169,19 @@ func prepareRuntimeSceneGroupCached(c *RuntimeConfig, content *entity.Content, c
 	}
 	s := c.Scene
 	roaming := s.Policy == runtimeRoaming3497Policy || reactiveRoaming3497(s)
+	hold := holdPosition3484(s)
 	guard := s.Policy == "world-basic2-front-guard8172-lab-v1"
-	if c.Profile != ZoneSceneProfile || (!roaming && !guard) || s.Navigation == nil ||
+	if c.Profile != ZoneSceneProfile || (!roaming && !guard && !hold) || s.Navigation == nil ||
 		math.IsNaN(s.MaxRouteDistance) || s.MaxRouteDistance <= 0 || s.MaxRouteDistance > 100 || s.StaticSource.SHA256 != s.StaticSpec.SHA256 {
 		return fmt.Errorf("explicit qualified scene policy and source required")
 	}
-	if guard && (s.Roaming != nil || s.BasicSkillID != 2 || s.BasicMaxRange != 4) {
+	if guard && (s.Roaming != nil || s.HoldPosition != nil || s.BasicSkillID != 2 || s.BasicMaxRange != 4) {
 		return fmt.Errorf("explicit guard8172 scene required")
+	}
+	if hold {
+		if err := prepareRuntimeHoldPosition3484(s, c.Zones, content); err != nil {
+			return err
+		}
 	}
 	if roaming {
 		if err := prepareRuntimeRoaming3497(s, c.Zones, content); err != nil {
@@ -272,6 +279,7 @@ type RuntimeSceneEvent struct {
 	Backoff        *RuntimeAttackBackoffEvent `json:"attack_backoff,omitempty"`
 
 	Roaming                  *RuntimeSceneRoamingEvent `json:"roaming,omitempty"`
+	HoldPosition             *RuntimeSceneHoldEvent    `json:"hold_position,omitempty"`
 	Phase                    string                    `json:"phase"`
 	Encounter                uint64                    `json:"encounter"`
 	CompletedEncounters      uint64                    `json:"completed_encounters"`
@@ -289,6 +297,7 @@ type RuntimeSceneEvent struct {
 
 type runtimeSceneRun struct {
 	roaming *runtimeSceneRoamingRun
+	hold    *runtimeSceneHoldRun
 
 	env                                    *runtimeSceneEnvironment
 	staticPart                             *runtimeSceneStaticPart
@@ -367,7 +376,7 @@ func (s *runtimeSceneRun) event(revision uint64) *RuntimeSceneEvent {
 	if s.routeBlockReason != "" {
 		block = &RuntimeSceneRouteBlockEvent{Reason: s.routeBlockReason, Target: s.routeKey.target, Start: s.routeKey.start, Goal: s.routeKey.goal}
 	}
-	return &RuntimeSceneEvent{LastAttackMove: s.lastAttackMoveEvent(), Backoff: s.backoffEvent(), Roaming: s.roaming.event(), Phase: s.phase, Encounter: s.encounter, CompletedEncounters: s.completedEncounters, NPC: s.npc, Target: s.target, EncounterHome: s.home, NPCRevision: revision, SkillAttempts: s.attempts, DamageObserved: s.damage, DamageObservations: s.damageObservations, ConfiguredStaticSegments: s.segments, SourceStaticBlocked: s.aimBlocked, RouteBlock: block}
+	return &RuntimeSceneEvent{LastAttackMove: s.lastAttackMoveEvent(), Backoff: s.backoffEvent(), Roaming: s.roaming.event(), HoldPosition: s.holdEvent(), Phase: s.phase, Encounter: s.encounter, CompletedEncounters: s.completedEncounters, NPC: s.npc, Target: s.target, EncounterHome: s.home, NPCRevision: revision, SkillAttempts: s.attempts, DamageObserved: s.damage, DamageObservations: s.damageObservations, ConfiguredStaticSegments: s.segments, SourceStaticBlocked: s.aimBlocked, RouteBlock: block}
 }
 func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 	if s == nil {
@@ -377,6 +386,9 @@ func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 		return
 	}
 	ok := a.Status == wire.ZoneActionApplied || a.Status == wire.ZoneActionNoChange
+	if s.hold != nil && s.acknowledgeHold(a, ok, now) {
+		return
+	}
 	if s.roaming != nil && !s.roaming.combat {
 		if a.Kind == wire.ZoneActionMove && s.phase == "roaming_stopping" {
 			if ok {
@@ -388,7 +400,8 @@ func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 		}
 		return
 	}
-	if s.roaming != nil && s.roaming.combat && a.Kind == wire.ZoneActionMove && s.phase == "attack_backoff_stopping" {
+	r := s.originalAttack()
+	if r != nil && r.combat && a.Kind == wire.ZoneActionMove && s.phase == "attack_backoff_stopping" {
 		if ok {
 			s.stopObservationFloor = a.BaselineRevision
 			s.phase = "attack_backoff_confirming_stop"
@@ -404,9 +417,9 @@ func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 				s.target = s.pendingRetarget
 				s.clearConfirmed, s.skillAck = false, false
 				s.skillTargetRevision, s.beforeHP = 0, 0
-				if s.roaming != nil {
-					s.roaming.backoff, s.roaming.backoffDue = nil, false
-					s.roaming.lastAttackMoveKnown = false
+				if r != nil {
+					r.backoff, r.backoffDue = nil, false
+					r.lastAttackMoveKnown = false
 				}
 			}
 			// A stale proposal leaves prior attention and its home intact. Retry
@@ -424,13 +437,17 @@ func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 				s.home, s.homeRotation = s.roaming.idleHome, s.roaming.idleRotation
 				s.phase = "roaming_suspended"
 			}
+			if s.hold != nil {
+				s.hold.combat = false
+				s.phase = "hold_enter"
+			}
 		}
 	case wire.SceneActionClearTarget:
 		if ok {
-			if s.roaming != nil {
-				s.roaming.backoff = nil
-				s.roaming.backoffDue = false
-				s.roaming.lastAttackMoveKnown = false
+			if r != nil {
+				r.backoff = nil
+				r.backoffDue = false
+				r.lastAttackMoveKnown = false
 			}
 			s.clearConfirmed = true
 			s.phase = "returning"
@@ -439,8 +456,8 @@ func (s *runtimeSceneRun) acknowledge(a wire.ZoneActionAck, now time.Duration) {
 	case wire.SceneActionUseBasicSkill:
 		if a.Status == wire.ZoneActionApplied && a.Effects == wire.SceneActionSkillAccepted {
 			s.skillAck = true
-			if s.roaming != nil && s.roaming.combat {
-				s.roaming.backoffDue = true
+			if r != nil && r.combat {
+				r.backoffDue = true
 			}
 			s.acceptedSkills = incrementSceneCount(s.acceptedSkills)
 			s.skillReceiptAt = now
@@ -487,6 +504,9 @@ func (s *runtimeSceneRun) resetEncounter() {
 	s.damage, s.skillAck, s.clearConfirmed = false, false, false
 	s.clearFactsFloor, s.stopObservationFloor = 0, 0
 	s.phase = "idle"
+	if r := s.originalAttack(); r != nil {
+		*r = runtimeSceneAttackRun{}
+	}
 	if s.roaming != nil {
 		s.roaming.combat, s.roaming.suspended, s.roaming.active = false, false, false
 		s.roaming.backoffDue, s.roaming.backoff = false, nil
@@ -495,6 +515,11 @@ func (s *runtimeSceneRun) resetEncounter() {
 		s.home, s.homeRotation = s.roaming.idleHome, s.roaming.idleRotation
 		s.phase = "roaming_idle"
 	}
+	if s.hold != nil {
+		s.hold.wait = entity.OriginalGoalTimeoutLab{}
+		s.hold.waitActive = false
+		s.phase = "hold_enter"
+	}
 }
 
 // Completion of the original World application precedes SkillAccepted, but a
@@ -502,7 +527,7 @@ func (s *runtimeSceneRun) resetEncounter() {
 // Keep the request-time HP baseline through a bounded observation grace period.
 // This timeout is lab policy, not a native skill duration or simulated damage.
 func (s *runtimeSceneRun) observeSkillDamage(target entity.GoActorObservationView, now time.Duration) error {
-	if s.roaming != nil && s.roaming.combat {
+	if r := s.originalAttack(); r != nil && r.combat {
 		// Damage is an observation, not the completion gate of attack_Base.
 		// The original World application receipt already completed this Use.
 		// Retain its bounded HP witness while backoff/branch proceeds.
@@ -615,6 +640,9 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 	if s.roaming != nil && !s.roaming.combat {
 		return s.stepRoamingObservation(o, t, a, obs, m, now)
 	}
+	if s.hold != nil && !s.hold.combat {
+		return s.stepHoldObservation(o, t, a, obs, m, now)
+	}
 	if s.phase == "returned" {
 		facts, err := o.SceneThreatState(s.npc)
 		_, hasTarget := o.SceneTarget(s.npc)
@@ -681,7 +709,7 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 			// credit row from acquiring attention after the exact old clear.
 			s.skillAck = false
 		}
-		if f, sent, e, handled, err := s.retargetReactiveRoaming(o, t, a, obs, m, current, true, now); handled || err != nil {
+		if f, sent, e, handled, err := s.retargetReactiveOriginal(o, t, a, obs, m, current, true, now); handled || err != nil {
 			return f, sent, e, err
 		}
 		if current != s.target || !live || !sceneAliveVisible(target.State) {
@@ -692,7 +720,7 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 			f, e := o.RequestSceneClearTarget(t, s.npc, current, now)
 			return issue(f, e, "clearing")
 		}
-		if s.roaming != nil && s.roaming.combat && (s.roaming.backoffDue || s.roaming.backoff != nil) {
+		if r := s.originalAttack(); r != nil && r.combat && (r.backoffDue || r.backoff != nil) {
 			f, sent, e, handled, err := s.stepAttackBackoff(o, t, a, obs, m, current, now)
 			if handled || err != nil {
 				return f, sent, e, err
@@ -751,10 +779,10 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 			}
 		}
 	} else {
-		if f, sent, e, handled, err := s.retargetReactiveRoaming(o, t, a, obs, m, s.target, false, now); handled || err != nil {
+		if f, sent, e, handled, err := s.retargetReactiveOriginal(o, t, a, obs, m, s.target, false, now); handled || err != nil {
 			return f, sent, e, err
 		}
-		if s.roaming != nil && s.roaming.combat {
+		if r := s.originalAttack(); r != nil && r.combat {
 			facts, err := o.SceneThreatState(s.npc)
 			if err != nil || facts.OperationallyPruned || facts.RowCount != 0 {
 				return wire.Frame{}, false, event, nil
@@ -841,8 +869,8 @@ func (s *runtimeSceneRun) moveAlongRoute(o *runtimeowner.Owner, t runtimeowner.T
 	if e == nil {
 		s.issuedRevision = obs.WorldStateRevision
 		s.segments = incrementSceneCount(s.segments)
-		if s.roaming != nil && s.roaming.combat && !s.clearConfirmed && reactiveRoaming3497(s.env.config) {
-			s.roaming.lastAttackMove, s.roaming.lastAttackMoveKnown = motion, true
+		if r := s.originalAttack(); r != nil && r.combat && !s.clearConfirmed && reactiveOriginalScene(s.env.config) {
+			r.lastAttackMove, r.lastAttackMoveKnown = motion, true
 		}
 	}
 	return f, e == nil, false, e

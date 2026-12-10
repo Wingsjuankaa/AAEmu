@@ -586,10 +586,12 @@ def main():
     parser.add_argument('--solo-population-proof', type=Path)
     parser.add_argument('--population-lua-seed', type=int, default=1, help='explicit original Lua RNG initialization for the population laboratory; not native process RNG replay')
     parser.add_argument('--solo-roaming-sha256')
+    parser.add_argument('--hold-position-inputs', type=Path)
+    parser.add_argument('--hold-position-sha256')
     parser.add_argument('--reactive-roaming3497', action='store_true')
     parser.add_argument('--reactive-roaming3497-return-only', action='store_true', help='same canonical scene; reuse prior backoff evidence and stop Player input after NPC displacement exceeds4m')
     parser.add_argument('--roaming-death-respawn', action='store_true', help='same original3497 slot: canonical combat death, original50s respawn, fresh life and corpse cleanup')
-    parser.add_argument('--focus-scenario', choices=('roaming-lifecycle', 'reactive-roaming', 'aggro-two-players', 'other-roaming'))
+    parser.add_argument('--focus-scenario', choices=('roaming-lifecycle', 'reactive-roaming', 'aggro-two-players', 'other-roaming', 'hold-position'))
     parser.add_argument('--preflight-only', action='store_true', help='same runtime/character source validators in the existing Tool; no World/MySQL or gameplay')
     parser.add_argument('--character-level', type=int, help='explicit focused canonical Create level; preflight and actual session share the same resolver')
     parser.add_argument('--second-zone-source', type=Path)
@@ -617,6 +619,9 @@ def main():
     args = parser.parse_args()
     assert bool(args.roaming3497_inputs) == bool(args.roaming3497_sha256)
     assert bool(args.solo_roaming_inputs) == bool(args.solo_roaming_sha256)
+    assert bool(args.hold_position_inputs) == bool(args.hold_position_sha256)
+    assert not args.hold_position_inputs or (args.focus_scenario == 'hold-position' and args.roaming3497_inputs and args.two_zones and args.application_bootstrap_only and not args.solo_roaming_inputs)
+    assert args.focus_scenario != 'hold-position' or args.hold_position_inputs
     assert not args.solo_roaming_inputs or (args.roaming3497_inputs and args.two_zones and args.application_bootstrap_only)
     assert not args.reactive_roaming3497 or args.roaming3497_inputs
     assert not args.reactive_roaming3497_return_only or args.reactive_roaming3497
@@ -789,6 +794,29 @@ def main():
         rq=read(Path(roaming3497['files']['route']['path']))
         assert rq['schema']=='source3497-original-roaming-ground-routes-v1' and rq['SpawnerID']==27103 and rq['TemplateID']==3497
         assert rq['StaticSceneSHA']==second_motion['files']['static']['sha256'] and not rq['ObservedActorsOrWorldEncounter']
+    hold_inputs = None
+    if args.hold_position_inputs:
+        hp = args.hold_position_inputs.resolve()
+        assert hp.is_relative_to(ROOT / 'artifacts/zonego') and H(hp.read_bytes()) == args.hold_position_sha256
+        hold_inputs = read(hp)
+        assert hold_inputs['schema'] == 'source-qualified-hold-position-scene-v1' and hold_inputs['owner_zone_id'] == 179
+        assert hold_inputs['spawn'] == dict(spawner_id=4795,spawner_type=3381,member_index=0,part_index=0,table_index=0,
+            template_id=3484,group_type=0,group_id=0,group_member_index=0,x=805.88,y=1544.13,z=151.743,heading=-0.2618,scale=1)
+        assert set(hold_inputs['files']) == {'definition', 'placements', 'route'}
+        private_inputs[str(hp)] = args.hold_position_sha256
+        guard_mounts += ['--mount',f'type=bind,source={hp},target=/hold-position-inputs.json,readonly']
+        for key, record in hold_inputs['files'].items():
+            source = Path(record['path']).resolve()
+            assert source.is_relative_to(ROOT) and source.stat().st_size <= 2 << 20 and H(source.read_bytes()) == record['sha256']
+            if key == 'definition': assert record['sha256'] == '351f9ccc1b5da5e13321f0c305b0f6f818a9c89cf31c905394b3fc83eb15dfdc'
+            if key == 'placements': assert record['sha256'] == 'e6e215a9347ecaa7aefc0e4ffe070d33f4bc21c99a08e12be4ebc1168364a9bf'
+            private_inputs[str(source)] = record['sha256']
+            target = '/hold-position-' + ('placements.g' if key == 'placements' else key + '.json')
+            guard_mounts += ['--mount',f'type=bind,source={source},target={target},readonly']
+        hq = read(Path(hold_inputs['files']['route']['path']))
+        assert hq['schema'] == 'source3484-original-hold-ground-routes-v1' and same_spawn_descriptor(hq['Spawn'], hold_inputs['spawn'])
+        assert hq['OriginalPlacementVerified'] and not hq['ObservedActorsOrWorldEncounter'] and not hq['GameplayReady']
+        assert hq['StaticSceneSHA'] == second_motion['files']['static']['sha256'] and len(hq['PlayerReturnPull']['Points']) >= 2
     solo_inputs = None
     solo_population = None
     assert bool(args.solo_population_inputs) == bool(args.solo_population_sha256) == bool(args.solo_population_proof)
@@ -1217,6 +1245,18 @@ def main():
             root_assignment['spawn_scenes']=[dict(spawner_id=27103,scene=roaming_scene)]
             if args.roaming_death_respawn:
                 roaming_scene['death_respawn'] = True
+        if hold_inputs:
+            root_assignment = runtime['zones'][0]
+            root_assignment['capacity'] = 5
+            root_assignment['expected_npc_spawns'].append(hold_inputs['spawn'])
+            hold_scene = json.loads(json.dumps(second_scene))
+            hold_scene.update(policy='world-damage-hold-position3484-lab-v1',basic_skill_id=2,basic_max_range=4,
+                hold_position=dict(definition=dict(path='/hold-position-definition.json',sha256=hold_inputs['files']['definition']['sha256']),
+                    placements=dict(path='/hold-position-placements.g',sha256=hold_inputs['files']['placements']['sha256'])))
+            hold_scene['navigation'].update(netmission=dict(path='/roaming-net3497.bai',sha256=roaming3497['files']['net']['sha256']),
+                vertices=dict(path='/roaming-verts3497.bai',sha256=roaming3497['files']['vertices']['sha256']),path_block=[59,58],
+                goals=[dict(spawner_id=4795,X=hq['Idle'][0],Y=hq['Idle'][1])])
+            root_assignment['spawn_scenes'].append(dict(spawner_id=4795,scene=hold_scene))
         if solo_inputs:
             # Same process/catalogs, another original owner and its qualified
             # immutable cell; no replacement of the existing179/142 journeys.
@@ -2013,6 +2053,9 @@ cat /out/application-bootstrap/run.log
                             control.get('Player_EOF_joined') and reactive.get('passed') and reactive.get('damage_seen') and
                             reactive.get('World_target_seen') and reactive.get('original_NPC_Basic_damage_seen') and
                             reactive.get('return_completed') and reactive.get('manual_pose_HP_target_aggro_skill_or_level_assignment') is False)
+                        if args.focus_scenario == 'hold-position':
+                            focused_accepted = bool(focused_accepted and control.get('hold_position_restored') and
+                                control.get('original_idle_direction_restored') and control.get('NPC_retired'))
                         if args.focus_scenario == 'aggro-two-players':
                             retarget = reactive.get('two_source_retarget') or {}
                             second_session = retarget.get('second_canonical_session') or {}

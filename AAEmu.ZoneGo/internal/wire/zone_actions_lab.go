@@ -54,6 +54,7 @@ type ZoneActionRequest struct {
 	Move                    UnitMove
 	RemoveDelayMilliseconds int32
 	Target                  SceneActionTarget // SceneV6 only; H5 requires zero.
+	DefaultPostureEnabled   bool              // SceneV6 posture arm only.
 }
 type ZoneActionAck struct {
 	Ticket           ZoneActionTicket
@@ -123,7 +124,7 @@ func zoneActionMoveValidate(m UnitMove, id uint32) error {
 	return err
 }
 func (r ZoneActionRequest) Validate() error {
-	if r.Target != (SceneActionTarget{}) {
+	if r.Target != (SceneActionTarget{}) || r.DefaultPostureEnabled {
 		return zoneActionBad("H5 has no target arm")
 	}
 	if e := zoneActionCommon(r.Ticket, r.Sequence, r.Kind, r.Life); e != nil {

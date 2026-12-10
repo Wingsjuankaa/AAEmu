@@ -98,6 +98,7 @@ func (s *runtimeSceneOwner) close() {
 			state.clearRouteState()
 			state.staticPart = nil
 			state.roaming = nil
+			state.hold = nil
 		}
 		clear(s.states)
 		clear(s.spawnBindings)
@@ -118,6 +119,7 @@ func (s *runtimeSceneOwner) forget(ref entity.GoActorRef) {
 		state.clearAimRead()
 		state.clearRouteState()
 		state.roaming = nil
+		state.hold = nil
 		if s.slots[state.slot] == ref {
 			s.slots[state.slot] = entity.GoActorRef{}
 		}
@@ -143,13 +145,17 @@ func (s *runtimeSceneOwner) acknowledge(ref entity.GoActorRef, ack wire.ZoneActi
 	}
 	// ref is frozen when Owner issues the request. ACK lacks Go's local session
 	// and generation, so reconstructing ref from an ID after ABA is forbidden.
-	wasStopping := state.phase == "stopping_home" || state.phase == "roaming_stopping" || state.phase == "attack_backoff_stopping"
+	wasStopping := state.phase == "stopping_home" || state.phase == "roaming_stopping" || state.phase == "attack_backoff_stopping" || state.phase == "hold_facing" || state.phase == "hold_return_stopping"
 	state.acknowledge(ack, now)
-	if wasStopping && (state.phase == "confirming_return" || state.phase == "roaming_confirming_stop" || state.phase == "attack_backoff_confirming_stop") {
+	if wasStopping && (state.phase == "confirming_return" || state.phase == "roaming_confirming_stop" || state.phase == "attack_backoff_confirming_stop" || state.phase == "hold_confirming_face" || state.phase == "hold_confirming_home") {
 		// Require a capture newer than ALL H4 already consumed at Stop ACK.
 		// World increments observation revisions for every capture, including
 		// unchanged state. A pre-commit capture arriving before ACK cannot rearm.
 		state.stopObservationFloor = max(state.stopObservationFloor, current.WorldStateRevision)
+	}
+	if state.hold != nil && ack.Kind == wire.SceneActionDefaultPosture && (ack.Status == wire.ZoneActionApplied || ack.Status == wire.ZoneActionNoChange) {
+		// No pre-ACK observation may trigger the next idle/attack transition.
+		state.issuedRevision = max(state.issuedRevision, current.WorldStateRevision)
 	}
 	return state.event(ack.BaselineRevision)
 }
@@ -211,6 +217,10 @@ func (s *runtimeSceneOwner) bindObservation(v runtimeowner.NPCObservation, actor
 			state.roaming = &runtimeSceneRoamingRun{streams: streams, idleHome: state.home, idleRotation: state.homeRotation}
 			state.phase = "roaming_idle"
 		}
+		if holdPosition3484(env.config) {
+			state.hold = &runtimeSceneHoldRun{}
+			state.phase = "hold_enter"
+		}
 		s.states[v.Ref] = state
 	}
 	return state, nil
@@ -243,7 +253,7 @@ func (s *runtimeSceneRun) clearAimRead() {
 // poses with newer H4. An unavailable read waits for a new pair revision; it
 // never retries the same failed witness forever or supplies zeroed shapes.
 func (s *runtimeSceneRun) prepareAim(o *runtimeowner.Owner, ticket runtimeowner.Ticket, target entity.GoActorRef, now time.Duration) (wire.Frame, bool, bool, bool, error) {
-	if s.staticPart == nil && s.roaming == nil {
+	if s.staticPart == nil && s.roaming == nil && s.hold == nil {
 		return wire.Frame{}, false, true, false, nil
 	}
 	pair, err := o.CaptureScenePairLab(ticket, s.npc, target)

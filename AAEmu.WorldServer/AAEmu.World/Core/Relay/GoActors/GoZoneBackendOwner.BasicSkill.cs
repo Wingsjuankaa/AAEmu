@@ -64,7 +64,7 @@ public sealed partial class GoZoneBackendOwner
         var source = birth.Source.Summary;
         if (!source.Capturing || source.Unsynced || !source.AuthorityAttached || source.StreamId != birth.Stream) return false;
         if (!MatchesSceneThreatRevision(birth, request.Target.ThreatRevision)) return false;
-        if (request.Target.SkillId != 2 || npc.Template.BaseSkillId != 2 || !birth.SceneTargetActive ||
+        if (!GoSceneHoldPositionTemplateGuard.AttackPostureReady(npc) || request.Target.SkillId != 2 || npc.Template.BaseSkillId != 2 || !birth.SceneTargetActive ||
             !TargetKeyMatches(birth.SceneTarget, request.Target) ||
             !TrySceneTargetReference(request.Target, out player, out playerLife) || SceneLife(playerLife) != birth.SceneTarget ||
             !TrySceneBaseline(npc, birth.Life, request.BaselineRevision, out var npcDigest, out _) ||
@@ -105,7 +105,7 @@ public sealed partial class GoZoneBackendOwner
             throw new GoActorProtocolException("Basic application lost the exact NPC life");
         ValidateBackendPlayerLife(player, playerLife);
         _ = SceneObservation(npc, Ticket.Mapping);
-        if (npc.Hp <= 0 || player.Hp <= 0 || !ReferenceEquals(npc.CurrentTarget, player) || !ReferenceEquals(npc.CurrentAggroTarget, player) || !npc.IsInBattle ||
+        if (!GoSceneHoldPositionTemplateGuard.AttackPostureReady(npc) || npc.Hp <= 0 || player.Hp <= 0 || !ReferenceEquals(npc.CurrentTarget, player) || !ReferenceEquals(npc.CurrentAggroTarget, player) || !npc.IsInBattle ||
             (npc.TemplateId != 8172 && !TryCaptureReactiveSceneCredits(birth, npc, player,
                 birth.Source?.Summary.WorldRevision ?? 0, certifiedReactive, out _)) ||
             npc.Template.BaseSkillId != 2 || !ReferenceEquals(SkillManager.Instance.GetSkillTemplate(2), template) ||

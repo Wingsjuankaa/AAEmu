@@ -16,7 +16,7 @@ func TestBackoffStopRequiresAppliedReceiptAndNewerH4Lab(t *testing.T) {
 	}
 	state.env.config = &RuntimeSceneConfig{Policy: runtimeReactiveRoaming3497Policy}
 	target := entity.GoActorRef{ID: 300, Kind: wire.GoActorCharacter, Generation: 1, WorldToken: 3}
-	state.roaming = &runtimeSceneRoamingRun{combat: true, backoff: &runtimeAttackBackoff{target: target, active: true, Result: 2, Stage: "duration"}}
+	state.roaming = &runtimeSceneRoamingRun{runtimeSceneAttackRun: runtimeSceneAttackRun{combat: true, backoff: &runtimeAttackBackoff{target: target, active: true, Result: 2, Stage: "duration"}}}
 	state.phase, state.issuedRevision = "attack_backoff_stopping", 10
 	ref := state.npc
 	ack := wire.ZoneActionAck{Ticket: wire.ZoneActionTicket{ZoneID: ref.ZoneID, ActorEpoch: ref.Epoch}, Kind: wire.ZoneActionMove,
@@ -56,7 +56,7 @@ func TestBackoffMetadataIsDiscardedOnRetirementAndCannotReachReplacementLab(t *t
 	if e != nil {
 		t.Fatal(e)
 	}
-	old.roaming = &runtimeSceneRoamingRun{combat: true, backoffDue: true, backoff: &runtimeAttackBackoff{active: true}}
+	old.roaming = &runtimeSceneRoamingRun{runtimeSceneAttackRun: runtimeSceneAttackRun{combat: true, backoffDue: true, backoff: &runtimeAttackBackoff{active: true}}}
 	s.forget(old.npc)
 	if old.roaming != nil {
 		t.Fatal("retirement retained backoff")

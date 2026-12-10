@@ -53,6 +53,7 @@ def main():
     parser.add_argument("--roaming-navigation", type=Path)
     parser.add_argument("--roaming-static", type=Path)
     parser.add_argument("--roaming-static-sha256")
+    parser.add_argument("--hold-position-placements", type=Path)
     parser.add_argument("--solo-roaming-inputs", type=Path)
     parser.add_argument("--solo-roaming-sha256")
     parser.add_argument("--second-zone-assets", type=Path)
@@ -99,6 +100,13 @@ def main():
         roaming_sources[roaming_static]=args.roaming_static_sha256
         assert all(path.is_file() and path.stat().st_size <= 2 << 20 and sha(path) == expected for path, expected in roaming_sources.items())
     solo_sources, solo_inputs = {}, None
+    hold_source = None
+    if args.hold_position_placements:
+        assert roaming_sources, "AI15 reuses the qualified014014/059058 sources"
+        hold_source = args.hold_position_placements.resolve()
+        assert hold_source == ROOT / "zones/retail-zone-server-r575/game/worlds/main_world/level_design/zone/179/zone_server/npc_spawners.g"
+        assert sha(hold_source) == "e6e215a9347ecaa7aefc0e4ffe070d33f4bc21c99a08e12be4ebc1168364a9bf"
+        roaming_sources[hold_source] = sha(hold_source)
     assert bool(args.solo_roaming_inputs) == bool(args.solo_roaming_sha256)
     if args.solo_roaming_inputs:
         assert args.with_static_part_fixture, "shared original catalogs required"
@@ -194,6 +202,8 @@ sha256sum /out/zoneworker
     if geometry_scene_tests:
         shell = shell.replace("go vet ./...", "go test ./internal/geometry -run '^Test(StaticAuxiliaryQuery|CompiledStaticScene|CompiledStaticMotion|SharedQuery|QueryReuses|IndexedQueue|WorkspaceAllocation|IndependentQueries|StaticMeshProjection|MixedProfile|RejectUnsupportedTopology|RouteGoesAroundHoleWithoutCrossingItsBoundary)' -count=1 -v\ngo vet ./...")
     skipped_source_tests = []
+    if not hold_source:
+        skipped_source_tests.append("TestRuntimeOriginalHoldPosition3484SourceLab")
     if not second_sources:
         skipped_source_tests.append("TestRuntimeSceneOriginal142MotionCorridorLab")
     if not roaming_sources:
@@ -243,6 +253,10 @@ sha256sum /out/zoneworker
                          "-e", "ZONEGO_ROAMING_STATIC_SHA="+args.roaming_static_sha256,
                          "-e", "ZONEGO_ROAMING_NAV_INPUTS=/inputs/roaming-nav",
                          "-e", "ZONEGO_ROAMING_RESULT=/out/roaming3497.json"]
+    if hold_source:
+        at = command.index("--entrypoint")
+        command[at:at] = ["--mount", f"type=bind,source={hold_source},target=/inputs/hold-placements.g,readonly",
+                         "-e", "ZONEGO_HOLD_PLACEMENTS=/inputs/hold-placements.g", "-e", "ZONEGO_HOLD_RESULT=/out/hold-position.json"]
     if solo_inputs:
         at = command.index("--entrypoint")
         mounts = ["--mount", f"type=bind,source={run}/solo-roaming-inputs.json,target=/inputs/solo-scene-inputs.json,readonly",
@@ -304,7 +318,16 @@ sha256sum /out/zoneworker
             assert solo["OriginalPlacementVerified"] and solo["PlayerReturnPull"] is None
         solo_result = dict(file=path.name, SHA256=sha(path), actual_actor_encounter=False,
                            population_idle_only=population_idle_only)
+    hold_result = None
+    if hold_source and result.returncode == 0:
+        path = run / "hold-position.json"
+        hold = json.loads(path.read_text(encoding="utf-8"))
+        assert hold["schema"] == "source3484-original-hold-ground-routes-v1" and hold["OriginalPlacementVerified"]
+        assert hold["Spawn"]["template_id"] == 3484 and hold["Spawn"]["spawner_id"] == 4795
+        assert not hold["ObservedActorsOrWorldEncounter"] and not hold["GameplayReady"]
+        hold_result = dict(file=path.name, SHA256=sha(path), actual_actor_encounter=False)
     proof = dict(source137_corridor_result=corridor_result, source142_corridor_result=second_corridor_result,
+        hold_position_result=hold_result,
         solo_roaming_result=solo_result, solo_roaming_sources={str(path): expected for path, expected in solo_sources.items()},
         roaming3497_result=roaming_result, roaming_navigation_sources={str(p): h for p,h in roaming_sources.items()},
         second_zone_sources={str(path): expected for path, expected in second_sources.items()},

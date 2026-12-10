@@ -13,7 +13,7 @@ func TestReactiveReturnFacingNeedsNoDepartedAttention(t *testing.T) {
 	for _, canTurn := range []bool{true, false} {
 		s := &runtimeSceneRun{clearConfirmed: true, phase: "returning",
 			env:     &runtimeSceneEnvironment{config: &RuntimeSceneConfig{Policy: runtimeReactiveRoaming3497Policy}},
-			roaming: &runtimeSceneRoamingRun{combat: true},
+			roaming: &runtimeSceneRoamingRun{runtimeSceneAttackRun: runtimeSceneAttackRun{combat: true}},
 			target:  entity.GoActorRef{ID: 700, WorldToken: 9, Generation: 3},
 		}
 		obs := entity.GoActorObservationView{State: wire.ActorObservationState{WorldRotationRadians: [3]float32{0, 0, 1}}}

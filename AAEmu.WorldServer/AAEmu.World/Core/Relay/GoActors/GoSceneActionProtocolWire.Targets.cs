@@ -9,7 +9,7 @@ public static partial class GoSceneActionProtocolWire
     private static void ValidateTarget(GoZoneActionRequest r)
     {
         var t = r.Target;
-        if (!TargetKind(r.Kind) || !Counter(r.BaselineRevision) || r.Move != default || r.RemoveDelayMs != 0 || !Counter(t.Token) ||
+        if (!TargetKind(r.Kind) || !Counter(r.BaselineRevision) || r.Move != default || r.RemoveDelayMs != 0 || r.DefaultPostureEnabled || !Counter(t.Token) ||
             t.ObjId is 0 or > 0xffffff || t.ObjId == r.Life.ObjId || t.Kind != GoActorKind.Player) Bad("Scene target identity/baseline/union");
         if (r.Kind == GoZoneActionKind.ClearTarget)
         { if (t.ObservationRevision != 0 || t.SkillId != 0 || t.ThreatRevision != 0) Bad("Clear names only the prior target key"); }

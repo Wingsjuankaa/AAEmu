@@ -50,7 +50,7 @@ static partial class ApplicationBootstrap
         var deathRespawn = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_DEATH_RESPAWN") == "1";
         var roamingDeathRespawn = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_ROAMING_DEATH_RESPAWN") == "1";
         var focusScenario = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_FOCUS_SCENARIO");
-        if (focusScenario is not (null or "roaming-lifecycle" or "reactive-roaming" or "aggro-two-players" or "other-roaming"))
+        if (focusScenario is not (null or "roaming-lifecycle" or "reactive-roaming" or "aggro-two-players" or "other-roaming" or "hold-position"))
             throw new ArgumentException("Unknown focused scenario");
         if (roamingDeathRespawn && !roaming3497) throw new ArgumentException("Roaming lifecycle requires the original roaming scene");
         var corpseStop = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_CORPSE_STOP") == "1";
@@ -233,13 +233,14 @@ static partial class ApplicationBootstrap
             GoZoneBackendHostBirth? roamingBirth = null;
             if (roaming3497)
             {
-                check(backend.Plan.InitialNpcSlots == 2 && backend.Plan.InitialNpcSpawns.Count == 2,
-                    "original3497 shares the179 owner with its existing guard");
+                check(backend.Plan.InitialNpcSlots == (focusScenario=="hold-position"?3:2) && backend.Plan.InitialNpcSpawns.Count == (focusScenario=="hold-position"?3:2),
+                    "original3497 shares the179 owner with its guard and optional distinct original3484 slot");
                 var second = await backend.RequestInitialNpcAsync(1, startup.Token).ConfigureAwait(false);
                 check(second != birth && second == await backend.RequestInitialNpcAsync(1, startup.Token).ConfigureAwait(false),
                     "original3497 has its own idempotent source slot and full life");
                 births.Add(second); roamingBirth = second;
             }
+            if(focusScenario=="hold-position")births.Add(await backend.RequestInitialNpcAsync(2,startup.Token).ConfigureAwait(false));
             WorldMutationGate.Run(mainWorld, () =>
             {
                 check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life &&
@@ -312,6 +313,8 @@ static partial class ApplicationBootstrap
             {
                 canonical = focusScenario == "roaming-lifecycle"
                     ? await RunRoamingDeathRespawnCharacterAsync(output,game,backend,mainWorld!,roamingBirth!.Value,workerView,consumer.Token,check).ConfigureAwait(false)
+                    : focusScenario == "hold-position"
+                    ? await RunHoldPositionCharacterAsync(output,game,backend,mainWorld!,workerView,consumer.Token,check).ConfigureAwait(false)
                     : focusScenario == "other-roaming"
                     ? await RunOtherSoloRoamingCharacterAsync(output,game,backend,mainWorld!,workerView,consumer.Token,check,Save).ConfigureAwait(false)
                     : await RunRoaming3497CharacterAsync(output,game,backend,mainWorld!,roamingBirth!.Value,workerView,consumer.Token,check).ConfigureAwait(false);

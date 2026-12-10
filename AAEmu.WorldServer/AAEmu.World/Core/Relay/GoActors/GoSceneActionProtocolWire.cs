@@ -37,6 +37,7 @@ public static partial class GoSceneActionProtocolWire
     public static void ValidateMove(GoZoneWorldMove m) => GoZoneActionProtocolWire.ValidateMove(H5Move(m));
     public static byte[] EncodeRequest(GoZoneActionRequest r)
     {
+        if (r.Kind == GoZoneActionKind.DefaultPosture) return EncodePostureRequest(r);
         if (TargetKind(r.Kind)) return EncodeTargetRequest(r);
         if (r.Target != default) Bad("Scene Move/Remove target union");
         var local = r.Kind == GoZoneActionKind.Move ? r with { Move = H5Move(r.Move) } : r;
@@ -45,7 +46,8 @@ public static partial class GoSceneActionProtocolWire
     }
     public static GoZoneActionRequest DecodeRequest(ReadOnlySpan<byte> b)
     {
-        if (b.Length != RequestBytes || (!b[..8].SequenceEqual("AA10ZSR1"u8) && !b[..8].SequenceEqual("AA10ZSR2"u8))) Bad("H6 request envelope");
+        if (b.Length != RequestBytes || (!b[..8].SequenceEqual("AA10ZSR1"u8) && !b[..8].SequenceEqual("AA10ZSR2"u8) && !b[..8].SequenceEqual("AA10ZSR3"u8))) Bad("H6 request envelope");
+        if (b[..8].SequenceEqual("AA10ZSR3"u8) || Get16(b, 10) == (ushort)GoZoneActionKind.DefaultPosture) return DecodePostureRequest(b);
         if (TargetKind((GoZoneActionKind)BinaryPrimitives.ReadUInt16LittleEndian(b[10..]))) return DecodeTargetRequest(b);
         if (!b[..8].SequenceEqual("AA10ZSR1"u8)) Bad("Fenced Scene envelope requires target arm");
         Span<byte> local = stackalloc byte[RequestBytes]; b.CopyTo(local); "AA10ZAR1"u8.CopyTo(local);
@@ -55,10 +57,11 @@ public static partial class GoSceneActionProtocolWire
         return move ? r with { Move = r.Move with { Flags = b[188], WireBody = GoZoneMoveBody40.Read(b.Slice(176, 40)) } } : r;
     }
     public static byte[] EncodeAck(GoZoneActionAck a)
-    { if (TargetKind(a.Kind)) return EncodeTargetAck(a); var b = GoZoneActionProtocolWire.EncodeAck(a); "AA10ZSA1"u8.CopyTo(b); return b; }
+    { if (a.Kind == GoZoneActionKind.DefaultPosture) return EncodePostureAck(a); if (TargetKind(a.Kind)) return EncodeTargetAck(a); var b = GoZoneActionProtocolWire.EncodeAck(a); "AA10ZSA1"u8.CopyTo(b); return b; }
     public static GoZoneActionAck DecodeAck(ReadOnlySpan<byte> b)
     {
         if (b.Length != AckBytes || !b[..8].SequenceEqual("AA10ZSA1"u8)) Bad("H6 ACK envelope");
+        if (Get16(b, 10) == (ushort)GoZoneActionKind.DefaultPosture) return DecodePostureAck(b);
         if (TargetKind((GoZoneActionKind)BinaryPrimitives.ReadUInt16LittleEndian(b[10..]))) return DecodeTargetAck(b);
         Span<byte> local = stackalloc byte[AckBytes]; b.CopyTo(local); "AA10ZAA1"u8.CopyTo(local); return GoZoneActionProtocolWire.DecodeAck(local);
     }

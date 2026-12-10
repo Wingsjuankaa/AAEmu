@@ -13,9 +13,10 @@ import (
 // does not acquire by proximity, add Direct, infer native ranking or use
 // perception formula5 as permission to retaliate. All combat actions reuse the
 // existing World/Game lease and current pair checks.
-func (s *runtimeSceneRun) acquireReactiveRoaming(o *runtimeowner.Owner, t runtimeowner.Ticket, a entity.GoActorView, obs entity.GoActorObservationView, m wire.NPCMobility, now time.Duration) (wire.Frame, bool, *RuntimeSceneEvent, error) {
+func (s *runtimeSceneRun) acquireReactiveOriginal(o *runtimeowner.Owner, t runtimeowner.Ticket, a entity.GoActorView, obs entity.GoActorObservationView, m wire.NPCMobility, now time.Duration) (wire.Frame, bool, *RuntimeSceneEvent, error) {
 	event := s.event(obs.WorldStateRevision)
-	if s.roaming == nil || !reactiveRoaming3497(s.env.config) {
+	r := s.originalAttack()
+	if r == nil || !reactiveOriginalScene(s.env.config) {
 		return wire.Frame{}, false, event, nil
 	}
 	facts, err := o.SceneThreatState(s.npc)
@@ -49,17 +50,22 @@ func (s *runtimeSceneRun) acquireReactiveRoaming(o *runtimeowner.Owner, t runtim
 	if e != nil {
 		return wire.Frame{}, false, event, e
 	}
-	s.roaming.combat, s.roaming.active = true, false
-	s.roaming.runGoal, s.roaming.runGoalKnown = runGoal, true
-	s.target, s.home, s.homeRotation = ref, obs.State.WorldPosition, obs.State.WorldRotationRadians
+	r.combat, r.runGoal, r.runGoalKnown = true, runGoal, true
+	s.target = ref
+	if s.roaming != nil {
+		s.roaming.active = false
+		s.home, s.homeRotation = obs.State.WorldPosition, obs.State.WorldRotationRadians
+	}
+	// AI15's nongroup handler does not rewrite idlePos/idleDir on acquisition.
 	s.issuedRevision, s.encounter, s.phase = obs.WorldStateRevision, s.completedEncounters+1, "acquiring"
 	return frame, true, s.event(obs.WorldStateRevision), nil
 }
 
 // Continue the existing encounter. A proposal never changes its refpoint,
 // ordinal or acknowledged attention. No new relation/credit table is created.
-func (s *runtimeSceneRun) retargetReactiveRoaming(o *runtimeowner.Owner, t runtimeowner.Ticket, a entity.GoActorView, obs entity.GoActorObservationView, m wire.NPCMobility, current entity.GoActorRef, hasTarget bool, now time.Duration) (wire.Frame, bool, *RuntimeSceneEvent, bool, error) {
-	if s.roaming == nil || !s.roaming.combat || !reactiveRoaming3497(s.env.config) || s.skillAck || s.phase == "acquiring" || s.phase == "clearing" || s.phase == "retargeting" {
+func (s *runtimeSceneRun) retargetReactiveOriginal(o *runtimeowner.Owner, t runtimeowner.Ticket, a entity.GoActorView, obs entity.GoActorObservationView, m wire.NPCMobility, current entity.GoActorRef, hasTarget bool, now time.Duration) (wire.Frame, bool, *RuntimeSceneEvent, bool, error) {
+	r := s.originalAttack()
+	if r == nil || !r.combat || !reactiveOriginalScene(s.env.config) || s.skillAck || s.phase == "acquiring" || s.phase == "clearing" || s.phase == "retargeting" {
 		return wire.Frame{}, false, nil, false, nil
 	}
 	ref, target, found := o.QualifiedDamageScenePlayerLab(s.npc, current)

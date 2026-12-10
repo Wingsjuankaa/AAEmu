@@ -8,6 +8,9 @@ package wire
 func sceneMoveFlags(flags uint8) bool { return flags == 2 || flags == 4 || flags == 10 || flags == 12 }
 
 func EncodeSceneActionRequest(r ZoneActionRequest) ([ZoneActionRequestBytes]byte, error) {
+	if r.Kind == SceneActionDefaultPosture {
+		return encodeScenePostureRequest(r)
+	}
 	if sceneTargetKind(r.Kind) {
 		return encodeSceneTargetRequest(r)
 	}
@@ -30,8 +33,11 @@ func EncodeSceneActionRequest(r ZoneActionRequest) ([ZoneActionRequestBytes]byte
 }
 
 func DecodeSceneActionRequest(b []byte) (ZoneActionRequest, error) {
-	if len(b) != ZoneActionRequestBytes || (string(b[:8]) != "AA10ZSR1" && string(b[:8]) != "AA10ZSR2") {
+	if len(b) != ZoneActionRequestBytes || (string(b[:8]) != "AA10ZSR1" && string(b[:8]) != "AA10ZSR2" && string(b[:8]) != "AA10ZSR3") {
 		return ZoneActionRequest{}, zoneActionBad("scene request envelope")
+	}
+	if string(b[:8]) == "AA10ZSR3" || ZoneActionKind(uint16(b[10])|uint16(b[11])<<8) == SceneActionDefaultPosture {
+		return decodeScenePostureRequest(b)
 	}
 	if sceneTargetKind(ZoneActionKind(uint16(b[10]) | uint16(b[11])<<8)) {
 		return decodeSceneTargetRequest(b)
@@ -60,6 +66,9 @@ func DecodeSceneActionRequest(b []byte) (ZoneActionRequest, error) {
 }
 
 func EncodeSceneActionAck(a ZoneActionAck) ([ZoneActionAckBytes]byte, error) {
+	if a.Kind == SceneActionDefaultPosture {
+		return encodeScenePostureAck(a)
+	}
 	if sceneTargetKind(a.Kind) {
 		return encodeSceneTargetAck(a)
 	}
@@ -73,6 +82,9 @@ func EncodeSceneActionAck(a ZoneActionAck) ([ZoneActionAckBytes]byte, error) {
 func DecodeSceneActionAck(b []byte) (ZoneActionAck, error) {
 	if len(b) != ZoneActionAckBytes || string(b[:8]) != "AA10ZSA1" {
 		return ZoneActionAck{}, zoneActionBad("scene ACK envelope")
+	}
+	if ZoneActionKind(uint16(b[10])|uint16(b[11])<<8) == SceneActionDefaultPosture {
+		return decodeScenePostureAck(b)
 	}
 	if sceneTargetKind(ZoneActionKind(uint16(b[10]) | uint16(b[11])<<8)) {
 		return decodeSceneTargetAck(b)

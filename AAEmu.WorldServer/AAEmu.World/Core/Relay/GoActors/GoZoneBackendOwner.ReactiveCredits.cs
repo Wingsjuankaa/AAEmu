@@ -10,7 +10,8 @@ public sealed partial class GoZoneBackendOwner
     private readonly record struct ReactiveSceneCredit(uint Id, Aggro Row, AggroComponents Components,
         GoWorldDirectLifeHandle Life, GameAggroRowEvidenceLab? Evidence);
 
-    private static bool IsSoloRoamingTemplate(Npc npc) => GoSceneSoloRoamingTemplateGuard.Matches(npc);
+    private static bool IsOriginalReactiveTemplate(Npc npc) =>
+        GoSceneSoloRoamingTemplateGuard.Matches(npc) || GoSceneHoldPositionTemplateGuard.Matches(npc);
 
     // World admission, not another ranking implementation. Go's native-derived
     // head comparison proposes a source; World proves current canonical credit,
@@ -19,7 +20,7 @@ public sealed partial class GoZoneBackendOwner
         ulong revision, bool certified, out ReactiveSceneCredit[] credits)
     {
         credits = [];
-        if (!IsSoloRoamingTemplate(npc) || !GoSceneSoloRoamingTemplateGuard.TryGetQualifiedBasicRange(npc, out _) ||
+        if (!IsOriginalReactiveTemplate(npc) || !GoSceneSoloRoamingTemplateGuard.TryGetQualifiedBasicRange(npc, out _) ||
             !GoSceneSoloRoamingTemplateGuard.CreditProtocolAllowed(npc.TemplateId, certified)) return false;
         GameAggroFactsRow[] rows;
         if (certified)

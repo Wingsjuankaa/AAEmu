@@ -180,6 +180,7 @@ public sealed partial class GoZoneBackendOwner
             status == GoZoneActionStatus.Applied ? r.Kind switch
             { GoZoneActionKind.Move => GoZoneActionEffects.WorldPoseCommitted, GoZoneActionKind.Remove => GoZoneActionEffects.RetireCompleted,
                 GoZoneActionKind.SetTarget => GoZoneActionEffects.TargetCommitted, GoZoneActionKind.ClearTarget => GoZoneActionEffects.TargetCleared,
+                GoZoneActionKind.DefaultPosture => GoZoneActionEffects.PostureCommitted,
                 _ => GoZoneActionEffects.SkillAccepted } : GoZoneActionEffects.None,
             position, rx, ry, rz);
     private void CacheActionLocked(GoZoneActionRequest request, GoActorDigest hash, GoZoneActionAck ack)
@@ -202,6 +203,8 @@ public sealed partial class GoZoneBackendOwner
                     if (request.RemoveDelayMs > 0) { result = ActionAck(request, hash, GoZoneActionStatus.RejectedBeforeCommit); return; }
                     retire = true; return;
                 }
+                if (Ticket.ActorAssignment.Profile == GoActorProfile.SceneV6 && request.Kind == GoZoneActionKind.DefaultPosture)
+                { result = ExecuteScenePostureAction(birth, npc, request, hash); return; }
                 if (Ticket.ActorAssignment.Profile == GoActorProfile.SceneV6 && request.Kind is GoZoneActionKind.SetTarget or GoZoneActionKind.ClearTarget or GoZoneActionKind.UseBasicSkill)
                 { result = ExecuteSceneTargetAction(birth, npc, request, hash); return; }
                 var currentPose = CaptureActionPose(npc);

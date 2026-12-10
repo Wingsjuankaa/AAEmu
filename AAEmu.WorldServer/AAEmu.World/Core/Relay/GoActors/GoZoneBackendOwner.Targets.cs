@@ -77,8 +77,9 @@ public sealed partial class GoZoneBackendOwner
         // Guard8172 alone may acquire with Direct+1. Qualified solo roaming can
         // react only to existing qualified canonical Damage sources;
         // no proximity/level read grants hostility and no Direct is fabricated.
-        var reactiveRoaming = IsSoloRoamingTemplate(npc);
+        var reactiveRoaming = IsOriginalReactiveTemplate(npc);
         if (npc.TemplateId != 8172 && !reactiveRoaming) return rejected;
+        if (!GoSceneHoldPositionTemplateGuard.AttackPostureReady(npc)) return rejected;
 
         if (!TrySceneTargetReference(request.Target, out var player, out var playerLife) ||
             !TrySceneBaseline(player, playerLife, request.Target.ObservationRevision, out var playerDigest, out var playerValue) ||

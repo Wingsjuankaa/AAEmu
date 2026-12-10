@@ -11,19 +11,13 @@ import (
 // Only bounded controller metadata. Actual pose, HP, mobility, threats and
 // actions remain in the existing Owner/World, with the same full-life fencing.
 type runtimeSceneRoamingRun struct {
-	backoffDue          bool
-	backoff             *runtimeAttackBackoff
-	runGoal             entity.OriginalRunGoalLab
-	runGoalKnown        bool
-	lastAttackMove      RuntimeAttackMoveEvent
-	lastAttackMoveKnown bool
+	runtimeSceneAttackRun
 
 	streams                                         *runtimeRoamingStreams
 	pipe                                            entity.OriginalRoamingPipeLab
 	reference                                       [3]float32
 	cycle                                           uint64
 	active, stopped, stopToCycle, moving, suspended bool
-	combat                                          bool
 	idleHome, idleRotation                          [3]float32
 }
 type RuntimeSceneRoamingEvent struct {
@@ -123,7 +117,7 @@ func (s *runtimeSceneRun) stepRoamingObservation(o *runtimeowner.Owner, t runtim
 	}
 	if s.phase == "roaming_suspended" {
 		if reactiveRoaming3497(s.env.config) {
-			return s.acquireReactiveRoaming(o, t, a, obs, m, now)
+			return s.acquireReactiveOriginal(o, t, a, obs, m, now)
 		}
 		return result(wire.Frame{}, false, nil)
 	}

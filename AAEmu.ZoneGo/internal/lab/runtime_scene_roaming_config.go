@@ -50,7 +50,7 @@ func prepareRuntimeRoaming3497(c *RuntimeSceneConfig, zones []RuntimeAssignment,
 	// admission additionally requires the original source-joined weapon or explicit-empty-hand subset.
 	sharedWithoutAuxiliary := r != nil && entity.IsSharedSoloRoamingSourceSHA256Lab(r.IdleSource.SHA256) &&
 		(!reactiveRoaming3497(c) || sharedCombat) && c.StaticSpec.PartSelectionProfile == "" && c.StaticSpec.QueryEntityMask == geometry.StaticMotionEntityMaskLab
-	if r == nil || r.LuaSeed == nil || r.CrySeed == nil ||
+	if r == nil || c.HoldPosition != nil || r.LuaSeed == nil || r.CrySeed == nil ||
 		(r.IdleSource.SHA256 != runtimeRoaming3497IdleSourceSHA && !entity.IsSharedSoloRoamingSourceSHA256Lab(r.IdleSource.SHA256)) ||
 		(!reactiveRoaming3497(c) && (c.BasicSkillID != 0 || c.BasicMaxRange != 0) ||
 			reactiveRoaming3497(c) && (c.BasicSkillID != 2 || c.BasicMaxRange != basicRange)) || (c.DeathRespawn && !reactiveRoaming3497(c)) || c.FreshStaticPart137 != nil || len(c.MeshProjections) != 0 ||

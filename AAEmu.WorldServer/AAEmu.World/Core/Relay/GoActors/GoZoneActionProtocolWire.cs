@@ -14,9 +14,9 @@ public static class GoActorProfiles
     public static bool Queued(GoActorProfile p) => p == GoActorProfile.WorldDirectV2 || WorldFacts(p);
     public static bool Known(GoActorProfile p) => p == GoActorProfile.ActorV1 || Queued(p);
 }
-public enum GoZoneActionKind : ushort { Move = 1, Remove = 2, SetTarget = 3, ClearTarget = 4, UseBasicSkill = 5 }
+public enum GoZoneActionKind : ushort { Move = 1, Remove = 2, SetTarget = 3, ClearTarget = 4, UseBasicSkill = 5, DefaultPosture = 6 }
 public enum GoZoneActionStatus : ushort { Applied = 1, NoChange = 2, RejectedBeforeCommit = 3 }
-[Flags] public enum GoZoneActionEffects : ushort { None = 0, WorldPoseCommitted = 1, RetireCompleted = 2, TargetCommitted = 4, TargetCleared = 8, SkillAccepted = 16 }
+[Flags] public enum GoZoneActionEffects : ushort { None = 0, WorldPoseCommitted = 1, RetireCompleted = 2, TargetCommitted = 4, TargetCleared = 8, SkillAccepted = 16, PostureCommitted = 32 }
 public readonly record struct GoZoneActionTicket(uint OwnerZoneId, uint NormalInstanceId, uint ActorInstanceId,
     uint RuntimeWorldId, uint TransformInstanceId, uint SpatialZoneId, uint WorldSpawnRouteInstanceId,
     uint NormalSessionId, ulong Generation, ulong ControlSerial, ulong ActorEpoch)
@@ -54,6 +54,7 @@ public readonly record struct GoZoneActionRequest(GoZoneActionKind Kind, GoZoneA
     GoWorldThreatLife Life, ulong BaselineRevision, GoActorDigest BaselineDigest, GoZoneWorldMove Move, int RemoveDelayMs)
 {
     public GoSceneActionTarget Target { get; init; }
+    public bool DefaultPostureEnabled { get; init; }
 }
 public readonly record struct GoSceneActionTarget(ulong Token, uint ObjId, GoActorKind Kind, ulong ObservationRevision, uint SkillId, ulong ThreatRevision = 0);
 public readonly record struct GoZoneActionAck(GoZoneActionKind Kind, GoZoneActionTicket Ticket, ulong Sequence,
@@ -156,7 +157,7 @@ public static class GoZoneActionProtocolWire
     }
     private static void ValidateRequest(GoZoneActionRequest r)
     {
-        if (r.Target != default) Bad("H5 does not admit a target arm");
+        if (r.Target != default || r.DefaultPostureEnabled) Bad("H5 does not admit Scene intent fields");
         ValidateCommon(r.Kind, r.Ticket, r.Sequence, r.Life);
         if (r.Kind == GoZoneActionKind.Move) { ValidateMove(r.Move); if (r.RemoveDelayMs != 0 || r.BaselineRevision > GoActorProtocolWire.MaxSequence) Bad("move union/baseline"); }
         else if (r.Move != default || r.BaselineRevision != 0 || r.BaselineDigest != default) Bad("remove baseline/union");

@@ -66,7 +66,7 @@ func validateSceneTargetRequest(r ZoneActionRequest) error {
 		return err
 	}
 	t := r.Target
-	if !goActorCounter(r.BaselineRevision) || r.Move != (UnitMove{}) || r.RemoveDelayMilliseconds != 0 ||
+	if !goActorCounter(r.BaselineRevision) || r.Move != (UnitMove{}) || r.RemoveDelayMilliseconds != 0 || r.DefaultPostureEnabled ||
 		!goActorCounter(t.Token) || t.ID == 0 || t.ID > 0xffffff || t.ID == r.Life.ID || t.Kind != GoActorCharacter {
 		return zoneActionBad("scene target life/baseline/union")
 	}

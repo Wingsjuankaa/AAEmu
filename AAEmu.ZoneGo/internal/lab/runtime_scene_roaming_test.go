@@ -166,7 +166,7 @@ func TestReactiveRetargetReceiptPreservesEncounterAndPriorAttentionLab(t *testin
 		candidate.ID = 501
 		candidate.WorldToken = 4
 		candidate.Generation = 8
-		state.roaming = &runtimeSceneRoamingRun{combat: true, backoffDue: true}
+		state.roaming = &runtimeSceneRoamingRun{runtimeSceneAttackRun: runtimeSceneAttackRun{combat: true, backoffDue: true}}
 		state.target, state.pendingRetarget = prior, candidate
 		state.home, state.homeRotation = [3]float32{1, 2, 3}, [3]float32{4, 5, 6}
 		state.encounter, state.completedEncounters, state.acceptedSkills, state.damageObservations = 3, 2, 4, 5
