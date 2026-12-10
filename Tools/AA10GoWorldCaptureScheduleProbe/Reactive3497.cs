@@ -88,7 +88,7 @@ static partial class ApplicationBootstrap
             target_opcode=CSOffsets.CSChangeTargetPacket,attack_opcode=CSOffsets.CSStartSkillPacket};
         var damageSeen=false;var targetSeen=false;var npcHitPlayer=false;
         Vector3 returnAnchor=default;
-        await Wait(()=>Read(npc=>{
+        bool ObserveInitialCombat()=>Read(npc=>{
             var hasRow=npc.AggroTable.TryGetValue(player.ObjId,out var row)&&ReferenceEquals(row.Owner,player);
             var components=hasRow?row!.GetComponents():default;
             if(hasRow)
@@ -111,7 +111,18 @@ static partial class ApplicationBootstrap
             if(samples.Count<256)samples.Add(new{npc_hp=npc.Hp,player_hp=player.Hp,npc.Level,aggro=components,
                 target=npc.CurrentTarget?.ObjId,aggro_target=npc.CurrentAggroTarget?.ObjId,position=new[]{Position(npc).X,Position(npc).Y,Position(npc).Z}});
             return damageSeen&&targetSeen&&npcHitPlayer;
-        }),"canonical CS attack produces Game Damage, reactive World target and original NPC Basic damage").ConfigureAwait(false);
+        });
+        await Wait(()=>{ObserveInitialCombat();return damageSeen;},
+            "first original CS Damage is observed before waiting for NPC Basic").ConfigureAwait(false);
+        // Stop the original repeating Player attack as soon as its first Damage
+        // is observed. Waiting for NPC receipts first can accumulate a large
+        // incumbent credit, forcing B to out-damage it while the NPC kills A.
+        // Only the normal CS selection changes; HP, credit and NPC remain original.
+        result["CS_Player_selection_clear"]=await send(CSOffsets.CSChangeTargetPacket,new PacketStream().WriteBc(0u)).ConfigureAwait(false);
+        await Wait(()=>Read(_=>player.CurrentTarget==null&&!player.IsAutoAttack),
+            "original Player auto-attack stops after canonical selection clear",10).ConfigureAwait(false);
+        await Wait(ObserveInitialCombat,
+            "canonical CS attack produces Game Damage, reactive World target and original NPC Basic damage").ConfigureAwait(false);
         result["damage_seen"]=damageSeen;result["World_target_seen"]=targetSeen;
         result["original_NPC_Basic_damage_seen"]=npcHitPlayer;
         var expectedCreation=Read(npc=>npc.AggroTable[player.ObjId].GetFacts().Evidence!.Creation);
@@ -153,12 +164,6 @@ static partial class ApplicationBootstrap
             return actions.Any(a=>a.GetProperty("Kind").GetUInt16()==(ushort)GoZoneActionKind.SetTarget&&a.GetProperty("Status").GetUInt16()==(ushort)GoZoneActionStatus.Applied)&&
                 actions.Any(a=>a.GetProperty("Kind").GetUInt16()==(ushort)GoZoneActionKind.UseBasicSkill&&a.GetProperty("Status").GetUInt16()==(ushort)GoZoneActionStatus.Applied);
         },"reactive target and original Basic both have applied Go action receipts").ConfigureAwait(false);
-        // Original Basic2 starts a repeating Player auto-attack. Clear ONLY
-        // the Player's selection through its normal CS handler, so subsequent
-        // close-range input stops before the second canonical source joins.
-        result["CS_Player_selection_clear"]=await send(CSOffsets.CSChangeTargetPacket,new PacketStream().WriteBc(0u)).ConfigureAwait(false);
-        await Wait(()=>Read(_=>player.CurrentTarget==null&&!player.IsAutoAttack),
-            "original Player auto-attack stops after canonical selection clear",10).ConfigureAwait(false);
         if(retargetControl!=null)result["two_source_retarget"]=await retargetControl().ConfigureAwait(false);
         else result["two_source_retarget_executed"]=false;
         Save();

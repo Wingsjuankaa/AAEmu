@@ -565,6 +565,8 @@ def main():
     parser.add_argument('--reactive-roaming3497-return-only', action='store_true', help='same canonical scene; reuse prior backoff evidence and stop Player input after NPC displacement exceeds4m')
     parser.add_argument('--roaming-death-respawn', action='store_true', help='same original3497 slot: canonical combat death, original50s respawn, fresh life and corpse cleanup')
     parser.add_argument('--focus-scenario', choices=('roaming-lifecycle', 'reactive-roaming', 'aggro-two-players', 'other-roaming'))
+    parser.add_argument('--preflight-only', action='store_true', help='same runtime/character source validators in the existing Tool; no World/MySQL or gameplay')
+    parser.add_argument('--character-level', type=int, help='explicit focused canonical Create level; preflight and actual session share the same resolver')
     parser.add_argument('--second-zone-source', type=Path)
     parser.add_argument('--second-zone-sha256')
     parser.add_argument('--second-zone-motion-manifest', type=Path)
@@ -598,6 +600,8 @@ def main():
     assert args.focus_scenario != 'roaming-lifecycle' or args.roaming_death_respawn
     assert args.focus_scenario != 'other-roaming' or args.solo_roaming_inputs
     assert not (args.focus_scenario and args.roaming_death_respawn and args.focus_scenario != 'roaming-lifecycle')
+    assert not args.preflight_only or (args.application_bootstrap_only and not args.go_runtime_diagnostics and not args.level_read_control)
+    assert args.character_level is None or (args.focus_scenario and 1 <= args.character_level <= 255)
     assert not args.level_read_control or (args.application_bootstrap_only and args.application_bootstrap and args.mode == 'guard-main-world' and not any((args.multi_guard, args.repeat_guard, args.continuous_combat, args.skill_families)))
     assert not args.go_runtime_diagnostics or (args.application_bootstrap_only and args.application_bootstrap and not args.reuse_application_bootstrap_proof)
     assert not args.application_bootstrap or args.mode == 'guard-main-world'
@@ -624,7 +628,7 @@ def main():
     assert len(BASE) == 40 and all(c in '0123456789abcdef' for c in BASE)
     assert subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO).decode().strip() == BASE
     assert not args.supplement or args.mode not in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world')
-    uses_factory_mysql = args.mode in ('guard-world-factory', 'guard-main-world')
+    uses_factory_mysql = args.mode in ('guard-world-factory', 'guard-main-world') and not args.preflight_only
     private_inputs = {}
     assert not args.mode or args.supplement or args.mode in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world'), '--mode requires --supplement or a focused scene mode'
     if args.supplement:
@@ -642,6 +646,7 @@ def main():
             assert setup['ConfiguredStaticSetSeparated'] and setup['Source137OpaquePositive'] and not setup['ObservedActorsOrWorldEncounter']
             assert setup['Input']['StaticSceneSHA']=='ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b'
             assert setup['Input']['TemplateID']==8172 and setup['Input']['ModelID']==10 and setup['Input']['SpawnerID']==100200
+    assert not args.preflight_only or source137_setup is not None, 'preflight v1 requires the qualified source137 canonical cohort; other character profiles are not yet supported'
     catalog_path = REPO / 'AAEmu.ZoneGo/internal/entity/testdata/content.zgpack'
     catalog_expected = CATALOG_SHA
     guard_mounts = []
@@ -1389,12 +1394,20 @@ def main():
     manifest['frontend_regression_executed'] = args.mode == 'guard-main-world' and (not args.application_bootstrap_only or args.level_read_control)
     manifest['frontend_regression_source_hashes'] = {p: frozen[p] for p in frontend_inputs}
     manifest['method_source_path'] = str(Path(__file__).resolve())
+    manifest['preflight_only'] = args.preflight_only
+    manifest['requested_character_level'] = args.character_level
+    if args.preflight_only:
+        manifest.update(actual_factory_Main0_scene=False, planned_World_count=0,
+            planned_owner_count=0, simulated_actors=0, gameplay_executed=False,
+            World_mutation_exclusion=None, scene_transcript_budgets=None)
     save(run / 'source-manifest.json', manifest)
     shell = '''set -eu
 tar -xf - -C /src
 cd /src
 dotnet --version
+date +%s > /out/build-start-seconds.txt
 dotnet build Tools/AA10GoWorldCaptureScheduleProbe/AA10GoWorldCaptureScheduleProbe.csproj -c Release -o /tmp/probe --configfile Tools/AA10GoWorldCaptureScheduleProbe/NuGet.Config -p:UseSharedCompilation=false -p:NuGetAudit=false -p:RestoreSources=/nuget -maxcpucount:2 --disable-build-servers
+date +%s > /out/build-end-seconds.txt
 sha256sum /tmp/probe/AAEmu.Game.dll /tmp/probe/AAEmu.World.dll /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll
 for mode in healthy clock-phase slow-dispatch timeout peer-loss; do
   mkdir -p "/out/$mode"
@@ -1486,6 +1499,16 @@ cat /out/application-bootstrap/run.log
         if args.focus_scenario:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 ',
                 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_FOCUS_SCENARIO=' + args.focus_scenario + ' ')
+        if args.character_level is not None:
+            bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 ',
+                'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_CHARACTER_LEVEL=' + str(args.character_level) + ' ')
+        if args.preflight_only:
+            environment = ('AAEMU_ZONEGO_FOCUS_SCENARIO=' + args.focus_scenario + ' ') if args.focus_scenario else ''
+            if args.character_level is not None:
+                environment += 'AAEMU_ZONEGO_CHARACTER_LEVEL=' + str(args.character_level) + ' '
+            bootstrap_shell = ('mkdir -p /out/preflight\n' + environment +
+                'dotnet /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll /zoneworker /out/preflight preflight > /out/preflight/run.log 2>&1\n'
+                'cat /out/preflight/run.log\n')
         if args.application_bootstrap_only:
             shell = shell[:shell.index('test ! -e /src/Data\n')] + bootstrap_shell
         else:
@@ -1516,9 +1539,11 @@ cat /out/application-bootstrap/run.log
     sdk_name = 'zonego-factory-sdk-' + run.name.removeprefix('run-').lower()
     metrics = None
     metrics_summary = None
+    preflight_cleanup = None
     try:
-        if factory_mysql is not None:
+        if factory_mysql is not None or args.preflight_only:
             command[2:2] = ['--name', sdk_name, '--label', 'aaemu.zonego.factory-run=' + run.name]
+        if factory_mysql is not None:
             db_command = ['docker', 'run', '--detach', '--pull', 'never', '--name', db_name,
                 '--label', 'aaemu.zonego.factory-run=' + run.name,
                 '--network', 'none', '--read-only', '--user', '999:999', '--cap-drop', 'ALL',
@@ -1566,12 +1591,12 @@ cat /out/application-bootstrap/run.log
                 raise RuntimeError('final isolated MySQL server logging was not enabled and verified')
             factory_mysql['final_TCP_server_general_log_verified'] = True
             command[command.index('--network') + 1] = 'container:' + mysql_id
-        if args.application_bootstrap and not reused_application_path:
+        if args.application_bootstrap and not reused_application_path and not args.preflight_only:
             assert factory_mysql is not None
             metrics = OwnedRuntimeMetrics(run, sdk_name, db_name)
             metrics.start()
         with (run / 'run.log').open('wb') as log:
-            result = subprocess.run(command, input=context, stdout=log, stderr=subprocess.STDOUT, timeout=(900 if args.npc_death_respawn or args.roaming_death_respawn else 540) if args.application_bootstrap else 360)
+            result = subprocess.run(command, input=context, stdout=log, stderr=subprocess.STDOUT, timeout=180 if args.preflight_only else (900 if args.npc_death_respawn or args.roaming_death_respawn else 540) if args.application_bootstrap else 360)
     except BaseException as error:
         if factory_mysql is not None:
             factory_mysql['setup_or_execution_error'] = repr(error)
@@ -1584,7 +1609,7 @@ cat /out/application-bootstrap/run.log
                 # Metric retention must never bypass owned container cleanup.
                 metrics_summary = dict(collector_joined=not metrics.thread.is_alive(),
                     measurement_accepted=False, errors=[dict(error=repr(error))])
-        if factory_mysql is not None:
+        if factory_mysql is not None or args.preflight_only:
             cleanup_errors = []
             def remove_own_container(name, log_name=None):
                 # A successful empty listing proves absence. Docker/daemon errors
@@ -1636,10 +1661,15 @@ cat /out/application-bootstrap/run.log
                     cleanup_errors.append(dict(container=name, error=repr(error)))
                     return False
             # The SDK shares this namespace, so remove it before its sidecar.
-            factory_mysql['SDK_removed_after_run'] = remove_own_container(sdk_name)
-            factory_mysql['removed_after_run'] = remove_own_container(db_name, 'factory-mysql.log')
-            factory_mysql['cleanup_errors'] = cleanup_errors
-            save(run / 'factory-mysql-result.json', factory_mysql)
+            sdk_removed = remove_own_container(sdk_name)
+            if factory_mysql is not None:
+                factory_mysql['SDK_removed_after_run'] = sdk_removed
+                factory_mysql['removed_after_run'] = remove_own_container(db_name, 'factory-mysql.log')
+                factory_mysql['cleanup_errors'] = cleanup_errors
+                save(run / 'factory-mysql-result.json', factory_mysql)
+            else:
+                preflight_cleanup = dict(SDK_removed_after_run=sdk_removed, cleanup_errors=cleanup_errors)
+                save(run / 'preflight-cleanup.json', preflight_cleanup)
     private_stable = all(H(Path(p).read_bytes()) == s for p, s in private_inputs.items())
     method_stable = H(Path(__file__).read_bytes()) == method_before
     application_inputs_stable = (not args.application_bootstrap or
@@ -1686,7 +1716,7 @@ cat /out/application-bootstrap/run.log
         proof['routing_scope'] = None
         proof['World_mutation_exclusion'] = 'Construction-time gate selection at actual factory; known writer exclusion/lifecycle positive72/73 reused, not rerun.'
         proof['Go_executed'] = False
-    if args.mode == 'guard-main-world':
+    if args.mode == 'guard-main-world' and not args.preflight_only:
         proof['factory_mysql'] = factory_mysql
         proof['passed'] = (proof['passed'] and factory_mysql['removed_after_run'] and
             factory_mysql['SDK_removed_after_run'] and not factory_mysql['cleanup_errors'])
@@ -1986,9 +2016,23 @@ cat /out/application-bootstrap/run.log
             diagnostics['error'] = repr(error)
         proof['Go_runtime_diagnostics'] = diagnostics
         proof['passed'] = proof['passed'] and diagnostics['passed']
+    if args.preflight_only:
+        preflight_path = run / 'preflight' / 'preflight.json'
+        preflight = read(preflight_path) if preflight_path.is_file() else None
+        build_start, build_end = run / 'build-start-seconds.txt', run / 'build-end-seconds.txt'
+        proof.update(preflight_only=True, preflight=preflight, cleanup=preflight_cleanup,
+            focus_scenario=args.focus_scenario, requested_character_level=args.character_level,
+            scenarios_executed=[], World_started=False, MySQL_started=False, simulated_actors=0,
+            player_input_scope=None, routing_scope=None, World_mutation_exclusion=None,
+            scope='Original shared runtime/configuration and canonical character source validators only. No World/MySQL startup, live state, gameplay or omitted scenario acceptance.',
+            phase_seconds={'build': int(build_end.read_text())-int(build_start.read_text()) if build_end.is_file() else None,
+                'source_validation': preflight.get('phase_seconds') if preflight else None})
+        proof['passed'] = bool(proof['passed'] and preflight and preflight.get('passed') and
+            not preflight.get('World_started') and not preflight.get('MySQL_started') and
+            preflight_cleanup and preflight_cleanup['SDK_removed_after_run'] and not preflight_cleanup['cleanup_errors'])
     save(run / 'proof.json', proof)
     if proof['passed']:
-        save(OUT / ((args.mode + '-proof-latest.json') if args.mode else ('supplement-proof-latest.json' if args.supplement else 'proof-latest.json')), proof)
+        save(OUT / (('preflight-proof-latest.json' if args.preflight_only else args.mode + '-proof-latest.json') if args.mode else ('supplement-proof-latest.json' if args.supplement else 'proof-latest.json')), proof)
     print(json.dumps({k: proof[k] for k in ('passed', 'exit_code', 'seconds', 'run_relative', 'base', 'level_read_control_accepted') if k in proof}), flush=True)
     if not proof['passed']:
         raise SystemExit(result.returncode or 1)

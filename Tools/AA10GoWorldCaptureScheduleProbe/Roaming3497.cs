@@ -34,7 +34,7 @@ static partial class ApplicationBootstrap
             witness.RootElement.GetProperty("StaticSceneSHA").GetString()!,false,
             (_,_)=>Task.CompletedTask,()=>Task.CompletedTask,()=>Task.CompletedTask,0)
         {
-            RequestedLevel=4, EventStart=start,
+            RequestedLevel=CanonicalCharacterSession.RoamingLifecycleLevel, EventStart=start,
             EntryControlScope="original Character.Create4 and CS Basic2 combat death, original50s population, fresh NPC life, unchanged corpse deadline and EOF/SQL; no NPC HP/death setter or GM command",
             EntryControlWithInput=async(player,playerLife,send,eof)=>{
                 var facts=new Dictionary<string,object?>{["passed"]=false,["NPC_A"]=original,

@@ -5700,3 +5700,46 @@ de combate sin arma. El compilador vigente revalida158definiciones:21armadas y
 rango0..3; su enlace nativo al consumidor Basic2 sigue abierto. Son definiciones,
 no137actores simulados. No se abrieron celdas, harness ni auxiliares, ni se
 operaron Zones de jugadores. Se conservan las59rutas ajenas y CI deshabilitado.
+
+## Incremento 150 — preflight compartido y focal reactivo (2026-12-10)
+
+El runner y Tool existentes añaden `--preflight-only` para el cohorte canónico source137 ya calificado; otros
+perfiles de personaje se rechazan explícitamente. La misma preparación Go
+y el parser original del host validan catálogo, escenas, navegación, hashes y
+spawns sin conexiones ni actores. La sesión canónica y el preflight comparten
+la lectura original de adquisición y su relación de niveles admitida. Se
+comprueban referencias de facción, equipo original y puertos de la configuración
+aislada; permisos, equipo vivo y estado siguen sujetos a World. No se crean
+World, Character ni MySQL en este modo.
+
+El nivel 55 incompatible se rechaza por la rama original formula5/clamp1 en
+0,687 s tras compilar; nivel 4 pasa en 0,634 s. El preflight del recorrido
+completo también pasa. Son comprobaciones de fuentes, sin aceptación de juego.
+La compilación tarda alrededor de un minuto y se registra por separado.
+
+El focal `reactive-roaming` pasa en `run-20261210T124909940175Z`: entrada
+canónica, Damage, objetivo World, Basic original del NPC, retorno, EOF/SQL y
+limpieza completa. No acredita los escenarios omitidos. Junto al lifecycle
+aceptado en 149, se añade el focal independiente aggro-two-players en v3; other-roaming
+conserva dispatch pendiente de validación focal independiente.
+La primera regresión default detectó una carrera de preparación del retarget:
+se acumulaban 198 de Damage del primer jugador al esperar Basic/recibos antes
+de parar su autoataque. La prueba adelanta el CS normal de selección a la
+primera Damage observada, sin tocar HP, crédito, buff, NPC ni reglas productivas.
+El focal v3 `run-20261210T130302721981Z` pasa con A=19 y B=38 de Damage
+original, recuperación de atención por A, A con 219 HP antes del EOF de B,
+crédito retenido y limpieza completa. La regresión default v3 `run-20261210T130653632651Z` pasa en 310,787 s:
+ambos guardias, ruta no disponible, 3497 con retarget/EOF inactiva/retorno y
+1599 reactivo. Sesiones canónicas válidas y limpieza sin errores.
+
+Go pasa 402 pruebas, vet y build. La imagen increment150 usa UID/GID 65532,
+coincide con los 465 inputs compilados y las secciones ELF asignadas ajenas a
+notas de build, y supera el smoke aislado. Game/World conservan los mismos DLL
+que 149. No se acepta ahorro funcional de RAM ni readiness global.
+
+La consulta nativa acotada distingue `holdables`: registro de 0xa0 bytes,
+max_range en +0x70, min_range en +0x74 y angle en +0x04. Los getters previamente
+consultados devuelven angle, por lo que no prueban el alcance sin arma. La
+plantilla original 3626 tiene mainhand vacío y geometría previamente admitida;
+el consumidor de alcance sigue abierto. Se conserva el objetivo completo, las
+20 tareas, un principal, CI deshabilitado y los 59 archivos ajenos.

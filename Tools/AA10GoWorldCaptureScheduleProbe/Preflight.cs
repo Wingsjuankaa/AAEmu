@@ -1,0 +1,145 @@
+#nullable enable
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
+using AAEmu.Game.Models;
+using AAEmu.Game.Models.Game.Char;
+using AAEmu.Game.Models.Game.Skills;
+using AAEmu.World.Models;
+
+static partial class ApplicationBootstrap
+{
+    // Same Tool, runtime parser and canonical acquisition validator. This path
+    // never invokes Program.Main, a World factory, a Character factory or MySQL.
+    internal static async Task<bool> RunPreflightAsync(string output,Action<bool,string> check)
+    {
+        Directory.CreateDirectory(output);
+        var clock=Stopwatch.StartNew();
+        var phases=new Dictionary<string,double>();
+        var facts=new Dictionary<string,object?>{["passed"]=false,["preflight_only"]=true,
+            ["World_started"]=false,["MySQL_started"]=false,["simulated_actors"]=0,
+            ["live_state_validation_still_required"]=true};
+        try
+        {
+            using var worldConfig=JsonDocument.Parse(File.ReadAllBytes("/out/application-inputs/world-local.json"));
+            using var gameConfig=JsonDocument.Parse(File.ReadAllBytes("/out/application-inputs/game-local.json"));
+            var config=JsonSerializer.Deserialize<GoZoneBackendHostConfig>(worldConfig.RootElement.GetProperty("GoZones").GetRawText())
+                ?? throw new InvalidDataException("Missing actual Go host configuration");
+            var plans=config.ReadPlans(); // Original strict mapping/hash/limits parser, no host constructed.
+            var phase=Stopwatch.StartNew();
+            using var process=new Process{StartInfo=new ProcessStartInfo(config.WorkerExecutable){
+                RedirectStandardOutput=true,RedirectStandardError=true,UseShellExecute=false,CreateNoWindow=true}};
+            process.StartInfo.ArgumentList.Add("--lab-preflight-runtime");
+            process.StartInfo.ArgumentList.Add(config.RuntimeConfigPath);
+            check(process.Start(),"original Go preflight validator starts");
+            var stdout=process.StandardOutput.ReadToEndAsync();var stderr=process.StandardError.ReadToEndAsync();
+            try{await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20)).ConfigureAwait(false);}
+            finally{if(!process.HasExited){process.Kill(entireProcessTree:true);await process.WaitForExitAsync().ConfigureAwait(false);}}
+            var text=await stdout.ConfigureAwait(false);var error=await stderr.ConfigureAwait(false);
+            check(text.Length<=256*1024&&error.Length<=16*1024,"bounded Go preflight output");
+            check(process.ExitCode==0,"original Go runtime preflight: "+error);
+            using var prepared=JsonDocument.Parse(text);var go=prepared.RootElement;
+            check(go.GetProperty("preflight_only").GetBoolean()&&go.GetProperty("network_connections").GetInt32()==0&&
+                go.GetProperty("simulated_actors").GetInt32()==0&&go.GetProperty("owners").GetInt32()==plans.Count,
+                "original runtime source preparation returns without transports or actors");
+            facts["Go_runtime_preflight"]=go.Clone();phases["runtime_sources"]=phase.Elapsed.TotalSeconds;phase.Restart();
+            var focus=Environment.GetEnvironmentVariable("AAEMU_ZONEGO_FOCUS_SCENARIO");
+            var rows=new List<object>();
+            foreach(var source in go.GetProperty("sources").EnumerateArray())
+            {
+                var template=source.GetProperty("template_id").GetUInt32();
+                var owner=source.GetProperty("owner_zone_id").GetUInt32();
+                var spawner=source.GetProperty("spawner_id").GetUInt32();
+                check(plans.Any(p=>p.Mapping.SpatialZoneId==owner&&p.InitialNpcSpawns.Any(s=>s.SpawnerId==spawner&&s.TemplateId==template)),
+                    "Go-prepared source identifies an exact original host descriptor");
+                if((focus is "roaming-lifecycle" or "reactive-roaming" or "aggro-two-players") && template!=3497)continue;
+                if(focus=="other-roaming"&&template is not (1599 or 3626))continue;
+                var level=template==1599?CanonicalCharacterSession.OtherArmedRoamingLevel:
+                    focus=="roaming-lifecycle"?CanonicalCharacterSession.RoamingLifecycleLevel:CanonicalCharacterSession.BaseProbeLevel;
+                level=CanonicalCharacterSession.ResolveRequestedLevel(level);
+                var acquisition=CanonicalCharacterSession.ReadAcquisitionSource(template,level,check,"/original");
+                var metadata=ReadPreflightMetadata(template,owner,source.GetProperty("basic_skill_id").GetUInt32(),
+                    source.GetProperty("basic_max_range").GetSingle(),check);
+                rows.Add(new{owner,spawner,template,requested_character_level=level,acquisition=acquisition.Source,metadata});
+            }
+            check(rows.Count>0,"selected focus has original canonical character source data");
+            facts["characters"]=rows;phases["character_sources"]=phase.Elapsed.TotalSeconds;phase.Restart();
+            var ports=new List<(string Role,string Host,int Port)>{("normal","127.0.0.1",config.NormalListenPort),("actor","127.0.0.1",config.ActorListenPort)};
+            void AddPort(string role,JsonElement value)=>ports.Add((role,value.GetProperty("Host").GetString()!,value.GetProperty("Port").GetInt32()));
+            AddPort("zone",worldConfig.RootElement.GetProperty("ZoneNetwork"));
+            AddPort("game",gameConfig.RootElement.GetProperty("Network"));
+            AddPort("stream",gameConfig.RootElement.GetProperty("StreamNetwork"));
+            var publicGame=worldConfig.RootElement.GetProperty("PublicNetwork");
+            check(publicGame.GetProperty("Host").GetString()==ports[3].Host&&publicGame.GetProperty("Port").GetInt32()==ports[3].Port,
+                "World public endpoint aliases the same in-process Game listener");
+            var seen=new HashSet<IPEndPoint>();
+            foreach(var port in ports)
+            {
+                check(IPAddress.TryParse(port.Host,out var ip)&&IPAddress.IsLoopback(ip)&&port.Port is >=1024 and <=65535,
+                    "isolated original listener uses an explicit loopback endpoint");
+                check(seen.Add(new(ip!,port.Port)),"conflicting original listener roles: "+port.Role);
+                var listener=new TcpListener(ip!,port.Port);
+                try{listener.Start();}finally{listener.Stop();}
+            }
+            phases["port_probes"]=phase.Elapsed.TotalSeconds;
+            facts["ports"]=ports.Select(p=>new{p.Role,p.Host,p.Port}).ToArray();facts["focus_scenario"]=focus;
+            facts["passed"]=true;
+        }
+        catch(Exception error){facts["error"]=error.ToString();}
+        finally
+        {
+            phases["total"]=clock.Elapsed.TotalSeconds;facts["phase_seconds"]=phases;
+            File.WriteAllText(Path.Combine(output,"preflight.json"),JsonSerializer.Serialize(facts,Json));
+        }
+        return facts["passed"] is true;
+    }
+
+    static object ReadPreflightMetadata(uint template,uint owner,uint basic,float profileRange,Action<bool,string> check)
+    {
+        using var sql=AAEmu.Game.Utils.DB.SQLite.CreateConnection("/original");
+        using var command=sql.CreateCommand();
+        command.CommandText="SELECT n.faction_id,n.equip_weapons_id,p.id AS pack_id,p.mainhand_id,w.item_id,h.id AS holdable_id,h.min_range,h.max_range "+
+            "FROM npcs n LEFT JOIN equip_pack_weapons p ON p.id=n.equip_weapons_id AND n.equip_weapons_id>0 "+
+            "LEFT JOIN item_weapons w ON w.item_id=p.mainhand_id AND p.mainhand_id>0 LEFT JOIN holdables h ON h.id=w.holdable_id WHERE n.id=@npc";
+        command.Parameters.AddWithValue("@npc",template);
+        uint faction,pack;object? weapon=null;
+        using(var row=command.ExecuteReader())
+        {
+            check(row.Read(),"original NPC equipment source exists");
+            faction=Convert.ToUInt32(row["faction_id"]);pack=Convert.ToUInt32(row["equip_weapons_id"]);
+            if(pack>0)
+            {
+                check(!row.IsDBNull(2)&&Convert.ToUInt32(row["pack_id"])==pack,"positive original weapon pack is resolved");
+                var mainhand=Convert.ToUInt32(row["mainhand_id"]);
+                if(basic!=0)
+                {
+                    check(mainhand>0&&!row.IsDBNull(4)&&!row.IsDBNull(5)&&Convert.ToUInt32(row["item_id"])==mainhand,
+                        "combat profile has its original explicit mainhand/holdable, not a fist fallback");
+                    var min=Convert.ToSingle(row["min_range"]);var max=Convert.ToSingle(row["max_range"]);
+                    check(float.IsFinite(min)&&float.IsFinite(max)&&min==0&&max==profileRange,"source weapon matches the already validated runtime profile band");
+                    weapon=new{mainhand,holdable=Convert.ToUInt32(row["holdable_id"]),min,max};
+                }
+            }
+            else check(basic==0,"no weapon pack cannot become permission for this armed combat profile");
+            check(!row.Read(),"equipment joins are unambiguous");
+        }
+        command.Parameters.Clear();
+        command.CommandText="SELECT model_id,faction_id FROM characters WHERE char_race_id=@race AND char_gender_id=@gender";
+        command.Parameters.AddWithValue("@race",(byte)Race.Hariharan);command.Parameters.AddWithValue("@gender",(byte)Gender.Male);
+        uint playerModel,playerFaction;
+        using(var row=command.ExecuteReader()){check(row.Read(),"original canonical race/gender template exists");playerModel=Convert.ToUInt32(row["model_id"]);playerFaction=Convert.ToUInt32(row["faction_id"]);check(!row.Read(),"unique canonical template");}
+        command.Parameters.Clear();command.CommandText="SELECT newbie_weapon_pack_id,newbie_cloth_pack_id FROM character_equip_packs WHERE id=@ability";
+        command.Parameters.AddWithValue("@ability",(byte)AbilityType.Fight);
+        uint characterWeapon,characterCloth;
+        using(var row=command.ExecuteReader()){check(row.Read(),"original Fight equipment recipe exists");characterWeapon=Convert.ToUInt32(row[0]);characterCloth=Convert.ToUInt32(row[1]);check(!row.Read(),"unique original Fight recipe");}
+        foreach(var pair in new[]{(Table:"equip_pack_weapons",Id:characterWeapon),(Table:"equip_pack_cloths",Id:characterCloth)})
+            if(pair.Id>0){command.Parameters.Clear();command.CommandText="SELECT COUNT(*) FROM "+pair.Table+" WHERE id=@id";command.Parameters.AddWithValue("@id",pair.Id);check(Convert.ToInt32(command.ExecuteScalar())==1,"original Character equipment pack reference exists");}
+        foreach(var id in new[]{faction,playerFaction}){command.Parameters.Clear();command.CommandText="SELECT COUNT(*) FROM system_factions WHERE id=@id";command.Parameters.AddWithValue("@id",id);check(Convert.ToInt32(command.ExecuteScalar())==1,"original NPC/Player faction reference exists");}
+        command.Parameters.Clear();command.CommandText="SELECT faction_id FROM zones WHERE zone_key=@zone";command.Parameters.AddWithValue("@zone",owner);
+        uint zoneFaction;using(var row=command.ExecuteReader()){check(row.Read(),"original spatial zone key exists");zoneFaction=Convert.ToUInt32(row[0]);check(!row.Read(),"unique original spatial zone key");}
+        if(basic!=0){command.Parameters.Clear();command.CommandText="SELECT weapon_slot_for_range_id FROM skills WHERE id=@skill";command.Parameters.AddWithValue("@skill",basic);using var row=command.ExecuteReader();check(row.Read()&&Convert.ToInt32(row[0])==15&&!row.Read(),"original combat skill uses the qualified mainhand slot");}
+        return new{faction,pack,weapon,playerModel,playerFaction,zoneFaction,characterWeapon,characterCloth,
+            live_equipment_and_faction_permission_still_required=true};
+    }
+}

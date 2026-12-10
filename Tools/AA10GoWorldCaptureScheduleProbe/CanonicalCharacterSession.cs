@@ -28,6 +28,7 @@ using AAEmu.World.Core.Relay.GoActors;
 // Production Create/LoadAccount/4C/4E/51/52/Leave own the Character lifecycle.
 static class CanonicalCharacterSession
 {
+    internal const byte BaseProbeLevel=1, RoamingLifecycleLevel=4, OtherArmedRoamingLevel=29;
     const uint AccountId = 0x7f000001;
     const int MaxFrames = 16384, MaxBytes = 16 * 1024 * 1024;
     sealed record Frame(long Sequence, string Direction, byte Level, ushort Opcode, string Hex);
@@ -62,7 +63,7 @@ static class CanonicalCharacterSession
         var characterName = cohort?.CharacterName ?? "Probehero";
         var expectedAccess = cohort?.ExpectedAccessLevel ?? 0;
         var skillFamilies = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_SKILL_FAMILIES") == "1";
-        var requestedLevel = cohort?.RequestedLevel ?? (byte)(continuousCombat || skillFamilies ? 55 : 1);
+        var requestedLevel = ResolveRequestedLevel(cohort?.RequestedLevel ?? (continuousCombat || skillFamilies ? (byte)55 : BaseProbeLevel));
         if (requestedLevel == 0) throw new ArgumentException("Canonical original Create level must be positive", nameof(cohort));
         if (continuousCombat && (cohort != null || view == null)) throw new ArgumentException("Continuous combat requires the single normal hosted journey", nameof(continuousCombat));
         if (expectedAccess is not (0 or 50)) throw new ArgumentException("Canonical fixture access must be explicit ordinary0 or GM50", nameof(cohort));
@@ -504,22 +505,26 @@ static class CanonicalCharacterSession
                 ?? throw new InvalidOperationException("Original backend leave did not publish its retained completion Task");
     }
 
-    static (Vector3 Home, float Base, float Effective, double Raw, bool Aggressive, object Source) ReadAcquisition(
-        GoZoneBackendHost backend, GoZoneBackendHostBirth birth, WorldInstance world, byte targetLevel, Action<bool, string> check)
+    internal static byte ResolveRequestedLevel(byte originalDefault)
     {
-        Vector3 home = default; double raw = double.NaN; uint templateId = 0; byte npcLevel = 0;
-        WorldMutationGate.Run(world, () => {
-            check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life,
-                "precombat seed samples the exact live original NPC under its productive World gate");
-            home = npc.Transform.World.Position; raw = npc.CalculateWithBonuses(0, UnitAttribute.AggroRangeMul);
-            templateId = npc.TemplateId; npcLevel = npc.Level;
-        });
-        using var connection = AAEmu.Game.Utils.DB.SQLite.CreateConnection();
+        var value=Environment.GetEnvironmentVariable("AAEMU_ZONEGO_CHARACTER_LEVEL");
+        if(value==null)return originalDefault;
+        if(Environment.GetEnvironmentVariable("AAEMU_ZONEGO_FOCUS_SCENARIO")==null ||
+            !byte.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out var level)||level==0)
+            throw new ArgumentException("Character level override requires a focused scenario and positive byte level");
+        return level;
+    }
+
+    internal static (byte NpcLevel,float BaseRange,bool Aggressive,object Source) ReadAcquisitionSource(
+        uint templateId, byte targetLevel, Action<bool,string> check, string directory="Data")
+    {
+        using var connection = AAEmu.Game.Utils.DB.SQLite.CreateConnection(directory);
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT n.model_id,n.use_range_mod,n.aggression,n.attack_start_range_scale,n.sight_range_scale,n.sight_fov_scale,m.sub_type,m.sub_id,a.attack_start_range,a.sight_range,a.sight_fov FROM npcs n JOIN models m ON m.id=n.model_id JOIN actor_models a ON a.id=m.sub_id WHERE n.id=@npc";
+        command.CommandText = "SELECT n.level,n.model_id,n.use_range_mod,n.aggression,n.attack_start_range_scale,n.sight_range_scale,n.sight_fov_scale,m.sub_type,m.sub_id,a.attack_start_range,a.sight_range,a.sight_fov FROM npcs n JOIN models m ON m.id=n.model_id JOIN actor_models a ON a.id=m.sub_id WHERE n.id=@npc";
         command.Parameters.AddWithValue("@npc", templateId);
         using var r = command.ExecuteReader();
         check(r.Read(), "original compact contains the NPC/model/ActorModel acquisition source rows");
+        var npcLevel = (byte)Math.Clamp(Convert.ToInt32(r["level"], CultureInfo.InvariantCulture), 0, 255);
         var model = Convert.ToUInt32(r["model_id"]); var actor = Convert.ToUInt32(r["sub_id"]);
         var subtype = Convert.ToString(r["sub_type"]); var rangeMod = Convert.ToString(r["use_range_mod"]);
         var aggression = Convert.ToString(r["aggression"]);
@@ -536,12 +541,30 @@ static class CanonicalCharacterSession
         // no approximation for another level domain is introduced by this Tool.
         check(rangeMod == "f" || npcLevel >= targetLevel,
             "range-modified seed is in the original formula5 clamp1 level branch");
+        var baseRange=attack*scale;
+        check(float.IsFinite(baseRange)&&baseRange>0,"original acquisition source yields a finite positive range");
+        return (npcLevel,baseRange,aggression=="t",source);
+    }
+
+    static (Vector3 Home, float Base, float Effective, double Raw, bool Aggressive, object Source) ReadAcquisition(
+        GoZoneBackendHost backend, GoZoneBackendHostBirth birth, WorldInstance world, byte targetLevel, Action<bool, string> check)
+    {
+        Vector3 home = default; double raw = double.NaN; uint templateId = 0; byte npcLevel = 0;
+        WorldMutationGate.Run(world, () => {
+            check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life,
+                "precombat seed samples the exact live original NPC under its productive World gate");
+            home = npc.Transform.World.Position; raw = npc.CalculateWithBonuses(0, UnitAttribute.AggroRangeMul);
+            templateId = npc.TemplateId; npcLevel = npc.Level;
+        });
+        var data=ReadAcquisitionSource(templateId,targetLevel,check);
+        check(data.NpcLevel==npcLevel,"live original NPC level still matches its source, not a preflight override");
+        var baseRange=data.BaseRange;
         check(double.IsFinite(raw) && raw >= int.MinValue && raw <= int.MaxValue && Math.Truncate(raw) == raw && (double)(float)raw == raw,
             "fresh World range getter is exact finite signed32/integral/f32 as required by the existing mobility contract");
-        var baseRange = attack * scale; var factor = ((float)(int)raw + 100f) / 100f; var effective = baseRange * factor;
+        var factor = ((float)(int)raw + 100f) / 100f; var effective = baseRange * factor;
         check(float.IsFinite(baseRange) && baseRange > 0 && float.IsFinite(effective) && effective >= 0,
             "existing Go acquisition source arithmetic yields finite ranges without hardcoded25");
-        return (home, baseRange, effective, raw, aggression == "t", source);
+        return (home, baseRange, effective, raw, data.Aggressive, data.Source);
     }
 
     static object ReadSaved(uint characterId, uint accountId = AccountId)

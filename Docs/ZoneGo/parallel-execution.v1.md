@@ -144,3 +144,24 @@ físicas originales en un documento separado. Después de congelar fuentes, el
 coordinador añadió el cotejo triple, resolvió los hallazgos de revisión y ejecutó
 la suite conjunta. Mientras corre, los auxiliares sólo investigan metadata mundial,
 backend físico o revisan código sin modificar las fuentes bajo validación.
+
+## Aplicación del método — incremento 150
+
+Se incorporan preflight y escenario focal en el runner/Tool actuales, sin
+nuevo harness, auxiliares ni fase previa adicional. El nivel 55 incompatible
+se rechaza antes de World/MySQL; el nivel 4 y las fuentes default pasan.
+`reactive-roaming` demuestra el recorrido y cleanup completo; el lifecycle de
+149 se reutiliza. Se conservan los controles vivos y no se aceptan escenas
+omitidas. Preparación/build se separa de los tiempos de fuentes y del timeline
+existente de startup, escenario y cleanup. La comparación tras tres hitos
+funcionales sigue pendiente: estos tiempos no son un porcentaje de aceleración
+ni una medición de créditos de toda la cuenta. El siguiente bloqueo funcional
+es el consumidor original de alcance sin arma; continúa el alcance completo.
+
+La regresión default detectó acumulación de Damage por esperar los recibos NPC
+antes de parar el primer autoataque. Se corrigió sólo el orden del CS normal
+del Tool, conservando supervivencia y crédito originales. El focal de dos
+jugadores y la regresión completa pasan con las mismas fuentes finales; Game
+y World conservan sus DLL del149. Otros perfiles preflight aún no calificados
+se rechazan explícitamente. No se repitió el lifecycle largo sin un cambio que
+lo exigiera; tampoco se atribuyen escenarios omitidos ni ahorro funcional.

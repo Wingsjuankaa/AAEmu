@@ -89,7 +89,7 @@ static partial class ApplicationBootstrap
             (_, _) => Task.CompletedTask, () => Task.CompletedTask, () => Task.CompletedTask, 0)
         {
             EventStart = eventStart,
-            RequestedLevel = armedSource ? (byte)29 : null,
+            RequestedLevel = armedSource ? CanonicalCharacterSession.OtherArmedRoamingLevel : null,
             EntryControlScope = protectedSource
                 ? "original source NPC owner178: idle movement, protected in-range CS rejection, exact EOF/SQL/retirement"
                 : "original1599 owner149: original armed source, canonical Create29, idle then original Damage/Target/Basic/translated return and exact EOF/SQL/retirement; no forced NPC hostility/stats/pose or two-source retarget claim",

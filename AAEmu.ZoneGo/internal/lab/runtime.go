@@ -105,6 +105,92 @@ func writeRuntimeOwnerFrame(ctx context.Context, conn net.Conn, frame wire.Frame
 	return writeRuntimeFrame(ctx, conn, frame, limit, upper)
 }
 
+// prepareZoneRuntime is shared by preflight and the connected owner startup.
+// It performs only the existing bounded decode/catalog/scene/source checks.
+func prepareZoneRuntime(path string) (RuntimeConfig, *entity.Content, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return RuntimeConfig{}, nil, err
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxRuntimeConfigBytes+1))
+	closeErr := f.Close()
+	if err != nil {
+		return RuntimeConfig{}, nil, err
+	}
+	if closeErr != nil {
+		return RuntimeConfig{}, nil, closeErr
+	}
+	c, err := decodeRuntimeConfig(data)
+	if err != nil {
+		return RuntimeConfig{}, nil, err
+	}
+	shared, err := catalog.Load(c.Catalog.Path, c.Catalog.SHA256)
+	if err != nil {
+		return RuntimeConfig{}, nil, err
+	}
+	content, err := entity.NewContent(shared)
+	if err != nil {
+		return RuntimeConfig{}, nil, err
+	}
+	if err = prepareRuntimeScene(&c, content); err != nil {
+		return RuntimeConfig{}, nil, err
+	}
+	for _, z := range c.Zones {
+		for _, spawn := range z.Spawns {
+			if err = content.ValidateSpawn(spawn); err != nil {
+				return RuntimeConfig{}, nil, err
+			}
+			if _, err = spawn.FrameWithContext(entity.SpawnContext{}); err != nil {
+				return RuntimeConfig{}, nil, err
+			}
+		}
+	}
+	return c, content, nil
+}
+
+// RuntimePreflight describes prepared input, not simulated population/readiness.
+type RuntimePreflight struct {
+	Profile            string                   `json:"profile"`
+	Owners             int                      `json:"owners"`
+	Placements         int                      `json:"placements"`
+	PreflightOnly      bool                     `json:"preflight_only"`
+	NetworkConnections int                      `json:"network_connections"`
+	SimulatedActors    int                      `json:"simulated_actors"`
+	Sources            []RuntimePreflightSource `json:"sources"`
+}
+
+type RuntimePreflightSource struct {
+	OwnerZoneID   int32   `json:"owner_zone_id"`
+	SpawnerID     uint32  `json:"spawner_id"`
+	TemplateID    uint32  `json:"template_id"`
+	Policy        string  `json:"policy"`
+	BasicSkillID  uint32  `json:"basic_skill_id"`
+	BasicMaxRange float32 `json:"basic_max_range"`
+}
+
+func PreflightZoneRuntime(path string) (RuntimePreflight, error) {
+	c, _, err := prepareZoneRuntime(path)
+	if err != nil {
+		return RuntimePreflight{}, err
+	}
+	result := RuntimePreflight{Profile: c.Profile, Owners: len(c.Zones), PreflightOnly: true}
+	for _, z := range c.Zones {
+		result.Placements += len(z.Spawns)
+		for _, d := range z.Spawns {
+			source := RuntimePreflightSource{OwnerZoneID: z.ZoneID, SpawnerID: d.SpawnerID, TemplateID: d.TemplateID}
+			env := z.sceneEnvironment
+			if bound := z.spawnEnvironments[d.SpawnerID]; bound != nil {
+				env = bound
+			}
+			if env != nil {
+				source.Policy, source.BasicSkillID, source.BasicMaxRange = env.config.Policy, env.config.BasicSkillID, env.config.BasicMaxRange
+			}
+			result.Sources = append(result.Sources, source)
+		}
+	}
+	return result, nil
+}
+
 // ConnectZoneRuntimes takes ownership of control, including on failure. The
 // private controller must hold this trusted JSONL pipe open, bind the actual
 // World peers, then activate that exact ticket. EOF revokes the whole lab run.
@@ -120,42 +206,9 @@ func ConnectZoneRuntimes(ctx context.Context, path string, runFor time.Duration,
 	if ctx == nil || (runFor != 0 && runFor < time.Second) || runFor > time.Hour {
 		return errors.New("Zone runtime duration must be 0 (until cancellation) or 1 second..1 hour")
 	}
-	f, err := os.Open(path)
+	c, content, err := prepareZoneRuntime(path)
 	if err != nil {
 		return err
-	}
-	data, err := io.ReadAll(io.LimitReader(f, maxRuntimeConfigBytes+1))
-	closeErr := f.Close()
-	if err != nil {
-		return err
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	c, err := decodeRuntimeConfig(data)
-	if err != nil {
-		return err
-	}
-	shared, err := catalog.Load(c.Catalog.Path, c.Catalog.SHA256)
-	if err != nil {
-		return err
-	}
-	content, err := entity.NewContent(shared)
-	if err != nil {
-		return err
-	}
-	if err = prepareRuntimeScene(&c, content); err != nil {
-		return err
-	}
-	for _, z := range c.Zones {
-		for _, spawn := range z.Spawns {
-			if err = content.ValidateSpawn(spawn); err != nil {
-				return err
-			}
-			if _, err = spawn.FrameWithContext(entity.SpawnContext{}); err != nil {
-				return err
-			}
-		}
 	}
 	var runCtx context.Context
 	var cancel context.CancelFunc

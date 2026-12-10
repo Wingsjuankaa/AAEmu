@@ -24,6 +24,7 @@ func run() (exitCode int) {
 	worldConfig := flag.String("lab-world-config", "", "explicit isolated World bootstrap profile; no players or ZoneLoaded")
 	actorConfig := flag.String("lab-actor-config", "", "explicit private actor frontend profile on loopback; no ZoneLoaded")
 	runtimeConfig := flag.String("lab-runtime-config", "", "paired loopback transports, one semantic owner, trusted stdin controller; no ZoneLoaded")
+	preflightConfig := flag.String("lab-preflight-runtime", "", "validate the same runtime sources without transports, owners or gameplay")
 	runSeconds := flag.Int("run-seconds", 15, "isolated World test duration; 0 waits for cancellation only with --lab-runtime-config")
 	flag.Parse()
 	modes := 0
@@ -39,8 +40,11 @@ func run() (exitCode int) {
 	if *runtimeConfig != "" {
 		modes++
 	}
+	if *preflightConfig != "" {
+		modes++
+	}
 	if modes != 1 || flag.NArg() != 0 {
-		fmt.Fprintln(os.Stderr, "Select --lab-self-test, --lab-world-config, --lab-actor-config or --lab-runtime-config; gameplay is unavailable.")
+		fmt.Fprintln(os.Stderr, "Select --lab-self-test, --lab-world-config, --lab-actor-config, --lab-runtime-config or --lab-preflight-runtime; gameplay is unavailable.")
 		flag.PrintDefaults()
 		return 2
 	}
@@ -48,6 +52,18 @@ func run() (exitCode int) {
 	if profileDir != "" && *runtimeConfig == "" {
 		fmt.Fprintln(os.Stderr, "AAEMU_ZONEGO_PROFILE_DIR requires --lab-runtime-config")
 		return 2
+	}
+	if *preflightConfig != "" {
+		result, err := lab.PreflightZoneRuntime(*preflightConfig)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if err = json.NewEncoder(os.Stdout).Encode(result); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
 	}
 	diagnostics, err := startRuntimeDiagnostics(profileDir)
 	if err != nil {

@@ -1072,3 +1072,25 @@ Default `run-20261210T121801151424Z` conserva seis sesiones y sus cierres.
 Focal no acredita los escenarios omitidos, física/AI completa, population
 equivalente, lifecycle1599/85s ni ahorro funcional de RAM. Preflight y los demás
 dispatch focales siguen pendientes de aceptación según el plan vigente.
+
+## Preflight de fuentes — incremento 150
+
+`zoneworker --lab-preflight-runtime PATH` comparte `prepareZoneRuntime` con el
+arranque conectado: validación estricta de configuración, contenido, escenas y
+spawns. Devuelve los descriptores originales, la política y el Basic/rango ya
+validados; no abre transportes ni simula actores. No concede autoridad de World
+ni aceptación de escenas. La preparación canónica del Tool comparte el validador
+de adquisición original con la sesión viva; ésta exige además coincidencia del
+nivel NPC con la fuente y conserva las verificaciones vivas originales.
+
+`--preflight-only` en el runner utiliza ese CLI y el `ReadPlans` original del
+host. No llama Program/Main0 ni inicia MySQL. La relación de facciones y equipo
+se comprueba como referencias de datos; la autorización de ataque y el equipo
+actual permanecen bajo World/Game. Evidencia: incremento150,
+`preflight-validation.v3.json`; un rechazo esperado no se presenta como escena
+positiva. Las escenas focales registran sólo lo realmente ejecutado.
+
+Esta primera versión requiere el cohorte canónico source137 calificado; rechaza
+otros perfiles de personaje antes de compilar. El SDK recibe nombre/etiqueta
+propios y su ausencia se verifica incluso tras rechazo o timeout, usando el
+mismo cierre del runner. El deadline preflight está limitado a 180 s.

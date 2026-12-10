@@ -40,6 +40,46 @@ func runtimeJSON(t testing.TB, v any) []byte {
 	return b
 }
 
+func TestRuntimePreflightUsesOriginalPreparationWithoutConnections(t *testing.T) {
+	c := runtimeTestConfig()
+	// Occupied endpoints make any accidental connected startup fail. Preflight
+	// prepares sources only; the hosting Tool separately checks port conflicts.
+	normal, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer normal.Close()
+	actor, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer actor.Close()
+	c.NormalEndpoint, c.ActorEndpoint = normal.Addr().String(), actor.Addr().String()
+	path := filepath.Join(t.TempDir(), "runtime.json")
+	if err = os.WriteFile(path, runtimeJSON(t, c), 0600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := PreflightZoneRuntime(path)
+	if err != nil || !result.PreflightOnly || result.Owners != 1 || result.Placements != 1 || result.NetworkConnections != 0 || result.SimulatedActors != 0 {
+		t.Fatal(result, err)
+	}
+	for _, mutate := range []func(*RuntimeConfig){
+		func(c *RuntimeConfig) { c.Catalog.SHA256 = strings.Repeat("0", 64) },
+		func(c *RuntimeConfig) { c.Zones[0].Spawns = nil },
+	} {
+		bad := runtimeTestConfig()
+		mutate(&bad)
+		if err = os.WriteFile(path, runtimeJSON(t, bad), 0600); err != nil {
+			t.Fatal(err)
+		}
+		_, preflightErr := PreflightZoneRuntime(path)
+		connectedErr := ConnectZoneRuntimes(context.Background(), path, time.Second, io.NopCloser(strings.NewReader("")), nil)
+		if preflightErr == nil || connectedErr == nil || preflightErr.Error() != connectedErr.Error() {
+			t.Fatal("preflight and startup validators diverged", preflightErr, connectedErr)
+		}
+	}
+}
+
 func TestRuntimeConfigRequiresExplicitNamespacesAndControl(t *testing.T) {
 	if _, err := decodeRuntimeConfig(runtimeJSON(t, runtimeTestConfig())); err != nil {
 		t.Fatal(err)
