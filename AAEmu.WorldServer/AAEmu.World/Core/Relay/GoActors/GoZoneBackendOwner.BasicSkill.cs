@@ -82,14 +82,13 @@ public sealed partial class GoZoneBackendOwner
     }
     private static bool BasicRangeOnWorld(Npc npc, Character player, SkillTemplate template)
     {
-        // Skill.Use skips range for ZoneAuthority NPCs. The Scene guard uses
-        // its original weapon-range branch and original GetDistanceTo instead
-        // of inheriting that bypass or manufacturing the fist fallback.
-        if (template.WeaponSlotForRangeId <= 0 || npc.Equipment.GetItemBySlot(template.WeaponSlotForRangeId)?.Template is not WeaponTemplate { HoldableTemplate: { } holdable }) return false;
-        var min = holdable.MinRange; var max = holdable.MaxRange;
+        // Keep the World guard even though Skill.Use bypasses Zone NPC range.
+        // Share the original Game weapon-slot branch; an empty hand additionally
+        // requires an actual original pack row and the loaded fist0 source.
+        if (template.WeaponSlotForRangeId != 15 ||
+            !GoSceneSoloRoamingTemplateGuard.TryGetQualifiedBasicRange(npc, out var band)) return false;
         var distance = npc.GetDistanceTo(player, true);
-        return float.IsFinite(min) && float.IsFinite(max) && min >= 0 && max > 0 && float.IsFinite(distance) &&
-            SkillRangeRules.Check(distance, SkillRangeRules.Band.Of(min, max)) == null;
+        return float.IsFinite(distance) && SkillRangeRules.Check(distance, band) == null;
     }
     private void ValidateBasicPairOnWorld(Birth birth, Npc npc, Character player, GoWorldDirectLifeHandle playerLife, SkillTemplate template,
         bool certifiedReactive)

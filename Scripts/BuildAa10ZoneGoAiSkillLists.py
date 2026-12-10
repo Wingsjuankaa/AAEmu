@@ -554,7 +554,48 @@ def _armed_solo_roaming_document(document: dict, skill: dict, weapon_rows: list[
     return result
 
 
-def compile_solo_roaming_cohort(source: Path, output: Path, *, armed_basic4=False) -> dict:
+FIST_BASIC3_QUERY = "SELECT id,name,min_range,max_range FROM holdables WHERE id=0"
+
+
+def _unarmed_solo_roaming_document(document: dict, skill: dict, weapon_rows: list[dict], fist: dict) -> dict:
+    if skill != {"id": 2, "min_range": 0, "max_range": 25, "weapon_slot_for_range_id": 15} or fist != {
+            "id": 0, "name": "fist", "min_range": 0, "max_range": 3}:
+        raise ValueError("Original Basic2/fist source changed")
+    ids = [row["template_id"] for row in document["templates"]]
+    if [row["template_id"] for row in weapon_rows] != ids:
+        raise ValueError("Complete unambiguous original equipment joins required")
+    selected, excluded = [], []
+    for row in weapon_rows:
+        equip = row["equip_weapons_id"]
+        if equip is None or type(equip) is int and equip == 0:
+            excluded.append({"template_id": row["template_id"], "reason": "no_original_weapon_pack"})
+            continue
+        if type(equip) is not int or equip <= 0 or row["pack_id"] != equip or type(row["mainhand_id"]) is not int:
+            raise ValueError("Missing or unknown original weapon pack")
+        if row["mainhand_id"] > 0:
+            excluded.append({"template_id": row["template_id"], "reason": "explicit_original_mainhand"})
+            continue
+        if row["mainhand_id"] != 0 or any(row[key] is not None for key in (
+                "weapon_id", "item_id", "holdable_id", "resolved_holdable_id", "min_range", "max_range")):
+            raise ValueError("Empty original mainhand must not resolve to a manufactured Weapon")
+        selected.append(row)
+    if not selected:
+        raise ValueError("No qualified original empty-mainhand templates")
+    result = json.loads(json.dumps(document))
+    admitted = {row["template_id"] for row in selected}
+    result["scope"] = "aa10-shared-solo-roaming-model10-basic3-v1"
+    result["templates"] = [row for row in result["templates"] if row["template_id"] in admitted]
+    result["provenance"]["unarmed_basic3"] = {"skill_query": ARMED_BASIC4_SKILL_QUERY, "skill": skill,
+        "equipment_query": ARMED_BASIC4_QUERY, "equipment_query_parameters": ids,
+        "fist_query": FIST_BASIC3_QUERY, "fist": fist, "source_rows": selected, "excluded_templates": excluded,
+        "rule": "Positive original weapon pack and explicit mainhand0, original fist0 range0..3. Missing packs remain unsupported. Live equipment, faction, authority, range and geometry remain independent gates."}
+    result["meaning"] = "Shared immutable explicit empty-mainhand Basic3 definitions only; no simulated actors or attack permission"
+    return result
+
+
+def compile_solo_roaming_cohort(source: Path, output: Path, *, armed_basic4=False, unarmed_basic3=False) -> dict:
+    if armed_basic4 and unarmed_basic3:
+        raise ValueError("Select one original combat source band")
     source = source.resolve(strict=True)
     output = output.resolve()
     before = source.stat()
@@ -569,12 +610,13 @@ def compile_solo_roaming_cohort(source: Path, output: Path, *, armed_basic4=Fals
         parameters = [dict(row) for row in connection.execute(PARAM_QUERY, (0,))]
         owners = {row[0] for row in connection.execute("SELECT DISTINCT owner_id FROM np_skills ORDER BY owner_id")}
         document = _solo_roaming_document(npcs, parameters, owners)
-        if armed_basic4:
+        if armed_basic4 or unarmed_basic3:
             skill = dict(connection.execute(ARMED_BASIC4_SKILL_QUERY).fetchone() or {})
             ids = [row["template_id"] for row in document["templates"]]
             query = ARMED_BASIC4_QUERY.format(ids=",".join("?" for _ in ids))
             weapon_rows = [dict(row) for row in connection.execute(query, ids)]
-            document = _armed_solo_roaming_document(document, skill, weapon_rows)
+            document = (_armed_solo_roaming_document(document, skill, weapon_rows) if armed_basic4 else
+                _unarmed_solo_roaming_document(document, skill, weapon_rows, dict(connection.execute(FIST_BASIC3_QUERY).fetchone() or {})))
     after = source.stat()
     if (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
         raise ValueError("Original source changed during read-only cohort compilation")
@@ -586,13 +628,14 @@ def main() -> int:
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--npc-id", type=int)
-    parser.add_argument("--profile", choices=("ai27-sequence-v1", "roaming3497-idle-v1", "solo-roaming-model10-v1", "solo-roaming-basic4-v1"), default="ai27-sequence-v1")
+    parser.add_argument("--profile", choices=("ai27-sequence-v1", "roaming3497-idle-v1", "solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1"), default="ai27-sequence-v1")
     args = parser.parse_args()
     try:
-        if args.profile in ("solo-roaming-model10-v1", "solo-roaming-basic4-v1"):
+        if args.profile in ("solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1"):
             if args.npc_id is not None:
                 raise ValueError("Shared cohort compilation does not select a single --npc-id")
-            document = compile_solo_roaming_cohort(args.source, args.output, armed_basic4=args.profile == "solo-roaming-basic4-v1")
+            document = compile_solo_roaming_cohort(args.source, args.output, armed_basic4=args.profile == "solo-roaming-basic4-v1",
+                unarmed_basic3=args.profile == "solo-roaming-basic3-v1")
         else:
             compile_source = compile_roaming_idle if args.profile == "roaming3497-idle-v1" else compile_ai_skill_lists
             document = compile_source(args.source, args.output, 8172 if args.npc_id is None else args.npc_id)

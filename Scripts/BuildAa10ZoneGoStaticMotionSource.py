@@ -41,6 +41,16 @@ def finite_points(row):
 
 
 def compile_source(placements, bounds, native, placement_sha, bounds_sha, radius):
+    river_profile = native.get("fresh_activation_profile") == "aa10-initial-water2-river3-road13-v1"
+    if river_profile and native.get("river3_empty_contour") != {
+            "constructor": "300f6cf0", "primary": "300f8730", "primary_create_physics": 0,
+            "secondary_physics_stream_count": 0, "fresh_physics_data_null": True,
+            "fresh_physical_entity_null": True, "global_NoGeometry": False}:
+        raise ValueError("original fresh river3 empty-contour contract required")
+    if river_profile and native.get("river3_physics_contour") != {
+            "secondary": "300f9a80", "minimum_points": 4, "even_points": True,
+            "physicalize": "300f5e90", "physical_class": 5, "global_NoGeometry": False}:
+        raise ValueError("original river3 secondary-contour/class5 contract required")
     generic_cell = bounds["schema"] == "aa10-cell-brush-vegetation-enclosures-v1"
     if generic_cell and bounds.get("source_cell_SHA256") != placements["input_sha256"]:
         raise ValueError("qualified enclosures belong to another source cell")
@@ -48,7 +58,7 @@ def compile_source(placements, bounds, native, placement_sha, bounds_sha, radius
             or bounds["unknown_models"] or bounds["whole_scene_admitted"]
             or native["schema"] != "aa10-initial-water2-road13-motion-channel-qualification-v1"
             or native["accepted_motion_source_component"] is not True
-            or native["fresh_activation_profile"] != "aa10-initial-water2-road13-v1"
+            or native["fresh_activation_profile"] not in ("aa10-initial-water2-road13-v1", "aa10-initial-water2-river3-road13-v1")
             or native["motion_entity_mask"] != 0x10107
             or native["placement_reference_SHA256"] != placement_sha
             or native["brush_vegetation_SHA256"] != bounds_sha
@@ -94,11 +104,18 @@ def compile_source(placements, bounds, native, placement_sha, bounds_sha, radius
         if kind == 9:
             out["status"] = "RenderDecalOutsideCompiledCollisionProfile"
         elif kind == 11:
-            if (row["volume_type_raw"] != 2 or len(row["point_counts_u32"]) != 2
-                    or any(count < 3 or count > 4096 for count in row["point_counts_u32"])
-                    or not finite_points(row)):
-                raise ValueError("water reference outside qualified fresh type2 profile")
-            out.update(status="PhysicalAreaExcludedByMotionEntityMask", excluded_physical_class=5, volume_type=2)
+            counts = row["point_counts_u32"]
+            if row["volume_type_raw"] == 2 and len(counts) == 2 and all(3 <= count <= 4096 for count in counts) and finite_points(row):
+                out.update(status="PhysicalAreaExcludedByMotionEntityMask", excluded_physical_class=5, volume_type=2)
+            elif (river_profile and row["volume_type_raw"] == 3 and len(counts) == 2 and counts[0] == 4
+                    and 4 <= counts[1] <= 4096 and counts[1] % 2 == 0 and finite_points(row)):
+                out.update(status="PhysicalAreaExcludedByMotionEntityMask", excluded_physical_class=5, volume_type=3,
+                    primary_points=4, archived_physics_points=counts[1])
+            elif river_profile and row["volume_type_raw"] == 3 and counts == [4, 0] and finite_points(row):
+                out.update(status="NoArchivedRiverPhysicsContour_FreshCompiledProfile", volume_type=3,
+                    primary_points=4, archived_physics_points=0)
+            else:
+                raise ValueError("water reference outside qualified fresh type2 or river3 empty-contour profile")
         elif kind == 13:
             if row["point_count_raw_i32"] < 4 or row["point_count_raw_i32"] % 2 or not finite_points(row):
                 raise ValueError("road reference outside qualified fresh profile")
@@ -153,6 +170,57 @@ def apply_auxiliary_query_profile(source, qualification):
     return count
 
 
+def apply_indexed_triangle_enclosures(source, refinement):
+    """Install a complete, independently projected source mesh, never selected faces.
+
+    The compiler keeps the original part and its broad bounds. The query may use
+    these smaller supersets only after checking every original mapped triangle.
+    This profile is limited to the measured slum parts of cell010012.
+    """
+    if (refinement.get("schema") != "source-indexed-part-triangle-enclosures-v1"
+            or refinement.get("cell_SHA256") != source.get("source_cell_SHA256")
+            or refinement.get("cell_SHA256") != "0275451b7b4f1f36aefa30c98bc7267c2eccd8eade3f4d52e000cb553fd2df38"
+            or refinement.get("source_bounds_SHA256") != source.get("source_enclosures_SHA256")
+            or len(refinement.get("records", [])) != 2):
+        raise ValueError("indexed source/cell qualification differs")
+    seen = set()
+    for record in refinement["records"]:
+        row = record["record_row"]
+        if (row not in (1592, 1884) or row in seen
+                or record["binding"] != [row, 35, 37, 36, 0]
+                or record["blob_SHA256"] != "7964c7e83712f260b54c0901f72fe1c222ce8ffd2f46adef29bb8f554e7bc52c"
+                or record["source_vertices"] != 190 or record["source_triangles"] != 110
+                or record["vertex_map_applied"] is not True or record["pose_families"] != 4
+                or len(record["triangles"]) != 110):
+            raise ValueError("complete original indexed part required")
+        seen.add(row)
+        original = source["records"][row]
+        if (original["record_row"] != row or original["kind"] != 1
+                or original["key"] != "game/objects/env/01_nuia/01_sol/sol_crescent_slum_c.cgf"):
+            raise ValueError("indexed model/placement differs")
+        parts = [p for p in original["parts"] if [p["physical_id"], p["node_id"], p["mesh_id"], p["slot"]] == record["binding"][1:]]
+        if len(parts) != 1:
+            raise ValueError("indexed part binding absent or ambiguous")
+        part = parts[0]
+        intervals = []
+        for face, triangle in enumerate(record["triangles"]):
+            bits, box = triangle["interval_bits"], triangle["enclosure"]
+            if triangle["face"] != face or len(bits) != 3 or len(box) != 6:
+                raise ValueError("indexed triangle missing or reordered")
+            for axis, pair in enumerate(bits):
+                if len(pair) != 2 or any(type(v) is not int or not 0 <= v <= 0xffffffff for v in pair):
+                    raise ValueError("indexed interval words")
+                lo, hi = (struct.unpack("<f", struct.pack("<I", word))[0] for word in pair)
+                if (not math.isfinite(lo) or not math.isfinite(hi) or lo > hi
+                        or [lo, hi] != [box[axis], box[axis+3]]
+                        or lo < part["enclosure"][axis] or hi > part["enclosure"][axis+3]):
+                    raise ValueError("indexed triangle outside original enclosure")
+            intervals.append(bits)
+        part["indexed_triangles"] = {"profile": "aa10-all-mapped-triangle-enclosures-rne-v1",
+            "blob_SHA256": record["blob_SHA256"], "count": 110, "interval_bits": intervals}
+    return len(seen)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("placements", "bounds", "native-qualification"):
@@ -160,6 +228,8 @@ def main():
         parser.add_argument("--" + name + "-sha256", required=True)
     parser.add_argument("--auxiliary-query-qualification", type=Path)
     parser.add_argument("--auxiliary-query-qualification-sha256")
+    parser.add_argument("--indexed-part-enclosures", type=Path)
+    parser.add_argument("--indexed-part-enclosures-sha256")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--radius", type=float, required=True)
     args = parser.parse_args()
@@ -169,6 +239,14 @@ def main():
     bounds = read_declared(args.bounds, args.bounds_sha256)
     native = read_declared(args.native_qualification, args.native_qualification_sha256)
     result = compile_source(placements, bounds, native, args.placements_sha256, args.bounds_sha256, args.radius)
+    if bool(args.indexed_part_enclosures) != bool(args.indexed_part_enclosures_sha256):
+        raise ValueError("indexed part enclosures require their exact SHA")
+    if args.indexed_part_enclosures:
+        if args.output.resolve() == args.indexed_part_enclosures.resolve():
+            raise ValueError("output must preserve indexed source")
+        refinement = read_declared(args.indexed_part_enclosures, args.indexed_part_enclosures_sha256)
+        apply_indexed_triangle_enclosures(result, refinement)
+        result["indexed_part_enclosures_SHA256"] = args.indexed_part_enclosures_sha256
     if bool(args.auxiliary_query_qualification) != bool(args.auxiliary_query_qualification_sha256):
         raise ValueError("auxiliary query qualification requires its exact SHA")
     if args.auxiliary_query_qualification:
@@ -180,7 +258,7 @@ def main():
     result["native_qualification_SHA256"] = args.native_qualification_sha256
     result["compiler_SHA256"] = digest(Path(__file__).read_bytes())
     raw = (json.dumps(result, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
-    if len(raw) > 2 << 20:
+    if len(raw) > 3 << 20:
         raise ValueError("runtime static source byte budget")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_bytes(raw)

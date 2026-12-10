@@ -761,13 +761,8 @@ public class Skill
         // If weapon is used to calculate range, use that
         if (Template.WeaponSlotForRangeId > 0)
         {
-            var minWeaponRange = 0.0f; // Fist default
-            var maxWeaponRange = 3.0f; // Fist default
-            if (unit.Equipment.GetItemBySlot(Template.WeaponSlotForRangeId)?.Template is WeaponTemplate weaponTemplate)
-            {
-                minWeaponRange = weaponTemplate.HoldableTemplate.MinRange;
-                maxWeaponRange = weaponTemplate.HoldableTemplate.MaxRange;
-            }
+            var (minWeaponRange, maxWeaponRange) = SkillRangeRules.WeaponRange(
+                unit.Equipment.GetItemBySlot(Template.WeaponSlotForRangeId)?.Template as WeaponTemplate);
 
             minRangeCheck = minWeaponRange;
             maxRangeCheck = maxWeaponRange;

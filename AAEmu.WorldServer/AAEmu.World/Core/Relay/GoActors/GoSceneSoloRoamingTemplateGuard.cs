@@ -3,6 +3,7 @@ using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Models.Game.Items.Templates;
 using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.Game.Models.Game.Units;
+using AAEmu.Game.Models.Game.Skills;
 
 namespace AAEmu.World.Core.Relay.GoActors;
 
@@ -29,6 +30,31 @@ public static class GoSceneSoloRoamingTemplateGuard
         var skill = SkillManager.Instance.GetSkillTemplate(2);
         return skill is { Id: 2, WeaponSlotForRangeId: 15 } &&
             float.IsFinite(holdable.MinRange) && float.IsFinite(holdable.MaxRange) && holdable.MinRange == 0 && holdable.MaxRange == 4;
+    }
+
+    // Explicit original source zero is different from a missing pack/row and
+    // from removing a weapon from an originally armed NPC.
+    public static bool HasQualifiedEmptyMainhandSource(Npc? npc) =>
+        npc?.Template is { NativeRoamingSourceWeaponPackId: > 0, NativeRoamingSourceMainhandId: 0 } t &&
+        t.EquipWeaponsId == t.NativeRoamingSourceWeaponPackId && t.Items.Mainhand == 0 &&
+        npc.Equipment.GetItemBySlot(15) == null;
+
+    public static bool TryGetQualifiedBasicRange(Npc? npc, out SkillRangeRules.Band band)
+    {
+        band = default;
+        if (HasExplicitBasic4Weapon(npc))
+        {
+            var weapon = (WeaponTemplate)npc!.Equipment.GetItemBySlot(15).Template;
+            var original = SkillRangeRules.WeaponRange(weapon);
+            band = SkillRangeRules.Band.Of(original.Min, original.Max);
+            return true;
+        }
+        if (!HasQualifiedEmptyMainhandSource(npc) ||
+            SkillManager.Instance.GetSkillTemplate(2) is not { Id: 2, WeaponSlotForRangeId: 15 } ||
+            ItemManager.Instance.GetHoldable(0) is not { Id: 0, MinRange: 0, MaxRange: 3 }) return false;
+        var fist = SkillRangeRules.WeaponRange(null);
+        band = SkillRangeRules.Band.Of(fist.Min, fist.Max);
+        return true;
     }
 
     public static bool Matches(Npc npc) => Matches(npc, NpcGameData.Instance);

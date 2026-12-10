@@ -1,4 +1,5 @@
 using AAEmu.Game.Models.Game.Skills.Static;
+using AAEmu.Game.Models.Game.Items.Templates;
 
 namespace AAEmu.Game.Models.Game.Skills;
 
@@ -28,6 +29,13 @@ public static class SkillRangeRules
 {
     /// <summary>FUN_39261740: a maximum that fell below the minimum is lifted this far above it.</summary>
     public const double MaxBelowMinLift = 0.5;
+
+    // Original Skill.Use weapon-slot branch, shared with opt-in World guards.
+    // A null WeaponTemplate uses the original 0..3 fist band. A malformed
+    // non-null weapon still fails at its holdable instead of becoming a fist.
+    public static (float Min, float Max) WeaponRange(WeaponTemplate weapon) =>
+        weapon == null ? (0f, 3f) : (weapon.HoldableTemplate.MinRange, weapon.HoldableTemplate.MaxRange);
+
 
     /// <summary>The band in metres. <see cref="MaxUnbounded"/> means no far limit applies to this cast.</summary>
     public readonly record struct Band(double Min, double Max, bool MaxUnbounded)

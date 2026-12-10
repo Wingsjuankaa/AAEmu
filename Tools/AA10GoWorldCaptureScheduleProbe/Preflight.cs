@@ -54,8 +54,8 @@ static partial class ApplicationBootstrap
                 check(plans.Any(p=>p.Mapping.SpatialZoneId==owner&&p.InitialNpcSpawns.Any(s=>s.SpawnerId==spawner&&s.TemplateId==template)),
                     "Go-prepared source identifies an exact original host descriptor");
                 if((focus is "roaming-lifecycle" or "reactive-roaming" or "aggro-two-players") && template!=3497)continue;
-                if(focus=="other-roaming"&&template is not (1599 or 3626))continue;
-                var level=template==1599?CanonicalCharacterSession.OtherArmedRoamingLevel:
+                if(focus=="other-roaming"&&template is not (1599 or 3626 or 551))continue;
+                var level=template==551?(byte)27:template==1599?CanonicalCharacterSession.OtherArmedRoamingLevel:
                     focus=="roaming-lifecycle"?CanonicalCharacterSession.RoamingLifecycleLevel:CanonicalCharacterSession.BaseProbeLevel;
                 level=CanonicalCharacterSession.ResolveRequestedLevel(level);
                 var acquisition=CanonicalCharacterSession.ReadAcquisitionSource(template,level,check,"/original");
@@ -103,7 +103,7 @@ static partial class ApplicationBootstrap
             "FROM npcs n LEFT JOIN equip_pack_weapons p ON p.id=n.equip_weapons_id AND n.equip_weapons_id>0 "+
             "LEFT JOIN item_weapons w ON w.item_id=p.mainhand_id AND p.mainhand_id>0 LEFT JOIN holdables h ON h.id=w.holdable_id WHERE n.id=@npc";
         command.Parameters.AddWithValue("@npc",template);
-        uint faction,pack;object? weapon=null;
+        uint faction,pack;object? weapon=null;var emptyMainhand=false;
         using(var row=command.ExecuteReader())
         {
             check(row.Read(),"original NPC equipment source exists");
@@ -112,7 +112,13 @@ static partial class ApplicationBootstrap
             {
                 check(!row.IsDBNull(2)&&Convert.ToUInt32(row["pack_id"])==pack,"positive original weapon pack is resolved");
                 var mainhand=Convert.ToUInt32(row["mainhand_id"]);
-                if(basic!=0)
+                if(basic!=0 && mainhand==0)
+                {
+                    check(template==551 && profileRange==3 && row.IsDBNull(4) && row.IsDBNull(5),
+                        "only qualified original551 explicit empty mainhand uses the Basic3 source band");
+                    emptyMainhand=true;
+                }
+                else if(basic!=0)
                 {
                     check(mainhand>0&&!row.IsDBNull(4)&&!row.IsDBNull(5)&&Convert.ToUInt32(row["item_id"])==mainhand,
                         "combat profile has its original explicit mainhand/holdable, not a fist fallback");
@@ -123,6 +129,15 @@ static partial class ApplicationBootstrap
             }
             else check(basic==0,"no weapon pack cannot become permission for this armed combat profile");
             check(!row.Read(),"equipment joins are unambiguous");
+        }
+        if(emptyMainhand)
+        {
+            command.Parameters.Clear();command.CommandText="SELECT id,min_range,max_range FROM holdables WHERE id=0";
+            using var row=command.ExecuteReader();
+            check(row.Read() && Convert.ToUInt32(row[0])==0 && Convert.ToSingle(row[1])==0 && Convert.ToSingle(row[2])==profileRange,
+                "original fist source agrees with qualified runtime Basic3 profile");
+            check(!row.Read(),"unique original fist definition");
+            weapon=new{mainhand=0u,holdable=0u,min=0f,max=profileRange,explicit_empty_original_pack=true};
         }
         command.Parameters.Clear();
         command.CommandText="SELECT model_id,faction_id FROM characters WHERE char_race_id=@race AND char_gender_id=@gender";

@@ -324,5 +324,39 @@ class ArmedSoloRoamingSourceTests(unittest.TestCase):
         with self.assertRaises(ValueError): compiler._armed_solo_roaming_document(doc, skill, [rows[0],rows[0]])
 
 
+class UnarmedSoloRoamingSourceTests(unittest.TestCase):
+    def test_explicit_empty_pack_uses_original_fist_without_widening_armed_or_idle(self):
+        doc, skill, rows = ArmedSoloRoamingSourceTests().fixture()
+        fist = {"id": 0, "name": "fist", "min_range": 0, "max_range": 3}
+        result = compiler._unarmed_solo_roaming_document(doc, skill, rows, fist)
+        self.assertEqual([r["template_id"] for r in result["templates"]], [3626])
+        self.assertEqual(result["provenance"]["unarmed_basic3"]["source_rows"], [rows[1]])
+        self.assertEqual(result["provenance"]["unarmed_basic3"]["fist"], fist)
+        self.assertEqual(len(doc["templates"]), 2)
+        self.assertEqual([r["template_id"] for r in compiler._armed_solo_roaming_document(doc, skill, rows)["templates"]], [1599])
+        # A missing pack remains excluded even when another valid source exists.
+        rows[0].update(equip_weapons_id=None, pack_id=None)
+        result = compiler._unarmed_solo_roaming_document(doc, skill, rows, fist)
+        self.assertEqual(result["provenance"]["unarmed_basic3"]["excluded_templates"],
+                         [{"template_id":1599,"reason":"no_original_weapon_pack"}])
+
+    def test_unknown_pack_hand_or_fist_cannot_manufacture_an_unarmed_source(self):
+        fist = {"id": 0, "name": "fist", "min_range": 0, "max_range": 3}
+        for change in [{"pack_id":None},{"mainhand_id":None},{"mainhand_id":-1},
+                       {"item_id":1},{"holdable_id":0},{"weapon_id":1},{"max_range":3}]:
+            doc, skill, rows = ArmedSoloRoamingSourceTests().fixture(); rows[1].update(change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compiler._unarmed_solo_roaming_document(doc, skill, rows, fist)
+        for change in [{"id":1},{"name":"unknown"},{"min_range":None},{"max_range":4}]:
+            doc, skill, rows = ArmedSoloRoamingSourceTests().fixture()
+            with self.subTest(fist=change), self.assertRaises(ValueError):
+                compiler._unarmed_solo_roaming_document(doc, skill, rows, {**fist, **change})
+        doc, skill, rows = ArmedSoloRoamingSourceTests().fixture()
+        with self.assertRaises(ValueError):
+            compiler._unarmed_solo_roaming_document(doc,{**skill,"weapon_slot_for_range_id":0},rows,fist)
+        with self.assertRaises(ValueError):
+            compiler._unarmed_solo_roaming_document(doc,skill,rows[::-1],fist)
+
+
 if __name__ == "__main__":
     unittest.main()

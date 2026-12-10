@@ -15,6 +15,7 @@ type memberRef struct{ spawner, row uint32 }
 // without copying every NPC/spawner into a second object model.
 type Content struct {
 	motionMu                sync.Mutex
+	soloRoamingUnarmed      *SharedSoloRoamingSourceLab       // Separate original empty-mainhand definitions, not actors.
 	soloRoamingArmed        *SharedSoloRoamingSourceLab       // Separate immutable armed subset; never aliases the full idle cohort.
 	soloRoaming             *SharedSoloRoamingSourceLab       // One immutable definition per shared catalog.
 	soloRoamingAssets       map[NavigationAsset]bool          // Preflight identities, never per-actor state.

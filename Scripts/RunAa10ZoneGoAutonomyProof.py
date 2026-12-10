@@ -98,9 +98,9 @@ def main():
         assert solo_inputs["schema"] == "source-qualified-solo-roaming-scene-v1"
         assert set(solo_inputs["files"]) == {"definition", "static", "net", "vertices", "terrain"}
         solo_sources[path] = args.solo_roaming_sha256
-        for record in solo_inputs["files"].values():
+        for name, record in solo_inputs["files"].items():
             asset = Path(record["path"]).resolve()
-            assert asset.is_relative_to(ROOT / "artifacts/zonego") and asset.stat().st_size <= 2 << 20
+            assert asset.is_relative_to(ROOT / "artifacts/zonego") and asset.stat().st_size <= ((3 if name == "static" else 2) << 20)
             assert sha(asset) == record["sha256"]
             solo_sources[asset] = record["sha256"]
     assert 1 <= len(overlays) <= 48

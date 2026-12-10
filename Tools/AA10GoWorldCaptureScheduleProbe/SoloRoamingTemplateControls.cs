@@ -1,6 +1,9 @@
 using AAEmu.Game.GameData;
 using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.Game.Models.Game.Skills.Static;
+using AAEmu.Game.Models.Game.Skills;
+using AAEmu.Game.Models.Game.Items;
+using AAEmu.Game.Models.Game.Items.Templates;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.Game.World;
 using AAEmu.Game.Utils.DB;
@@ -17,7 +20,7 @@ static partial class Probe
             ["id"] = (long)id, ["model_id"] = 10L, ["ai_file_id"] = 13L,
             ["npc_ai_param_id"] = 0L, ["npc_ai_client_param_id"] = 0L, ["base_skill_id"] = 2L,
             ["aggression"] = "f", ["base_skill_strafe"] = "t", ["activate_ai_always"] = "f",
-            ["base_skill_delay"] = 0d, ["ai_file_name"] = "roaming", ["roaming_zero_parameter_absent"] = 1L };
+            ["equip_weapons_id"] = 130L, ["base_skill_delay"] = 0d, ["ai_file_name"] = "roaming", ["roaming_zero_parameter_absent"] = 1L };
         if (changes != null) foreach (var row in changes) fields[row.Key] = row.Value;
         if (omit != null) fields.Remove(omit);
         using var connection = new SqliteConnection("Data Source=:memory:"); connection.Open();
@@ -27,7 +30,7 @@ static partial class Probe
         using var raw = command.ExecuteReader(); using var reader = new SQLiteWrapperReader(raw);
         Check(reader.Read(), "source presence fixture has its explicit row");
         var template = new NpcTemplate { Id = id, ModelId = 10, AiFileId = 13, AiFileName = "roaming", NpcAiParamId = 0,
-            BaseSkillId = 2, BaseSkillStrafe = true, BaseSkillDelay = 0f, Aggression = false, ActivateAiAlways = false };
+            EquipWeaponsId = 130, BaseSkillId = 2, BaseSkillStrafe = true, BaseSkillDelay = 0f, Aggression = false, ActivateAiAlways = false };
         GameNpcSoloRoamingSourceLab.RetainSourcePresence(template, reader);
         return template;
     }
@@ -42,8 +45,42 @@ static partial class Probe
         Check(!(plan with { DeathRespawn = false, DeathRespawnSlots = null }).IsDeathRespawnSlot(1) &&
             (plan with { DeathRespawnSlots = null }).IsDeathRespawnSlot(0),
             "unbound explicit population/default-disabled plans preserve existing slot semantics");
+        var fist = SkillRangeRules.WeaponRange(null);
+        var armed = SkillRangeRules.WeaponRange(new WeaponTemplate { HoldableTemplate = new Holdable { MinRange = 0, MaxRange = 4 } });
+        Check(fist == (0f, 3f) && armed == (0f, 4f) &&
+            SkillRangeRules.Check(3, SkillRangeRules.Band.Of(fist.Min, fist.Max)) == null &&
+            SkillRangeRules.Check(Math.BitIncrement(3d), SkillRangeRules.Band.Of(fist.Min, fist.Max)) == SkillResult.TooFarRange,
+            "shared original Game weapon branch preserves fist/armed bands and exact outer boundary");
+        Reject<NullReferenceException>(() => _ = SkillRangeRules.WeaponRange(new WeaponTemplate()),
+            "malformed actual weapon cannot become a fist default");
         var npc = OriginalGameFixtures.Npc(world, 0x112260); npc.TemplateId = 3626; npc.ModelId = 10; npc.Template = SoloTemplate();
         var data = new NpcGameData();
+        Check(!GoSceneSoloRoamingTemplateGuard.HasQualifiedEmptyMainhandSource(npc),
+            "missing original weapon-pack row cannot borrow Items.Mainhand CLR zero");
+        void WeaponSource(object pack, object mainhand)
+        {
+            using var sql = new SqliteConnection("Data Source=:memory:"); sql.Open();
+            using var query = sql.CreateCommand(); query.CommandText = "SELECT @id AS id,@hand AS mainhand_id";
+            query.Parameters.AddWithValue("@id",pack);query.Parameters.AddWithValue("@hand",mainhand);
+            using var raw = query.ExecuteReader();using var reader = new SQLiteWrapperReader(raw);
+            Check(reader.Read(),"explicit original weapon source fixture row");
+            GameNpcSoloRoamingSourceLab.RetainWeaponSource(npc.Template, reader);
+        }
+        WeaponSource(130L,0L);
+        Check(GoSceneSoloRoamingTemplateGuard.HasQualifiedEmptyMainhandSource(npc),
+            "positive source pack and exact explicit mainhand0 can qualify an actually empty slot");
+        npc.Template.Items.Mainhand=1;
+        Check(!GoSceneSoloRoamingTemplateGuard.HasQualifiedEmptyMainhandSource(npc),"changed current template item revokes empty source");
+        npc.Template.Items.Mainhand=0;npc.Template.EquipWeaponsId=131;
+        Check(!GoSceneSoloRoamingTemplateGuard.HasQualifiedEmptyMainhandSource(npc),"changed current pack revokes original source");
+        npc.Template.EquipWeaponsId=130;
+        foreach(var value in new object[]{DBNull.Value,0d,-1L})
+        {
+            WeaponSource(130L,value);
+            Check(!GoSceneSoloRoamingTemplateGuard.HasQualifiedEmptyMainhandSource(npc),"NULL/real/negative mainhand is not an explicit original zero");
+        }
+        WeaponSource(131L,0L);
+        Check(!GoSceneSoloRoamingTemplateGuard.HasQualifiedEmptyMainhandSource(npc),"wrong original pack row cannot grant a fist");
         Check(!GoSceneSoloRoamingTemplateGuard.HasExplicitBasic4Weapon(npc),
             "idle source membership cannot manufacture an equipped Basic4 weapon or fist fallback");
         Check(GoSceneSoloRoamingTemplateGuard.CreditProtocolAllowed(3497, false) &&

@@ -19,7 +19,7 @@ public sealed partial class GoZoneBackendOwner
         ulong revision, bool certified, out ReactiveSceneCredit[] credits)
     {
         credits = [];
-        if (!IsSoloRoamingTemplate(npc) || !GoSceneSoloRoamingTemplateGuard.HasExplicitBasic4Weapon(npc) ||
+        if (!IsSoloRoamingTemplate(npc) || !GoSceneSoloRoamingTemplateGuard.TryGetQualifiedBasicRange(npc, out _) ||
             !GoSceneSoloRoamingTemplateGuard.CreditProtocolAllowed(npc.TemplateId, certified)) return false;
         GameAggroFactsRow[] rows;
         if (certified)

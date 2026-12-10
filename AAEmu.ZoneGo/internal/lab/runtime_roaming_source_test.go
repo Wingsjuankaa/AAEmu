@@ -234,7 +234,8 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 	}
 	protectedSource := input.Owner == 178 && input.Spawn.TemplateID == 3626 && input.Spawn.SpawnerID == 4643 && input.Spawn.SpawnerType == 3523 && input.Origin == [2]float32{14336, 13312} && input.Block == [2]int{59, 53} && input.Cell == [2]int{14, 13}
 	monsterSource := input.Owner == 149 && input.Spawn.TemplateID == 1599 && input.Spawn.SpawnerID == 36555 && input.Spawn.SpawnerType == 1575 && input.Origin == [2]float32{11264, 9216} && input.Block == [2]int{50, 45} && input.Cell == [2]int{12, 11}
-	if input.Schema != "source-qualified-solo-roaming-scene-v1" || !(protectedSource || monsterSource) {
+	unarmedSource := input.Owner == 133 && input.Spawn.TemplateID == 551 && input.Spawn.SpawnerID == 15386 && input.Spawn.SpawnerType == 530 && input.Origin == [2]float32{10240, 10240} && input.Block == [2]int{42, 48} && input.Cell == [2]int{10, 12}
+	if input.Schema != "source-qualified-solo-roaming-scene-v1" || !(protectedSource || monsterSource || unarmedSource) {
 		t.Fatal("different original source identity")
 	}
 	cat, err := catalog.Load(os.Getenv("ZONEGO_GUARD_CATALOG"), "3eec314ea7ada8265fc44b37a0c2d7e662b7ff28cd8857195174305bb00147b7")
@@ -253,6 +254,10 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 		sceneConfig.Policy = runtimeReactiveRoaming3497Policy
 		sceneConfig.BasicSkillID, sceneConfig.BasicMaxRange = 2, 4
 	}
+	if input.Files["definition"].SHA256 == entity.SharedSoloRoamingUnarmedSourceSHA256Lab {
+		sceneConfig.Policy = runtimeReactiveRoaming3497Policy
+		sceneConfig.BasicSkillID, sceneConfig.BasicMaxRange = 2, 3
+	}
 	config := &RuntimeConfig{Profile: ZoneSceneProfile, Scene: sceneConfig, Zones: []RuntimeAssignment{{RuntimeMapping: RuntimeMapping{ZoneID: input.Owner, SpatialZoneID: uint32(input.Owner)}, Capacity: 2, Spawns: []entity.Spawn{input.Spawn}}}}
 	if err = prepareRuntimeSceneGroup(config, content); err != nil {
 		t.Fatalf("actual shared source preflight: %v", err)
@@ -263,11 +268,30 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 		t.Fatal(err)
 	}
 	request := entity.GroundRouteRequestLab{UnitID: 1, SpawnerID: input.Spawn.SpawnerID, TemplateID: input.Spawn.TemplateID, ModelID: 10, Scale: input.Spawn.Scale, Stance: 1, WorldStart: idle, MaxDistance: 100, StaticScene: scene}
+	drawCases := [][2]float64{{.5, .5}, {.25, .75}, {.75, .25}}
+	if unarmedSource {
+		// This source is outside a house. A draw towards its roof/walls MUST
+		// remain blocked, although the unfiltered navigation graph has a route.
+		// These explicit draw inputs test source geometry, not native RNG replay.
+		if _, err := planner.PlanOriginalGroundRoamingLab(request, idle, [2]float64{1, 6}, [2]float64{.5, .5}); err == nil {
+			t.Fatal("unarmed source crossed retained house faces")
+		}
+		drawCases = [][2]float64{{.5, .25}, {.75, .25}, {.9, .1}}
+	}
 	var reports []any
-	for _, draws := range [][2]float64{{.5, .5}, {.25, .75}, {.75, .25}} {
+	for _, draws := range drawCases {
 		candidate, e := planner.PlanOriginalGroundRoamingLab(request, idle, [2]float64{1, 6}, draws)
 		if e != nil {
-			t.Fatalf("other original template draw%v: %v", draws, e)
+			diagnostic := request
+			diagnostic.StaticScene = nil
+			unfiltered, navigationOnlyError := planner.PlanOriginalGroundRoamingLab(diagnostic, idle, [2]float64{1, 6}, draws)
+			if unfiltered.Route != nil && unfiltered.Route.PointCount() <= 64 {
+				for i := 0; i < unfiltered.Route.PointCount(); i++ {
+					point, _ := unfiltered.Route.Point(i)
+					t.Logf("unfiltered diagnostic point%d=%v (not acceptance)", i, point)
+				}
+			}
+			t.Fatalf("other original template draw%v: %v; diagnostic without static (not acceptance): %v", draws, e, navigationOnlyError)
 		}
 		evidence := candidate.Route.Evidence()
 		if evidence.Agent.ModelID != 10 || evidence.Agent.ActorModelID != 1 || evidence.Agent.Radius != float32(.55) {
@@ -303,6 +327,13 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 			t.Fatal(e)
 		}
 		attempts := 0
+		minPull, maxPull := float64(16), float64(20)
+		if unarmedSource {
+			// Bounded Player stimulus in this narrow street, still beyond the
+			// native 2m return Stop band. Actual translated return must also be
+			// demonstrated by World; this source witness grants no acceptance.
+			minPull, maxPull = 8, 12
+		}
 		for row := 0; row < graph.NodeCount() && attempts < 64; row++ {
 			node, e := graph.Node(row)
 			if e != nil {
@@ -313,7 +344,7 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 			}
 			goal := geometry.Vec2{X: float32(input.Block[0]*256) + node.Pos.X, Y: float32(input.Block[1]*256) + node.Pos.Y}
 			dx, dy := float64(goal.X-idle[0]), float64(goal.Y-idle[1])
-			if d := dx*dx + dy*dy; d < 16*16 || d > 20*20 {
+			if d := dx*dx + dy*dy; d < minPull*minPull || d > maxPull*maxPull {
 				continue
 			}
 			attempts++

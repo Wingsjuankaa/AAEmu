@@ -197,3 +197,116 @@ func TestCompiledStaticSceneRejectsIncompletePartsAndUnprovedIntervals(t *testin
 		t.Fatal("duplicate binding can replace another part")
 	}
 }
+
+func TestCompiledStaticMotionRiver3RequiresExactFreshProfileContourAndQueryMask(t *testing.T) {
+	fixture := func() map[string]any {
+		d := staticMotionFixture()
+		d["activation_profile"] = "aa10-initial-water2-river3-road13-v1"
+		row := d["records"].([]any)[3].(map[string]any)
+		row["status"] = "NoArchivedRiverPhysicsContour_FreshCompiledProfile"
+		row["excluded_physical_class"] = 0
+		row["volume_type"] = 3
+		row["primary_points"] = 4
+		row["archived_physics_points"] = 0
+		return d
+	}
+	for _, count := range []int{0, 138, 214} {
+		d := fixture()
+		r := d["records"].([]any)[3].(map[string]any)
+		if count > 0 {
+			r["status"] = "PhysicalAreaExcludedByMotionEntityMask"
+			r["excluded_physical_class"] = 5
+			r["archived_physics_points"] = count
+		}
+		scene, err := loadStaticFixture(t, d, 1, StaticMotionEntityMaskLab)
+		if err != nil {
+			t.Fatal("qualified river source", count, err)
+		}
+		if scene.SeparateSegmentForQueryLab(scene.Identity(), Vec2{1, 1}, Vec2{9, 1}, .5, StaticMotionEntityMaskLab) != StaticEnclosuresSeparatedLab || scene.SeparateSegmentForQueryLab(scene.Identity(), Vec2{1, 5.5}, Vec2{9, 5.5}, .5, StaticMotionEntityMaskLab) != StaticEnclosureOverlapLab {
+			t.Fatal("river handling changed actual compiled obstacle")
+		}
+		if scene.SeparateSegmentForQueryLab(scene.Identity(), Vec2{1, 1}, Vec2{9, 1}, .5, StaticMotionEntityMaskLab|1<<5) != StaticSeparationUnknownLab {
+			t.Fatal("river exclusion escaped its query channel")
+		}
+	}
+	changes := []func(map[string]any, map[string]any){
+		func(d, r map[string]any) { d["activation_profile"] = "aa10-initial-water2-road13-v1" },
+		func(d, r map[string]any) { delete(r, "primary_points") }, func(d, r map[string]any) { delete(r, "archived_physics_points") },
+		func(d, r map[string]any) { r["primary_points"] = 3 }, func(d, r map[string]any) { r["archived_physics_points"] = 4 },
+		func(d, r map[string]any) { r["volume_type"] = 1 }, func(d, r map[string]any) { r["status"] = "NoGeometry" },
+		func(d, r map[string]any) {
+			r["status"] = "PhysicalAreaExcludedByMotionEntityMask"
+			r["excluded_physical_class"] = 5
+			r["archived_physics_points"] = 3
+		},
+		func(d, r map[string]any) {
+			r["status"] = "PhysicalAreaExcludedByMotionEntityMask"
+			r["excluded_physical_class"] = 5
+			r["archived_physics_points"] = 139
+		},
+		func(d, r map[string]any) {
+			r["status"] = "PhysicalAreaExcludedByMotionEntityMask"
+			r["excluded_physical_class"] = 5
+			r["archived_physics_points"] = 4098
+		},
+	}
+	for i, change := range changes {
+		d := fixture()
+		change(d, d["records"].([]any)[3].(map[string]any))
+		if _, err := loadStaticFixture(t, d, 1, StaticMotionEntityMaskLab); err == nil {
+			t.Fatal("unsupported river source became clearance", i)
+		}
+	}
+}
+
+func indexedStaticFixture() map[string]any {
+	d := staticMotionFixture()
+	part := d["records"].([]any)[0].(map[string]any)["parts"].([]any)[0].(map[string]any)
+	part["indexed_triangles"] = &staticIndexedTrianglesLab{
+		Profile: "aa10-all-mapped-triangle-enclosures-rne-v1", BlobSHA: "7964c7e83712f260b54c0901f72fe1c222ce8ffd2f46adef29bb8f554e7bc52c", Count: 2,
+		Bits: [][][]uint32{
+			{{math.Float32bits(5), math.Float32bits(5.1)}, {math.Float32bits(5), math.Float32bits(6)}, {0, math.Float32bits(10)}},
+			{{math.Float32bits(5.9), math.Float32bits(6)}, {math.Float32bits(5), math.Float32bits(6)}, {0, math.Float32bits(10)}},
+		},
+	}
+	return d
+}
+
+func TestCompiledStaticIndexedTrianglesKeepEveryFaceAndBroadPart(t *testing.T) {
+	scene, err := loadStaticFixture(t, indexedStaticFixture(), 1, StaticMotionEntityMaskLab)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := func(x, radius float32) StaticSeparationLab {
+		a, b := Vec2{x, 1}, Vec2{x, 9}
+		forward := scene.SeparateSegmentForQueryLab(scene.Identity(), a, b, radius, StaticMotionEntityMaskLab)
+		if reverse := scene.SeparateSegmentForQueryLab(scene.Identity(), b, a, radius, StaticMotionEntityMaskLab); reverse != forward {
+			t.Fatal("indexed separation changed with direction")
+		}
+		return forward
+	}
+	if query(5.5, .1) != StaticEnclosuresSeparatedLab || query(5.05, .1) != StaticEnclosureOverlapLab || query(5.95, .1) != StaticEnclosureOverlapLab || query(5.5, .5) != StaticEnclosureOverlapLab {
+		t.Fatal("indexed faces lost collision or radius inflation")
+	}
+	if !scene.ContainsSourcePartLab(0, 20, 22, 21, 0) || len(scene.parts) != 1 {
+		t.Fatal("indexed refinement removed original binding")
+	}
+	for _, mutate := range []func(*staticIndexedTrianglesLab){
+		func(p *staticIndexedTrianglesLab) { p.Count++ },
+		func(p *staticIndexedTrianglesLab) { p.Bits = p.Bits[:1] },
+		func(p *staticIndexedTrianglesLab) { p.Count, p.Bits = 0, nil },
+		func(p *staticIndexedTrianglesLab) { p.Profile = "unknown" },
+		func(p *staticIndexedTrianglesLab) { p.BlobSHA = "unchecked" },
+		func(p *staticIndexedTrianglesLab) { p.Bits[0][0][0] = math.Float32bits(4) },
+		func(p *staticIndexedTrianglesLab) { p.Bits[0][2][1] = math.Float32bits(11) },
+		func(p *staticIndexedTrianglesLab) { p.Bits[0][0][0] = 0x7fc00000 },
+		func(p *staticIndexedTrianglesLab) { p.Bits[0] = p.Bits[0][:2] },
+	} {
+		d := indexedStaticFixture()
+		p := d["records"].([]any)[0].(map[string]any)["parts"].([]any)[0].(map[string]any)["indexed_triangles"].(*staticIndexedTrianglesLab)
+		mutate(p)
+		if _, e := loadStaticFixture(t, d, 1, StaticMotionEntityMaskLab); e == nil {
+			t.Fatal("malformed indexed source accepted")
+		}
+	}
+}

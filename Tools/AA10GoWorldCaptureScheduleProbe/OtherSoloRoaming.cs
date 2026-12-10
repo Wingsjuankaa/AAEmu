@@ -39,8 +39,9 @@ static partial class ApplicationBootstrap
         var ownerId = input.GetProperty("owner_zone_id").GetUInt32();
         var templateId = source.GetProperty("template_id").GetUInt32();
         var protectedSource = ownerId == 178 && templateId == 3626 && source.GetProperty("spawner_id").GetUInt32() == 4643 && source.GetProperty("spawner_type").GetUInt32() == 3523;
+        var unarmedSource = ownerId == 133 && templateId == 551 && source.GetProperty("spawner_id").GetUInt32() == 15386 && source.GetProperty("spawner_type").GetUInt32() == 530;
         var armedSource = ownerId == 149 && templateId == 1599 && source.GetProperty("spawner_id").GetUInt32() == 36555 && source.GetProperty("spawner_type").GetUInt32() == 1575;
-        check((protectedSource || armedSource) && source.EnumerateObject().Count() == witnessed.EnumerateObject().Count(),
+        check((protectedSource || armedSource || unarmedSource) && source.EnumerateObject().Count() == witnessed.EnumerateObject().Count(),
             "other roaming keeps its exact original qualified NPC/spawner/type descriptor");
         foreach (var field in source.EnumerateObject())
         {
@@ -76,6 +77,9 @@ static partial class ApplicationBootstrap
                 GoSceneSoloRoamingTemplateGuard.Matches(npc), "actual factory original source NPC retains its World index, source metadata and full life");
             check(!armedSource || npc.Level == 29 && GoSceneSoloRoamingTemplateGuard.HasExplicitBasic4Weapon(npc),
                 "original1599 keeps level29 and its actual original explicit0..4 mainhand weapon");
+            check(!unarmedSource || npc.Level == 27 && GoSceneSoloRoamingTemplateGuard.HasQualifiedEmptyMainhandSource(npc) &&
+                GoSceneSoloRoamingTemplateGuard.TryGetQualifiedBasicRange(npc, out var fistBand) && fistBand.Min == 0 && fistBand.Max == 3,
+                "original551 keeps level27, explicit empty source pack and original fist0..3 band");
             var p = npc.Transform.World.Position;
             check(Vector2.Distance(new(p.X, p.Y), new(home.X, home.Y)) <= 6, "different NPC remains around its original anchor without relocation");
             // Only the unindexed Character seed is provisioned, as in the
@@ -89,10 +93,10 @@ static partial class ApplicationBootstrap
             (_, _) => Task.CompletedTask, () => Task.CompletedTask, () => Task.CompletedTask, 0)
         {
             EventStart = eventStart,
-            RequestedLevel = armedSource ? CanonicalCharacterSession.OtherArmedRoamingLevel : null,
+            RequestedLevel = armedSource ? CanonicalCharacterSession.OtherArmedRoamingLevel : unarmedSource ? (byte)27 : null,
             EntryControlScope = protectedSource
                 ? "original source NPC owner178: idle movement, protected in-range CS rejection, exact EOF/SQL/retirement"
-                : "original1599 owner149: original armed source, canonical Create29, idle then original Damage/Target/Basic/translated return and exact EOF/SQL/retirement; no forced NPC hostility/stats/pose or two-source retarget claim",
+                : $"original{templateId} owner{ownerId}: original qualified source, canonical Create, idle then original Damage/Target/Basic/translated return and exact EOF/SQL/retirement; no forced NPC hostility/stats/pose or two-source retarget claim",
             EntryControlWithInput = (player, life, send, eof) => ObserveOtherSoloRoamingAsync(folder, backend, world, birth, view, player, life,
                 home, eventStart, send, eof, token, check, protectedSource)
         };
@@ -123,7 +127,7 @@ static partial class ApplicationBootstrap
         Vector3 home, int eventStart, Func<ushort, PacketStream, Task<long>> send, Func<Task> eof, CancellationToken token, Action<bool, string> check, bool protectedSource)
     {
         var ownerId = backend.Plan.Mapping.SpatialZoneId;
-        var templateId = protectedSource ? 3626u : 1599u;
+        var templateId = backend.Plan.InitialNpcSpawns.Single().TemplateId;
         var result = new Dictionary<string, object?> { ["passed"] = false, ["NPC_life"] = birth.Life, ["Player_life"] = playerLife,
             ["manual_NPC_pose_HP_target_or_skill"] = false, ["native_scheduler_parity"] = false, ["new_reactive_combat_accepted"] = false };
         void Save() => File.WriteAllText(Path.Combine(output, "other-solo-roaming.json"), JsonSerializer.Serialize(result, Json));
@@ -150,7 +154,7 @@ static partial class ApplicationBootstrap
                 check(npc.Faction != null && player.Faction != null && zone != null && (uint)zone.FactionId == 148 &&
                     (protectedSource ? (uint)npc.Faction.Id == 101 && (uint)npc.Faction.MotherId == 148 && !player.CanAttack(npc)
                         : (uint)npc.Faction.Id == 115 && npc.Faction.MotherId == 0 && player.CanAttack(npc) && npc.CanAttack(player) &&
-                            GoSceneSoloRoamingTemplateGuard.HasExplicitBasic4Weapon(npc)),
+                            GoSceneSoloRoamingTemplateGuard.TryGetQualifiedBasicRange(npc, out _)),
                     "actual original faction rules retain the protected or legally hostile source without modifying faction");
                 var n = npc.Transform.World.Position; var p = player.Transform.World.Position; var point = new Vector3(n.X, n.Y, n.Z);
                 var speed = npc.BaseMoveSpeed * npc.MoveSpeedMul;
@@ -243,7 +247,7 @@ static partial class ApplicationBootstrap
                 var combat = await ObserveReactive3497Async(output, backend, world, birth, view, player, playerLife,
                     send, eof, token, check, null, templateId, "/solo-roaming-route.json").ConfigureAwait(false);
                 check(combat["passed"] is true && combat["return_completed"] is true && combat["damage_seen"] is true &&
-                    combat["original_NPC_Basic_damage_seen"] is true, "actual original1599 completed canonical Damage, World target/Basic and translated return");
+                    combat["original_NPC_Basic_damage_seen"] is true, "actual original source completed canonical Damage, World target/Basic and translated return");
                 result["reactive_combat"] = combat; result["new_reactive_combat_accepted"] = true;
             }
             Save();

@@ -166,3 +166,51 @@ func TestSharedSoloRoamingArmedSourceHasIndependentCacheAndNoFistFallbackLab(t *
 		t.Fatal("armed cache trusted an unverified alias")
 	}
 }
+
+func TestUnarmedRoamingSourceHasPinnedRangeAndSeparateImmutableMembershipLab(t *testing.T) {
+	c := &Content{}
+	idle, err := c.LoadSharedSoloRoamingSourceLab(NavigationAsset{Path: "testdata/solo-roaming-model10-source.v1.json", SHA256: SharedSoloRoamingSourceSHA256Lab})
+	if err != nil {
+		t.Fatal(err)
+	}
+	armed, err := c.LoadSharedSoloRoamingSourceLab(NavigationAsset{Path: "testdata/solo-roaming-model10-basic4-source.v1.json", SHA256: SharedSoloRoamingArmedSourceSHA256Lab})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := NavigationAsset{Path: "testdata/solo-roaming-model10-basic3-source.v1.json", SHA256: SharedSoloRoamingUnarmedSourceSHA256Lab}
+	unarmed, err := c.LoadSharedSoloRoamingSourceLab(input)
+	if err != nil || unarmed == idle || unarmed == armed || unarmed.TemplateCount() != 132 || !unarmed.Contains(551) || !unarmed.Contains(3626) || unarmed.Contains(1599) || unarmed.Contains(3497) || unarmed.Contains(3653) {
+		t.Fatal("unarmed source widens/aliases original membership", err)
+	}
+	if idle.BasicMaxRange() != 0 || armed.BasicMaxRange() != 4 || unarmed.BasicMaxRange() != 3 {
+		t.Fatal("idle/armed/empty hand range capability confused")
+	}
+	var absent *SharedSoloRoamingSourceLab
+	if absent.BasicMaxRange() != 0 {
+		t.Fatal("absent definition grants range")
+	}
+	again, err := c.LoadSharedSoloRoamingSourceLab(input)
+	if err != nil || again != unarmed {
+		t.Fatal("unarmed definition copied", err)
+	}
+	for _, sha := range []string{SharedSoloRoamingSourceSHA256Lab, SharedSoloRoamingArmedSourceSHA256Lab, "unknown"} {
+		if _, err := c.LoadSharedSoloRoamingSourceLab(NavigationAsset{Path: input.Path, SHA256: sha}); err == nil {
+			t.Fatal("other cohort/hash borrowed unarmed bytes", sha)
+		}
+	}
+	data, err := os.ReadFile(input.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = decodeSharedSoloRoamingSourceLab(data); err == nil {
+		t.Fatal("unarmed scope accepted as idle")
+	}
+	data[len(data)/2] ^= 1
+	changed := filepath.Join(t.TempDir(), "unarmed-changed.json")
+	if err = os.WriteFile(changed, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = c.LoadSharedSoloRoamingSourceLab(NavigationAsset{Path: changed, SHA256: SharedSoloRoamingUnarmedSourceSHA256Lab}); err == nil {
+		t.Fatal("verified cache trusts changed source alias")
+	}
+}

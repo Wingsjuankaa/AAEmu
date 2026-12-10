@@ -101,6 +101,11 @@ public class NpcTemplate
     public uint MerchantRandomPackId { get; set; }
     public uint EquipClothsId { get; set; }
     public uint EquipWeaponsId { get; set; }
+    // Exact original source presence, shared per template. Missing pack rows or
+    // NULL mainhand cannot borrow the legacy Items.Mainhand CLR zero.
+    public uint? NativeRoamingSourceWeaponPackId { get; internal set; }
+    public uint? NativeRoamingSourceMainhandId { get; internal set; }
+
 
     /// <summary><c>npcs.weapon_element_id</c> → <c>item_elements.id</c> for NPC-authored element hits.</summary>
     public uint WeaponElementId { get; set; }

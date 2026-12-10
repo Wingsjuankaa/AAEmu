@@ -165,3 +165,50 @@ jugadores y la regresión completa pasan con las mismas fuentes finales; Game
 y World conservan sus DLL del149. Otros perfiles preflight aún no calificados
 se rechazan explícitamente. No se repitió el lifecycle largo sin un cambio que
 lo exigiera; tampoco se atribuyen escenarios omitidos ni ahorro funcional.
+
+
+## Aplicación del método — incremento 151
+
+El foco `other-roaming` demuestra un representante original sin arma: NPC551,
+spawner15386/type530, owner133, nivel27 y pack130/mainhand0. El personaje se
+crea con nivel27 por el recorrido canónico. World/Game aplica Damage, selección
+de objetivo y Basic con alcance0..3; se observa retorno traducido y terminan
+EOF, retirada de la vida exacta, los tres owners y World sin errores de cleanup.
+Esta aceptación focal no acredita las escenas omitidas ni readiness global.
+
+La definición compartida contiene132 plantillas con pack positivo y mano
+principal explícitamente vacía; sólo un actor nuevo ha sido probado integrado.
+Las cinco plantillas sin pack original resuelto siguen fuera. El alcance usa
+el holdable original0/fist y la rama existente de Skill.Use, ahora compartida
+con el guard de World. Quitar un arma original no convierte ese NPC en un caso
+sin arma admitido. Se conserva el rechazo del3626 protegido por su facción.
+
+Los cuatro spawns ordinarios hostiles compatibles pertenecen a la celda010012.
+La investigación se acotó a esa celda necesaria: se reutilizaron74 modelos y
+se leyó metadata de171 adicionales, sin copiar CGF completos ni el paquete.
+Los límites amplios de una casa rechazaban el punto inicial. El compilador
+actual conserva sus110 triángulos físicos mapeados y las cuatro familias RNE
+en cada una de las dos instancias examinadas; retiene las partes y los límites
+originales y exige separación de todos los triángulos. Tres rutas calculadas
+con la fórmula original y draws explícitos pasan; una dirigida a la casa
+permanece bloqueada. No se acredita replay del RNG nativo. No se filtran caras por
+material, normal o altura. El perfil fresh de river3 conserva aparte su
+contrato original de contorno/clase5 y el canal AI10107. El límite del archivo
+estático pasa de2 a3MiB por el tamaño medido de esta celda completa.
+
+Se reutilizaron compilador, planner, runner, Tool y analizador existentes.
+Preflight de fuentes/personaje/equipo pasó antes del arranque World/MySQL;
+el focal pasó en225.81s. Las404 pruebas Go,29 Python y la compilación SDK
+respaldan este avance. La imagen Linux usa65532:65532; sus466 entradas de
+compilación y las secciones ELF ajenas a identificadores de build coinciden
+con el ejecutable probado. La regresión default con1599/3497/ambos8172 pasa
+con las mismas fuentes finales y cierre limpio de las seis sesiones, los tres
+owners, worker y World. No se atribuye ahorro funcional de
+RAM ni aceleración porcentual a estos datos.
+
+Después de la regresión y publicación propia, ampliar población original en
+las capacidades y celdas aceptadas, medir con las herramientas actuales y
+continuar con hold_position/AI15. Se conservan las20tareas, el baseline Native
+funcionalmente equivalente pendiente, el objetivo completo, un principal y
+como máximo un auxiliar puntual, CI deshabilitado y el control del usuario
+sobre las Zones de jugadores.

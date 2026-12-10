@@ -16,8 +16,18 @@ public static class GameNpcSoloRoamingSourceLab
     {
         template.NativeRoamingSourceFieldsKnown = false;
         template.NpcAiClientParamId = null;
+        template.NativeRoamingSourceWeaponPackId = null;
+        template.NativeRoamingSourceMainhandId = null;
         try
         {
+            // Pack presence is separate from idle eligibility; old schemas
+            // retain idle behavior but cannot become an empty-hand source.
+            try
+            {
+                if (reader.GetValue("equip_weapons_id") is long pack and > 0 and <= uint.MaxValue)
+                    template.NativeRoamingSourceWeaponPackId = (uint)pack;
+            }
+            catch (Exception error) when (error is IndexOutOfRangeException or ArgumentOutOfRangeException) { }
             if (reader.GetValue("npc_ai_client_param_id") is long client and >= 0 and <= uint.MaxValue)
                 template.NpcAiClientParamId = (uint)client;
             foreach (var name in UnsignedFields)
@@ -38,4 +48,13 @@ public static class GameNpcSoloRoamingSourceLab
             // cohort. Existing runtime fields keep their legacy interpretation.
         }
     }
+    public static void RetainWeaponSource(NpcTemplate template, SQLiteWrapperReader reader)
+    {
+        template.NativeRoamingSourceMainhandId = null;
+        if (template.NativeRoamingSourceWeaponPackId is not { } source || source != template.EquipWeaponsId) return;
+        if (reader.GetValue("id") is long pack && pack == source &&
+            reader.GetValue("mainhand_id") is long mainhand and >= 0 and <= uint.MaxValue)
+            template.NativeRoamingSourceMainhandId = (uint)mainhand;
+    }
+
 }

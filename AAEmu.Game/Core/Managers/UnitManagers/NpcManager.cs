@@ -1036,6 +1036,7 @@ public class NpcManager(
                                 {
                                     while (reader2.Read())
                                     {
+                                        GameNpcSoloRoamingSourceLab.RetainWeaponSource(template, reader2);
                                         template.Items.Mainhand = reader2.GetUInt32("mainhand_id");
                                         template.Items.MainhandGrade = reader2.GetByte("mainhand_grade_id");
                                         template.Items.Offhand = reader2.GetUInt32("offhand_id");

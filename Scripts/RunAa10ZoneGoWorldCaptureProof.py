@@ -772,11 +772,11 @@ def main():
         private_inputs[str(sp)] = args.solo_roaming_sha256
         solo_inputs = read(sp)
         assert solo_inputs['schema'] == 'source-qualified-solo-roaming-scene-v1'
-        assert (solo_inputs['owner_zone_id'], solo_inputs['spawn']['template_id']) in ((178,3626),(149,1599))
+        assert (solo_inputs['owner_zone_id'], solo_inputs['spawn']['template_id']) in ((178,3626),(149,1599),(133,551))
         assert set(solo_inputs['files']) == {'definition','static','net','vertices','terrain'}
         for name, record in solo_inputs['files'].items():
             source = Path(record['path']).resolve()
-            assert source.is_relative_to(ROOT/'artifacts/zonego') and source.stat().st_size <= 2 << 20
+            assert source.is_relative_to(ROOT/'artifacts/zonego') and source.stat().st_size <= (3 << 20 if name == 'static' else 2 << 20)
             assert H(source.read_bytes()) == record['sha256']
             private_inputs[str(source)] = record['sha256']
             guard_mounts += ['--mount',f'type=bind,source={source},target=/solo-{name},readonly']
@@ -1166,9 +1166,10 @@ def main():
                          capacity=2,expected_npc_spawns=[solo_inputs['spawn']])
             other_scene = json.loads(json.dumps(roaming_scene))
             other_scene['death_respawn'] = False
-            armed_other = solo_inputs['spawn']['template_id'] == 1599
-            other_scene.update(policy='world-single-damage-roaming3497-lab-v1' if armed_other else 'world-idle-roaming3497-lab-v1',
-                basic_skill_id=2 if armed_other else 0,basic_max_range=4 if armed_other else 0,
+            combat_other = solo_inputs['spawn']['template_id'] in (1599,551)
+            other_range = 3 if solo_inputs['spawn']['template_id'] == 551 else 4
+            other_scene.update(policy='world-single-damage-roaming3497-lab-v1' if combat_other else 'world-idle-roaming3497-lab-v1',
+                basic_skill_id=2 if combat_other else 0,basic_max_range=other_range if combat_other else 0,
                 static_source=dict(path='/solo-static',sha256=solo_inputs['files']['static']['sha256']),
                 static_spec=solo_inputs['static_spec'],
                 roaming=dict(idle_source=dict(path='/solo-definition',sha256=solo_inputs['files']['definition']['sha256']),lua_seed=1,cry_seed=1))
@@ -1890,8 +1891,8 @@ cat /out/application-bootstrap/run.log
                     # Preserve that terminal/primary and missing evidence in proof,
                     # rather than raising an unrelated post-run count assertion.
                     if solo_inputs:
-                        armed_case = solo_inputs['spawn']['template_id'] == 1599
-                        source_scope = ('Original1599/36555/type1575 owner149: source-qualified idle movement then original canonical Damage/World target/Basic, translated return and exact EOF/SQL/retirement; no new two-source retarget acceptance.' if armed_case else 'Original3626/4643/type3523 owner178: source-qualified idle movement and protected in-range CS/SC Fired without damage/aggro, exact EOF/SQL/retirement; no3626 reactive combat acceptance.')
+                        armed_case = solo_inputs['spawn']['template_id'] in (1599,551)
+                        source_scope = (f"Original{solo_inputs['spawn']['template_id']} owner{solo_inputs['owner_zone_id']}: source-qualified idle movement then original canonical Damage/World target/Basic, translated return and exact EOF/SQL/retirement; no new two-source retarget acceptance." if armed_case else 'Original3626/4643/type3523 owner178: source-qualified idle movement and protected in-range CS/SC Fired without damage/aggro, exact EOF/SQL/retirement; no3626 reactive combat acceptance.')
                         proof['scope'] = 'Actual Program/GameService/Main0 and one Go worker, preserving both8172 scenes and original3497 retarget/EOF/return. ' + source_scope + ' No full AI/physics equivalence, Login, scale or functional RAM saving acceptance.'
                         proof['World_mutation_exclusion'] = 'Actual cold factory MainWorld0 shared by original CS Decode, region tick and Go dispatch; three owners use the same World gate. No crossWorld claim.'
                         proof['routing_scope'] = 'Existing original Program relay callbacks for owners179/142 and exact third source owner in MainWorld0; no mixed Native/Go routing or global physics acceptance.'

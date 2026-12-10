@@ -38,6 +38,46 @@ type staticPartLab struct {
 	row              uint32
 	physical         uint32
 	node, mesh, slot uint32
+	indexed          []staticIndexedBoxLab
+}
+
+type staticIndexedBoxLab struct{ min, max Vec2 }
+
+type staticIndexedTrianglesLab struct {
+	Profile string       `json:"profile"`
+	BlobSHA string       `json:"blob_SHA256"`
+	Count   int          `json:"count"`
+	Bits    [][][]uint32 `json:"interval_bits"`
+}
+
+func staticIndexedBoxesLab(source *staticIndexedTrianglesLab, lo, hi [3]float32) ([]staticIndexedBoxLab, error) {
+	if source == nil {
+		return nil, nil
+	}
+	if source.Profile != "aa10-all-mapped-triangle-enclosures-rne-v1" || source.Count < 1 || source.Count > 8192 || len(source.Bits) != source.Count {
+		return nil, fmt.Errorf("incomplete indexed static triangles")
+	}
+	if _, err := staticProjectionDigest(source.BlobSHA); err != nil {
+		return nil, err
+	}
+	boxes := make([]staticIndexedBoxLab, source.Count)
+	for face, bits := range source.Bits {
+		if len(bits) != 3 {
+			return nil, fmt.Errorf("indexed static triangle axes")
+		}
+		var a, b [3]float32
+		for axis, pair := range bits {
+			if len(pair) != 2 {
+				return nil, fmt.Errorf("indexed static interval width")
+			}
+			a[axis], b[axis] = math.Float32frombits(pair[0]), math.Float32frombits(pair[1])
+			if !sceneFinite(float64(a[axis])) || !sceneFinite(float64(b[axis])) || a[axis] > b[axis] || a[axis] < lo[axis] || b[axis] > hi[axis] {
+				return nil, fmt.Errorf("indexed triangle outside original static part")
+			}
+		}
+		boxes[face] = staticIndexedBoxLab{min: Vec2{a[0], a[1]}, max: Vec2{b[0], b[1]}}
+	}
+	return boxes, nil
 }
 
 // CompiledStaticSceneLab retains compact enclosures only, shared across actors.
@@ -74,21 +114,24 @@ type staticSceneDocumentLab struct {
 	QueryEntityMask      uint32 `json:"query_entity_mask"`
 	ActivationProfile    string `json:"activation_profile"`
 	Records              []struct {
-		Row           uint32 `json:"record_row"`
-		Kind          int    `json:"kind"`
-		Key           string `json:"key"`
-		Status        string `json:"status"`
-		All           bool   `json:"all_helpers_and_slots_retained"`
-		ExcludedClass uint32 `json:"excluded_physical_class"`
-		VolumeType    uint32 `json:"volume_type"`
-		Parts         []struct {
-			NativeFlags []uint32   `json:"native_auxiliary_add_geometry_flags,omitempty"`
-			Physical    uint32     `json:"physical_id"`
-			Node        uint32     `json:"node_id"`
-			Mesh        uint32     `json:"mesh_id"`
-			Slot        uint32     `json:"slot"`
-			Box         []float64  `json:"enclosure"`
-			Bits        [][]uint32 `json:"interval_bits"`
+		Row                   uint32  `json:"record_row"`
+		Kind                  int     `json:"kind"`
+		Key                   string  `json:"key"`
+		Status                string  `json:"status"`
+		All                   bool    `json:"all_helpers_and_slots_retained"`
+		ExcludedClass         uint32  `json:"excluded_physical_class"`
+		VolumeType            uint32  `json:"volume_type"`
+		PrimaryPoints         *uint32 `json:"primary_points"`
+		ArchivedPhysicsPoints *uint32 `json:"archived_physics_points"`
+		Parts                 []struct {
+			NativeFlags []uint32                   `json:"native_auxiliary_add_geometry_flags,omitempty"`
+			Physical    uint32                     `json:"physical_id"`
+			Node        uint32                     `json:"node_id"`
+			Mesh        uint32                     `json:"mesh_id"`
+			Slot        uint32                     `json:"slot"`
+			Box         []float64                  `json:"enclosure"`
+			Bits        [][]uint32                 `json:"interval_bits"`
+			Indexed     *staticIndexedTrianglesLab `json:"indexed_triangles"`
 		} `json:"parts"`
 	} `json:"records"`
 	Errors      map[string]json.RawMessage `json:"model_errors"`
@@ -121,7 +164,7 @@ func LoadCompiledStaticSceneWithProjectionsLab(path string, spec StaticSceneSpec
 		spec.WorldMin.X >= spec.WorldMax.X || spec.WorldMin.Y >= spec.WorldMax.Y {
 		return nil, fmt.Errorf("invalid explicit static source scope")
 	}
-	body, err := asset.Read(path, spec.SHA256, 2<<20)
+	body, err := asset.Read(path, spec.SHA256, 3<<20)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +191,7 @@ func LoadCompiledStaticSceneWithProjectionsLab(path string, spec StaticSceneSpec
 	}
 	if (legacy && (document.QueryEntityMask != 0 || spec.QueryEntityMask != 0)) ||
 		(motion && (document.QueryEntityMask != StaticMotionEntityMaskLab || spec.QueryEntityMask != document.QueryEntityMask ||
-			document.ActivationProfile != "aa10-initial-water2-road13-v1")) {
+			(document.ActivationProfile != "aa10-initial-water2-road13-v1" && document.ActivationProfile != "aa10-initial-water2-river3-road13-v1"))) {
 		return nil, fmt.Errorf("static source query channel mismatch")
 	}
 	radius := float64(math.Float32frombits(document.RadiusBits))
@@ -162,6 +205,7 @@ func LoadCompiledStaticSceneWithProjectionsLab(path string, spec StaticSceneSpec
 	rows := make(map[uint32]bool, spec.Records)
 	bindings := make(map[[5]uint32]bool, spec.Parts)
 	excludedParts := 0
+	indexedFaces := 0
 	for index, row := range document.Records {
 		if rows[row.Row] || row.Key == "" || len(row.Key) > 1024 ||
 			(motion && row.Row != uint32(index)) ||
@@ -182,9 +226,15 @@ func LoadCompiledStaticSceneWithProjectionsLab(path string, spec StaticSceneSpec
 				// Original fresh CPhysArea+47=5 is packed into grid bits20..22;
 				// the original ray/primitive enumerators exclude it for10107.
 				// This says nothing about buoyancy or a mask including class5.
-				if row.Status != "PhysicalAreaExcludedByMotionEntityMask" || row.ExcludedClass != 5 || row.VolumeType != 2 ||
-					document.QueryEntityMask&(uint32(1)<<row.ExcludedClass) != 0 {
-					return nil, fmt.Errorf("unqualified water query-class exclusion")
+				water := row.Status == "PhysicalAreaExcludedByMotionEntityMask" && row.ExcludedClass == 5 && row.VolumeType == 2 &&
+					row.PrimaryPoints == nil && row.ArchivedPhysicsPoints == nil && document.QueryEntityMask&(uint32(1)<<5) == 0
+				riverProfile := document.ActivationProfile == "aa10-initial-water2-river3-road13-v1" && row.VolumeType == 3 &&
+					row.PrimaryPoints != nil && *row.PrimaryPoints == 4 && row.ArchivedPhysicsPoints != nil
+				riverEmpty := riverProfile && row.Status == "NoArchivedRiverPhysicsContour_FreshCompiledProfile" && row.ExcludedClass == 0 && *row.ArchivedPhysicsPoints == 0
+				riverArea := riverProfile && row.Status == "PhysicalAreaExcludedByMotionEntityMask" && row.ExcludedClass == 5 &&
+					*row.ArchivedPhysicsPoints >= 4 && *row.ArchivedPhysicsPoints <= 4096 && *row.ArchivedPhysicsPoints%2 == 0 && document.QueryEntityMask&(uint32(1)<<5) == 0
+				if !water && !riverEmpty && !riverArea {
+					return nil, fmt.Errorf("unqualified water/river source")
 				}
 			case 13:
 				if row.Status != "NoArchivedRoadCollision_FreshCompiledProfile" || row.ExcludedClass != 0 || row.VolumeType != 0 {
@@ -237,8 +287,13 @@ func LoadCompiledStaticSceneWithProjectionsLab(path string, spec StaticSceneSpec
 				}
 				excludedParts++
 			}
+			indexed, err := staticIndexedBoxesLab(part.Indexed, lo, hi)
+			indexedFaces += len(indexed)
+			if err != nil || indexedFaces > 16384 || (part.Indexed != nil && excluded) {
+				return nil, fmt.Errorf("invalid indexed static source: %v", err)
+			}
 			scene.parts = append(scene.parts, staticPartLab{min: Vec2{lo[0], lo[1]}, max: Vec2{hi[0], hi[1]}, row: row.Row,
-				physical: part.Physical, node: part.Node, mesh: part.Mesh, slot: part.Slot, queryExcluded: excluded})
+				physical: part.Physical, node: part.Node, mesh: part.Mesh, slot: part.Slot, queryExcluded: excluded, indexed: indexed})
 		}
 	}
 	if motionV3 && excludedParts == 0 {
@@ -256,6 +311,9 @@ func LoadCompiledStaticSceneWithProjectionsLab(path string, spec StaticSceneSpec
 		found := false
 		for _, part := range scene.parts {
 			if [5]uint32{part.row, part.physical, part.node, part.mesh, part.slot} == p.binding {
+				if part.indexed != nil {
+					return nil, fmt.Errorf("ambiguous static part refinements")
+				}
 				// The original coarse cull must contain every vertex from every frame.
 				if float64(p.min.x)/1024 < float64(part.min.X) || float64(p.min.y)/1024 < float64(part.min.Y) || float64(p.max.x)/1024 > float64(part.max.X) || float64(p.max.y)/1024 > float64(part.max.Y) {
 					return nil, fmt.Errorf("static projection outside source enclosure")
@@ -311,6 +369,16 @@ func (s *CompiledStaticSceneLab) SeparateSegmentForQueryLab(identity [32]byte, f
 			continue
 		}
 		if hiX < float64(part.min.X) || loX > float64(part.max.X) || hiY < float64(part.min.Y) || loY > float64(part.max.Y) {
+			continue
+		}
+		if part.indexed != nil {
+			// All mapped source faces are retained. Disjoint XY supersets are
+			// sufficient at any height; no normal/material/height is filtered.
+			for _, box := range part.indexed {
+				if !(hiX < float64(box.min.X) || loX > float64(box.max.X) || hiY < float64(box.min.Y) || loY > float64(box.max.Y)) {
+					return StaticEnclosureOverlapLab
+				}
+			}
 			continue
 		}
 		separated := false

@@ -1,4 +1,5 @@
 import copy
+import struct
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -32,6 +33,30 @@ def inputs():
 class StaticMotionSource(unittest.TestCase):
     def compile(self, p, b, n):
         return source.compile_source(p, b, n, "placements", "bounds", .5775)
+
+    def test_river3_empty_or_even_contour_requires_native_contract_and_preserves_channel(self):
+        p,b,n=inputs();n["fresh_activation_profile"]="aa10-initial-water2-river3-road13-v1"
+        n["river3_empty_contour"]={"constructor":"300f6cf0","primary":"300f8730","primary_create_physics":0,
+            "secondary_physics_stream_count":0,"fresh_physics_data_null":True,"fresh_physical_entity_null":True,"global_NoGeometry":False}
+        n["river3_physics_contour"]={"secondary":"300f9a80","minimum_points":4,"even_points":True,
+            "physicalize":"300f5e90","physical_class":5,"global_NoGeometry":False}
+        r=p["records"][1];r["volume_type_raw"]=3
+        for count in (0,138,214):
+            r["point_counts_u32"]=[4,count];r["point_streams_bits"]=[[[0,0,0]]*4,[[0,0,0]]*count]
+            value=self.compile(p,b,n)["records"][1]
+            self.assertEqual(value["volume_type"],3);self.assertEqual(value["archived_physics_points"],count)
+            self.assertEqual(value.get("excluded_physical_class",0),5 if count else 0)
+        for count in (1,2,3,139,4098):
+            r["point_counts_u32"]=[4,count];r["point_streams_bits"]=[[[0,0,0]]*4,[[0,0,0]]*count]
+            with self.subTest(count=count),self.assertRaises(ValueError):self.compile(p,b,n)
+        r["point_counts_u32"]=[4,0];r["point_streams_bits"]=[[[0,0,0]]*4,[]]
+        for key in ("river3_empty_contour","river3_physics_contour"):
+            bad=copy.deepcopy(n);del bad[key]
+            with self.assertRaises(ValueError):self.compile(p,b,bad)
+        legacy=copy.deepcopy(n);legacy["fresh_activation_profile"]="aa10-initial-water2-road13-v1"
+        with self.assertRaises(ValueError):self.compile(p,b,legacy)
+        r["point_streams_bits"][0][0][0]=0x7f800000
+        with self.assertRaises(ValueError):self.compile(p,b,n)
 
     def test_complete_join_preserves_identity_and_limits_class_exclusion(self):
         result = self.compile(*inputs())
@@ -140,6 +165,41 @@ class StaticMotionSource(unittest.TestCase):
             with self.assertRaises(ValueError):
                 source.apply_auxiliary_query_profile(result, q)
             self.assertEqual(result, before)
+
+
+class IndexedPartQualification(unittest.TestCase):
+    def fixture(self):
+        cell = "0275451b7b4f1f36aefa30c98bc7267c2eccd8eade3f4d52e000cb553fd2df38"
+        blob = "7964c7e83712f260b54c0901f72fe1c222ce8ffd2f46adef29bb8f554e7bc52c"
+        bits = [[0, struct.unpack("<I", struct.pack("<f", 1))[0]]] * 3
+        rows = [None] * 1885
+        records = []
+        for row in (1592, 1884):
+            rows[row] = {"record_row": row, "kind": 1, "key": "game/objects/env/01_nuia/01_sol/sol_crescent_slum_c.cgf",
+                         "parts": [{"physical_id": 35, "node_id": 37, "mesh_id": 36, "slot": 0, "enclosure": [0,0,0,10,10,10]}]}
+            records.append({"record_row": row, "binding": [row,35,37,36,0], "blob_SHA256": blob,
+                            "source_vertices": 190, "source_triangles": 110, "vertex_map_applied": True, "pose_families": 4,
+                            "triangles": [{"face": i, "enclosure": [0,0,0,1,1,1], "interval_bits": copy.deepcopy(bits)} for i in range(110)]})
+        return ({"source_cell_SHA256": cell, "source_enclosures_SHA256": "bounds", "records": rows},
+                {"schema": "source-indexed-part-triangle-enclosures-v1", "cell_SHA256": cell, "source_bounds_SHA256": "bounds", "records": records})
+
+    def test_complete_indexed_mesh_and_source_binding(self):
+        data, proof = self.fixture()
+        self.assertEqual(source.apply_indexed_triangle_enclosures(data, proof), 2)
+        self.assertEqual(len(data["records"][1592]["parts"][0]["indexed_triangles"]["interval_bits"]), 110)
+        for mutate in (
+                lambda p: p.update(cell_SHA256="other"),
+                lambda p: p.update(source_bounds_SHA256="other"),
+                lambda p: p["records"].pop(),
+                lambda p: p["records"][0].update(binding=[1592,35,37,36,1]),
+                lambda p: p["records"][0].update(vertex_map_applied=False),
+                lambda p: p["records"][0].update(pose_families=3),
+                lambda p: p["records"][0]["triangles"].pop(),
+                lambda p: p["records"][0]["triangles"][0].update(face=1),
+                lambda p: p["records"][0]["triangles"][0].update(enclosure=[0,0,0,2,1,1]),
+                lambda p: p["records"][0]["triangles"][0]["interval_bits"][0].__setitem__(0, 0x7fc00000)):
+            data, proof = self.fixture(); mutate(proof)
+            with self.assertRaises(ValueError): source.apply_indexed_triangle_enclosures(data, proof)
 
 
 if __name__ == "__main__":
