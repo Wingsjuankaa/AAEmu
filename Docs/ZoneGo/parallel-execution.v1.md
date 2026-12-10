@@ -259,3 +259,53 @@ y geometría. El analizador conserva exactamente los resultados archivados
 one/two tras extraer su sampler compartido. Continúan las20tareas y el objetivo
 global, con Native equivalente/ZG-008 pendiente, CI deshabilitado y sin operar
 Zones de jugadores.
+
+## Reducción medida de asignaciones — incremento 153
+
+El perfilador existente se aplicó al mismo recorrido original one/two/one del
+152, con diagnósticos optativos, sin GC forzado ni cambios de HP, nivel o daño.
+Los dos recorridos pasaron población, combate canónico y cierre limpio. La
+configuración de runtime y el método fueron idénticos; sólo cambió runtime.go
+entre las 466 entradas Go, con las mismas entradas C# en esta comparación.
+
+Tomar direcciones de cuatro campos del Step para el observador hacía escapar
+la estructura completa al heap en cada entrada. Ahora se copian únicamente
+los campos emitidos, conservando la vida de cada evento retenido. El perfil
+previo atribuyó 26,10 MiB muestreados a esa asignación; el compilador confirma
+que el Step completo ya no escapa. Pasaron 404 pruebas Go, vet y build, además
+del build de imagen rootless; su payload coincide con el probado salvo notas
+de compilación. El analizador existente admite las tres ventanas de población,
+mantiene los informes anteriores one/two y rechaza perfiles con hash alterado.
+
+En este par de ejecuciones, las asignaciones temporales one/two/one bajaron
+de 0,839/1,010/0,831 a 0,343/0,355/0,288 MiB/s. Las medianas de RSS del worker
+fueron 56,41/72,79/78,21 frente a 55,25/55,32/61,43 MiB. Incluyen otros owners,
+observación y perfilador. No son coste por NPC, benchmark repetido, ahorro
+Native ni extrapolación al mundo completo. Los perfiles de heap reflejan el
+último GC; las tasas usan contadores acumulados alineados con cada ventana.
+
+La regresión amplia y su reproducción focal detectaron la muerte del Player
+original de nivel 1 al exigir 4 m de persecución tras el retarget de 3497.
+El intento de acotar ese estímulo a 3 m tampoco pasó y se descartó. El Tool
+usaba como presupuesto Unit.BaseMoveSpeed, heredado como constante 1. Los
+registros originales de models/actor_models/game_stances del Player real
+18/actor9, tanto en la base completa como en la compacta, dan un techo de
+5,4 m/s para sus posturas de suelo 137/138. El caso 3497 usa ese techo para
+sus puntos CS sintéticos, conservando margen, máximo de 0,4 m por entrada
+y presupuesto XYZ según tiempo real. No cambia estadísticas ni pretende
+reproducir la locomoción del cliente. Se restauró la exigencia de más de 4 m;
+siguen ruta, HP/niveles, ambos créditos, retarget, EOF inactivo, identidad,
+al menos tres pasos y más de 0,5 m reales de vuelta tras ClearTarget. Otros
+NPC conservan su estímulo anterior. Pasaron preflight, focal de dos Players
+y default de seis sesiones, con cierre limpio de los tres owners/worker/World.
+El retorno medido tras ClearTarget fue de 2,26 m en focal y 2,50 m en default,
+manteniendo más de 4 m de persecución. Los fallos anteriores se conservan y
+no acreditan esa regresión; el techo califica sólo el input sintético de este
+avatar/modelo, sin inventar un CurrentGameStance de Character ni un replay
+de controles del cliente. Los resultados de memoria siguen siendo el par
+perfilado antes del ajuste de ese controlador de prueba; sus ventanas de
+población preceden al combate y el worker probado conserva el mismo payload.
+
+La continuidad durable mantiene el objetivo completo y las 20 tareas. Siguen
+pendientes latencia, mayor población, Native equivalente/ZG-008 y AI15; no se
+operan Zones de jugadores ni se crean otro harness o informes periódicos.

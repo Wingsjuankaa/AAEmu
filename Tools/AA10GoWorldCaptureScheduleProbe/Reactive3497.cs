@@ -3,8 +3,10 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Text.Json;
 using AAEmu.Commons.Network;
+using AAEmu.Game.Core.Managers;
 using AAEmu.Game.Core.Packets.C2G;
 using AAEmu.Game.Models.Game.Char;
+using AAEmu.Game.Models.Game.Models;
 using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.Game.Units.Movements;
@@ -72,6 +74,30 @@ static partial class ApplicationBootstrap
             }
         }
         static Vector3 Position(Npc npc){var p=npc.Transform.World.Position;return new(p.X,p.Y,p.Z);}
+        // Qualify this lab's long-pull input ceiling from the actual Player
+        // model. Unit.BaseMoveSpeed is the inherited constant1, not this
+        // model's ground-stance maximum. No Player stat or NPC policy changes.
+        float? qualifiedPlayerMaximum=null;
+        if(returnOnly&&expectedTemplateId==3497)
+        {
+            qualifiedPlayerMaximum=Read(npc=>{
+                var model=ModelManager.Instance.GetActorModel(player.ModelId)
+                    ??throw new InvalidOperationException("original Player actor model is required for the long-pull input ceiling");
+                check(player.ModelId==18&&model.Stances.ContainsKey(GameStanceType.Combat)&&model.Stances.ContainsKey(GameStanceType.Relaxed),
+                    "3497 pull uses original Hariharan male ground definitions, without a default speed");
+                var stances=new[]{model.Stances[GameStanceType.Combat],model.Stances[GameStanceType.Relaxed]};
+                check(stances.All(s=>s.ActorModelId==9&&s.Id is 137 or 138&&
+                    BitConverter.SingleToUInt32Bits(s.MaxSpeed)==0x40accccd),
+                    "original Player model18/actor9 ground definitions have their source5.4m/s ceiling");
+                var ceiling=stances.Min(s=>s.MaxSpeed);
+                result["source_qualified_Player_pull_budget"]=new{player.ModelId,ground_stances=stances.Select(s=>new{
+                    s.ActorModelId,s.Id,s.StanceId,s.NormalSpeed,s.MaxSpeed}).ToArray(),ceiling,
+                    inherited_Unit_BaseMoveSpeed=player.BaseMoveSpeed,
+                    source="original ModelManager models/actor_models/game_stances",manual_Player_stat_change=false,
+                    client_input_replay_claimed=false,scope="ceiling for synthetic canonical CS points on the already-qualified route; no client locomotion parity claim"};
+                return ceiling;
+            });
+        }
         var before=Read(npc=>new { NPC_HP=npc.Hp,Player_HP=player.Hp,NPC_Level=npc.Level,Player_Level=player.Level,
             NPC_faction=npc.Faction?.Id,Player_faction=player.Faction?.Id,npc.Template.BaseSkillId,
             npc.Template.AiFileId,npc.Template.Aggression,can_attack=npc.CanAttack(player),player_can_attack=player.CanAttack(npc)});
@@ -191,7 +217,9 @@ static partial class ApplicationBootstrap
                 check(free,"canonical movement input retains the original live unparented Player");
                 var p=player.Transform.World.Position;var goal=destination(npc);
                 var delta=goal-new Vector2(p.X,p.Y);var distance=delta.Length();
-                var speed=player.BaseMoveSpeed*player.MoveSpeedMul;
+                if(qualifiedPlayerMaximum.HasValue)
+                    check(player.ModelId==18,"qualified Player model remains unchanged during the ground pull");
+                var speed=(qualifiedPlayerMaximum??player.BaseMoveSpeed)*player.MoveSpeedMul;
                 check(float.IsFinite(speed)&&speed>0,"close-range input uses original Player speed");
                 var now=Stopwatch.GetTimestamp();var elapsed=(double)(now-previousTick)/Stopwatch.Frequency;
                 var xy=new Vector2(p.X,p.Y);

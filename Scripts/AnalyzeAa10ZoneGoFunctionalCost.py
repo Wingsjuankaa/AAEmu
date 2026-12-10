@@ -162,9 +162,10 @@ def summarize_profile(path):
     diagnostic = proof["Go_runtime_diagnostics"]
     assert diagnostic["enabled"] and diagnostic["passed"]
     count = proof["actual_owner_count"]
-    assert count in (1, 2)
+    population_mode = bool(proof.get("original_population_accepted"))
+    assert count in ((3,) if population_mode else (1, 2))
     # Reuse the authoritative journey/metric checks and identical phase windows.
-    report = summarize("two-profile" if count == 2 else "one-profile", path, {
+    report = summarize_population(path) if population_mode else summarize("two-profile" if count == 2 else "one-profile", path, {
         "worker_SHA256": proof["Go_ELF_SHA256"],
         "current_Csharp_Tool_inputs_SHA256": proof["source_hashes"],
         "method_SHA256": H(path / "method-run-author.py"),
@@ -178,6 +179,8 @@ def summarize_profile(path):
     assert len(memory) == diagnostic["memory_samples"]
     fields = ["HeapAlloc", "HeapSys", "HeapInuse", "HeapIdle", "HeapReleased", "StackInuse", "StackSys",
               "Sys", "TotalAlloc", "GCSys", "MSpanSys", "MCacheSys", "OtherSys", "NumGC", "PauseTotalNs"]
+    if population_mode:
+        fields += ["HeapObjects", "Mallocs", "Frees", "NextGC"]
     result = {}
     for label, window in report["windows"].items():
         low, high = stamp(window["UTC_begin"]), stamp(window["UTC_end"])
@@ -188,6 +191,18 @@ def summarize_profile(path):
         values["heap_idle_not_released"] = stats([row["memory"]["HeapIdle"] - row["memory"]["HeapReleased"] for row in samples])
         result[label] = {"UTC_begin": window["UTC_begin"], "UTC_end": window["UTC_end"],
                          "Go_runtime_samples": values, "process_metrics": window["roles"]["go_worker"]}
+        if population_mode:
+            first, last = samples[0], samples[-1]
+            seconds = (last["elapsed_ns"] - first["elapsed_ns"]) / 1e9
+            assert seconds > 0 and last["memory"]["NumGC"] >= first["memory"]["NumGC"]
+            allocated = last["memory"]["TotalAlloc"] - first["memory"]["TotalAlloc"]
+            assert allocated >= 0
+            result[label]["observed_allocation_interval"] = {
+                "UTC_begin": first["utc"], "UTC_end": last["utc"], "seconds": seconds,
+                "allocated_bytes": allocated, "allocated_bytes_per_second": allocated / seconds,
+                "automatic_GC_cycles": last["memory"]["NumGC"] - first["memory"]["NumGC"],
+                "HeapAlloc_begin": first["memory"]["HeapAlloc"], "HeapAlloc_end": last["memory"]["HeapAlloc"],
+                "scope": "Cumulative allocation delta between periodic samples inside this phase; not retained bytes per actor."}
     return {"run": path.name, "configured_source_scenes": count, "worker_SHA256": proof["Go_ELF_SHA256"],
             "proof_SHA256": H(path / "proof.json"), "profile_files": diagnostic["files"], "metadata": rows[0],
             "windows": result, "initial_memory": memory[0], "final_memory": memory[-1],
@@ -198,7 +213,8 @@ def summarize_profile(path):
                        "Memory samples are time-aligned point observations, not atomic with the Linux collector.",
                        "Heap profile is sampled allocation callsites at last GC; no forced GC and no exact instantaneous live-heap claim.",
                        "CPU profile covers startup, idle, original functional encounters and teardown; not isolated steady combat.",
-                       "Current one-NPC-per-source-scene cohort, not a completeZone or comparable Native baseline."]}
+                       ("Original owner149 one/two/one activation; sibling owners remain included, not a completeZone or comparable Native baseline."
+                        if population_mode else "Current one-NPC-per-source-scene cohort, not a completeZone or comparable Native baseline.")]}
 
 
 def summarize_population(path):

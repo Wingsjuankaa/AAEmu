@@ -717,11 +717,16 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			}
 			var actorEvent *actorpeer.Event
 			if step.Actor.HasEvent {
-				actorEvent = &step.Actor.Event
+				// Observers may retain these values. Copy only the emitted field:
+				// taking its address inside step moves the entire large Step to
+				// the heap on every input, even inputs without an observer event.
+				value := step.Actor.Event
+				actorEvent = &value
 			}
 			var notice *runtimeowner.WorldFactionNotice
 			if step.HasWorldNotice {
-				notice = &step.WorldNotice
+				value := step.WorldNotice
+				notice = &value
 			}
 			if sceneRun != nil && step.HasRetiredRef {
 				sceneRun.forget(step.RetiredRef)
@@ -729,7 +734,8 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			var actionAck *wire.ZoneActionAck
 			var sceneDetail *RuntimeSceneEvent
 			if step.HasActionAck {
-				actionAck = &step.ActionAck
+				value := step.ActionAck
+				actionAck = &value
 				if sceneRun != nil && !step.ActionReplayed {
 					current, _ := owner.SceneObservation(step.ActionActorRef)
 					sceneDetail = sceneRun.acknowledge(step.ActionActorRef, step.ActionAck, current, time.Since(started))
@@ -737,7 +743,8 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			}
 			var birth *runtimeowner.BirthCommitReceipt
 			if step.HasBirth {
-				birth = &step.Birth
+				value := step.Birth
+				birth = &value
 			}
 			if step.HasAimPairRead {
 				sceneRun.acceptAimRead(step.AimPairRead)

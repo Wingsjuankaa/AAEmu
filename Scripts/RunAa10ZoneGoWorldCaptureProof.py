@@ -893,7 +893,7 @@ def main():
         assert pop['owner_zone_id'] == 149 and pop['spawn']['spawner_id'] == 36552 and pop['spawn']['template_id'] == 1599
         assert pop['files'] == solo_inputs['files'] and pop['static_spec'] == solo_inputs['static_spec']
         assert pop['zone_origin'] == solo_inputs['zone_origin'] and pop['path_block'] == solo_inputs['path_block'] and pop['terrain_cell'] == solo_inputs['terrain_cell']
-        assert population_proof['succeeded'] and population_proof['source_base_commit'] == BASE
+        assert population_proof['succeeded'] and (args.go_published_snapshot or population_proof['source_base_commit'] == BASE)
         assert population_proof['source_sha256'] == worker['source_sha256'] and population_proof['CLI_ELF_SHA256'] == worker['CLI_ELF_SHA256']
         assert population_proof['solo_roaming_sources'][str(pop_path)] == args.solo_population_sha256
         assert all(H(Path(p).read_bytes()) == h for p,h in population_proof['solo_roaming_sources'].items())
