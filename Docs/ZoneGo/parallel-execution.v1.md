@@ -347,3 +347,33 @@ default de seis sesiones canónicas y el cierre limpio de los tres owners,
 worker y World. El objetivo y sus 20 tareas siguen
 vigentes; el siguiente frente funcional es un representante original de AI15
 en geometría aceptada, con diferencias nativas concretas antes de implementar.
+
+## Definición original de AI15 — incremento 155
+
+Se selecciona 3484/4795, tipo 3381 y owner179, en el bloque 059_058 ya
+calificado. Se conserva su postura original sit_gang_male, acción75; no se
+sustituye por un NPC de pie. El compilador existente añade un perfil estricto
+para este representante: AI15/hold_position, parámetro0 positivamente ausente,
+NpSkills vacío, modelo10, nivel5, facción115 y arma1830/holdable9/rango0..4.
+Una definición inmutable por catálogo comparte estos datos; cada alias debe
+verificar el hash antes de reutilizarla. No concede pertenencia al perfil AI13,
+colocación, colisión, autoridad de combate ni admisión de actores en ejecución.
+
+El Bin64 original conserva idlePos e idleDir, continuousStick=false y, en la
+rama sin grupo, postura por defecto, umbral3 y timeout2. Se verificaron las
+vinculaciones nativas de postura, contexto de posición y SmartObject; el
+so_state original de este representante es vacío. El paquete de postura tipo4
+conserva acción75 al desactivar y sólo cambia activate. Su cuerpo no contiene
+vida/revisión: la futura aplicación debe validarlas en World antes de emitirlo.
+El serializador nativo de UnitState usa la misma estructura anidada; el estado
+completo y los cambios posteriores deben conservar un activate coherente.
+
+Pasaron 408 pruebas Go, vet/build, catálogo original y 21 pruebas Python del
+compilador, incluidos negativos que impiden quitar la postura o suplir fuentes
+ausentes. Se conserva la evidencia nativa en ai-skill-lists-155 y la entrega del
+único auxiliar puntual, ya finalizado. No se repite World: este incremento no
+conecta todavía la definición al runtime ni cambia comportamiento integrado.
+La aceptación funcional sigue en154; AI15 permanece pendiente hasta demostrar
+reposo/postura, combate, regreso con dirección original, identidad y limpieza
+con el runner/Tool existentes. Continúan el objetivo completo, sus20tareas,
+Native equivalente/ZG-008 y las restricciones de servicios y CI.

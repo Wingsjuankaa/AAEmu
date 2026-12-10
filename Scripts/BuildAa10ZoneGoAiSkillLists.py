@@ -623,15 +623,92 @@ def compile_solo_roaming_cohort(source: Path, output: Path, *, armed_basic4=Fals
     _write_atomic(output, document)
     return document
 
+HOLD_FIELDS = SOLO_FIELDS + ("level", "faction_id", "equip_weapons_id", "npc_posture_set_id", "so_state")
+HOLD_QUERY = "SELECT " + ",".join(HOLD_FIELDS) + " FROM npcs WHERE id=?"
+
+
+def _hold_position_document(npc, parameters, skills, weapon_rows, basic, posture_set, postures):
+    expected = dict(zip(SOLO_FIELDS, (3484, 10, 15, 0, 2, "f", "t", 0.0, "f", 0)))
+    expected.update(level=5, faction_id=115, equip_weapons_id=39, npc_posture_set_id=49, so_state="")
+    if (npc != expected or set(npc) != set(HOLD_FIELDS) or
+            any(type(npc[key]) is not type(value) for key, value in expected.items()) or
+            struct.pack("<f", npc["base_skill_delay"]) != bytes(4) or parameters != [] or skills != []):
+        raise ValueError("Require exact original3484, absent parameter0 and positively empty NpSkills")
+    if (basic != {"id": 2, "min_range": 0, "max_range": 25, "weapon_slot_for_range_id": 15} or
+            any(type(value) is not int for value in basic.values()) or len(weapon_rows) != 1):
+        raise ValueError("Original hold-position Basic2 branch or equipment join changed")
+    weapon = weapon_rows[0]
+    if (weapon != {"template_id": 3484, "equip_weapons_id": 39, "pack_id": 39, "mainhand_id": 1830,
+                   "item_id": 1830, "weapon_id": 388, "holdable_id": 9, "resolved_holdable_id": 9,
+                   "min_range": 0, "max_range": 4} or any(type(value) is not int for value in weapon.values())):
+        raise ValueError("Original3484 mainhand1830/holdable9 range0..4 required")
+    if (posture_set != {"id": 49, "name": "sit_gang_male", "quest_anim_action_id": 0, "comment": ""} or
+            postures != [{"id": 49, "npc_posture_set_id": 49, "anim_action_id": 75,
+                          "talk_anim": "fist_pos_sit_crouch_gang_talk", "start_tod_time": 0}] or
+            any(type(value) is not (str if key in ("name", "comment") else int) for key, value in posture_set.items()) or
+            any(type(value) is not (str if key == "talk_anim" else int) for row in postures for key, value in row.items())):
+        raise ValueError("Original single default posture75 cannot be removed or substituted")
+    row = {"template_id": 3484, "model_id": 10, "ai_file_id": 15, "ai_param_id": 0,
+           "base_skill_id": 2, "aggressive": False, "base_skill_strafe": True, "base_skill_delay_bits": 0,
+           "activate_ai_always": False, "ai_client_param_id": 0, "level": 5, "faction_id": 115,
+           "weapon_pack_id": 39, "mainhand_item_id": 1830, "holdable_id": 9, "posture_set_id": 49,
+           "default_anim_action_id": 75, "so_state": "", "source_row_sha256": _row_sha(npc)}
+    return {"schema_version": 1, "scope": "aa10-shared-hold-position3484-source-v1", "templates": [row],
+            "parameters": [], "idle_skills": [], "additional_skills": [],
+            "idle_contract": {"continuous_stick": False, "saves_idle_direction": True,
+                              "return_spawn_position_when_absent": True, "return_threshold_metres": 3,
+                              "update_timeout_seconds": 2, "idle_use_skill_flags": 4, "idle_allow_base": False},
+            "provenance": {"source_role": "authoritative_full_r575", "source_sqlite_sha256": SOURCE_SHA256,
+                           "source_sqlite_bytes": SOURCE_BYTES, "decoder_sha256": _decoder_sha(),
+                           "decoder_source_normalization": "utf8-lf", "npc_query": HOLD_QUERY, "npc_query_parameters": [3484],
+                           "parameter_query": PARAM_QUERY, "parameter_query_parameters": [0],
+                           "skill_query": "SELECT * FROM np_skills WHERE owner_id=? ORDER BY id", "skill_query_parameters": [3484],
+                           "equipment_rows": weapon_rows, "Basic2": basic, "posture_set": posture_set, "postures": postures,
+                           "character_bytecode_sha256": "2693f4c0044a7631f27e7cd1deb8b57cf59146591af27618c1e46a4c800cc9cd",
+                           "behavior_bytecode_sha256": "640a1e155a47189a3a6d7dc283ecdafeea54ccaf99b1259140c95837be69d481",
+                           "native_server_sha256": "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a",
+                           "native_default_posture_rva": "0xb34d0", "native_set_check_pos_context_rva": "0x354640",
+                           "native_default_so_state_rva": "0x3546d0"},
+            "meaning": "Immutable original AI15 definition, including posture75; not runtime admission, actor simulation, collision or World skill permission"}
+
+
+def compile_hold_position_source(source: Path, output: Path, npc_id: int = 3484) -> dict:
+    source, output = source.resolve(), output.resolve()
+    if npc_id != 3484:
+        raise ValueError("Only the source-qualified original3484 representative is admitted by this compiler profile")
+    before = source.stat()
+    if source == output or before.st_size != SOURCE_BYTES or _sha(source) != SOURCE_SHA256:
+        raise ValueError("Require preserved pinned authoritative full r575 SQLite")
+    with closing(sqlite3.connect(source.as_uri() + "?mode=ro&immutable=1", uri=True)) as connection:
+        connection.execute("PRAGMA query_only=ON"); connection.row_factory = sqlite3.Row
+        if dict(connection.execute("SELECT id,name FROM ai_files WHERE id=15").fetchone() or {}) != {"id": 15, "name": "hold_position"}:
+            raise ValueError("Original AI15 script mapping changed")
+        npc = dict(connection.execute(HOLD_QUERY, (npc_id,)).fetchone() or {})
+        parameters = [dict(row) for row in connection.execute(PARAM_QUERY, (0,))]
+        skills = [dict(row) for row in connection.execute("SELECT * FROM np_skills WHERE owner_id=? ORDER BY id", (npc_id,))]
+        weapon_rows = [dict(row) for row in connection.execute(ARMED_BASIC4_QUERY.format(ids="?"), (npc_id,))]
+        basic = dict(connection.execute(ARMED_BASIC4_SKILL_QUERY).fetchone() or {})
+        posture_set = dict(connection.execute("SELECT * FROM npc_posture_sets WHERE id=49").fetchone() or {})
+        postures = [dict(row) for row in connection.execute("SELECT * FROM npc_postures WHERE npc_posture_set_id=49 ORDER BY id")]
+        document = _hold_position_document(npc, parameters, skills, weapon_rows, basic, posture_set, postures)
+    after = source.stat()
+    if (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
+        raise ValueError("Original source changed during read-only hold-position compilation")
+    _write_atomic(output, document)
+    return document
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--npc-id", type=int)
-    parser.add_argument("--profile", choices=("ai27-sequence-v1", "roaming3497-idle-v1", "solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1"), default="ai27-sequence-v1")
+    parser.add_argument("--profile", choices=("ai27-sequence-v1", "roaming3497-idle-v1", "solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1", "hold-position3484-v1"), default="ai27-sequence-v1")
     args = parser.parse_args()
     try:
-        if args.profile in ("solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1"):
+        if args.profile == "hold-position3484-v1":
+            document = compile_hold_position_source(args.source, args.output, 3484 if args.npc_id is None else args.npc_id)
+        elif args.profile in ("solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1"):
             if args.npc_id is not None:
                 raise ValueError("Shared cohort compilation does not select a single --npc-id")
             document = compile_solo_roaming_cohort(args.source, args.output, armed_basic4=args.profile == "solo-roaming-basic4-v1",

@@ -1,6 +1,8 @@
 """The actual raw1087 grammar and fail-closed compiler boundaries; no Lua runtime."""
 import hashlib
+import copy
 import importlib.util
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -356,6 +358,48 @@ class UnarmedSoloRoamingSourceTests(unittest.TestCase):
             compiler._unarmed_solo_roaming_document(doc,{**skill,"weapon_slot_for_range_id":0},rows,fist)
         with self.assertRaises(ValueError):
             compiler._unarmed_solo_roaming_document(doc,skill,rows[::-1],fist)
+
+
+class HoldPositionSourceTests(unittest.TestCase):
+    def fixture(self):
+        fixture = SCRIPT.parent.parent / "AAEmu.ZoneGo/internal/entity/testdata/hold-position3484-source.v1.json"
+        original = json.loads(fixture.read_text(encoding="utf-8"))
+        provenance = original["provenance"]
+        npc = dict(zip(compiler.SOLO_FIELDS, (3484, 10, 15, 0, 2, "f", "t", 0.0, "f", 0)))
+        npc.update(level=5, faction_id=115, equip_weapons_id=39, npc_posture_set_id=49, so_state="")
+        return [npc, [], [], provenance["equipment_rows"], provenance["Basic2"],
+                provenance["posture_set"], provenance["postures"]]
+
+    def test_original_ai15_keeps_posture_direction_and_empty_idle_without_runtime_permission(self):
+        args = self.fixture()
+        doc = compiler._hold_position_document(*args)
+        self.assertEqual(doc["templates"][0]["ai_file_id"], 15)
+        self.assertEqual(doc["templates"][0]["default_anim_action_id"], 75)
+        self.assertEqual(doc["idle_contract"], {"continuous_stick": False, "saves_idle_direction": True,
+            "return_spawn_position_when_absent": True, "return_threshold_metres": 3,
+            "update_timeout_seconds": 2, "idle_use_skill_flags": 4, "idle_allow_base": False})
+        self.assertEqual(doc["parameters"], [])
+        self.assertEqual(doc["idle_skills"], [])
+        self.assertIn("not runtime admission", doc["meaning"])
+        self.assertEqual(doc["provenance"]["equipment_rows"][0]["weapon_id"], 388)
+        self.assertEqual(compiler._json(doc), compiler._json(compiler._hold_position_document(*copy.deepcopy(args))))
+
+    def test_hold_position_cannot_drop_posture_or_invent_missing_source_defaults(self):
+        mutations = [lambda a: a[1].append({"id": 0}), lambda a: a[2].append({"skill_id": 2}),
+            lambda a: a[0].update(ai_file_id=13), lambda a: a[0].update(npc_posture_set_id=0),
+            lambda a: a[0].update(npc_ai_param_id=False), lambda a: a[0].update(base_skill_delay=-0.0),
+            lambda a: a[0].pop("so_state"), lambda a: a[0].update(so_state=None),
+            lambda a: a[3][0].update(weapon_id=389), lambda a: a[3][0].update(mainhand_id=0),
+            lambda a: a[3][0].update(min_range=False), lambda a: a[3][0].pop("pack_id"),
+            lambda a: a[4].update(weapon_slot_for_range_id=0), lambda a: a[4].update(min_range=False),
+            lambda a: a[5].update(name="standing"), lambda a: a[5].update(quest_anim_action_id=False),
+            lambda a: a[6].clear(), lambda a: a[6].append(dict(a[6][0])),
+            lambda a: a[6][0].update(anim_action_id=0), lambda a: a[6][0].update(start_tod_time=False)]
+        for i, mutate in enumerate(mutations):
+            args = self.fixture()
+            mutate(args)
+            with self.subTest(mutation=i), self.assertRaises(ValueError):
+                compiler._hold_position_document(*args)
 
 
 if __name__ == "__main__":
