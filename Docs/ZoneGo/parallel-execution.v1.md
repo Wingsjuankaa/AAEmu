@@ -457,3 +457,65 @@ actores observados. Siguen pendientes mayor población, otros contratos AI15,
 otros dominios y Native equivalente/ZG-008. Se preservan el objetivo global,
 sus20tareas, los59 archivos ajenos, el CI deshabilitado y el control del usuario
 sobre las Zones de jugadores.
+
+
+## Población original AI15 y geometría compartida — incremento 158
+
+La ejecución run-20261210T210600478374Z pasó con tres vidas originales del
+owner179:3484/4795,3529/15755 y7651/15821. Conservan niveles5/7/1, equipos,
+facciones, posiciones/direcciones y posturas originales75/69/70. El recorrido
+observó uno→tres→uno, retiró exactamente las dos vidas adicionales y conservó
+la primera. Después completó Character5 ordinario, Damage/Basic originales,
+persecución, retorno y postura de3484, EOF/SQL y retirada, con los dos owners,
+worker y World cerrados sin errores. Los dos NPCs adicionales acreditan sólo
+reposo/postura/retirada; no su combate, retorno, muerte ni toda la familiaAI15.
+Son tres actores AI15 observados, distintos de los149 descriptores AI15 ordinarios
+inventariados en179. Los guardias y el roaming existentes permanecen incluidos:
+el worker tuvo cuatro→seis→cuatro NPCs totales durante las ventanas.
+
+El roble original de la celda014014 bloqueaba las posiciones nuevas sólo con
+su envolvente general. Se reutilizó el proyector de geometría indexada para
+conservar sus168 triángulos físicos mapeados y cuatro alternativas de pose,
+refinando únicamente row1649/physical24/node26/mesh25/slot0. Permanecen los1757
+registros y2858 piezas, sin retirar caras, materiales ni alturas. Pasaron ida,
+vuelta, recorrido anterior de3484 y un negativo que sigue bloqueado por el árbol.
+La consulta de navegación sin estáticos sirvió sólo para diagnosticar el rechazo.
+El nuevo perfil exige el hash de esa fuente; los anteriores conservan la suya.
+
+El catálogo comparte una definición inmutable de las tres plantillas. Sólo el
+nuevo perfil AI15 sin RNG agrupa configuraciones idénticas dentro del mismo
+owner para cargar una navegación/escena compartida; cada vida conserva sus
+propios posición/dirección iniciales, postura, timeout y atención. No se agrupan
+los streams RNG de roaming ni owners diferentes. Una configuración anterior
+admitía sólo cuatro owners de hechos de amenaza: la quinta vida agotó ese límite
+y su ejecución fue rechazada, incluyendo errores de cierre. El escenario actual
+reserva ocho. El parser productivo ahora rechaza antes de fuentes/transporte una
+cohorte de NPCs mayor que su tabla; la configuración real fallida confirmó ese
+rechazo temprano. La reserva para Players sigue siendo una decisión explícita.
+
+El analizador existente verificó239 muestras World y las dos retiradas completas.
+Las ventanas de procesos se intersectan con las primeras/últimas muestras de
+cada vida activa para excluir nacimientos y retiradas. RSS mediana del worker:
+
+| AI15 activos / NPCs totales | RSS Go, MiB | CPU Go, % de un núcleo |
+| --- | ---: | ---: |
+|1 /4|53,117|1,462|
+|3 /6|53,131|1,220|
+|1 /4 después de retirar|53,168|1,422|
+
+Una ejecución pequeña no demuestra memoria marginal por NPC ni escala. Game/World
+junto con el Tool ocuparon unos2231–2255MiB RSS; su captura crece y su delta no
+es memoria aislada de NPCs. MySQL se midió aparte. Las posturas en reposo no
+producen un flujo continuo de Move ACKs: la latencia de población activa queda
+pendiente. No hay baseline Native funcionalmente equivalente ni ahorro/ZG-008
+aceptados por estos números.
+
+Pasaron423 pruebas Go con vet/build,24 casos C# de postura/fuente/identidad,
+23 casos del compilador de AI,12 del compilador estático y7 del analizador.
+Los485 inputs de la imagen rootless aaemu10-zonego:validated-158 coinciden con
+la prueba; sus secciones ejecutables coinciden con el CLI y pasó el smoke.
+Se reutilizan157 para lifecycle de3484/3497 y156 para default6 en sus recorridos
+intactos; esta ejecución focal no los repite ni se los atribuye. Continúan las
+restricciones sobre parámetros, grupos, otras plantillas y capacidades sin prueba.
+El objetivo global y sus20tareas siguen activos; se preservan los59 archivos
+ajenos, CI deshabilitado y el control del usuario sobre las Zones de jugadores.

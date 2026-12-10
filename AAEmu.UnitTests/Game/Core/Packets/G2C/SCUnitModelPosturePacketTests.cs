@@ -1,4 +1,5 @@
 using AAEmu.Commons.Network;
+using AAEmu.Game.Core.Network.Game;
 using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Core.Packets.G2C.UnitState;
 using AAEmu.Game.Models.Game.NPChar;
@@ -8,19 +9,38 @@ namespace AAEmu.UnitTests.Game.Core.Packets.G2C;
 
 public class SCUnitModelPosturePacketTests
 {
-    private static Npc OriginalPosture() => new()
+    private sealed class RecordingNpc : Npc
     {
-        ObjId = 0x123456, TemplateId = 3484,
-        Template = new NpcTemplate { Id = 3484, NpcPostureSetId = 49,
-            NpcPostureSets = [new NpcPosture { NpcPostureSetId = 49, AnimActionId = 75, StartTodTime = 0, TalkAnim = "fist_pos_sit_crouch_gang_talk" }] }
-    };
+        public List<GamePacket> Packets { get; } = [];
+        public override void BroadcastPacket(GamePacket packet, bool self) => Packets.Add(packet);
+    }
+
+    private static RecordingNpc OriginalPosture(uint templateId = 3484)
+    {
+        var posture = templateId switch
+        {
+            3484 => new NpcPosture { NpcPostureSetId = 49, AnimActionId = 75, TalkAnim = "fist_pos_sit_crouch_gang_talk" },
+            3529 => new NpcPosture { NpcPostureSetId = 63, AnimActionId = 69, TalkAnim = "fist_pos_stn_soldier_archer_talk" },
+            7651 => new NpcPosture { NpcPostureSetId = 53, AnimActionId = 70, TalkAnim = "fist_pos_sit_crouch_investigation_talk" },
+            _ => throw new ArgumentOutOfRangeException(nameof(templateId))
+        };
+        return new RecordingNpc
+        {
+            ObjId = 0x123456, TemplateId = templateId,
+            Template = new NpcTemplate { Id = templateId, NpcPostureSetId = (int)posture.NpcPostureSetId, NpcPostureSets = [posture] }
+        };
+    }
 
     [Test]
-    [Arguments(true, "56341204004b00000001", "04004b00000001")]
-    [Arguments(false, "56341204004b00000000", "04004b00000000")]
-    public async Task NativeType4GoldenAndFullStateKeepDefaultIdentityAndCurrentActivation(bool enabled, string changedHex, string nestedHex)
+    [Arguments(3484u, 75u, true, "56341204004b00000001", "04004b00000001")]
+    [Arguments(3484u, 75u, false, "56341204004b00000000", "04004b00000000")]
+    [Arguments(3529u, 69u, true, "56341204004500000001", "04004500000001")]
+    [Arguments(3529u, 69u, false, "56341204004500000000", "04004500000000")]
+    [Arguments(7651u, 70u, true, "56341204004600000001", "04004600000001")]
+    [Arguments(7651u, 70u, false, "56341204004600000000", "04004600000000")]
+    public async Task NativeType4GoldenAndFullStateKeepDefaultIdentityAndCurrentActivation(uint templateId, uint action, bool enabled, string changedHex, string nestedHex)
     {
-        var npc = OriginalPosture();
+        var npc = OriginalPosture(templateId);
         // Test only the serializer's current value. This is not World authority
         // or a substitute for the separate full-life application integration.
         npc.GameDefaultPostureActiveLab = enabled;
@@ -30,16 +50,83 @@ public class SCUnitModelPosturePacketTests
         var state = new PacketStream();
         UnitStateRelationSerializer.Write(state, new UnitStateWireContext(npc, BaseUnitType.Npc));
         await Assert.That(Convert.ToHexStringLower(state.GetBytes().AsSpan(^7))).IsEqualTo(nestedHex);
-        await Assert.That(npc.AnimActionId).IsEqualTo(75u);
+        await Assert.That(npc.AnimActionId).IsEqualTo(action);
         await Assert.That(npc.ModelPostureType).IsEqualTo(ModelPostureType.ActorModelState);
     }
 
     [Test]
-    public async Task ReplacedLifeGuardThrowsBeforePostureMutationOrBroadcast()
+    [Arguments(3484u)]
+    [Arguments(3529u)]
+    [Arguments(7651u)]
+    public async Task ReplacedLifeGuardThrowsBeforePostureMutationOrBroadcast(uint templateId)
     {
-        var npc = OriginalPosture();
-        await Assert.That(() => GameNpcDefaultPostureLab.ApplyOriginal3484(npc, false,
+        var npc = OriginalPosture(templateId);
+        await Assert.That(() => GameNpcDefaultPostureLab.ApplyKnownHoldPosition(npc, false,
             () => throw new InvalidOperationException("replaced full life"))).Throws<InvalidOperationException>();
         await Assert.That(npc.GameDefaultPostureActiveLab).IsTrue();
+        await Assert.That(npc.Packets.Count).IsEqualTo(0);
+    }
+
+    [Test]
+    [Arguments(3484u)]
+    [Arguments(3529u)]
+    [Arguments(7651u)]
+    public async Task KnownDefaultAppliesOriginalNoOpAndRepeatedDisableWithMatchingFullState(uint templateId)
+    {
+        var npc = OriginalPosture(templateId);
+        var checks = 0;
+        await Assert.That(GameNpcDefaultPostureLab.ApplyKnownHoldPosition(npc, true, () => checks++)).IsFalse();
+        await Assert.That(checks).IsEqualTo(1);
+        await Assert.That(npc.Packets.Count).IsEqualTo(0);
+        foreach (var enabled in new[] { false, false, true })
+        {
+            var before = checks;
+            await Assert.That(GameNpcDefaultPostureLab.ApplyKnownHoldPosition(npc, enabled, () => checks++)).IsTrue();
+            await Assert.That(checks).IsEqualTo(before + 2);
+            await Assert.That(npc.GameDefaultPostureActiveLab).IsEqualTo(enabled);
+            var changed = new PacketStream();
+            npc.Packets[^1].Write(changed);
+            var state = new PacketStream();
+            UnitStateRelationSerializer.Write(state, new UnitStateWireContext(npc, BaseUnitType.Npc));
+            await Assert.That(Convert.ToHexStringLower(changed.GetBytes().AsSpan(3)))
+                .IsEqualTo(Convert.ToHexStringLower(state.GetBytes().AsSpan(^7)));
+        }
+        await Assert.That(npc.Packets.Count).IsEqualTo(3);
+        await Assert.That(GameNpcDefaultPostureLab.ApplyKnownHoldPosition(npc, true, () => checks++)).IsFalse();
+        await Assert.That(npc.Packets.Count).IsEqualTo(3);
+        // A fresh life starts active even if another object with the same ID was disabled.
+        GameNpcDefaultPostureLab.ApplyKnownHoldPosition(npc, false, () => checks++);
+        await Assert.That(OriginalPosture(templateId).GameDefaultPostureActiveLab).IsTrue();
+    }
+
+    [Test]
+    [Arguments(3484u)]
+    [Arguments(3529u)]
+    [Arguments(7651u)]
+    public async Task UnknownOrMismatchedActionIsRejectedWithoutMutationOrBroadcast(uint templateId)
+    {
+        var npc = OriginalPosture(templateId);
+        npc.Template.NpcPostureSets[0].AnimActionId = templateId == 3484 ? 69u : 75u;
+        await Assert.That(() => GameNpcDefaultPostureLab.ApplyKnownHoldPosition(npc, false, () => { })).Throws<InvalidOperationException>();
+        await Assert.That(npc.GameDefaultPostureActiveLab).IsTrue();
+        await Assert.That(npc.Packets.Count).IsEqualTo(0);
+        npc.TemplateId = npc.Template.Id = 999999;
+        await Assert.That(() => GameNpcDefaultPostureLab.ApplyKnownHoldPosition(npc, false, () => { })).Throws<InvalidOperationException>();
+        await Assert.That(npc.GameDefaultPostureActiveLab).IsTrue();
+        await Assert.That(npc.Packets.Count).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task Original3484WrapperKeepsItsOriginalScope()
+    {
+        var original = OriginalPosture();
+        await Assert.That(GameNpcDefaultPostureLab.ApplyOriginal3484(original, false, () => { })).IsTrue();
+        foreach (var templateId in new[] { 3529u, 7651u })
+        {
+            var npc = OriginalPosture(templateId);
+            await Assert.That(() => GameNpcDefaultPostureLab.ApplyOriginal3484(npc, false, () => { })).Throws<InvalidOperationException>();
+            await Assert.That(npc.GameDefaultPostureActiveLab).IsTrue();
+            await Assert.That(npc.Packets.Count).IsEqualTo(0);
+        }
     }
 }

@@ -76,7 +76,7 @@ static partial class ApplicationBootstrap
     }
 
     static async Task<Dictionary<string,object?>> RunHoldPositionCharacterAsync(string output,Server game,
-        GoZoneBackendHost backend,WorldInstance world,HostedWorkerView view,CancellationToken token,Action<bool,string> check)
+        GoZoneBackendHost backend,WorldInstance world,HostedWorkerView view,CancellationToken token,Action<bool,string> check,Action<string>? mark=null)
     {
         using var inputDocument=JsonDocument.Parse(File.ReadAllBytes("/hold-position-inputs.json"));
         using var routeDocument=JsonDocument.Parse(File.ReadAllBytes("/hold-position-route.json"));
@@ -114,6 +114,9 @@ static partial class ApplicationBootstrap
             check(npc.Level==5&&npc.AnimActionId==75&&npc.GameDefaultPostureActiveLab,"original3484 keeps level5 and active source animation75");
             return(Position:new Vector3(p.X,p.Y,p.Z),Rotation:new Vector3(r.X,r.Y,r.Z));});
         facts["idle_before_Character"]=Read(Capture);Save();
+        Dictionary<string,object?>? population=null;
+        if(input.TryGetProperty("population",out _))
+            population=await ObserveOriginalHoldPopulationAsync(output,backend,world,birth,view,token,check,mark).ConfigureAwait(false);
         var start=route.GetProperty("PlayerStart");var goal=new Vector2(start[0].GetSingle(),start[1].GetSingle());
         var staticSha=route.GetProperty("StaticSceneSHA").GetString()!;
         var cohort=new CanonicalCharacterSession.Cohort(0,0,0x7f000008,"Holdtester",goal,
@@ -132,6 +135,7 @@ static partial class ApplicationBootstrap
                 return new Dictionary<string,object?>{["passed"]=true,["Player_life"]=life,["reactive_combat"]=combat};
             }};
         var session=await CanonicalCharacterSession.RunAsync(folder,game,backend,world,birth,token,check,view,"/hold-position-route.json",cohort).ConfigureAwait(false);
+        if(population!=null)session["original_population"]=population;
         check(session["passed"] is true&&backend.Registry.PlayerSessionCount==0,"AI15 canonical EOF/SQL leaves no Player session");
         Task? retirement=null;WorldMutationGate.Run(world,()=>{
             check(backend.Owner.TryGetNpc(birth.ObjId,out var npc,out var life)&&life==birth.Life&&npc.AggroTable.IsEmpty&&npc.CurrentTarget==null,
@@ -146,5 +150,75 @@ static partial class ApplicationBootstrap
         control["original_idle_direction_restored"]=true;control["NPC_retired"]=true;
         facts["canonical_character"]=session;facts["NPC_retired"]=true;facts["passed"]=true;Save();
         return session;
+    }
+
+    // Existing population observer: the additional original friendly templates
+    // prove idle/posture/withdrawal only. Their combat and return are not credited.
+    static async Task<Dictionary<string,object?>> ObserveOriginalHoldPopulationAsync(string output,GoZoneBackendHost backend,
+        WorldInstance world,GoZoneBackendHostBirth primary,HostedWorkerView view,CancellationToken token,
+        Action<bool,string> check,Action<string>? mark)
+    {
+        check(backend.Plan.Mapping.SpatialZoneId==179&&backend.Plan.InitialNpcSlots==5,"three hold sources share the original179 owner");
+        var result=new Dictionary<string,object?>{["schema"]="original-hold-population-v1",["passed"]=false,
+            ["simultaneous_original_NPCs"]=3,["primary_life"]=primary.Life,["extra_combat_or_return_claimed"]=false,
+            ["manual_NPC_pose_HP_target_or_skill"]=false};
+        var samples=new List<object>();var initial=new Dictionary<uint,(Vector3 Position,Vector3 Rotation,int HP)>();
+        var clock=Stopwatch.StartNew();
+        void Save(){result["samples"]=samples;result["seconds"]=clock.Elapsed.TotalSeconds;
+            File.WriteAllText(Path.Combine(output,"original-population.json"),JsonSerializer.Serialize(result,Json));}
+        bool Idle(GoZoneBackendHostBirth birth){var idle=false;WorldMutationGate.Run(world,()=>{
+            check(backend.Owner.TryGetNpc(birth.ObjId,out var npc,out var life)&&life==birth.Life&&
+                ReferenceEquals(world.GetBaseUnit(birth.ObjId),npc)&&ReferenceEquals(npc.ParentWorld,world)&&
+                npc.Transform.ZoneId==179&&GoSceneHoldPositionTemplateGuard.Matches(npc),"each original hold life retains source, equipment and World identity");
+            idle=npc.Hp>0&&npc.GameDefaultPostureActiveLab&&!npc.IsInBattle&&npc.CurrentTarget==null&&npc.CurrentAggroTarget==null&&npc.AggroTable.IsEmpty;
+        });return idle&&view.Events.Any(e=>e.TryGetProperty("scene",out var s)&&s.ValueKind==JsonValueKind.Object&&
+            Probe.SameCanonicalGoRef(s.GetProperty("NPC"),birth.ActorRef)&&s.GetProperty("phase").GetString()=="hold_wait");}
+        async Task Ready(GoZoneBackendHostBirth birth){var wait=Stopwatch.StartNew();while(!Idle(birth)){
+            check(wait.Elapsed<TimeSpan.FromSeconds(20)&&!backend.Worker.HasExited,"source hold posture reaches World without a pose setter");
+            await Task.Delay(50,token).ConfigureAwait(false);}}
+        void Sample(string phase,params GoZoneBackendHostBirth[] births){WorldMutationGate.Run(world,()=>{
+            check(samples.Count<900&&backend.Registry.PlayerSessionCount==0,"hold population window is bounded and has no Character workload");
+            foreach(var birth in births){check(Idle(birth),"each measured hold actor remains idle with no target or aggro");
+                backend.Owner.TryGetNpc(birth.ObjId,out var npc,out _);var p=npc.Transform.World.Position;var r=npc.Transform.World.Rotation;
+                var position=new Vector3(p.X,p.Y,p.Z);var rotation=new Vector3(r.X,r.Y,r.Z);
+                if(!initial.TryGetValue(birth.ObjId,out var first))initial[birth.ObjId]=first=(position,rotation,npc.Hp);
+                check(position==first.Position&&rotation==first.Rotation&&npc.Hp==first.HP,"unprovoked hold life preserves its own home/direction/HP");
+                var posture=new PacketStream();Unit.ModelPosture(posture,npc,npc.AnimActionId,npc.GameDefaultPostureActiveLab);
+                var full=new PacketStream();new SCUnitStatePacket(npc).Write(full);
+                samples.Add(new{phase,utc=DateTime.UtcNow,seconds=clock.Elapsed.TotalSeconds,birth.ObjId,birth.Life,npc.TemplateId,npc.Level,npc.Hp,
+                    npc.AnimActionId,npc.GameDefaultPostureActiveLab,position=new[]{p.X,p.Y,p.Z},rotation=new[]{r.X,r.Y,r.Z},
+                    posture_body_hex=Convert.ToHexString(posture.GetBytes()).ToLowerInvariant(),full_state_hex=Convert.ToHexString(full.GetBytes()).ToLowerInvariant()});
+            }});}
+        async Task Window(string phase,string metric,params GoZoneBackendHostBirth[] births){mark?.Invoke(metric);var wait=Stopwatch.StartNew();
+            while(wait.Elapsed<TimeSpan.FromSeconds(10)){token.ThrowIfCancellationRequested();Sample(phase,births);Save();await Task.Delay(200,token).ConfigureAwait(false);}}
+        await Ready(primary).ConfigureAwait(false);
+        await Window("one-original-idle","metrics-original-population-one-idle",primary).ConfigureAwait(false);
+        var extras=new List<GoZoneBackendHostBirth>();
+        foreach(var expected in new[]{(Slot:3,Spawner:15755u,Template:3529u),(Slot:4,Spawner:15821u,Template:7651u)}){
+            var descriptor=backend.Plan.InitialNpcSpawns[expected.Slot];
+            check(descriptor.SpawnerId==expected.Spawner&&descriptor.TemplateId==expected.Template,"extra slot is its exact original authored source");
+            var birth=await backend.RequestInitialNpcAsync(expected.Slot,token).ConfigureAwait(false);
+            check(birth==await backend.RequestInitialNpcAsync(expected.Slot,token).ConfigureAwait(false)&&birth.ObjId!=primary.ObjId&&
+                extras.All(b=>b.ObjId!=birth.ObjId&&b.Life!=birth.Life),"original hold birth is idempotent and independent of other lives");
+            extras.Add(birth);await Ready(birth).ConfigureAwait(false);
+        }
+        result["extra_lives"]=extras.Select(b=>b.Life).ToArray();Save();
+        await Window("three-original-idle","metrics-original-population-three-idle",new[]{primary}.Concat(extras).ToArray()).ConfigureAwait(false);
+        var receipts=new List<JsonElement>();
+        foreach(var extra in extras){Task? retirement=null;WorldMutationGate.Run(world,()=>{
+            check(backend.Owner.TryGetNpc(extra.ObjId,out var npc,out var life)&&life==extra.Life&&Idle(extra),"retirement names only the current original idle hold life");
+            retirement=backend.Owner.RetireNpcAsync(backend.Owner.Ticket,npc!,extra.Life);
+        });await retirement!.WaitAsync(token).ConfigureAwait(false);await backend.Owner.DrainAsync().WaitAsync(token).ConfigureAwait(false);
+            var receipt=await backend.Worker.WaitForEventAsync("actor",0,token,e=>e.GetProperty("owner_zone_id").GetUInt32()==179&&
+                e.GetProperty("actor_epoch").GetUInt64()==extra.Life.Assignment.Epoch&&e.TryGetProperty("actor",out var a)&&a.TryGetProperty("HasReceipt",out var h)&&h.GetBoolean()&&
+                a.GetProperty("Receipt").GetProperty("Operation").GetUInt16()==4&&a.GetProperty("Receipt").GetProperty("Status").GetUInt16()==1&&
+                a.GetProperty("Receipt").GetProperty("ID").GetUInt32()==extra.ObjId&&a.GetProperty("Receipt").GetProperty("Token").GetUInt64()==extra.Life.Token&&
+                GoActorDigest.Read(a.GetProperty("Receipt").GetProperty("SnapshotSHA256").EnumerateArray().Select(x=>x.GetByte()).ToArray())==extra.Life.SnapshotSha256).ConfigureAwait(false);
+            receipts.Add(receipt.Clone());WorldMutationGate.Run(world,()=>check(!backend.Owner.TryGetNpc(extra.ObjId,out _,out _)&&world.GetBaseUnit(extra.ObjId)==null&&
+                !backend.Directory.TryGetLive(extra.Life.Assignment.Endpoint,extra.ObjId,out _)&&Idle(primary)&&!backend.Worker.HasExited,"extra full-life withdrawal preserves the primary and worker"));
+        }
+        result["extra_RETIRE_ACKs"]=receipts;result["extra_retirement_joined"]=true;
+        await Window("one-after-extra-retirement","metrics-original-population-one-after-extra",primary).ConfigureAwait(false);
+        mark?.Invoke("hold-position-after-population-idle");result["passed"]=true;Save();return result;
     }
 }

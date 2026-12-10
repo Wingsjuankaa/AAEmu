@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from AnalyzeAa10ZoneGoFunctionalCost import population_action_latency
+from AnalyzeAa10ZoneGoFunctionalCost import population_action_latency, validate_hold_population
 
 
 class PopulationActionLatencyTests(unittest.TestCase):
@@ -93,6 +93,46 @@ class PopulationActionLatencyTests(unittest.TestCase):
         result = self.summarize()
         self.assertEqual(result["outside_selected_population_moves"], 1)
         self.assertEqual(result["windows"]["metrics-original-population-one-idle"]["by_life"]["primary"]["samples"], 2)
+
+
+class HoldPopulationEvidenceTests(unittest.TestCase):
+    def fixture(self):
+        helper = PopulationActionLatencyTests(); helper.setUp()
+        lives = [copy.deepcopy(helper.lives["primary"]), copy.deepcopy(helper.lives["extra"]), copy.deepcopy(helper.lives["extra"])]
+        lives[2].update(ObjId=280, Token=8, SnapshotSha256=dict(A=9,B=10,C=11,D=12))
+        for life in lives: life["Assignment"]["Endpoint"]["ZoneId"] = 179
+        result = dict(schema="original-hold-population-v1", passed=True, simultaneous_original_NPCs=3,
+            primary_life=lives[0], extra_lives=lives[1:], extra_retirement_joined=True,
+            manual_NPC_pose_HP_target_or_skill=False, extra_combat_or_return_claimed=False, samples=[], extra_RETIRE_ACKs=[])
+        for phase, active in [("one-original-idle", [0]), ("three-original-idle", [0,1,2]), ("one-after-extra-retirement", [0])]:
+            for i in active:
+                template,level,action = [(3484,5,75),(3529,7,69),(7651,1,70)][i]
+                for seconds in [1,2]:
+                    result["samples"].append(dict(phase=phase, utc=helper.utc(seconds), ObjId=lives[i]["ObjId"], Life=lives[i],
+                        TemplateId=template, Level=level, Hp=100, AnimActionId=action, GameDefaultPostureActiveLab=True,
+                        position=[i,0,0], rotation=[0,0,i], posture_body_hex="01", full_state_hex="0203"))
+        for life in lives[1:]:
+            result["extra_RETIRE_ACKs"].append(dict(owner_zone_id=179,actor_epoch=7,actor=dict(Receipt=dict(Operation=4,Status=1,
+                ID=life["ObjId"],Token=life["Token"],SnapshotSHA256=list(struct.pack("<4Q", *(life["SnapshotSha256"][k] for k in "ABCD")))))))
+        return result
+
+    def test_three_source_lives_and_exact_withdrawals(self):
+        counts = validate_hold_population(self.fixture())
+        self.assertEqual(list(counts.values()), [1,3,1])
+
+    def test_stale_identity_changed_state_or_missing_actor_rejected(self):
+        for mutate in (
+            lambda p: p["extra_lives"].__setitem__(1, p["extra_lives"][0]),
+            lambda p: p["samples"].pop(2),
+            lambda p: p["samples"][4].update(AnimActionId=75),
+            lambda p: p["samples"][3].update(Hp=0),
+            lambda p: p["samples"][3].update(position=[100,0,0]),
+            lambda p: p["extra_RETIRE_ACKs"][1]["actor"]["Receipt"].update(Token=999),
+            lambda p: p["extra_RETIRE_ACKs"].pop(),
+            lambda p: p.update(extra_combat_or_return_claimed=True),
+        ):
+            proof = self.fixture(); mutate(proof)
+            with self.assertRaises((AssertionError,KeyError)): validate_hold_population(proof)
 
 
 if __name__ == "__main__":

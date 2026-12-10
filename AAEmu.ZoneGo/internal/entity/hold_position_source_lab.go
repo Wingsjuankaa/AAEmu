@@ -17,10 +17,28 @@ const SharedHoldPositionSourceSHA256Lab = "351f9ccc1b5da5e13321f0c305b0f6f818a9c
 
 type SharedHoldPositionSourceLab struct {
 	templateID, defaultAnimActionID uint32
+	templates                       map[uint32]holdPositionTemplateLab
 }
 
 func (s *SharedHoldPositionSourceLab) Contains(id uint32) bool {
-	return s != nil && s.templateID == id
+	if s == nil {
+		return false
+	}
+	if s.templates != nil {
+		_, ok := s.templates[id]
+		return ok
+	}
+	return s.templateID == id
+}
+
+func (s *SharedHoldPositionSourceLab) DefaultAnimActionIDFor(id uint32) uint32 {
+	if !s.Contains(id) {
+		return 0
+	}
+	if s.templates != nil {
+		return s.templates[id].DefaultAnim
+	}
+	return s.defaultAnimActionID
 }
 
 func (s *SharedHoldPositionSourceLab) DefaultAnimActionID() uint32 {
@@ -42,50 +60,69 @@ type holdPositionTemplateLab struct {
 	SoState                *string `json:"so_state"`
 }
 
-func decodeSharedHoldPositionSourceLab(data []byte) (*SharedHoldPositionSourceLab, error) {
-	var d struct {
-		Version    int                       `json:"schema_version"`
-		Scope      string                    `json:"scope"`
-		Templates  []holdPositionTemplateLab `json:"templates"`
-		Parameters []json.RawMessage         `json:"parameters"`
-		Idle       []json.RawMessage         `json:"idle_skills"`
-		Additional []json.RawMessage         `json:"additional_skills"`
-		Contract   *struct {
-			ContinuousStick *bool  `json:"continuous_stick"`
-			SavesDirection  *bool  `json:"saves_idle_direction"`
-			ReturnSpawn     *bool  `json:"return_spawn_position_when_absent"`
-			ReturnThreshold uint32 `json:"return_threshold_metres"`
-			UpdateTimeout   uint32 `json:"update_timeout_seconds"`
-			IdleFlags       uint32 `json:"idle_use_skill_flags"`
-			IdleAllowBase   *bool  `json:"idle_allow_base"`
-		} `json:"idle_contract"`
-		Provenance json.RawMessage `json:"provenance"`
-		Meaning    string          `json:"meaning"`
-	}
+type holdPositionSourceDocumentLab struct {
+	Version    int                       `json:"schema_version"`
+	Scope      string                    `json:"scope"`
+	Templates  []holdPositionTemplateLab `json:"templates"`
+	Parameters []json.RawMessage         `json:"parameters"`
+	Idle       []json.RawMessage         `json:"idle_skills"`
+	Additional []json.RawMessage         `json:"additional_skills"`
+	Contract   *struct {
+		ContinuousStick *bool  `json:"continuous_stick"`
+		SavesDirection  *bool  `json:"saves_idle_direction"`
+		ReturnSpawn     *bool  `json:"return_spawn_position_when_absent"`
+		ReturnThreshold uint32 `json:"return_threshold_metres"`
+		UpdateTimeout   uint32 `json:"update_timeout_seconds"`
+		IdleFlags       uint32 `json:"idle_use_skill_flags"`
+		IdleAllowBase   *bool  `json:"idle_allow_base"`
+	} `json:"idle_contract"`
+	Provenance json.RawMessage `json:"provenance"`
+	Meaning    string          `json:"meaning"`
+}
+
+func decodeHoldPositionDocumentLab(data []byte) (holdPositionSourceDocumentLab, error) {
+	var d holdPositionSourceDocumentLab
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&d) != nil || decoder.Decode(new(any)) != io.EOF || d.Version != 1 ||
-		d.Scope != "aa10-shared-hold-position3484-source-v1" || len(d.Templates) != 1 ||
 		d.Parameters == nil || len(d.Parameters) != 0 || d.Idle == nil || len(d.Idle) != 0 ||
 		d.Additional == nil || len(d.Additional) != 0 || d.Contract == nil {
-		return nil, fmt.Errorf("shared original hold-position definition shape")
+		return d, fmt.Errorf("shared original hold-position definition shape")
 	}
-	r, c := d.Templates[0], d.Contract
-	if r.ID != 3484 || r.Model != 10 || r.AI != 15 || r.Param == nil || *r.Param != 0 || r.Base != 2 ||
-		r.Aggressive == nil || *r.Aggressive || r.Strafe == nil || !*r.Strafe || r.DelayBits == nil || *r.DelayBits != 0 ||
-		r.Always == nil || *r.Always || r.ClientParam == nil || *r.ClientParam != 0 ||
-		r.Level != 5 || r.Faction != 115 || r.WeaponPack != 39 || r.Mainhand != 1830 || r.Holdable != 9 ||
-		r.PostureSet != 49 || r.DefaultAnim != 75 || r.SoState == nil || *r.SoState != "" ||
-		r.RowSHA != "d89315cfdd05a4b36538f6d172d5e9154b3cb7787ad9e5c4d318a544cff7dea0" ||
-		c.ContinuousStick == nil || *c.ContinuousStick || c.SavesDirection == nil || !*c.SavesDirection ||
+	c := d.Contract
+	if c.ContinuousStick == nil || *c.ContinuousStick || c.SavesDirection == nil || !*c.SavesDirection ||
 		c.ReturnSpawn == nil || !*c.ReturnSpawn || c.ReturnThreshold != 3 || c.UpdateTimeout != 2 ||
 		c.IdleFlags != 4 || c.IdleAllowBase == nil || *c.IdleAllowBase {
+		return d, fmt.Errorf("unsupported original hold idle contract")
+	}
+	return d, nil
+}
+
+func qualifiedHoldTemplateCoreLab(r holdPositionTemplateLab) bool {
+	return r.Model == 10 && r.AI == 15 && r.Param != nil && *r.Param == 0 && r.Base == 2 &&
+		r.Aggressive != nil && !*r.Aggressive && r.Strafe != nil && *r.Strafe && r.DelayBits != nil && *r.DelayBits == 0 &&
+		r.Always != nil && !*r.Always && r.ClientParam != nil && *r.ClientParam == 0 && r.SoState != nil && *r.SoState == ""
+}
+
+func decodeSharedHoldPositionSourceLab(data []byte) (*SharedHoldPositionSourceLab, error) {
+	d, err := decodeHoldPositionDocumentLab(data)
+	if err != nil || d.Scope != "aa10-shared-hold-position3484-source-v1" || len(d.Templates) != 1 {
+		return nil, fmt.Errorf("shared original3484 hold-position definition shape")
+	}
+	r := d.Templates[0]
+	if r.ID != 3484 || !qualifiedHoldTemplateCoreLab(r) ||
+		r.Level != 5 || r.Faction != 115 || r.WeaponPack != 39 || r.Mainhand != 1830 || r.Holdable != 9 ||
+		r.PostureSet != 49 || r.DefaultAnim != 75 || r.SoState == nil || *r.SoState != "" ||
+		r.RowSHA != "d89315cfdd05a4b36538f6d172d5e9154b3cb7787ad9e5c4d318a544cff7dea0" {
 		return nil, fmt.Errorf("incomplete or unsupported original hold-position contract")
 	}
 	return &SharedHoldPositionSourceLab{templateID: r.ID, defaultAnimActionID: r.DefaultAnim}, nil
 }
 
 func (c *Content) LoadSharedHoldPositionSourceLab(input NavigationAsset) (*SharedHoldPositionSourceLab, error) {
+	if input.SHA256 == SharedHoldBasic4SourceSHA256Lab {
+		return c.loadSharedHoldBasic4SourceLab(input)
+	}
 	if c == nil || input.SHA256 != SharedHoldPositionSourceSHA256Lab {
 		return nil, fmt.Errorf("unqualified shared hold-position source")
 	}
@@ -119,6 +156,9 @@ func (c *Content) ValidateSharedHoldPositionSpawnLab(s Spawn, source *SharedHold
 	}
 	if err := c.ValidateSpawn(s); err != nil {
 		return err
+	}
+	if source.templates != nil {
+		return c.validateSharedHoldBasic4SpawnLab(s, source.templates[s.TemplateID])
 	}
 	row, ok := c.npcs.FindID(int64(s.TemplateID))
 	if !ok {

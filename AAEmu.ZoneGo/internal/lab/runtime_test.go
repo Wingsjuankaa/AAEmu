@@ -40,6 +40,33 @@ func runtimeJSON(t testing.TB, v any) []byte {
 	return b
 }
 
+func TestRuntimeFactsCapacityRejectsUnrepresentableNPCCohortBeforePreparation(t *testing.T) {
+	c := runtimeTestConfig()
+	c.Zones[0].Capacity = 8
+	for len(c.Zones[0].Spawns) < 5 {
+		p := c.Zones[0].Spawns[0]
+		p.SpawnerID += uint32(len(c.Zones[0].Spawns))
+		c.Zones[0].Spawns = append(c.Zones[0].Spawns, p)
+	}
+	if _, err := decodeRuntimeConfig(runtimeJSON(t, c)); err == nil || !strings.Contains(err.Error(), "facts capacity") {
+		t.Fatal("five configured NPCs exceeded four facts owners without an early rejection", err)
+	}
+	c.WorldFacts.MaxOwners = 5
+	if _, err := decodeRuntimeConfig(runtimeJSON(t, c)); err != nil {
+		t.Fatal("exact per-owner NPC capacity rejected", err)
+	}
+	other := c.Zones[0]
+	other.ZoneID, other.SpatialZoneID = 130, 130
+	c.Zones = append(c.Zones, other)
+	if _, err := decodeRuntimeConfig(runtimeJSON(t, c)); err != nil {
+		t.Fatal("independent owner tables were incorrectly summed", err)
+	}
+	c.WorldFacts.MaxOwners = 8 // Five NPCs plus explicitly provisioned ordinary Players.
+	if _, err := decodeRuntimeConfig(runtimeJSON(t, c)); err != nil {
+		t.Fatal("bounded population workload capacity rejected", err)
+	}
+}
+
 func TestRuntimePreflightUsesOriginalPreparationWithoutConnections(t *testing.T) {
 	c := runtimeTestConfig()
 	// Occupied endpoints make any accidental connected startup fail. Preflight

@@ -11,7 +11,8 @@ import (
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/geometry"
 )
 
-func TestRuntimeOriginalHoldPosition3484SourceLab(t *testing.T) {
+func originalHoldRuntimeConfigLab(t *testing.T) (*RuntimeConfig, *entity.Content) {
+	t.Helper()
 	placements := os.Getenv("ZONEGO_HOLD_PLACEMENTS")
 	if placements == "" {
 		t.Skip("explicit original3484 placement source required")
@@ -40,6 +41,15 @@ func TestRuntimeOriginalHoldPosition3484SourceLab(t *testing.T) {
 		HoldPosition: &RuntimeSceneHoldPositionConfig{Definition: entity.NavigationAsset{Path: filepath.Join("..", "entity", "testdata", "hold-position3484-source.v1.json"), SHA256: entity.SharedHoldPositionSourceSHA256Lab}, Placements: entity.NavigationAsset{Path: placements, SHA256: runtimeHoldPosition179PlacementSHA}},
 	}
 	c := &RuntimeConfig{Profile: ZoneSceneProfile, Scene: s, Zones: []RuntimeAssignment{{RuntimeMapping: RuntimeMapping{ZoneID: 179, SpatialZoneID: 179}, Capacity: 2, Spawns: []entity.Spawn{spawn}}}}
+	return c, content
+}
+
+func TestRuntimeOriginalHoldPosition3484SourceLab(t *testing.T) {
+	c, content := originalHoldRuntimeConfigLab(t)
+	s, spawn := c.Scene, c.Zones[0].Spawns[0]
+	nav, sha := s.Navigation, s.StaticSource.SHA256
+	home := [3]float32{14336 + spawn.X, 13312 + spawn.Y, spawn.Z}
+	var err error
 	if err = prepareRuntimeSceneGroup(c, content); err != nil {
 		t.Fatal("actual hold source preflight", err)
 	}

@@ -29,5 +29,5 @@ func (s *runtimeSceneRun) originalAttack() *runtimeSceneAttackRun {
 }
 
 func reactiveOriginalScene(c *RuntimeSceneConfig) bool {
-	return reactiveRoaming3497(c) || holdPosition3484(c)
+	return reactiveRoaming3497(c) || holdPositionScene(c)
 }

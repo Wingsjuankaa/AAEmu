@@ -1,0 +1,279 @@
+{
+  "additional_skills": [],
+  "idle_contract": {
+    "continuous_stick": false,
+    "idle_allow_base": false,
+    "idle_use_skill_flags": 4,
+    "return_spawn_position_when_absent": true,
+    "return_threshold_metres": 3,
+    "saves_idle_direction": true,
+    "update_timeout_seconds": 2
+  },
+  "idle_skills": [],
+  "meaning": "Shared immutable original3484/3529/7651 AI15 definitions; not runtime admission, actor simulation, geometry, hostility or World skill permission",
+  "parameters": [],
+  "provenance": {
+    "Basic2": {
+      "id": 2,
+      "max_range": 25,
+      "min_range": 0,
+      "weapon_slot_for_range_id": 15
+    },
+    "behavior_bytecode_sha256": "640a1e155a47189a3a6d7dc283ecdafeea54ccaf99b1259140c95837be69d481",
+    "character_bytecode_sha256": "2693f4c0044a7631f27e7cd1deb8b57cf59146591af27618c1e46a4c800cc9cd",
+    "decoder_sha256": "f5600d94d18634a79a8169ec210faa58463b54c725442e41dcab8b4fc6746867",
+    "decoder_source_normalization": "utf8-lf",
+    "equipment_rows": [
+      {
+        "equip_weapons_id": 39,
+        "holdable_id": 9,
+        "item_id": 1830,
+        "mainhand_id": 1830,
+        "max_range": 4,
+        "min_range": 0,
+        "pack_id": 39,
+        "resolved_holdable_id": 9,
+        "template_id": 3484,
+        "weapon_id": 388
+      },
+      {
+        "equip_weapons_id": 19,
+        "holdable_id": 2,
+        "item_id": 2674,
+        "mainhand_id": 2674,
+        "max_range": 4,
+        "min_range": 0,
+        "pack_id": 19,
+        "resolved_holdable_id": 2,
+        "template_id": 3529,
+        "weapon_id": 410
+      },
+      {
+        "equip_weapons_id": 19,
+        "holdable_id": 2,
+        "item_id": 2674,
+        "mainhand_id": 2674,
+        "max_range": 4,
+        "min_range": 0,
+        "pack_id": 19,
+        "resolved_holdable_id": 2,
+        "template_id": 7651,
+        "weapon_id": 410
+      }
+    ],
+    "native_default_posture_rva": "0xb34d0",
+    "native_default_so_state_rva": "0x3546d0",
+    "native_server_sha256": "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a",
+    "native_set_check_pos_context_rva": "0x354640",
+    "npc_queries": [
+      {
+        "parameters": [
+          3484
+        ],
+        "sql": "SELECT id,model_id,ai_file_id,npc_ai_param_id,base_skill_id,aggression,base_skill_strafe,base_skill_delay,activate_ai_always,npc_ai_client_param_id,level,faction_id,equip_weapons_id,npc_posture_set_id,so_state FROM npcs WHERE id=?"
+      },
+      {
+        "parameters": [
+          3529
+        ],
+        "sql": "SELECT id,model_id,ai_file_id,npc_ai_param_id,base_skill_id,aggression,base_skill_strafe,base_skill_delay,activate_ai_always,npc_ai_client_param_id,level,faction_id,equip_weapons_id,npc_posture_set_id,so_state FROM npcs WHERE id=?"
+      },
+      {
+        "parameters": [
+          7651
+        ],
+        "sql": "SELECT id,model_id,ai_file_id,npc_ai_param_id,base_skill_id,aggression,base_skill_strafe,base_skill_delay,activate_ai_always,npc_ai_client_param_id,level,faction_id,equip_weapons_id,npc_posture_set_id,so_state FROM npcs WHERE id=?"
+      }
+    ],
+    "npc_rows": [
+      {
+        "activate_ai_always": "f",
+        "aggression": "f",
+        "ai_file_id": 15,
+        "base_skill_delay": 0.0,
+        "base_skill_id": 2,
+        "base_skill_strafe": "t",
+        "equip_weapons_id": 39,
+        "faction_id": 115,
+        "id": 3484,
+        "level": 5,
+        "model_id": 10,
+        "npc_ai_client_param_id": 0,
+        "npc_ai_param_id": 0,
+        "npc_posture_set_id": 49,
+        "so_state": ""
+      },
+      {
+        "activate_ai_always": "f",
+        "aggression": "f",
+        "ai_file_id": 15,
+        "base_skill_delay": 0.0,
+        "base_skill_id": 2,
+        "base_skill_strafe": "t",
+        "equip_weapons_id": 19,
+        "faction_id": 101,
+        "id": 3529,
+        "level": 7,
+        "model_id": 10,
+        "npc_ai_client_param_id": 0,
+        "npc_ai_param_id": 0,
+        "npc_posture_set_id": 63,
+        "so_state": ""
+      },
+      {
+        "activate_ai_always": "f",
+        "aggression": "f",
+        "ai_file_id": 15,
+        "base_skill_delay": 0.0,
+        "base_skill_id": 2,
+        "base_skill_strafe": "t",
+        "equip_weapons_id": 19,
+        "faction_id": 101,
+        "id": 7651,
+        "level": 1,
+        "model_id": 10,
+        "npc_ai_client_param_id": 0,
+        "npc_ai_param_id": 0,
+        "npc_posture_set_id": 53,
+        "so_state": ""
+      }
+    ],
+    "parameter_query": "SELECT id,ai_param FROM npc_ai_params WHERE id=?",
+    "parameter_query_parameters": [
+      0
+    ],
+    "posture_sets": [
+      {
+        "comment": "",
+        "id": 49,
+        "name": "sit_gang_male",
+        "quest_anim_action_id": 0
+      },
+      {
+        "comment": "",
+        "id": 53,
+        "name": "sit_investigation_male",
+        "quest_anim_action_id": 0
+      },
+      {
+        "comment": "",
+        "id": 63,
+        "name": "stn_soldier_archer_male",
+        "quest_anim_action_id": 0
+      }
+    ],
+    "postures": [
+      {
+        "anim_action_id": 75,
+        "id": 49,
+        "npc_posture_set_id": 49,
+        "start_tod_time": 0,
+        "talk_anim": "fist_pos_sit_crouch_gang_talk"
+      },
+      {
+        "anim_action_id": 70,
+        "id": 53,
+        "npc_posture_set_id": 53,
+        "start_tod_time": 0,
+        "talk_anim": "fist_pos_sit_crouch_investigation_talk"
+      },
+      {
+        "anim_action_id": 69,
+        "id": 63,
+        "npc_posture_set_id": 63,
+        "start_tod_time": 0,
+        "talk_anim": "fist_pos_stn_soldier_archer_talk"
+      }
+    ],
+    "skill_queries": [
+      {
+        "parameters": [
+          3484
+        ],
+        "sql": "SELECT * FROM np_skills WHERE owner_id=? ORDER BY id"
+      },
+      {
+        "parameters": [
+          3529
+        ],
+        "sql": "SELECT * FROM np_skills WHERE owner_id=? ORDER BY id"
+      },
+      {
+        "parameters": [
+          7651
+        ],
+        "sql": "SELECT * FROM np_skills WHERE owner_id=? ORDER BY id"
+      }
+    ],
+    "source_role": "authoritative_full_r575",
+    "source_sqlite_bytes": 552178688,
+    "source_sqlite_sha256": "87531f4bf066904b4b82d0324c6a9c741de38df4fbf9fc95d0ba211287e3702f"
+  },
+  "schema_version": 1,
+  "scope": "aa10-shared-hold-position-basic4-source-v1",
+  "templates": [
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 15,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "default_anim_action_id": 75,
+      "faction_id": 115,
+      "holdable_id": 9,
+      "level": 5,
+      "mainhand_item_id": 1830,
+      "model_id": 10,
+      "posture_set_id": 49,
+      "so_state": "",
+      "source_row_sha256": "d89315cfdd05a4b36538f6d172d5e9154b3cb7787ad9e5c4d318a544cff7dea0",
+      "template_id": 3484,
+      "weapon_pack_id": 39
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 15,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "default_anim_action_id": 69,
+      "faction_id": 101,
+      "holdable_id": 2,
+      "level": 7,
+      "mainhand_item_id": 2674,
+      "model_id": 10,
+      "posture_set_id": 63,
+      "so_state": "",
+      "source_row_sha256": "3eb9e642955a9541115ce14f74b5175a2d7f1534755bd5fd83da406cf26427fb",
+      "template_id": 3529,
+      "weapon_pack_id": 19
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 15,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "default_anim_action_id": 70,
+      "faction_id": 101,
+      "holdable_id": 2,
+      "level": 1,
+      "mainhand_item_id": 2674,
+      "model_id": 10,
+      "posture_set_id": 53,
+      "so_state": "",
+      "source_row_sha256": "49b81c70298c9f7e68c61a67a2a2def18d08d79f623c3d3144b9130be1d5cea9",
+      "template_id": 7651,
+      "weapon_pack_id": 19
+    }
+  ]
+}

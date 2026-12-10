@@ -476,11 +476,12 @@ def summarize_runtime_metrics(run, rows, summary, app, artifact_prefix="runtime-
     if population:
         # Character-start becomes a transition into the explicit population
         # windows. Require every real idle window AND the later canonical case.
+        hold = population.get('schema') == 'original-hold-population-v1'
         required_phases = ('before-World.Program.Main', 'metrics-idle-before-Character',
-            'metrics-original-population-one-idle', 'metrics-original-population-two-idle',
-            'metrics-original-population-one-after-extra', 'other-roaming-after-population-idle',
+            'metrics-original-population-one-idle', 'metrics-original-population-three-idle' if hold else 'metrics-original-population-two-idle',
+            'metrics-original-population-one-after-extra', 'hold-position-after-population-idle' if hold else 'other-roaming-after-population-idle',
             'metrics-idle-after-return')
-        summary['measurement_scope'] = 'original one/two/one idle activation windows, canonical case and startup/cleanup'
+        summary['measurement_scope'] = 'original one/'+('three' if hold else 'two')+'/one idle activation windows, canonical case and startup/cleanup'
     summary['required_application_phases'] = required_phases
     if (app or {}).get('npc_corpse_stop'):
         # This separate lifecycle control stops the host before corpse expiry.
@@ -844,10 +845,30 @@ def main():
         assert rq['schema']=='source3497-original-roaming-ground-routes-v1' and rq['SpawnerID']==27103 and rq['TemplateID']==3497
         assert rq['StaticSceneSHA']==second_motion['files']['static']['sha256'] and not rq['ObservedActorsOrWorldEncounter']
     hold_inputs = None
+    hold_population = None
     if args.hold_position_inputs:
         hp = args.hold_position_inputs.resolve()
         assert hp.is_relative_to(ROOT / 'artifacts/zonego') and H(hp.read_bytes()) == args.hold_position_sha256
         hold_inputs = read(hp)
+        hold_population = hold_inputs.get('population')
+        if hold_population:
+            assert args.focus_scenario == 'hold-position'
+            assert set(hold_population) == {'spawns', 'files'}
+            assert set(hold_population['files']) == {'static', 'route'}
+            for key, record in hold_population['files'].items():
+                source = Path(record['path']).resolve()
+                assert source.is_relative_to(ROOT / 'artifacts/zonego') and source.stat().st_size <= 2 << 20
+                assert H(source.read_bytes()) == record['sha256']
+                private_inputs[str(source)] = record['sha256']
+                guard_mounts += ['--mount', f'type=bind,source={source},target=/hold-population-{key}.json,readonly']
+            assert hold_population['files']['static']['sha256'] == '380f8f59d27e4d1b927a1ed43b20d68f6f12798bce2b7b87bbd2a713f0b93d62'
+            pq = read(Path(hold_population['files']['route']['path']))
+            assert pq['schema'] == 'source-original-hold-basic4-population-v1' and pq['OriginalPlacementVerified']
+            assert not pq['ObservedActorsOrWorldEncounter'] and not pq['GameplayReady']
+            assert pq['DefinitionSHA'] == 'e656ff92c0f5f4b519dfdac222b2a99ddb02edbf3152721bc6378cf0065f7a07'
+            assert pq['StaticSceneSHA'] == hold_population['files']['static']['sha256']
+            assert [s['template_id'] for s in pq['Spawns']] == [3484,3529,7651]
+            assert len(hold_population['spawns']) == 2 and all(same_spawn_descriptor(a,b) for a,b in zip(pq['Spawns'][1:],hold_population['spawns']))
         assert hold_inputs['schema'] == 'source-qualified-hold-position-scene-v1' and hold_inputs['owner_zone_id'] == 179
         assert hold_inputs['spawn'] == dict(spawner_id=4795,spawner_type=3381,member_index=0,part_index=0,table_index=0,
             template_id=3484,group_type=0,group_id=0,group_member_index=0,x=805.88,y=1544.13,z=151.743,heading=-0.2618,scale=1)
@@ -857,7 +878,7 @@ def main():
         for key, record in hold_inputs['files'].items():
             source = Path(record['path']).resolve()
             assert source.is_relative_to(ROOT) and source.stat().st_size <= 2 << 20 and H(source.read_bytes()) == record['sha256']
-            if key == 'definition': assert record['sha256'] == '351f9ccc1b5da5e13321f0c305b0f6f818a9c89cf31c905394b3fc83eb15dfdc'
+            if key == 'definition': assert record['sha256'] == ('e656ff92c0f5f4b519dfdac222b2a99ddb02edbf3152721bc6378cf0065f7a07' if hold_population else '351f9ccc1b5da5e13321f0c305b0f6f818a9c89cf31c905394b3fc83eb15dfdc')
             if key == 'placements': assert record['sha256'] == 'e6e215a9347ecaa7aefc0e4ffe070d33f4bc21c99a08e12be4ebc1168364a9bf'
             private_inputs[str(source)] = record['sha256']
             target = '/hold-position-' + ('placements.g' if key == 'placements' else key + '.json')
@@ -865,7 +886,7 @@ def main():
         hq = read(Path(hold_inputs['files']['route']['path']))
         assert hq['schema'] == 'source3484-original-hold-ground-routes-v1' and same_spawn_descriptor(hq['Spawn'], hold_inputs['spawn'])
         assert hq['OriginalPlacementVerified'] and not hq['ObservedActorsOrWorldEncounter'] and not hq['GameplayReady']
-        assert hq['StaticSceneSHA'] == second_motion['files']['static']['sha256'] and len(hq['PlayerReturnPull']['Points']) >= 2
+        assert hq['StaticSceneSHA'] == (hold_population or second_motion)['files']['static']['sha256'] and len(hq['PlayerReturnPull']['Points']) >= 2
     solo_inputs = None
     solo_population = None
     assert bool(args.solo_population_inputs) == bool(args.solo_population_sha256) == bool(args.solo_population_proof)
@@ -931,6 +952,11 @@ def main():
         assert worker['source_base_commit'] == BASE
     assert Path(worker['run_relative']).name == worker['run_relative']
     binary_directory = go_proof.parent if go_proof.parent.name == worker['run_relative'] else go_proof.parent / worker['run_relative']
+    if hold_population:
+        population_record = worker['hold_population_result']
+        assert population_record['file'] == 'hold-population.json' and not population_record['actual_actor_encounter']
+        assert population_record['SHA256'] == hold_population['files']['route']['sha256']
+        assert (binary_directory/population_record['file']).resolve() == Path(hold_population['files']['route']['path']).resolve()
     solo_route = None
     if solo_inputs:
         record = worker['solo_roaming_result']
@@ -1305,6 +1331,18 @@ def main():
             hold_scene['navigation'].update(netmission=dict(path='/roaming-net3497.bai',sha256=roaming3497['files']['net']['sha256']),
                 vertices=dict(path='/roaming-verts3497.bai',sha256=roaming3497['files']['vertices']['sha256']),path_block=[59,58],
                 goals=[dict(spawner_id=4795,X=hq['Idle'][0],Y=hq['Idle'][1])])
+            if hold_population:
+                root_assignment['capacity'] = 8
+                # Five original NPCs plus the canonical Player workload share
+                # this owner's facts table. Empty threat still needs a baseline.
+                runtime['world_threat_facts_limits']['max_owners'] = 8
+                root_assignment['expected_npc_spawns'].extend(hold_population['spawns'])
+                hold_scene['policy'] = 'world-damage-hold-position-basic4-lab-v1'
+                hold_scene['static_source'] = dict(path='/hold-population-static.json',sha256=hold_population['files']['static']['sha256'])
+                hold_scene['static_spec']['SHA256'] = hold_population['files']['static']['sha256']
+                hold_scene['navigation']['goals'] = [dict(spawner_id=p['spawner_id'],X=home[0],Y=home[1]) for p,home in zip(pq['Spawns'],pq['Homes'])]
+                for p in hold_population['spawns']:
+                    root_assignment['spawn_scenes'].append(dict(spawner_id=p['spawner_id'],scene=hold_scene))
             root_assignment['spawn_scenes'].append(dict(spawner_id=4795,scene=hold_scene))
             if args.focus_scenario == 'hold-lifecycle':
                 assert hq['OriginalRespawnDelaySeconds'] == 45
@@ -2120,6 +2158,14 @@ cat /out/application-bootstrap/run.log
                         if args.focus_scenario == 'hold-position':
                             focused_accepted = bool(focused_accepted and control.get('hold_position_restored') and
                                 control.get('original_idle_direction_restored') and control.get('NPC_retired'))
+                            if hold_population:
+                                population = canonical.get('original_population') or {}
+                                population_accepted = bool(population.get('passed') and population.get('schema') == 'original-hold-population-v1' and
+                                    population.get('simultaneous_original_NPCs') == 3 and population.get('extra_retirement_joined') and
+                                    len(population.get('extra_lives') or []) == 2 and len(population.get('extra_RETIRE_ACKs') or []) == 2 and
+                                    population.get('extra_combat_or_return_claimed') is False and population.get('manual_NPC_pose_HP_target_or_skill') is False)
+                                proof['hold_population_accepted'] = population_accepted
+                                focused_accepted = focused_accepted and population_accepted
                         if args.focus_scenario == 'aggro-two-players':
                             retarget = reactive.get('two_source_retarget') or {}
                             second_session = retarget.get('second_canonical_session') or {}

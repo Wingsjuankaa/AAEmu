@@ -1,15 +1,127 @@
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using TUnit.Mocks;
+using AAEmu.Commons.Utils;
+using AAEmu.Game.Core.Managers;
+using AAEmu.Game.GameData;
+using AAEmu.Game.Models.Game.Items;
+using AAEmu.Game.Models.Game.Items.Templates;
+using AAEmu.Game.Models.Game.NPChar;
+using AAEmu.Game.Models.Game.Skills.Templates;
+using AAEmu.Game.Models.StaticValues;
 using AAEmu.World.Core.Relay.GoActors;
 
 namespace AAEmu.UnitTests.World.Core.Relay;
 
+[NotInParallel]
 public class GoScenePostureProtocolTests
 {
-    [Test]
-    public async Task RawDamageBattleFlagDoesNotGrantAttackWithIdlePostureStillActive()
+    private static readonly FieldInfo NpcDataInstance = typeof(Singleton<NpcGameData>)
+        .GetField("s_instance", BindingFlags.Static | BindingFlags.NonPublic)!;
+    private static readonly FieldInfo SkillInstance = typeof(Singleton<SkillManager>)
+        .GetField("s_instance", BindingFlags.Static | BindingFlags.NonPublic)!;
+    private static readonly FieldInfo SkillRowsLoaded = typeof(NpcGameData)
+        .GetField("_skillRowsLoaded", BindingFlags.Instance | BindingFlags.NonPublic)!;
+    private object _previousNpcData;
+    private object _previousSkill;
+
+    [Before(Test)]
+    public void Setup()
     {
-        var npc = new AAEmu.Game.Models.Game.NPChar.Npc { TemplateId = 3484 };
+        _previousNpcData = NpcDataInstance.GetValue(null);
+        _previousSkill = SkillInstance.GetValue(null);
+        var data = new NpcGameData();
+        // Model a completed empty np_skills load, independently of Template.Skills.
+        SkillRowsLoaded.SetValue(data, true);
+        NpcDataInstance.SetValue(null, data);
+        var skills = new SkillManager(Mock.Of<IAnimationManager>().Object, Mock.Of<IPlotManager>().Object);
+        skills.SetSkillForTest(new SkillTemplate { Id = 2, WeaponSlotForRangeId = 15 });
+        SkillInstance.SetValue(null, skills);
+    }
+
+    [After(Test)]
+    public void Cleanup()
+    {
+        NpcDataInstance.SetValue(null, _previousNpcData);
+        SkillInstance.SetValue(null, _previousSkill);
+    }
+
+    private static Npc QualifiedPosture(uint templateId)
+    {
+        var original = templateId switch
+        {
+            3484 => (Level: (byte)5, Faction: 115u, Pack: 39u, Item: 1830u, Holdable: 9u, Set: 49u, Action: 75u, Talk: "fist_pos_sit_crouch_gang_talk"),
+            3529 => (Level: (byte)7, Faction: 101u, Pack: 19u, Item: 2674u, Holdable: 2u, Set: 63u, Action: 69u, Talk: "fist_pos_stn_soldier_archer_talk"),
+            7651 => (Level: (byte)1, Faction: 101u, Pack: 19u, Item: 2674u, Holdable: 2u, Set: 53u, Action: 70u, Talk: "fist_pos_sit_crouch_investigation_talk"),
+            _ => throw new ArgumentOutOfRangeException(nameof(templateId))
+        };
+        var npc = new Npc { TemplateId = templateId, ModelId = 10, Template = new NpcTemplate
+        {
+            Id = templateId, ModelId = 10, Level = original.Level, FactionId = (FactionsEnum)original.Faction,
+            AiFileId = 15, AiFileName = "hold_position", NativeRoamingSourceFieldsKnown = true,
+            NpcAiClientParamId = 0, BaseSkillId = 2, BaseSkillStrafe = true,
+            EquipWeaponsId = original.Pack, NativeRoamingSourceWeaponPackId = original.Pack,
+            NativeRoamingSourceMainhandId = original.Item, NpcPostureSetId = (int)original.Set,
+            NpcPostureSets = [new NpcPosture { NpcPostureSetId = original.Set, AnimActionId = original.Action, TalkAnim = original.Talk }]
+        } };
+        npc.Equipment.Items.Add(new Weapon { Slot = 15, TemplateId = original.Item,
+            Template = new WeaponTemplate { Id = original.Item, HoldableTemplate = new Holdable { Id = original.Holdable, MinRange = 0, MaxRange = 4 } } });
+        return npc;
+    }
+
+    [Test]
+    [Arguments(3484u)]
+    [Arguments(3529u)]
+    [Arguments(7651u)]
+    public async Task SourceAdmissionRemainsExactForEachOriginalTemplate(uint templateId)
+    {
+        await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(QualifiedPosture(templateId))).IsTrue();
+        Action<Npc>[] mutations =
+        [
+            n => n.TemplateId = n.Template.Id = 999999,
+            n => n.Template.Id++,
+            n => n.Template.NativeRoamingSourceFieldsKnown = false,
+            n => n.Template.AiFileId = 13,
+            n => n.Template.NpcAiClientParamId = null,
+            n => n.Template.NpcAiParamId = 1,
+            n => n.Template.Level++,
+            n => n.Template.FactionId = (FactionsEnum)999999,
+            n => n.Template.NativeRoamingSourceWeaponPackId = null,
+            n => n.Template.NativeRoamingSourceMainhandId = null,
+            n => n.Template.EquipWeaponsId++,
+            n => n.Template.NpcPostureSetId++,
+            n => n.Template.NpcPostureSets[0].NpcPostureSetId++,
+            n => n.Template.NpcPostureSets[0].AnimActionId++,
+            n => n.Template.NpcPostureSets[0].StartTodTime = 1,
+            n => n.Template.NpcPostureSets[0].TalkAnim = "unqualified",
+            n => n.Template.NpcPostureSets.Add(n.Template.NpcPostureSets[0]),
+            n => n.Template.Skills.Add(default, [new NpcSkill()]),
+            n => n.Template.BaseSkillDelay = BitConverter.UInt32BitsToSingle(0x80000000),
+            n => n.Template.ActivateAiAlways = true,
+            n => n.Template.Aggression = true,
+            n => n.Equipment.Items.Clear(),
+            n => n.Equipment.Items[0].Template.Id++,
+            n => ((WeaponTemplate)n.Equipment.Items[0].Template).HoldableTemplate.Id++,
+            n => ((WeaponTemplate)n.Equipment.Items[0].Template).HoldableTemplate.MaxRange = 3
+        ];
+        foreach (var mutate in mutations)
+        {
+            var npc = QualifiedPosture(templateId);
+            mutate(npc);
+            await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(npc)).IsFalse();
+        }
+        SkillRowsLoaded.SetValue(NpcGameData.Instance, false);
+        await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(QualifiedPosture(templateId))).IsFalse();
+    }
+
+    [Test]
+    [Arguments(3484u)]
+    [Arguments(3529u)]
+    [Arguments(7651u)]
+    public async Task RawDamageBattleFlagDoesNotGrantAttackWithIdlePostureStillActive(uint templateId)
+    {
+        var npc = new Npc { TemplateId = templateId };
         await Assert.That(GoSceneHoldPositionTemplateGuard.AttackPostureReady(npc)).IsFalse();
         npc.IsInBattle = true;
         await Assert.That(GoSceneHoldPositionTemplateGuard.AttackPostureReady(npc)).IsFalse();

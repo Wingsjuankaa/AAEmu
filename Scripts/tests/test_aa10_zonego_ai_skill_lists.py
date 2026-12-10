@@ -402,5 +402,36 @@ class HoldPositionSourceTests(unittest.TestCase):
                 compiler._hold_position_document(*args)
 
 
+class SharedHoldBasic4SourceTests(unittest.TestCase):
+    def fixture(self):
+        path = SCRIPT.parent.parent / "AAEmu.ZoneGo/internal/entity/testdata/hold-position-basic4-source.v1.json"
+        d = json.loads(path.read_text(encoding="utf-8")); p = d["provenance"]
+        sets = {r["id"]: r for r in p["posture_sets"]}
+        poses = {i: [r for r in p["postures"] if r["npc_posture_set_id"] == i] for i in sets}
+        return [p["npc_rows"], [], {i: [] for i in compiler.HOLD_BASIC4_IDS}, p["equipment_rows"], p["Basic2"], sets, poses]
+
+    def test_shared_original_rows_keep_each_posture_and_source_identity(self):
+        args = self.fixture(); d = compiler._hold_basic4_document(*args)
+        self.assertEqual([(r["template_id"], r["default_anim_action_id"], r["mainhand_item_id"]) for r in d["templates"]],
+                         [(3484, 75, 1830), (3529, 69, 2674), (7651, 70, 2674)])
+        self.assertEqual(compiler._json(d), compiler._json(compiler._hold_basic4_document(*copy.deepcopy(args))))
+        self.assertEqual(d["idle_contract"]["update_timeout_seconds"], 2)
+        self.assertEqual(d["parameters"], [])
+        self.assertIn("not runtime admission", d["meaning"])
+
+    def test_missing_or_changed_shared_source_never_supplies_defaults(self):
+        changes = [lambda a: a[0][1].update(model_id=11), lambda a: a[0][1].update(base_skill_delay=-0.0),
+                   lambda a: a[0][2].update(npc_posture_set_id=0), lambda a: a[0][1].update(level=True),
+                   lambda a: a[2][3529].append({"skill_id": 2}), lambda a: a[2].pop(7651),
+                   lambda a: a[3][1].update(mainhand_id=0), lambda a: a[3][1].update(max_range=3),
+                   lambda a: a[5][63].update(quest_anim_action_id=1), lambda a: a[6][53].clear(),
+                   lambda a: a[6][63][0].update(anim_action_id=75),
+                   lambda a: a[6][63].append(dict(a[6][63][0]))]
+        for index, change in enumerate(changes):
+            args = self.fixture(); change(args)
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                compiler._hold_basic4_document(*args)
+
+
 if __name__ == "__main__":
     unittest.main()

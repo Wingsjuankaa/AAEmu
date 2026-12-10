@@ -17,6 +17,8 @@ type Content struct {
 	motionMu                sync.Mutex
 	holdPosition            *SharedHoldPositionSourceLab
 	holdPositionAssets      map[NavigationAsset]bool
+	holdBasic4              *SharedHoldPositionSourceLab
+	holdBasic4Assets        map[NavigationAsset]bool
 	soloRoamingUnarmed      *SharedSoloRoamingSourceLab       // Separate original empty-mainhand definitions, not actors.
 	soloRoamingArmed        *SharedSoloRoamingSourceLab       // Separate immutable armed subset; never aliases the full idle cohort.
 	soloRoaming             *SharedSoloRoamingSourceLab       // One immutable definition per shared catalog.

@@ -217,7 +217,7 @@ func (s *runtimeSceneOwner) bindObservation(v runtimeowner.NPCObservation, actor
 			state.roaming = &runtimeSceneRoamingRun{streams: streams, idleHome: state.home, idleRotation: state.homeRotation}
 			state.phase = "roaming_idle"
 		}
-		if holdPosition3484(env.config) {
+		if holdPositionScene(env.config) {
 			state.hold = &runtimeSceneHoldRun{}
 			state.phase = "hold_enter"
 		}

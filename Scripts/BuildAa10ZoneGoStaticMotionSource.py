@@ -175,15 +175,18 @@ def apply_indexed_triangle_enclosures(source, refinement):
 
     The compiler keeps the original part and its broad bounds. The query may use
     these smaller supersets only after checking every original mapped triangle.
-    Profiles are limited to the measured slum and silo source parts below.
+    Profiles are limited to the measured source parts below.
     """
     profiles = {
         "0275451b7b4f1f36aefa30c98bc7267c2eccd8eade3f4d52e000cb553fd2df38":
             ((1592, 1884), [35, 37, 36, 0], "game/objects/env/01_nuia/01_sol/sol_crescent_slum_c.cgf",
-             "7964c7e83712f260b54c0901f72fe1c222ce8ffd2f46adef29bb8f554e7bc52c", 190, 110),
+             "7964c7e83712f260b54c0901f72fe1c222ce8ffd2f46adef29bb8f554e7bc52c", 190, 110, 1),
         "f4feb3aa9d442dbf34eaa9dade5850c0511b155bc2a69ed733edef0f598b30d1":
             ((809,), [33, 35, 34, 0], "game/objects/env/01_nuia/01_sol/sol_silohouse_a.cgf",
-             "cff2956a6366b913e14a1f9fdd636abf036b29e5298a6e99f8bd4eff9de52009", 1466, 929),
+             "cff2956a6366b913e14a1f9fdd636abf036b29e5298a6e99f8bd4eff9de52009", 1466, 929, 1),
+        "fc43db6c0058f3d6010342ebff4ca110887dff4dc037ebae291c132297856d90":
+            ((1649,), [24, 26, 25, 0], "game/objects/env/05_nature/03_temp/temp_tree_oak02.cgf",
+             "deee583a215c941df7b46f6824624e27b6685300fd1827af03e079d844bdb6d0", 2907, 168, 2),
     }
     profile = profiles.get(refinement.get("cell_SHA256"))
     if (refinement.get("schema") != "source-indexed-part-triangle-enclosures-v1" or profile is None
@@ -203,7 +206,7 @@ def apply_indexed_triangle_enclosures(source, refinement):
             raise ValueError("complete original indexed part required")
         seen.add(row)
         original = source["records"][row]
-        if (original["record_row"] != row or original["kind"] != 1
+        if (original["record_row"] != row or original["kind"] != profile[6]
                 or original["key"] != profile[2]):
             raise ValueError("indexed model/placement differs")
         parts = [p for p in original["parts"] if [p["physical_id"], p["node_id"], p["mesh_id"], p["slot"]] == record["binding"][1:]]

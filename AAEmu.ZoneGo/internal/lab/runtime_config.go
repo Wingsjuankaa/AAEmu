@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"strconv"
@@ -196,6 +197,14 @@ func decodeRuntimeConfig(data []byte) (c RuntimeConfig, err error) {
 		if !z.RuntimeMapping.valid() || normalKeys[nk] || actorKeys[ak] || z.Capacity < 1 || z.Capacity > 10000 ||
 			len(z.Spawns) < 1 || len(z.Spawns) > entity.MaxLabActors || len(z.Spawns) > z.Capacity {
 			return bad()
+		}
+		// Every configured initial NPC may be requested. Its first H3 baseline
+		// owns a facts row even with no threat sources. Reject an impossible
+		// cohort before opening World transports, not on its fifth live birth.
+		// Tables are per owner; do not sum independent owners here. Additional
+		// Player capacity remains an explicit workload configuration decision.
+		if len(z.Spawns) > l.MaxOwners {
+			return RuntimeConfig{}, fmt.Errorf("World threat facts capacity smaller than configured NPC cohort in owner %d", z.ZoneID)
 		}
 		normalKeys[nk], actorKeys[ak] = true, true
 	}

@@ -233,7 +233,8 @@ static partial class ApplicationBootstrap
             GoZoneBackendHostBirth? roamingBirth = null;
             if (roaming3497)
             {
-                check(backend.Plan.InitialNpcSlots == (focusScenario is "hold-position" or "hold-lifecycle"?3:2) && backend.Plan.InitialNpcSpawns.Count == (focusScenario is "hold-position" or "hold-lifecycle"?3:2),
+                var initialSlots=focusScenario is "hold-position" or "hold-lifecycle"?(File.Exists("/hold-population-route.json")?5:3):2;
+                check(backend.Plan.InitialNpcSlots == initialSlots && backend.Plan.InitialNpcSpawns.Count == initialSlots,
                     "original3497 shares the179 owner with its guard and optional distinct original3484 slot");
                 var second = await backend.RequestInitialNpcAsync(1, startup.Token).ConfigureAwait(false);
                 check(second != birth && second == await backend.RequestInitialNpcAsync(1, startup.Token).ConfigureAwait(false),
@@ -316,7 +317,7 @@ static partial class ApplicationBootstrap
                     : focusScenario == "hold-lifecycle"
                     ? await RunHoldDeathRespawnCharacterAsync(output,game,backend,mainWorld!,births[2],workerView,consumer.Token,check).ConfigureAwait(false)
                     : focusScenario == "hold-position"
-                    ? await RunHoldPositionCharacterAsync(output,game,backend,mainWorld!,workerView,consumer.Token,check).ConfigureAwait(false)
+                    ? await RunHoldPositionCharacterAsync(output,game,backend,mainWorld!,workerView,consumer.Token,check,Save).ConfigureAwait(false)
                     : focusScenario == "other-roaming"
                     ? await RunOtherSoloRoamingCharacterAsync(output,game,backend,mainWorld!,workerView,consumer.Token,check,Save).ConfigureAwait(false)
                     : await RunRoaming3497CharacterAsync(output,game,backend,mainWorld!,roamingBirth!.Value,workerView,consumer.Token,check).ConfigureAwait(false);

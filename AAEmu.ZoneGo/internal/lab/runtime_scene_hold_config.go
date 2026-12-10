@@ -10,7 +10,9 @@ import (
 )
 
 const runtimeHoldPosition3484Policy = "world-damage-hold-position3484-lab-v1"
+const runtimeHoldPositionBasic4Policy = "world-damage-hold-position-basic4-lab-v1"
 const runtimeHoldPosition179PlacementSHA = "e6e215a9347ecaa7aefc0e4ffe070d33f4bc21c99a08e12be4ebc1168364a9bf"
+const runtimeHoldBasic4StaticSHA = "380f8f59d27e4d1b927a1ed43b20d68f6f12798bce2b7b87bbd2a713f0b93d62"
 
 type RuntimeSceneHoldPositionConfig struct {
 	Definition entity.NavigationAsset `json:"definition"`
@@ -21,9 +23,16 @@ func holdPosition3484(c *RuntimeSceneConfig) bool {
 	return c != nil && c.Policy == runtimeHoldPosition3484Policy
 }
 
+func holdPositionScene(c *RuntimeSceneConfig) bool {
+	return holdPosition3484(c) || c != nil && c.Policy == runtimeHoldPositionBasic4Policy
+}
+
 // The original sitting representative uses already qualified014014/059058.
 // This does not widen to other AI15 templates, groups, parameters or cells.
 func prepareRuntimeHoldPosition3484(c *RuntimeSceneConfig, zones []RuntimeAssignment, content *entity.Content) error {
+	if c != nil && c.Policy == runtimeHoldPositionBasic4Policy {
+		return prepareRuntimeHoldBasic4(c, zones, content)
+	}
 	if !holdPosition3484(c) || c.HoldPosition == nil || c.Roaming != nil || c.Navigation == nil ||
 		c.BasicSkillID != 2 || c.BasicMaxRange != 4 || c.FreshStaticPart137 != nil || len(c.MeshProjections) != 0 ||
 		c.StaticSpec.PartSelectionProfile != geometry.StaticMotionAuxiliaryProfileLab ||
@@ -56,6 +65,60 @@ func prepareRuntimeHoldPosition3484(c *RuntimeSceneConfig, zones []RuntimeAssign
 			math.Float32bits(s.X) != math.Float32bits(point.Position.X) || math.Float32bits(s.Y) != math.Float32bits(point.Position.Y) ||
 			math.Float32bits(s.Z) != math.Float32bits(point.Position.Z) || math.Float32bits(s.Heading) != math.Float32bits(point.Heading) {
 			return fmt.Errorf("configured3484 descriptor differs from productive original placement reader")
+		}
+		if err = content.ValidateSharedHoldPositionSpawnLab(s, source); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// The shared cohort retains exact authored descriptor identities. Definition
+// membership alone cannot select another group, point, scale, cell or template.
+func prepareRuntimeHoldBasic4(c *RuntimeSceneConfig, zones []RuntimeAssignment, content *entity.Content) error {
+	if c.HoldPosition == nil || c.HoldPosition.Definition.SHA256 != entity.SharedHoldBasic4SourceSHA256Lab ||
+		c.StaticSource.SHA256 != runtimeHoldBasic4StaticSHA || c.StaticSpec.SHA256 != runtimeHoldBasic4StaticSHA ||
+		c.Roaming != nil || c.Navigation == nil || c.BasicSkillID != 2 || c.BasicMaxRange != 4 || c.FreshStaticPart137 != nil ||
+		len(c.MeshProjections) != 0 || c.StaticSpec.PartSelectionProfile != geometry.StaticMotionAuxiliaryProfileLab ||
+		c.Navigation.Block != ([2]int{59, 58}) || c.Navigation.Cell != ([2]int{14, 14}) ||
+		c.HoldPosition.Placements.SHA256 != runtimeHoldPosition179PlacementSHA || len(zones) != 1 ||
+		zones[0].ZoneID != 179 || len(zones[0].Spawns) < 1 || len(zones[0].Spawns) > 3 {
+		return fmt.Errorf("qualified original shared hold cohort in014014/059058 required")
+	}
+	source, err := content.LoadSharedHoldPositionSourceLab(c.HoldPosition.Definition)
+	if err != nil {
+		return err
+	}
+	authored, err := placement.Load(c.HoldPosition.Placements.Path, c.HoldPosition.Placements.SHA256)
+	if err != nil {
+		return err
+	}
+	seen := make(map[uint32]bool, 3)
+	for _, s := range zones[0].Spawns {
+		var wantType, wantTemplate uint32
+		switch s.SpawnerID {
+		case 4795:
+			wantType, wantTemplate = 3381, 3484
+		case 15755:
+			wantType, wantTemplate = 3426, 3529
+		case 15821:
+			wantType, wantTemplate = 8506, 7651
+		default:
+			return fmt.Errorf("hold descriptor outside original cohort")
+		}
+		if seen[s.SpawnerID] || s.SpawnerType != wantType || s.TemplateID != wantTemplate || s.Member != 0 || s.Part != 0 ||
+			s.Table != 0 || math.Float32bits(s.Scale) != math.Float32bits(1) {
+			return fmt.Errorf("original shared hold descriptor identity required")
+		}
+		seen[s.SpawnerID] = true
+		p, ok := authored.Find(s.SpawnerID)
+		if !ok || p.SpawnerType != s.SpawnerType || p.Area || p.PointCount != 1 || p.TriangleCount != 0 || p.PathCount != 0 || p.HasRoamingArea {
+			return fmt.Errorf("original shared hold authored singleton required")
+		}
+		point, ok := authored.Point(int(p.PointStart))
+		if !ok || math.Float32bits(s.X) != math.Float32bits(point.Position.X) || math.Float32bits(s.Y) != math.Float32bits(point.Position.Y) ||
+			math.Float32bits(s.Z) != math.Float32bits(point.Position.Z) || math.Float32bits(s.Heading) != math.Float32bits(point.Heading) {
+			return fmt.Errorf("shared hold descriptor differs from productive original placement reader")
 		}
 		if err = content.ValidateSharedHoldPositionSpawnLab(s, source); err != nil {
 			return err

@@ -92,7 +92,7 @@ func (s *runtimeSceneRun) stepHoldObservation(o *runtimeowner.Owner, t runtimeow
 		return f, sent, s.event(obs.WorldStateRevision), err
 	}
 	h := s.hold
-	if h == nil || !holdPosition3484(s.env.config) || now < 0 {
+	if h == nil || !holdPositionScene(s.env.config) || now < 0 {
 		return result(wire.Frame{}, false, fmt.Errorf("qualified original hold-position controller required"))
 	}
 	if m.ObservationRevision != obs.WorldStateRevision {

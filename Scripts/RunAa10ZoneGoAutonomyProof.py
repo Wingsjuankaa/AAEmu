@@ -54,6 +54,7 @@ def main():
     parser.add_argument("--roaming-static", type=Path)
     parser.add_argument("--roaming-static-sha256")
     parser.add_argument("--hold-position-placements", type=Path)
+    parser.add_argument("--hold-population-static", type=Path)
     parser.add_argument("--solo-roaming-inputs", type=Path)
     parser.add_argument("--solo-roaming-sha256")
     parser.add_argument("--second-zone-assets", type=Path)
@@ -107,6 +108,13 @@ def main():
         assert hold_source == ROOT / "zones/retail-zone-server-r575/game/worlds/main_world/level_design/zone/179/zone_server/npc_spawners.g"
         assert sha(hold_source) == "e6e215a9347ecaa7aefc0e4ffe070d33f4bc21c99a08e12be4ebc1168364a9bf"
         roaming_sources[hold_source] = sha(hold_source)
+    hold_population_static = None
+    if args.hold_population_static:
+        assert hold_source, "population geometry requires original hold placements"
+        hold_population_static = args.hold_population_static.resolve()
+        assert hold_population_static.is_relative_to(ROOT / "artifacts/zonego")
+        assert sha(hold_population_static) == "380f8f59d27e4d1b927a1ed43b20d68f6f12798bce2b7b87bbd2a713f0b93d62"
+        roaming_sources[hold_population_static] = sha(hold_population_static)
     assert bool(args.solo_roaming_inputs) == bool(args.solo_roaming_sha256)
     if args.solo_roaming_inputs:
         assert args.with_static_part_fixture, "shared original catalogs required"
@@ -204,6 +212,8 @@ sha256sum /out/zoneworker
     skipped_source_tests = []
     if not hold_source:
         skipped_source_tests.append("TestRuntimeOriginalHoldPosition3484SourceLab")
+    if not hold_population_static:
+        skipped_source_tests.append("TestRuntimeOriginalHoldBasic4PopulationSourceLab")
     if not second_sources:
         skipped_source_tests.append("TestRuntimeSceneOriginal142MotionCorridorLab")
     if not roaming_sources:
@@ -257,6 +267,11 @@ sha256sum /out/zoneworker
         at = command.index("--entrypoint")
         command[at:at] = ["--mount", f"type=bind,source={hold_source},target=/inputs/hold-placements.g,readonly",
                          "-e", "ZONEGO_HOLD_PLACEMENTS=/inputs/hold-placements.g", "-e", "ZONEGO_HOLD_RESULT=/out/hold-position.json"]
+    if hold_population_static:
+        at = command.index("--entrypoint")
+        command[at:at] = ["--mount", f"type=bind,source={hold_population_static},target=/inputs/hold-population-static.json,readonly",
+                         "-e", "ZONEGO_HOLD_POPULATION_STATIC=/inputs/hold-population-static.json",
+                         "-e", "ZONEGO_HOLD_POPULATION_RESULT=/out/hold-population.json"]
     if solo_inputs:
         at = command.index("--entrypoint")
         mounts = ["--mount", f"type=bind,source={run}/solo-roaming-inputs.json,target=/inputs/solo-scene-inputs.json,readonly",
@@ -319,6 +334,7 @@ sha256sum /out/zoneworker
         solo_result = dict(file=path.name, SHA256=sha(path), actual_actor_encounter=False,
                            population_idle_only=population_idle_only)
     hold_result = None
+    hold_population_result = None
     if hold_source and result.returncode == 0:
         path = run / "hold-position.json"
         hold = json.loads(path.read_text(encoding="utf-8"))
@@ -326,8 +342,16 @@ sha256sum /out/zoneworker
         assert hold["Spawn"]["template_id"] == 3484 and hold["Spawn"]["spawner_id"] == 4795
         assert not hold["ObservedActorsOrWorldEncounter"] and not hold["GameplayReady"]
         hold_result = dict(file=path.name, SHA256=sha(path), actual_actor_encounter=False)
+    if hold_population_static and result.returncode == 0:
+        population_path = run / "hold-population.json"
+        population = json.loads(population_path.read_text(encoding="utf-8"))
+        assert population["schema"] == "source-original-hold-basic4-population-v1" and population["OriginalPlacementVerified"]
+        assert not population["ObservedActorsOrWorldEncounter"] and not population["GameplayReady"]
+        assert [s["template_id"] for s in population["Spawns"]] == [3484,3529,7651]
+        assert population["DefinitionSHA"] == "e656ff92c0f5f4b519dfdac222b2a99ddb02edbf3152721bc6378cf0065f7a07"
+        hold_population_result = dict(file=population_path.name,SHA256=sha(population_path),actual_actor_encounter=False)
     proof = dict(source137_corridor_result=corridor_result, source142_corridor_result=second_corridor_result,
-        hold_position_result=hold_result,
+        hold_position_result=hold_result,hold_population_result=hold_population_result,
         solo_roaming_result=solo_result, solo_roaming_sources={str(path): expected for path, expected in solo_sources.items()},
         roaming3497_result=roaming_result, roaming_navigation_sources={str(p): h for p,h in roaming_sources.items()},
         second_zone_sources={str(path): expected for path, expected in second_sources.items()},

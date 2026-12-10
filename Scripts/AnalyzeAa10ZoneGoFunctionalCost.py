@@ -219,12 +219,54 @@ def summarize_profile(path):
                         if population_mode else "Current one-NPC-per-source-scene cohort, not a completeZone or comparable Native baseline.")]}
 
 
+def validate_hold_population(population):
+    """Require three observed full lives and exact withdrawal, not a source catalog count."""
+    def key(life):
+        assignment = life["Assignment"]; endpoint = assignment["Endpoint"]
+        digest = struct.pack("<4Q", *(life["SnapshotSha256"][k] for k in "ABCD"))
+        assert endpoint["ZoneId"] == 179 and assignment["Epoch"] > 0 and life["Kind"] == 1 and life["Token"] > 0 and any(digest)
+        return (endpoint["ZoneId"], endpoint["InstanceId"], assignment["Epoch"], life["ObjId"], life["Kind"], life["Token"], digest)
+    assert population["schema"] == "original-hold-population-v1" and population["passed"]
+    assert population["simultaneous_original_NPCs"] == 3 and population["extra_retirement_joined"]
+    assert population["manual_NPC_pose_HP_target_or_skill"] is False and population["extra_combat_or_return_claimed"] is False
+    lives = [population["primary_life"], *population["extra_lives"]]
+    identities = [key(life) for life in lives]
+    assert len(identities) == len(set(identities)) == 3
+    phases = {"one-original-idle": identities[:1], "three-original-idle": identities,
+              "one-after-extra-retirement": identities[:1]}
+    expected = dict(zip(identities, [(3484,5,75), (3529,7,69), (7651,1,70)]))
+    initial = {}; times = {}
+    for row in population["samples"]:
+        identity = key(row["Life"]); phase = row["phase"]
+        assert phase in phases and identity in phases[phase] and row["ObjId"] == identity[3]
+        assert (row["TemplateId"], row["Level"], row["AnimActionId"]) == expected[identity]
+        assert row["Hp"] > 0 and row["GameDefaultPostureActiveLab"] is True
+        state = (row["position"], row["rotation"], row["Hp"])
+        assert initial.setdefault(identity, state) == state, "idle full life changed home/direction/HP"
+        assert bytes.fromhex(row["posture_body_hex"]) and bytes.fromhex(row["full_state_hex"])
+        at = stamp(row["utc"]); old = times.setdefault((phase,identity), [])
+        assert not old or old[-1] < at
+        old.append(at)
+    assert set(times) == {(phase, identity) for phase, active in phases.items() for identity in active}
+    assert all(len(values) >= 2 for values in times.values())
+    receipts = population["extra_RETIRE_ACKs"]
+    assert len(receipts) == 2
+    for life, event in zip(lives[1:], receipts):
+        identity = key(life); receipt = event["actor"]["Receipt"]
+        assert event["owner_zone_id"] == 179 and event["actor_epoch"] == identity[2]
+        assert receipt["Operation"] == 4 and receipt["Status"] == 1
+        assert receipt["ID"] == identity[3] and receipt["Token"] == identity[5] and bytes(receipt["SnapshotSHA256"]) == identity[6]
+    return {"metrics-original-population-one-idle":1, "metrics-original-population-three-idle":3,
+            "metrics-original-population-one-after-extra":1}
+
+
 def summarize_population(path):
     proof = json.loads((path / "proof.json").read_text(encoding="utf-8"))
     app = json.loads((path / "application-bootstrap/application-bootstrap.json").read_text(encoding="utf-8"))
     population = app["canonical_character"]["original_population"]
-    assert proof["exit_code"] == 0 and proof["original_population_accepted"] and app["passed"]
-    assert proof["focused_scenario_accepted"] and proof["canonical_session_count_valid"] and proof["scenarios_executed"] == ["other-roaming"]
+    hold = population.get("schema") == "original-hold-population-v1"
+    assert proof["exit_code"] == 0 and proof["hold_population_accepted" if hold else "original_population_accepted"] and app["passed"]
+    assert proof["focused_scenario_accepted"] and proof["canonical_session_count_valid"] and proof["scenarios_executed"] == ["hold-position" if hold else "other-roaming"]
     assert proof["Program_GameService_startup_executed"] and proof["Program_ApplicationStarted_proven_in_source_run"] and proof["Go_executed_in_application"]
     assert proof["canonical_handler_tail_log_validation"] and all(row["passed"] for row in proof["canonical_handler_tail_log_validation"])
     assert app["cleanup_errors"] == [] and app["WorldMain_completed"] and app["WorldMain_exit"] == 0 and app["host_after_stop"]["worker_exit"] == 0
@@ -245,16 +287,31 @@ def summarize_population(path):
         reclassified = True
     assert metrics["measurement_accepted"]
     assert proof["passed"] or reclassified
-    assert population["passed"] and population["simultaneous_original_NPCs"] == 2 and population["extra_retirement_joined"]
-    assert population["manual_NPC_pose_HP_target_or_skill"] is False and population["extra_combat_or_return_claimed"] is False
-    assert len(population["distinct_World_positions"]) == 2 and min(population["distinct_World_positions"].values()) >= 4
+    if hold:
+        counts = validate_hold_population(population)
+    else:
+        assert population["passed"] and population["simultaneous_original_NPCs"] == 2 and population["extra_retirement_joined"]
+        assert population["manual_NPC_pose_HP_target_or_skill"] is False and population["extra_combat_or_return_claimed"] is False
+        assert len(population["distinct_World_positions"]) == 2 and min(population["distinct_World_positions"].values()) >= 4
+        counts = {"metrics-original-population-one-idle":1,"metrics-original-population-two-idle":2,"metrics-original-population-one-after-extra":1}
     timeline = app["timeline"]; assert not app["timeline_dropped"] and timeline[-1]["phase"] == "completed"
     pids = {entry["process_id"] for entry in timeline}; assert len(pids) == 1
     windows = {}; managed = {}
-    counts = {"metrics-original-population-one-idle":1,"metrics-original-population-two-idle":2,"metrics-original-population-one-after-extra":1}
     for phase in counts:
         entries = [i for i,entry in enumerate(timeline) if entry["phase"] == phase]; assert len(entries) == 1
         index = entries[0]; windows[phase] = (stamp(timeline[index]["utc"]),stamp(timeline[index+1]["utc"]))
+        if hold:
+            sample_phase = {"metrics-original-population-one-idle":"one-original-idle",
+                "metrics-original-population-three-idle":"three-original-idle",
+                "metrics-original-population-one-after-extra":"one-after-extra-retirement"}[phase]
+            per_life = {}
+            for row in population["samples"]:
+                if row["phase"] == sample_phase:
+                    per_life.setdefault(json.dumps(row["Life"],sort_keys=True),[]).append(stamp(row["utc"]))
+            assert len(per_life) == counts[phase]
+            low, high = windows[phase]
+            windows[phase] = (max(low,*(v[0] for v in per_life.values())),min(high,*(v[-1] for v in per_life.values())))
+            assert windows[phase][0] < windows[phase][1]
         managed[phase] = timeline[index]["managed_memory"]; assert not managed[phase]["forcing_collection"]
     values, environment, source = summarize_process_windows("original-population",path,app,windows,pids)
     return {"schema":"original-population-functional-cost-v1","run":str(path),"source_proof_SHA256":H(path/"proof.json"),
@@ -263,13 +320,21 @@ def summarize_population(path):
             "source_runner_report_passed":proof["passed"],"functional_population_accepted":True,
             "measurement_reclassified_from_original_raw_records":reclassified,"metric_validation":metrics,
             "application_reexecuted_by_analyzer":False,
-            "original_actors_in_owner149_by_window":counts,"windows":values,"Csharp_managed_snapshots":managed,"measured_environment":environment,
+            ("original_hold_actors_in_owner179_by_window" if hold else "original_actors_in_owner149_by_window"):counts,
+            "windows":values,("Csharp_managed_phase_marker_snapshots" if hold else "Csharp_managed_snapshots"):managed,"measured_environment":environment,
             "Native_functional_equivalence":False,"functional_memory_saving_measured":False,"full_goal_complete":False,
-            "limits":["Original owner149 idle population only; sibling configured owners and shared World/MySQL remain included.",
-                      "Both slots and their shared source data were configured before the first window; this compares activation, not full slot provisioning cost.",
-                      "The extra actor has source-qualified idle movement and exact retirement; its combat/translated return is not claimed.",
+            "limits":[("Original owner179 hold_position idle population only; the other two179 actors, owner142 and shared World/MySQL remain included."
+                       if hold else "Original owner149 idle population only; sibling configured owners and shared World/MySQL remain included."),
+                      "All measured slots and their shared source data were configured before the first window; this compares activation, not full slot provisioning cost.",
+                      ("The two extra hold actors prove idle posture and exact retirement; their combat/translated return is not claimed." if hold else
+                       "The extra actor has source-qualified idle movement and exact retirement; its combat/translated return is not claimed."),
                       "Read windows are serial and non-atomic; no forced GC or overhead subtraction.",
-                      "One execution cannot establish marginal per-actor RAM, scale, latency SLA or Native saving."]}
+                      ("Hold process windows intersect the first/last World sample of every active life, excluding birth/withdrawal transitions; CSharp managed snapshots remain phase-marker observations."
+                       if hold else "Application phase windows retain their original observer scope."),
+                      "The application process includes Game/World and the Tool's growing capture; its memory delta is not isolated per-NPC memory.",
+                      "One execution cannot establish marginal per-actor RAM, scale, latency SLA or Native saving.",
+                      "Idle hold actors issue no continuous movement workload; active-population action latency remains unmeasured." if hold else
+                      "Successful movement latency can be read separately from the matched ACK diagnostics."]}
 
 
 def population_action_latency(events, population, phase_windows):
@@ -392,6 +457,7 @@ def main():
             path = args.population_run.resolve(); log = path / "application-bootstrap/go-runtime.jsonl"
             assert 0 < log.stat().st_size <= 64 * 1024 * 1024
             population = json.loads((path / "application-bootstrap/original-population.json").read_text(encoding="utf-8"))
+            assert population.get('schema') != 'original-hold-population-v1', 'idle hold population has no continuous successful move ACK workload; active latency remains unmeasured'
             with log.open(encoding="utf-8") as source:
                 result["action_latency"] = population_action_latency((json.loads(line) for line in source), population, result["windows"])
             result["action_latency"]["raw_transcript_SHA256"] = H(log)

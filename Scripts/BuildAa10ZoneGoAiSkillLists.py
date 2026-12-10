@@ -698,15 +698,98 @@ def compile_hold_position_source(source: Path, output: Path, npc_id: int = 3484)
     return document
 
 
+HOLD_BASIC4_IDS = (3484, 3529, 7651)
+HOLD_BASIC4_EXTRA = {
+    # level,faction,pack,item,weapon,holdable,posture,action,talk,set name
+    3529: (7, 101, 19, 2674, 410, 2, 63, 69, "fist_pos_stn_soldier_archer_talk", "stn_soldier_archer_male"),
+    7651: (1, 101, 19, 2674, 410, 2, 53, 70, "fist_pos_sit_crouch_investigation_talk", "sit_investigation_male"),
+}
+
+
+def _hold_basic4_document(npcs, parameters, skills, weapons, basic, sets, postures):
+    if tuple(n["id"] for n in npcs) != HOLD_BASIC4_IDS or set(skills) != set(HOLD_BASIC4_IDS):
+        raise ValueError("Require the exact three ordered original hold-position templates")
+    by_id = {n["id"]: n for n in npcs}
+    legacy_weapons = [w for w in weapons if w["template_id"] == 3484]
+    document = _hold_position_document(by_id[3484], parameters, skills[3484], legacy_weapons, basic,
+                                       sets[49], postures[49])
+    if len(weapons) != 3 or {w["template_id"] for w in weapons} != set(HOLD_BASIC4_IDS):
+        raise ValueError("Original mainhand join must identify each hold template exactly once")
+    for npc_id in HOLD_BASIC4_IDS[1:]:
+        level, faction, pack, item, weapon, holdable, posture, action, talk, name = HOLD_BASIC4_EXTRA[npc_id]
+        npc = by_id[npc_id]
+        expected = dict(zip(SOLO_FIELDS, (npc_id, 10, 15, 0, 2, "f", "t", 0.0, "f", 0)))
+        expected.update(level=level, faction_id=faction, equip_weapons_id=pack, npc_posture_set_id=posture, so_state="")
+        if (npc != expected or set(npc) != set(HOLD_FIELDS) or
+                any(type(npc[k]) is not type(v) for k, v in expected.items()) or
+                struct.pack("<f", npc["base_skill_delay"]) != bytes(4) or skills[npc_id] != []):
+            raise ValueError("Require original hold fields and positively empty NpSkills")
+        source_weapon = next(w for w in weapons if w["template_id"] == npc_id)
+        expected_weapon = dict(template_id=npc_id, equip_weapons_id=pack, pack_id=pack, mainhand_id=item,
+                               item_id=item, weapon_id=weapon, holdable_id=holdable, resolved_holdable_id=holdable,
+                               min_range=0, max_range=4)
+        if source_weapon != expected_weapon or any(type(v) is not int for v in source_weapon.values()):
+            raise ValueError("Original shared hold mainhand0..4 join changed")
+        expected_set = dict(id=posture, name=name, quest_anim_action_id=0, comment="")
+        expected_pose = dict(id=posture, npc_posture_set_id=posture, anim_action_id=action, talk_anim=talk, start_tod_time=0)
+        if (sets[posture] != expected_set or postures[posture] != [expected_pose] or
+                any(type(v) is not (str if k in ("name", "comment") else int) for k, v in sets[posture].items()) or
+                any(type(v) is not (str if k == "talk_anim" else int) for k, v in postures[posture][0].items())):
+            raise ValueError("Original single all-day default posture cannot be removed or substituted")
+        row = dict(document["templates"][0])
+        row.update(template_id=npc_id, level=level, faction_id=faction, weapon_pack_id=pack,
+                   mainhand_item_id=item, holdable_id=holdable, posture_set_id=posture,
+                   default_anim_action_id=action, source_row_sha256=_row_sha(npc))
+        document["templates"].append(row)
+    document["scope"] = "aa10-shared-hold-position-basic4-source-v1"
+    p = document["provenance"]
+    for key in ("npc_query", "npc_query_parameters", "skill_query", "skill_query_parameters", "posture_set", "postures"):
+        del p[key]
+    p.update(npc_queries=[dict(sql=HOLD_QUERY, parameters=[i]) for i in HOLD_BASIC4_IDS], npc_rows=npcs,
+             skill_queries=[dict(sql="SELECT * FROM np_skills WHERE owner_id=? ORDER BY id", parameters=[i]) for i in HOLD_BASIC4_IDS],
+             equipment_rows=weapons, posture_sets=[sets[i] for i in sorted(sets)],
+             postures=[row for i in sorted(postures) for row in postures[i]])
+    document["meaning"] = "Shared immutable original3484/3529/7651 AI15 definitions; not runtime admission, actor simulation, geometry, hostility or World skill permission"
+    return document
+
+
+def compile_hold_basic4_source(source: Path, output: Path) -> dict:
+    source, output = source.resolve(), output.resolve()
+    before = source.stat()
+    if source == output or before.st_size != SOURCE_BYTES or _sha(source) != SOURCE_SHA256:
+        raise ValueError("Require preserved pinned authoritative full r575 SQLite")
+    with closing(sqlite3.connect(source.as_uri() + "?mode=ro&immutable=1", uri=True)) as connection:
+        connection.execute("PRAGMA query_only=ON"); connection.row_factory = sqlite3.Row
+        if dict(connection.execute("SELECT id,name FROM ai_files WHERE id=15").fetchone() or {}) != {"id": 15, "name": "hold_position"}:
+            raise ValueError("Original AI15 mapping changed")
+        npcs = [dict(connection.execute(HOLD_QUERY, (i,)).fetchone() or {}) for i in HOLD_BASIC4_IDS]
+        parameters = [dict(r) for r in connection.execute(PARAM_QUERY, (0,))]
+        skills = {i: [dict(r) for r in connection.execute("SELECT * FROM np_skills WHERE owner_id=? ORDER BY id", (i,))] for i in HOLD_BASIC4_IDS}
+        weapons = [dict(r) for r in connection.execute(ARMED_BASIC4_QUERY.format(ids="?,?,?"), HOLD_BASIC4_IDS)]
+        basic = dict(connection.execute(ARMED_BASIC4_SKILL_QUERY).fetchone() or {})
+        sets = {i: dict(connection.execute("SELECT * FROM npc_posture_sets WHERE id=?", (i,)).fetchone() or {}) for i in (49, 53, 63)}
+        postures = {i: [dict(r) for r in connection.execute("SELECT * FROM npc_postures WHERE npc_posture_set_id=? ORDER BY id", (i,))] for i in sets}
+        document = _hold_basic4_document(npcs, parameters, skills, weapons, basic, sets, postures)
+    after = source.stat()
+    if (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
+        raise ValueError("Original source changed during hold cohort compilation")
+    _write_atomic(output, document)
+    return document
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--npc-id", type=int)
-    parser.add_argument("--profile", choices=("ai27-sequence-v1", "roaming3497-idle-v1", "solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1", "hold-position3484-v1"), default="ai27-sequence-v1")
+    parser.add_argument("--profile", choices=("ai27-sequence-v1", "roaming3497-idle-v1", "solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1", "hold-position3484-v1", "hold-position-basic4-v1"), default="ai27-sequence-v1")
     args = parser.parse_args()
     try:
-        if args.profile == "hold-position3484-v1":
+        if args.profile == "hold-position-basic4-v1":
+            if args.npc_id is not None:
+                raise ValueError("Shared hold profile does not select --npc-id")
+            document = compile_hold_basic4_source(args.source, args.output)
+        elif args.profile == "hold-position3484-v1":
             document = compile_hold_position_source(args.source, args.output, 3484 if args.npc_id is None else args.npc_id)
         elif args.profile in ("solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1"):
             if args.npc_id is not None:

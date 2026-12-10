@@ -1,6 +1,7 @@
 package lab
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"time"
@@ -66,6 +67,27 @@ func partitionRuntimeSceneAssignments(c *RuntimeConfig) (map[*RuntimeSceneConfig
 		if base == nil {
 			base = c.Scene
 		}
+		// Only this RNG-free profile shares identical immutable environments
+		// within one owner. Existing roaming stream identities stay untouched.
+		sharedHold := map[string]*RuntimeSceneConfig{}
+		internHold := func(scene *RuntimeSceneConfig) (*RuntimeSceneConfig, error) {
+			if scene == nil || scene.Policy != runtimeHoldPositionBasic4Policy {
+				return scene, nil
+			}
+			data, err := json.Marshal(scene)
+			if err != nil {
+				return nil, err
+			}
+			key := string(data)
+			if prior := sharedHold[key]; prior != nil {
+				return prior, nil
+			}
+			sharedHold[key] = scene
+			return scene, nil
+		}
+		if _, err := internHold(base); err != nil {
+			return nil, nil, nil, fmt.Errorf("shared hold base configuration: %w", err)
+		}
 		if len(z.SpawnScenes) > len(z.Spawns) || len(z.SpawnScenes) > 0 && base == nil {
 			return nil, nil, nil, fmt.Errorf("spawn scene bindings require bounded descriptors and a default scene")
 		}
@@ -77,7 +99,11 @@ func partitionRuntimeSceneAssignments(c *RuntimeConfig) (map[*RuntimeSceneConfig
 			if binding.SpawnerID == 0 || binding.Scene == nil || selected[binding.SpawnerID] != nil || binding.Scene == base {
 				return nil, nil, nil, fmt.Errorf("distinct non-null spawn scene binding required")
 			}
-			selected[binding.SpawnerID] = binding.Scene
+			shared, err := internHold(binding.Scene)
+			if err != nil {
+				return nil, nil, nil, fmt.Errorf("shared hold configuration: %w", err)
+			}
+			selected[binding.SpawnerID] = shared
 		}
 		bindings[i] = selected
 		partitions := map[*RuntimeSceneConfig][]entity.Spawn{}
@@ -169,7 +195,7 @@ func prepareRuntimeSceneGroupCached(c *RuntimeConfig, content *entity.Content, c
 	}
 	s := c.Scene
 	roaming := s.Policy == runtimeRoaming3497Policy || reactiveRoaming3497(s)
-	hold := holdPosition3484(s)
+	hold := holdPositionScene(s)
 	guard := s.Policy == "world-basic2-front-guard8172-lab-v1"
 	if c.Profile != ZoneSceneProfile || (!roaming && !guard && !hold) || s.Navigation == nil ||
 		math.IsNaN(s.MaxRouteDistance) || s.MaxRouteDistance <= 0 || s.MaxRouteDistance > 100 || s.StaticSource.SHA256 != s.StaticSpec.SHA256 {

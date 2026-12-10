@@ -16,15 +16,23 @@ public static class GameNpcDefaultPostureLab
     // disabling still emits type4 + the same animation ID + activate=false.
     // The current full-life authority is supplied and checked by World.
     public static bool ApplyOriginal3484(Npc npc, bool enabled, Action validateCurrentLife)
+        => Apply(npc, enabled, validateCurrentLife, original3484Only: true);
+
+    public static bool ApplyKnownHoldPosition(Npc npc, bool enabled, Action validateCurrentLife)
+        => Apply(npc, enabled, validateCurrentLife, original3484Only: false);
+
+    private static bool Apply(Npc npc, bool enabled, Action validateCurrentLife, bool original3484Only)
     {
         ArgumentNullException.ThrowIfNull(validateCurrentLife);
         validateCurrentLife();
-        if (npc.TemplateId != 3484 || npc.ModelPostureType != ModelPostureType.ActorModelState || npc.AnimActionId != 75 ||
+        var action = npc.TemplateId switch { 3484 => 75u, 3529 => 69u, 7651 => 70u, _ => 0u };
+        if ((original3484Only && npc.TemplateId != 3484) || action == 0 || npc.Template?.Id != npc.TemplateId ||
+            npc.ModelPostureType != ModelPostureType.ActorModelState || npc.AnimActionId != action ||
             npc.IsLooted || npc.GameActorLifeUnavailable)
-            throw new InvalidOperationException("Unqualified or ending original3484 posture");
+            throw new InvalidOperationException("Unqualified or ending original hold_position posture");
         if (enabled && npc.GameDefaultPostureActiveLab) return false;
         npc.GameDefaultPostureActiveLab = enabled;
-        npc.BroadcastPacket(new SCUnitModelPostureChangedPacket(npc, npc.AnimActionId, enabled), true);
+        npc.BroadcastPacket(new SCUnitModelPostureChangedPacket(npc, action, enabled), true);
         validateCurrentLife(); // A post-commit failure is uncertain, never a pre-commit rejection.
         return true;
     }

@@ -1,9 +1,48 @@
 package lab
 
 import (
+	"encoding/json"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
 	"testing"
 )
+
+func TestOnlyRngFreeHoldBindingsShareIdenticalEnvironmentWithinOwnerLab(t *testing.T) {
+	for _, policy := range []string{runtimeHoldPositionBasic4Policy, runtimeReactiveRoaming3497Policy} {
+		base := &RuntimeSceneConfig{Policy: "world-basic2-front-guard8172-lab-v1"}
+		var scenes []*RuntimeSceneConfig
+		for i := 0; i < 3; i++ {
+			original := &RuntimeSceneConfig{Policy: policy, HoldPosition: &RuntimeSceneHoldPositionConfig{
+				Definition: entity.NavigationAsset{Path: "shared.json", SHA256: entity.SharedHoldBasic4SourceSHA256Lab}}}
+			b, e := json.Marshal(original)
+			if e != nil {
+				t.Fatal(e)
+			}
+			var parsed RuntimeSceneConfig
+			if e = json.Unmarshal(b, &parsed); e != nil {
+				t.Fatal(e)
+			}
+			scenes = append(scenes, &parsed)
+		}
+		c := RuntimeConfig{Scene: base, Zones: []RuntimeAssignment{{RuntimeMapping: RuntimeMapping{ZoneID: 179}, Capacity: 8,
+			Spawns:      []entity.Spawn{{SpawnerID: 1}, {SpawnerID: 4795}, {SpawnerID: 15755}, {SpawnerID: 15821}},
+			SpawnScenes: []RuntimeSpawnSceneBinding{{4795, scenes[0]}, {15755, scenes[1]}, {15821, scenes[2]}}}}}
+		groups, order, bindings, e := partitionRuntimeSceneAssignments(&c)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if policy == runtimeHoldPositionBasic4Policy {
+			if len(order) != 2 || len(groups[bindings[0][4795]]) != 1 || len(groups[bindings[0][4795]][0].Spawns) != 3 ||
+				bindings[0][4795] != bindings[0][15755] || bindings[0][4795] != bindings[0][15821] {
+				t.Fatal("identical hold data copied per spawn")
+			}
+		} else if len(order) != 4 || bindings[0][4795] == bindings[0][15755] || bindings[0][15755] == bindings[0][15821] {
+			t.Fatal("roaming RNG stream identity was changed")
+		}
+		if c.Zones[0].SpawnScenes[1].Scene != scenes[1] || scenes[0] == scenes[1] {
+			t.Fatal("partition mutated caller bindings")
+		}
+	}
+}
 
 func TestSceneSpawnSourcePartitionPreservesOwnerAndDefaultLab(t *testing.T) {
 	guard, roaming := &RuntimeSceneConfig{}, &RuntimeSceneConfig{}

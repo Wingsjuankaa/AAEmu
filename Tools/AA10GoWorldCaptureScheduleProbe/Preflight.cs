@@ -48,9 +48,14 @@ static partial class ApplicationBootstrap
             if(focus is "hold-position" or "hold-lifecycle")
             {
                 var primary=plans.Single(p=>p.Mapping.SpatialZoneId==179);
-                check(primary.InitialNpcSlots==3&&primary.InitialNpcSpawns.Count==3&&
+                var population=File.Exists("/hold-population-route.json");
+                var slots=population?5:3;
+                check(primary.InitialNpcSlots==slots&&primary.InitialNpcSpawns.Count==slots&&
                     primary.InitialNpcSpawns.Count(s=>s.SpawnerId==4795&&s.TemplateId==3484)==1,
-                    "hold-position producer/consumer agree on three distinct initial179 slots");
+                    "hold-position producer/consumer agree on distinct original initial179 slots");
+                if(population)check(focus=="hold-position"&&primary.InitialNpcSpawns[3].SpawnerId==15755&&primary.InitialNpcSpawns[3].TemplateId==3529&&
+                    primary.InitialNpcSpawns[4].SpawnerId==15821&&primary.InitialNpcSpawns[4].TemplateId==7651&&
+                    Enumerable.Range(0,slots).All(i=>!primary.IsDeathRespawnSlot(i)),"extra hold slots retain original identities and no unqualified death population");
                 if(focus=="hold-lifecycle")check(Enumerable.Range(0,primary.InitialNpcSlots).All(i=>primary.IsDeathRespawnSlot(i)==(i==2)),
                     "AI15 lifecycle enables population only for its exact original3484 slot");
             }
@@ -64,7 +69,12 @@ static partial class ApplicationBootstrap
                     "Go-prepared source identifies an exact original host descriptor");
                 if((focus is "roaming-lifecycle" or "reactive-roaming" or "aggro-two-players") && template!=3497)continue;
                 if(focus=="other-roaming"&&template is not (1599 or 3626 or 551))continue;
-                if((focus is "hold-position" or "hold-lifecycle")&&template!=3484)continue;
+                if((focus is "hold-position" or "hold-lifecycle")&&template!=3484){
+                    if(File.Exists("/hold-population-route.json")&&template is 3529 or 7651)
+                        rows.Add(new{owner,spawner,template,character_session_planned=false,metadata=ReadPreflightMetadata(template,owner,
+                            source.GetProperty("basic_skill_id").GetUInt32(),source.GetProperty("basic_max_range").GetSingle(),check)});
+                    continue;
+                }
                 var level=template==551?(byte)27:template==1599?CanonicalCharacterSession.OtherArmedRoamingLevel:
                     template==3484?(byte)5:focus=="roaming-lifecycle"?CanonicalCharacterSession.RoamingLifecycleLevel:CanonicalCharacterSession.BaseProbeLevel;
                 level=CanonicalCharacterSession.ResolveRequestedLevel(level);

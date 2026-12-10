@@ -219,6 +219,33 @@ class IndexedPartQualification(unittest.TestCase):
             data, proof = self.fixture(); mutate(proof)
             with self.assertRaises(ValueError): source.apply_indexed_triangle_enclosures(data, proof)
 
+    def test_oak_refinement_retains_all_faces_and_requires_vegetation_binding(self):
+        data, proof = self.fixture()
+        cell = "fc43db6c0058f3d6010342ebff4ca110887dff4dc037ebae291c132297856d90"
+        data["source_cell_SHA256"] = proof["cell_SHA256"] = cell
+        row = copy.deepcopy(data["records"][1592])
+        row.update(record_row=1649, kind=2, key="game/objects/env/05_nature/03_temp/temp_tree_oak02.cgf")
+        part = row["parts"][0]; part.update(physical_id=24, node_id=26, mesh_id=25)
+        data["records"] = [None] * 1650; data["records"][1649] = row
+        record = proof["records"][0]
+        record.update(record_row=1649, binding=[1649,24,26,25,0], source_vertices=2907, source_triangles=168,
+                      blob_SHA256="deee583a215c941df7b46f6824624e27b6685300fd1827af03e079d844bdb6d0")
+        record["triangles"] = [copy.deepcopy(record["triangles"][0]) for _ in range(168)]
+        for i, triangle in enumerate(record["triangles"]): triangle["face"] = i
+        proof["records"] = [record]
+        before = copy.deepcopy(part)
+        self.assertEqual(source.apply_indexed_triangle_enclosures(data, proof), 1)
+        self.assertEqual(len(part["indexed_triangles"]["interval_bits"]), 168)
+        del part["indexed_triangles"]
+        self.assertEqual(part, before)
+        for mutate in (lambda p: p["records"][0]["triangles"].pop(),
+                       lambda p: p["records"][0].update(blob_SHA256="0" * 64),
+                       lambda p: p["records"][0].update(binding=[1649,24,26,25,1])):
+            bad = copy.deepcopy(proof); mutate(bad)
+            with self.assertRaises(ValueError): source.apply_indexed_triangle_enclosures(data, bad)
+        row["kind"] = 1
+        with self.assertRaises(ValueError): source.apply_indexed_triangle_enclosures(data, proof)
+
 
 if __name__ == "__main__":
     unittest.main()
