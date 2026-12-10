@@ -364,7 +364,7 @@ func TestMixedProfileInvalidCenterIsBarrierAndSourceUnchanged(t *testing.T) {
 		t.Fatal(report, err)
 	}
 	n, _ := g.Node(0)
-	if n.Pos.X != 20 || !m.centerExcluded(0) || m.centerExcluded(1) {
+	if n.Pos.X != 20 || !m.triangleExcluded(0) || m.triangleExcluded(1) {
 		t.Fatal("raw representative changed or another face excluded")
 	}
 	if _, ok := m.Locate(Vec2{8, 2}); ok {
@@ -384,5 +384,85 @@ func TestMixedProfileInvalidCenterIsBarrierAndSourceUnchanged(t *testing.T) {
 	g, _ = parseNetMission(b)
 	if _, _, err = NewTriangleProfile(g, verts); err != ErrGeometry {
 		t.Fatal("invalid vertices became a barrier profile", err)
+	}
+}
+
+// A finite original block can contain exactly collapsed boundary faces. They
+// have no XY coverage; accepting the remaining mesh must not invent a bridge.
+func TestMixedProfileCollapsedXYIsBarrierAndSourceUnchanged(t *testing.T) {
+	b, v := meshBytes([]Vec2{{0, 0}, {10, 0}, {10, 10}, {0, 10}, {20, 0}}, [][3]int32{{0, 1, 2}, {0, 2, 3}, {0, 1, 4}})
+	g, err := parseNetMission(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	verts, err := parseVertices(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := g.CanonicalSHA256()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = NewNavMesh(g, verts); err != ErrGeometry {
+		t.Fatal("strict profile changed", err)
+	}
+	m, report, err := NewTriangleProfile(g, verts)
+	if err != nil || report.TriangleNodes != 2 || report.ExcludedCollapsedXYTriangles != 1 || report.DirectedLinks != 2 || report.ExcludedLinks != 2 {
+		t.Fatal(report, err)
+	}
+	if !m.triangleExcluded(2) || m.triangleExcluded(0) || m.triangleExcluded(1) {
+		t.Fatal("wrong source face excluded")
+	}
+	if _, ok := m.Locate(Vec2{15, 0}); ok {
+		t.Fatal("collapsed face invented coverage")
+	}
+	if _, err = m.Route(Vec2{5, 5}, Vec2{15, 0}, RoutePolicy{.2, 2}); err != ErrNoRoute {
+		t.Fatal("collapsed face used as a bridge", err)
+	}
+	if _, err = m.Route(Vec2{8, 2}, Vec2{2, 8}, RoutePolicy{.2, 2}); err != nil {
+		t.Fatal("remaining valid route lost", err)
+	}
+	boundary := false
+	for _, edge := range m.boundary {
+		boundary = boundary || edge == [2]uint32{0, 1}
+	}
+	if !boundary {
+		t.Fatal("excluded neighbor erased the retained triangle boundary")
+	}
+	for _, arc := range m.arcs {
+		if arc.target == 2 {
+			t.Fatal("excluded row retained an incoming arc")
+		}
+	}
+	after, err := g.CanonicalSHA256()
+	if err != nil || after != before {
+		t.Fatal("original source was repaired or mutated", err)
+	}
+}
+
+func TestMixedProfileCollapsedSourceCannotInventCoverage(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		points []Vec2
+		face   [3]int32
+	}{
+		{"all_collapsed", []Vec2{{0, 0}, {1, 0}, {2, 0}}, [3]int32{0, 1, 2}},
+		{"duplicate_reference", []Vec2{{0, 0}, {1, 0}}, [3]int32{0, 1, 1}},
+		{"nearly_degenerate", []Vec2{{0, 0}, {1, 0}, {2, 1e-10}}, [3]int32{0, 1, 2}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b, v := meshBytes(tc.points, [][3]int32{tc.face})
+			g, err := parseNetMission(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			verts, err := parseVertices(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if m, _, err := NewTriangleProfile(g, verts); m != nil || err != ErrGeometry {
+				t.Fatal("unsupported coverage became traversable", m, err)
+			}
+		})
 	}
 }

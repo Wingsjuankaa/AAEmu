@@ -291,5 +291,38 @@ class SharedSoloRoamingSourceTests(unittest.TestCase):
             with self.assertRaises(ValueError):compiler.compile_solo_roaming_cohort(source,output)
             self.assertEqual(output.read_bytes(),b"keep")
 
+class ArmedSoloRoamingSourceTests(unittest.TestCase):
+    def fixture(self):
+        original = SharedSoloRoamingSourceTests()
+        doc = compiler._solo_roaming_document([original.row(1599), original.row(3626)], [], set())
+        skill = {"id": 2, "min_range": 0, "max_range": 25, "weapon_slot_for_range_id": 15}
+        armed = dict(template_id=1599,equip_weapons_id=138,pack_id=138,mainhand_id=13881,
+                     weapon_id=1756,item_id=13881,holdable_id=12,resolved_holdable_id=12,min_range=0,max_range=4)
+        empty = dict(template_id=3626,equip_weapons_id=130,pack_id=130,mainhand_id=0,
+                     weapon_id=None,item_id=None,holdable_id=None,resolved_holdable_id=None,min_range=None,max_range=None)
+        return doc, skill, [armed, empty]
+
+    def test_explicit_original_weapon_subset_does_not_grant_unarmed_fallback(self):
+        doc, skill, rows = self.fixture()
+        result = compiler._armed_solo_roaming_document(doc, skill, rows)
+        self.assertEqual([r["template_id"] for r in result["templates"]], [1599])
+        self.assertEqual(result["provenance"]["armed_basic4"]["source_rows"], [rows[0]])
+        self.assertEqual(len(doc["templates"]), 2)
+        self.assertEqual(result["templates"][0]["source_row_sha256"], doc["templates"][0]["source_row_sha256"])
+        rows[0]["max_range"] = 3
+        with self.assertRaises(ValueError): compiler._armed_solo_roaming_document(doc, skill, rows)
+
+    def test_missing_joins_unknown_range_or_changed_skill_are_not_an_empty_hand(self):
+        for change in [{"pack_id":None},{"mainhand_id":None},{"weapon_id":None},{"resolved_holdable_id":None},
+                       {"item_id":2674},{"min_range":None},{"max_range":float("nan")}]:
+            doc, skill, rows = self.fixture(); rows[0].update(change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compiler._armed_solo_roaming_document(doc, skill, rows)
+        doc, skill, rows = self.fixture()
+        with self.assertRaises(ValueError): compiler._armed_solo_roaming_document(doc, {**skill,"weapon_slot_for_range_id":0}, rows)
+        with self.assertRaises(ValueError): compiler._armed_solo_roaming_document(doc, skill, rows[::-1])
+        with self.assertRaises(ValueError): compiler._armed_solo_roaming_document(doc, skill, [rows[0],rows[0]])
+
+
 if __name__ == "__main__":
     unittest.main()

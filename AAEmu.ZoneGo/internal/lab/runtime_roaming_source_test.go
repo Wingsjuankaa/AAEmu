@@ -201,7 +201,9 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 	if err = json.Unmarshal(data, &input); err != nil {
 		t.Fatal(err)
 	}
-	if input.Schema != "source-qualified-solo-roaming-scene-v1" || input.Owner != 178 || input.Spawn.TemplateID != 3626 || input.Spawn.SpawnerID != 4643 || input.Spawn.SpawnerType != 3523 || input.Origin != [2]float32{14336, 13312} {
+	protectedSource := input.Owner == 178 && input.Spawn.TemplateID == 3626 && input.Spawn.SpawnerID == 4643 && input.Spawn.SpawnerType == 3523 && input.Origin == [2]float32{14336, 13312} && input.Block == [2]int{59, 53} && input.Cell == [2]int{14, 13}
+	monsterSource := input.Owner == 149 && input.Spawn.TemplateID == 1599 && input.Spawn.SpawnerID == 36555 && input.Spawn.SpawnerType == 1575 && input.Origin == [2]float32{11264, 9216} && input.Block == [2]int{50, 45} && input.Cell == [2]int{12, 11}
+	if input.Schema != "source-qualified-solo-roaming-scene-v1" || !(protectedSource || monsterSource) {
 		t.Fatal("different original source identity")
 	}
 	cat, err := catalog.Load(os.Getenv("ZONEGO_GUARD_CATALOG"), "3eec314ea7ada8265fc44b37a0c2d7e662b7ff28cd8857195174305bb00147b7")
@@ -216,6 +218,10 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 	nav := &entity.NavigationConfig{NetMission: input.Files["net"], Vertices: input.Files["vertices"], Terrain: input.Files["terrain"], Models: entity.NavigationAsset{Path: os.Getenv("ZONEGO_MOVEMENT_CATALOG"), SHA256: "ad8e9c4483a7817c51452b6e4b5a83a91451aa4a42845cc66de61418b5f61d61"}, Block: input.Block, Cell: input.Cell, Goals: []entity.NavigationGoal{{SpawnerID: input.Spawn.SpawnerID, X: idle[0], Y: idle[1]}}}
 	seed := uint32(1)
 	sceneConfig := &RuntimeSceneConfig{Policy: runtimeRoaming3497Policy, Navigation: nav, StaticSource: input.Files["static"], StaticSpec: input.StaticSpec, MaxRouteDistance: 100, Roaming: &RuntimeSceneRoamingConfig{IdleSource: input.Files["definition"], LuaSeed: &seed, CrySeed: &seed}}
+	if input.Files["definition"].SHA256 == entity.SharedSoloRoamingArmedSourceSHA256Lab {
+		sceneConfig.Policy = runtimeReactiveRoaming3497Policy
+		sceneConfig.BasicSkillID, sceneConfig.BasicMaxRange = 2, 4
+	}
 	config := &RuntimeConfig{Profile: ZoneSceneProfile, Scene: sceneConfig, Zones: []RuntimeAssignment{{RuntimeMapping: RuntimeMapping{ZoneID: input.Owner, SpatialZoneID: uint32(input.Owner)}, Capacity: 2, Spawns: []entity.Spawn{input.Spawn}}}}
 	if err = prepareRuntimeSceneGroup(config, content); err != nil {
 		t.Fatalf("actual shared source preflight: %v", err)
@@ -253,7 +259,61 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 		}
 		reports = append(reports, map[string]any{"Draws": draws, "Reference": candidate.Reference, "Evidence": evidence, "Points": points, "BidirectionalStaticSeparation": true})
 	}
-	witness := map[string]any{"schema": "shared-solo-original-roaming-ground-routes-v1", "Spawn": input.Spawn, "OwnerZoneID": input.Owner, "Idle": idle, "ZoneOrigin": input.Origin, "PathBlock": input.Block, "TerrainCell": input.Cell, "StaticSceneSHA": input.Files["static"].SHA256, "Reports": reports, "ObservedActorsOrWorldEncounter": false, "NativeRNGReplay": false, "GameplayReady": false}
+	pullRequest := request
+	pullRequest.WorldGoal = geometry.Vec2{X: idle[0] + 10, Y: idle[1]}
+	pull, err := planner.Plan(pullRequest)
+	var pullSourceNode int32
+	if err != nil {
+		// This is an explicit Player-input destination, never a substituted
+		// native NPC draw. Select a bounded nearby ORIGINAL graph center;
+		// every proposal still passes the unchanged ground/static planner.
+		graph, e := geometry.LoadNetMission(input.Files["net"].Path, input.Files["net"].SHA256)
+		if e != nil {
+			t.Fatal(e)
+		}
+		attempts := 0
+		for row := 0; row < graph.NodeCount() && attempts < 64; row++ {
+			node, e := graph.Node(row)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if node.Type != 2 {
+				continue
+			}
+			goal := geometry.Vec2{X: float32(input.Block[0]*256) + node.Pos.X, Y: float32(input.Block[1]*256) + node.Pos.Y}
+			dx, dy := float64(goal.X-idle[0]), float64(goal.Y-idle[1])
+			if d := dx*dx + dy*dy; d < 16*16 || d > 20*20 {
+				continue
+			}
+			attempts++
+			pullRequest.WorldGoal = goal
+			pull, err = planner.Plan(pullRequest)
+			if err == nil {
+				pullSourceNode = node.ID
+				break
+			}
+		}
+	}
+	if err != nil {
+		t.Fatalf("bounded original-node Player destination lacks source route: %v", err)
+	}
+	var pullPoints [][3]float32
+	for i := 0; i < pull.PointCount(); i++ {
+		point, e := pull.Point(i)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if i > 0 {
+			previous := pullPoints[i-1]
+			a, b := geometry.Vec2{X: previous[0], Y: previous[1]}, geometry.Vec2{X: point[0], Y: point[1]}
+			if scene.SeparateSegmentForQueryLab(scene.Identity(), a, b, pull.Agent().Radius, geometry.StaticMotionEntityMaskLab) != geometry.StaticEnclosuresSeparatedLab ||
+				scene.SeparateSegmentForQueryLab(scene.Identity(), b, a, pull.Agent().Radius, geometry.StaticMotionEntityMaskLab) != geometry.StaticEnclosuresSeparatedLab {
+				t.Fatal("long-return Player destination route lacks bidirectional physical separation")
+			}
+		}
+		pullPoints = append(pullPoints, point)
+	}
+	witness := map[string]any{"schema": "shared-solo-original-roaming-ground-routes-v1", "Spawn": input.Spawn, "OwnerZoneID": input.Owner, "Idle": idle, "ZoneOrigin": input.Origin, "PathBlock": input.Block, "TerrainCell": input.Cell, "StaticSceneSHA": input.Files["static"].SHA256, "SourcePolicy": sceneConfig.Policy, "DefinitionSHA": input.Files["definition"].SHA256, "PlayerReturnPull": map[string]any{"Points": pullPoints, "Evidence": pull.Evidence(), "BidirectionalStaticSeparation": true, "Purpose": "canonical Player input only; no NPC pose or native RNG replay", "SourceNativeNodeID": pullSourceNode}, "Reports": reports, "ObservedActorsOrWorldEncounter": false, "NativeRNGReplay": false, "GameplayReady": false}
 	if path := os.Getenv("ZONEGO_SOLO_ROAMING_RESULT"); path != "" {
 		b, e := json.Marshal(witness)
 		if e != nil {

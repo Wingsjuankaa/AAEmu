@@ -19,24 +19,27 @@ static partial class ApplicationBootstrap
     static async Task<Dictionary<string,object?>> ObserveReactive3497Async(string output,GoZoneBackendHost backend,
         WorldInstance world,GoZoneBackendHostBirth birth,HostedWorkerView view,Character player,
         GoWorldDirectLifeHandle playerLife,Func<ushort,PacketStream,Task<long>> send,Func<Task> eof,
-        CancellationToken token,Action<bool,string> check,Func<Task<Dictionary<string,object?>>> retargetControl)
+        CancellationToken token,Action<bool,string> check,Func<Task<Dictionary<string,object?>>>? retargetControl,
+        uint expectedTemplateId=3497,string routeWitnessPath="/roaming-route3497.json")
     {
         var eventStart=view.Events.Length;
         var returnOnly=Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REACTIVE_ROAMING3497_RETURN_ONLY")=="1";
         var result=new Dictionary<string,object?>{["passed"]=false,["NPC_life"]=birth.Life,["Player_life"]=playerLife,
-            ["scope"]="original3497 qualified one/two-source canonical Damage; original CS attack/movement, World retarget/Basic, individual EOF, preserved encounter and return; general modifiers/groups/suffix and full AI13 parity remain open",
+            ["scope"]="original source NPC qualified one/two-source canonical Damage; original CS attack/movement, World retarget/Basic, individual EOF, preserved encounter and return; general modifiers/groups/suffix and full AI13 parity remain open",
             ["manual_pose_HP_target_aggro_skill_or_level_assignment"]=false};
+        result["NPC_template_id"]=expectedTemplateId;
         result["return_only_control"]=returnOnly;
         result["backoff_control_exercised"]=!returnOnly;
-        if(returnOnly)result["scope"]="original3497 qualified Damage/World retarget/Basic with two canonical Players and individual EOF; source-qualified Player destination and translated return/Stop/EOF; no fullAI13 parity";
+        if(returnOnly)result["scope"]="original source NPC qualified Damage/World retarget/Basic with two canonical Players and individual EOF; source-qualified Player destination and translated return/Stop/EOF; no fullAI13 parity";
+        if(expectedTemplateId!=3497)result["scope"]=$"original{expectedTemplateId} single canonical Damage/World target/Basic, qualified Player movement, individual EOF and translated return; no two-source retarget or full AI13 parity claim";
         var samples=new List<object>();result["World_samples"]=samples;
-        void Save()=>File.WriteAllText(Path.Combine(output,"reactive3497.json"),JsonSerializer.Serialize(result,Json));
+        void Save()=>File.WriteAllText(Path.Combine(output,"reactive"+expectedTemplateId+".json"),JsonSerializer.Serialize(result,Json));
         T Read<T>(Func<Npc,T> action)
         {
             T value=default!;
             WorldMutationGate.Run(world,()=>{
                 check(backend.Owner.TryGetNpc(birth.ObjId,out var npc,out var life)&&life==birth.Life&&
-                    ReferenceEquals(world.GetBaseUnit(birth.ObjId),npc)&&npc.TemplateId==3497&&npc.Hp>0,
+                    ReferenceEquals(world.GetBaseUnit(birth.ObjId),npc)&&npc.TemplateId==expectedTemplateId&&npc.Hp>0,
                     "reactive3497 retains its original live World NPC");
                 value=action(npc);
             });
@@ -137,7 +140,7 @@ static partial class ApplicationBootstrap
                         source=source.Clone(),creation=received.Creation,received.UnmodifiedDamageHistory,received.NativeIdentityDamage,
                         native_multisource_runtime_activated=true};
                     check(received.UnmodifiedDamageHistory&&received.NativeIdentityDamage&&received.Creation.UnmodifiedDamageInput,
-                        "actual fresh ungrouped3497 proves cumulative unmodified Damage and no unsupported owner history");
+                        "actual fresh ungrouped original NPC proves cumulative unmodified Damage and no unsupported owner history");
                     return true;
                 }
             }
@@ -156,7 +159,8 @@ static partial class ApplicationBootstrap
         result["CS_Player_selection_clear"]=await send(CSOffsets.CSChangeTargetPacket,new PacketStream().WriteBc(0u)).ConfigureAwait(false);
         await Wait(()=>Read(_=>player.CurrentTarget==null&&!player.IsAutoAttack),
             "original Player auto-attack stops after canonical selection clear",10).ConfigureAwait(false);
-        result["two_source_retarget"]=await retargetControl().ConfigureAwait(false);
+        if(retargetControl!=null)result["two_source_retarget"]=await retargetControl().ConfigureAwait(false);
+        else result["two_source_retarget_executed"]=false;
         Save();
         JsonElement[] Backoffs()=>view.Events.Skip(eventStart).Where(e=>e.TryGetProperty("scene",out var s)&&s.ValueKind==JsonValueKind.Object&&
             Probe.SameCanonicalGoRef(s.GetProperty("NPC"),birth.ActorRef)&&s.TryGetProperty("attack_backoff",out var b)&&b.ValueKind==JsonValueKind.Object)
@@ -251,7 +255,7 @@ static partial class ApplicationBootstrap
                 var facts=GameNpcMovementEligibilityLab.Capture(npc,new(world.Id,npc.Transform.InstanceId,npc.Transform.ZoneId));
                 check(facts.TurnFactsCaptured&&facts.CanTurn&&!facts.ControllerPresent,"World independently confirms current original turn facts");
                 check(facts.BaseMoveSpeed==5.4f&&facts.MoveSpeedMul==1f&&facts.EffectiveMoveSpeed==5.4f,
-                    "the same World authority changes original3497 from idle Walk to combat Run");
+                    "the same World authority changes original source NPC from idle Walk to combat Run");
                 check(toward>.9f&&along<-.01f,"World confirms backward displacement while body remains toward the actual Player");
                 return new{yaw_radians=yaw,forward=new[]{forward.X,forward.Y},Player_direction_dot=toward,displacement_along_body=along,
                     source_turn_facts=facts,scope="World current-root/yaw projection; no native angular smoothing or animation parity"};
@@ -265,7 +269,7 @@ static partial class ApplicationBootstrap
             // This destination was qualified by the existing Go source planner and
             // static-scene test. It is an explicit Player input, not a native roam
             // draw, an NPC teleport or a clearance grant for the actual NPC route.
-            using var pullWitness=JsonDocument.Parse(File.ReadAllBytes("/roaming-route3497.json"));
+            using var pullWitness=JsonDocument.Parse(File.ReadAllBytes(routeWitnessPath));
             var pull=pullWitness.RootElement.GetProperty("PlayerReturnPull");
             var points=pull.GetProperty("Points");var endpoint=points[points.GetArrayLength()-1];
             var pullGoal=new Vector2(endpoint[0].GetSingle(),endpoint[1].GetSingle());
@@ -275,9 +279,22 @@ static partial class ApplicationBootstrap
             var pullInputs=new List<object>();result["Player_long_return_CS"]=pullInputs;
             result["source_qualified_Player_pull"]=pull.Clone();
             Save();
+            var pullPointIndex=1;
+            Vector2 NextPullPoint(Npc _)
+            {
+                var p=player.Transform.World.Position;
+                while(pullPointIndex<points.GetArrayLength()-1)
+                {
+                    var point=points[pullPointIndex];
+                    if(Vector2.Distance(new(p.X,p.Y),new(point[0].GetSingle(),point[1].GetSingle()))>.12f)break;
+                    pullPointIndex++;
+                }
+                var next=points[pullPointIndex];return new(next[0].GetSingle(),next[1].GetSingle());
+            }
             for(var i=0;i<128&&Read(npc=>{var p=player.Transform.World.Position;
                 return Vector2.Distance(new(p.X,p.Y),pullGoal)>.12f&&(!returnOnly||Vector3.Distance(Position(npc),returnAnchor)<=4);});i++)
-                await WalkPlayerStep(_=>pullGoal,.08f,.4f,pullInputs,"original CS commits long-return Player movement").ConfigureAwait(false);
+                await WalkPlayerStep(NextPullPoint,.08f,.4f,pullInputs,"original CS follows source-qualified long-return route points").ConfigureAwait(false);
+            result["Player_pull_route_point_index"]=pullPointIndex;
             result["Player_pull_destination_World"]=new[]{pullGoal.X,pullGoal.Y};
             result["Player_pull_gap_m"]=Read(_=>{var p=player.Transform.World.Position;return Vector2.Distance(new(p.X,p.Y),pullGoal);});
             Save();
@@ -285,13 +302,13 @@ static partial class ApplicationBootstrap
                 "canonical Player reached the source-qualified long-return destination");
             // For the return-focused control, stop input as soon as the NPC has
             // travelled enough. No extra close-range backoff preparation consumes
-            // this unchanged level1 Player's finite life. Backoff is a separate
+            // the original Character's finite life. Backoff is a separate
             // previously demonstrated component, never reported as exercised here.
             await Wait(()=>Read(npc=>{
                 check(player.Hp>0&&ReferenceEquals(npc.CurrentTarget,player)&&ReferenceEquals(npc.CurrentAggroTarget,player),
                     "long-return stimulus retains the same live canonical attention");
                 return Vector3.Distance(Position(npc),returnAnchor)>(returnOnly?4:3);
-            }),"actual original3497 chases beyond its return Stop radius").ConfigureAwait(false);
+            }),"actual original source NPC chases beyond its return Stop radius").ConfigureAwait(false);
         }
         var beforeEofPosition=Read(Position);
         result["before_EOF_World_position"]=new[]{beforeEofPosition.X,beforeEofPosition.Y,beforeEofPosition.Z};

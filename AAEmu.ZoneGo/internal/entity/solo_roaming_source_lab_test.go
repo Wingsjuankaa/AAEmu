@@ -131,3 +131,38 @@ func TestSharedSoloRoamingOriginalCatalogAndMembershipLab(t *testing.T) {
 		t.Fatal("missing source admitted")
 	}
 }
+
+func TestSharedSoloRoamingArmedSourceHasIndependentCacheAndNoFistFallbackLab(t *testing.T) {
+	c := &Content{}
+	idle, err := c.LoadSharedSoloRoamingSourceLab(NavigationAsset{Path: "testdata/solo-roaming-model10-source.v1.json", SHA256: SharedSoloRoamingSourceSHA256Lab})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := NavigationAsset{Path: "testdata/solo-roaming-model10-basic4-source.v1.json", SHA256: SharedSoloRoamingArmedSourceSHA256Lab}
+	armed, err := c.LoadSharedSoloRoamingSourceLab(input)
+	if err != nil || armed == idle || armed.TemplateCount() != 21 || !armed.Contains(1599) || !armed.Contains(3497) || armed.Contains(3626) || idle.TemplateCount() != 158 || !idle.Contains(3626) {
+		t.Fatal("armed source aliases or widens the full idle definition", err)
+	}
+	again, err := c.LoadSharedSoloRoamingSourceLab(input)
+	if err != nil || again != armed {
+		t.Fatal("armed immutable source copied", err)
+	}
+	data, err := os.ReadFile(input.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = decodeSharedSoloRoamingSourceLab(data); err == nil {
+		t.Fatal("armed scope silently treated as the full idle source")
+	}
+	if _, err = c.LoadSharedSoloRoamingSourceLab(NavigationAsset{Path: input.Path, SHA256: SharedSoloRoamingSourceSHA256Lab}); err == nil {
+		t.Fatal("full cache trusted the different armed bytes")
+	}
+	data[len(data)/2] ^= 1
+	changed := filepath.Join(t.TempDir(), "armed-changed.json")
+	if err = os.WriteFile(changed, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = c.LoadSharedSoloRoamingSourceLab(NavigationAsset{Path: changed, SHA256: SharedSoloRoamingArmedSourceSHA256Lab}); err == nil {
+		t.Fatal("armed cache trusted an unverified alias")
+	}
+}

@@ -1,4 +1,6 @@
 using AAEmu.Game.GameData;
+using AAEmu.Game.Core.Managers;
+using AAEmu.Game.Models.Game.Items.Templates;
 using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.Game.Models.Game.Units;
 
@@ -17,6 +19,17 @@ public static class GoSceneSoloRoamingTemplateGuard
     // combat eligibility; this predicate therefore never calls Matches.
     public static bool HasAttachedRelationshipForCleanup(Npc npc, GameAggroFactsSource? source, Unit player) =>
         source != null && ReferenceEquals(npc.GameAggroFacts, source) && npc.HasExactGameAggroRelationship(player);
+
+    // The shared reactive source covers explicit original mainhand0..4 only.
+    // Recheck the CURRENT World weapon before target/turn/Basic admission and
+    // delayed application. Idle eligibility and exact cleanup stay independent.
+    public static bool HasExplicitBasic4Weapon(Npc? npc)
+    {
+        if (npc?.Equipment.GetItemBySlot(15)?.Template is not WeaponTemplate { HoldableTemplate: { } holdable }) return false;
+        var skill = SkillManager.Instance.GetSkillTemplate(2);
+        return skill is { Id: 2, WeaponSlotForRangeId: 15 } &&
+            float.IsFinite(holdable.MinRange) && float.IsFinite(holdable.MaxRange) && holdable.MinRange == 0 && holdable.MaxRange == 4;
+    }
 
     public static bool Matches(Npc npc) => Matches(npc, NpcGameData.Instance);
 

@@ -41,15 +41,20 @@ func newRuntimeRoamingStreams(c *RuntimeSceneConfig) *runtimeRoamingStreams {
 }
 func prepareRuntimeRoaming3497(c *RuntimeSceneConfig, zones []RuntimeAssignment, content *entity.Content) error {
 	r := c.Roaming
+	armed := r != nil && r.IdleSource.SHA256 == entity.SharedSoloRoamingArmedSourceSHA256Lab
+	// Strict v2 is valid without an unrelated fir binding. Shared reactive
+	// admission additionally requires the original explicit-weapon subset.
+	sharedWithoutAuxiliary := r != nil && entity.IsSharedSoloRoamingSourceSHA256Lab(r.IdleSource.SHA256) &&
+		(!reactiveRoaming3497(c) || armed) && c.StaticSpec.PartSelectionProfile == "" && c.StaticSpec.QueryEntityMask == geometry.StaticMotionEntityMaskLab
 	if r == nil || r.LuaSeed == nil || r.CrySeed == nil ||
-		(r.IdleSource.SHA256 != runtimeRoaming3497IdleSourceSHA && r.IdleSource.SHA256 != entity.SharedSoloRoamingSourceSHA256Lab) ||
+		(r.IdleSource.SHA256 != runtimeRoaming3497IdleSourceSHA && !entity.IsSharedSoloRoamingSourceSHA256Lab(r.IdleSource.SHA256)) ||
 		(!reactiveRoaming3497(c) && (c.BasicSkillID != 0 || c.BasicMaxRange != 0) ||
 			reactiveRoaming3497(c) && (c.BasicSkillID != 2 || c.BasicMaxRange != 4)) || c.DeathRespawn || c.FreshStaticPart137 != nil || len(c.MeshProjections) != 0 ||
-		c.StaticSpec.PartSelectionProfile != geometry.StaticMotionAuxiliaryProfileLab {
-		return fmt.Errorf("explicit original3497 idle source, seeds and ground query profile required")
+		(c.StaticSpec.PartSelectionProfile != geometry.StaticMotionAuxiliaryProfileLab && !sharedWithoutAuxiliary) {
+		return fmt.Errorf("explicit original roaming source, seeds and qualified ground query profile required")
 	}
 	var shared *entity.SharedSoloRoamingSourceLab
-	if r.IdleSource.SHA256 == entity.SharedSoloRoamingSourceSHA256Lab {
+	if entity.IsSharedSoloRoamingSourceSHA256Lab(r.IdleSource.SHA256) {
 		var err error
 		shared, err = content.LoadSharedSoloRoamingSourceLab(r.IdleSource)
 		if err != nil {
@@ -61,7 +66,7 @@ func prepareRuntimeRoaming3497(c *RuntimeSceneConfig, zones []RuntimeAssignment,
 		}
 	}
 	for _, zone := range zones {
-		if (shared == nil || reactiveRoaming3497(c)) && zone.ZoneID != 179 {
+		if (shared == nil || reactiveRoaming3497(c) && !armed) && zone.ZoneID != 179 {
 			return fmt.Errorf("original3497 source belongs to owner179")
 		}
 		for _, spawn := range zone.Spawns {
@@ -70,10 +75,10 @@ func prepareRuntimeRoaming3497(c *RuntimeSceneConfig, zones []RuntimeAssignment,
 					return err
 				}
 			}
-			// Shared idle data does not widen World combat rights. Until the
-			// World consumer is qualified, reactive scenes keep the exact
-			// accepted original descriptor even when reading the shared source.
-			if shared == nil || reactiveRoaming3497(c) {
+			// Full idle membership cannot grant reactive combat. Only the
+			// separately source-joined armed subset can leave the legacy exact
+			// descriptor, with all current World credit/weapon/faction gates.
+			if shared == nil || reactiveRoaming3497(c) && !armed {
 				if err := content.ValidateOriginalRoaming3497Lab(spawn); err != nil {
 					return err
 				}

@@ -44,6 +44,7 @@ static class CanonicalCharacterSession
         internal Func<Character, GoWorldDirectLifeHandle, Task<GoZoneBackendHostBirth>>? AfterActiveTarget { get; init; }
         internal Func<Character, GoWorldDirectLifeHandle, Func<ushort, PacketStream, Task<long>>, Task<GoZoneBackendHostBirth>>? AfterActiveTargetWithInput { get; init; }
         internal int ExpectedAccessLevel { get; init; }
+        internal byte? RequestedLevel { get; init; }
         internal bool ForcedRetireDeath { get; init; }
         internal bool LiveRetireAutomatic { get; init; }
         internal string? SkillFamilyCase { get; init; }
@@ -61,7 +62,8 @@ static class CanonicalCharacterSession
         var characterName = cohort?.CharacterName ?? "Probehero";
         var expectedAccess = cohort?.ExpectedAccessLevel ?? 0;
         var skillFamilies = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_SKILL_FAMILIES") == "1";
-        var requestedLevel = (byte)(continuousCombat || skillFamilies ? 55 : 1);
+        var requestedLevel = cohort?.RequestedLevel ?? (byte)(continuousCombat || skillFamilies ? 55 : 1);
+        if (requestedLevel == 0) throw new ArgumentException("Canonical original Create level must be positive", nameof(cohort));
         if (continuousCombat && (cohort != null || view == null)) throw new ArgumentException("Continuous combat requires the single normal hosted journey", nameof(continuousCombat));
         if (expectedAccess is not (0 or 50)) throw new ArgumentException("Canonical fixture access must be explicit ordinary0 or GM50", nameof(cohort));
         if (cohort != null && (view == null || cohort.Slot is < 0 or > 1 || cohort.EntryOrder is < 0 or > 1 || accountId == 0))

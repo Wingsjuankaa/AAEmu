@@ -218,6 +218,21 @@ func TestSharedSoloRoamingPreflightDoesNotGrantReactiveCombatLab(t *testing.T) {
 	if e = prepareRuntimeRoaming3497(config, zones, content); e != nil {
 		t.Fatal("data-qualified idle preflight", e)
 	}
+	config.StaticSpec = geometry.StaticSceneSpecLab{QueryEntityMask: geometry.StaticMotionEntityMaskLab}
+	if e = prepareRuntimeRoaming3497(config, zones, content); e != nil {
+		t.Fatal("shared idle cell without auxiliary binding cannot use strict v2 source", e)
+	}
+	for _, spec := range []geometry.StaticSceneSpecLab{
+		{},
+		{QueryEntityMask: geometry.StaticMotionEntityMaskLab ^ 1},
+		{QueryEntityMask: geometry.StaticMotionEntityMaskLab, PartSelectionProfile: "unknown"},
+	} {
+		config.StaticSpec = spec
+		if e = prepareRuntimeRoaming3497(config, zones, content); e == nil {
+			t.Fatal("shared source accepted an unknown ground query profile", spec)
+		}
+	}
+	config.StaticSpec = geometry.StaticSceneSpecLab{PartSelectionProfile: geometry.StaticMotionAuxiliaryProfileLab}
 	config.Policy = runtimeReactiveRoaming3497Policy
 	config.BasicSkillID = 2
 	config.BasicMaxRange = 4
@@ -229,7 +244,29 @@ func TestSharedSoloRoamingPreflightDoesNotGrantReactiveCombatLab(t *testing.T) {
 		t.Fatal("changing owner bypassed reactive descriptor guard")
 	}
 	zones[0].Spawns = []entity.Spawn{{SpawnerID: 27103, SpawnerType: 3394, TemplateID: 3497, Scale: 1, X: 815.012, Y: 1550.69, Z: 151.477, Heading: .959931}}
+	config.StaticSpec = geometry.StaticSceneSpecLab{QueryEntityMask: geometry.StaticMotionEntityMaskLab}
+	if e = prepareRuntimeRoaming3497(config, zones, content); e == nil {
+		t.Fatal("shared idle v2 profile expanded reactive geometry permission")
+	}
+	config.StaticSpec = geometry.StaticSceneSpecLab{PartSelectionProfile: geometry.StaticMotionAuxiliaryProfileLab}
 	if e = prepareRuntimeRoaming3497(config, zones, content); e != nil {
 		t.Fatal("accepted reactive descriptor cannot consume shared source", e)
+	}
+	config.Roaming.IdleSource = entity.NavigationAsset{Path: filepath.Join("..", "entity", "testdata", "solo-roaming-model10-basic4-source.v1.json"), SHA256: entity.SharedSoloRoamingArmedSourceSHA256Lab}
+	config.StaticSpec = geometry.StaticSceneSpecLab{QueryEntityMask: geometry.StaticMotionEntityMaskLab}
+	zones[0].ZoneID = 149
+	zones[0].Spawns = []entity.Spawn{{SpawnerID: 36555, SpawnerType: 1575, TemplateID: 1599, Scale: 1, X: 1700.55, Y: 2384.93, Z: 132.64, Heading: .837758}}
+	if e = prepareRuntimeRoaming3497(config, zones, content); e != nil {
+		t.Fatal("original armed shared source preflight", e)
+	}
+	config.BasicMaxRange = 3
+	if e = prepareRuntimeRoaming3497(config, zones, content); e == nil {
+		t.Fatal("armed Basic4 became a fist profile")
+	}
+	config.BasicMaxRange = 4
+	zones[0].ZoneID = 178
+	zones[0].Spawns = []entity.Spawn{{SpawnerID: 4643, SpawnerType: 3523, TemplateID: 3626, Scale: 1, X: 922.739, Y: 334.468, Z: 106.969, Heading: -2.44346}}
+	if e = prepareRuntimeRoaming3497(config, zones, content); e == nil {
+		t.Fatal("armed source admitted original unarmed template")
 	}
 }

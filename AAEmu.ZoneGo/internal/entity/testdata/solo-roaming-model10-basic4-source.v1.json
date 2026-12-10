@@ -1,0 +1,1307 @@
+{
+  "additional_skills": [],
+  "caller_profile": {
+    "allow_base": false,
+    "blocking": true,
+    "flags": 4,
+    "operation": "useskill",
+    "pipe": "roaming_Base"
+  },
+  "idle_skills": [],
+  "meaning": "Shared immutable armed Basic4 source subset; no actor, faction, target or skill permission by source membership alone",
+  "parameters": [],
+  "provenance": {
+    "armed_basic4": {
+      "equipment_query": "SELECT n.id AS template_id,n.equip_weapons_id,p.id AS pack_id,p.mainhand_id,w.id AS weapon_id,w.item_id,w.holdable_id,h.id AS resolved_holdable_id,h.min_range,h.max_range FROM npcs n LEFT JOIN equip_pack_weapons p ON p.id=n.equip_weapons_id AND n.equip_weapons_id>0 LEFT JOIN item_weapons w ON w.item_id=p.mainhand_id AND p.mainhand_id>0 LEFT JOIN holdables h ON h.id=w.holdable_id WHERE n.id IN ({ids}) ORDER BY n.id",
+      "equipment_query_parameters": [
+        151,
+        152,
+        200,
+        201,
+        488,
+        551,
+        670,
+        921,
+        922,
+        1002,
+        1599,
+        1659,
+        1770,
+        1771,
+        1777,
+        1781,
+        1808,
+        1816,
+        2347,
+        2768,
+        2783,
+        2785,
+        2786,
+        2787,
+        2930,
+        2932,
+        2933,
+        3497,
+        3626,
+        3653,
+        4398,
+        4399,
+        4400,
+        4401,
+        4402,
+        4403,
+        4404,
+        4405,
+        4406,
+        4407,
+        4408,
+        4409,
+        4410,
+        4411,
+        4412,
+        4413,
+        4414,
+        4415,
+        4416,
+        4417,
+        4418,
+        4419,
+        4420,
+        4421,
+        4422,
+        4423,
+        4424,
+        4425,
+        4426,
+        4427,
+        4428,
+        4429,
+        4430,
+        4440,
+        4441,
+        4442,
+        4443,
+        4444,
+        4445,
+        4446,
+        4447,
+        4448,
+        4449,
+        4450,
+        4451,
+        4452,
+        4453,
+        4454,
+        4455,
+        4456,
+        4457,
+        4458,
+        4459,
+        4460,
+        4461,
+        4462,
+        4464,
+        4465,
+        4466,
+        4467,
+        4468,
+        4469,
+        4470,
+        4501,
+        4504,
+        4507,
+        4508,
+        4510,
+        4511,
+        4512,
+        4513,
+        4516,
+        4517,
+        4518,
+        4519,
+        4520,
+        4521,
+        4522,
+        4523,
+        4524,
+        4525,
+        4526,
+        4527,
+        4528,
+        4529,
+        4531,
+        4532,
+        4537,
+        4538,
+        4539,
+        4540,
+        4541,
+        4543,
+        4544,
+        4545,
+        4546,
+        4547,
+        4548,
+        4766,
+        4794,
+        4803,
+        4805,
+        4808,
+        4810,
+        4821,
+        4822,
+        4823,
+        4953,
+        5131,
+        5132,
+        5143,
+        5144,
+        5145,
+        5146,
+        5147,
+        5148,
+        5149,
+        5150,
+        5153,
+        5154,
+        5155,
+        5156,
+        5446,
+        5642,
+        5649,
+        5650,
+        9416,
+        20627
+      ],
+      "excluded_templates": [
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 151
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 152
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 200
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 201
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 488
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 551
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 921
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 922
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 1002
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 1770
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 1777
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 1816
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 2347
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 3626
+        },
+        {
+          "reason": "no_original_weapon_pack",
+          "template_id": 3653
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4398
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4399
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4400
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4401
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4402
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4403
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4404
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4405
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4406
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4407
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4408
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4409
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4410
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4411
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4412
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4413
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4414
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4415
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4416
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4417
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4418
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4419
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4420
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4421
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4422
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4423
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4424
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4425
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4426
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4427
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4428
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4429
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4430
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4440
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4441
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4442
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4443
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4444
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4445
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4446
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4447
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4448
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4449
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4450
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4451
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4452
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4453
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4454
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4455
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4456
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4457
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4458
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4459
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4460
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4461
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4462
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4464
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4465
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4466
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4467
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4468
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4469
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4470
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4501
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4504
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4507
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4508
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4510
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4511
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4512
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4513
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4516
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4517
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4518
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4519
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4520
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4521
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4522
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4523
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4524
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4525
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4526
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4527
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4528
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4529
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4531
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4532
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4537
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4538
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4539
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4540
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4541
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4543
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4544
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4545
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4546
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4547
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4548
+        },
+        {
+          "reason": "no_original_weapon_pack",
+          "template_id": 4766
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4803
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4808
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4810
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4822
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4823
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 5131
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 5132
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 5143
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 5144
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 5145
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 5146
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 5147
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 5148
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 5149
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 5150
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 5153
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 5154
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 5155
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 5156
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 5446
+        },
+        {
+          "reason": "no_original_weapon_pack",
+          "template_id": 5642
+        },
+        {
+          "reason": "no_original_weapon_pack",
+          "template_id": 9416
+        },
+        {
+          "reason": "no_original_weapon_pack",
+          "template_id": 20627
+        }
+      ],
+      "rule": "Original explicit mainhand Weapon/holdable min0 max4 only; no fist fallback. Current World equipment/range, original damage credit, authority, geometry and faction remain independent gates.",
+      "skill": {
+        "id": 2,
+        "max_range": 25,
+        "min_range": 0,
+        "weapon_slot_for_range_id": 15
+      },
+      "skill_query": "SELECT id,min_range,max_range,weapon_slot_for_range_id FROM skills WHERE id=2",
+      "source_rows": [
+        {
+          "equip_weapons_id": 33,
+          "holdable_id": 2,
+          "item_id": 2674,
+          "mainhand_id": 2674,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 33,
+          "resolved_holdable_id": 2,
+          "template_id": 670,
+          "weapon_id": 410
+        },
+        {
+          "equip_weapons_id": 138,
+          "holdable_id": 12,
+          "item_id": 13881,
+          "mainhand_id": 13881,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 138,
+          "resolved_holdable_id": 12,
+          "template_id": 1599,
+          "weapon_id": 1756
+        },
+        {
+          "equip_weapons_id": 136,
+          "holdable_id": 5,
+          "item_id": 8143,
+          "mainhand_id": 8143,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 136,
+          "resolved_holdable_id": 5,
+          "template_id": 1659,
+          "weapon_id": 1655
+        },
+        {
+          "equip_weapons_id": 36,
+          "holdable_id": 1,
+          "item_id": 24327,
+          "mainhand_id": 24327,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 36,
+          "resolved_holdable_id": 1,
+          "template_id": 1771,
+          "weapon_id": 4071
+        },
+        {
+          "equip_weapons_id": 61,
+          "holdable_id": 10,
+          "item_id": 5307,
+          "mainhand_id": 5307,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 61,
+          "resolved_holdable_id": 10,
+          "template_id": 1781,
+          "weapon_id": 725
+        },
+        {
+          "equip_weapons_id": 136,
+          "holdable_id": 5,
+          "item_id": 8143,
+          "mainhand_id": 8143,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 136,
+          "resolved_holdable_id": 5,
+          "template_id": 1808,
+          "weapon_id": 1655
+        },
+        {
+          "equip_weapons_id": 36,
+          "holdable_id": 1,
+          "item_id": 24327,
+          "mainhand_id": 24327,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 36,
+          "resolved_holdable_id": 1,
+          "template_id": 2768,
+          "weapon_id": 4071
+        },
+        {
+          "equip_weapons_id": 65,
+          "holdable_id": 15,
+          "item_id": 2680,
+          "mainhand_id": 2680,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 65,
+          "resolved_holdable_id": 15,
+          "template_id": 2783,
+          "weapon_id": 413
+        },
+        {
+          "equip_weapons_id": 46,
+          "holdable_id": 1,
+          "item_id": 2669,
+          "mainhand_id": 2669,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 46,
+          "resolved_holdable_id": 1,
+          "template_id": 2785,
+          "weapon_id": 407
+        },
+        {
+          "equip_weapons_id": 38,
+          "holdable_id": 9,
+          "item_id": 1830,
+          "mainhand_id": 1830,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 38,
+          "resolved_holdable_id": 9,
+          "template_id": 2786,
+          "weapon_id": 388
+        },
+        {
+          "equip_weapons_id": 62,
+          "holdable_id": 12,
+          "item_id": 24338,
+          "mainhand_id": 24338,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 62,
+          "resolved_holdable_id": 12,
+          "template_id": 2787,
+          "weapon_id": 4080
+        },
+        {
+          "equip_weapons_id": 309,
+          "holdable_id": 13,
+          "item_id": 23844,
+          "mainhand_id": 23844,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 309,
+          "resolved_holdable_id": 13,
+          "template_id": 2930,
+          "weapon_id": 4030
+        },
+        {
+          "equip_weapons_id": 138,
+          "holdable_id": 12,
+          "item_id": 13881,
+          "mainhand_id": 13881,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 138,
+          "resolved_holdable_id": 12,
+          "template_id": 2932,
+          "weapon_id": 1756
+        },
+        {
+          "equip_weapons_id": 42,
+          "holdable_id": 2,
+          "item_id": 2674,
+          "mainhand_id": 2674,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 42,
+          "resolved_holdable_id": 2,
+          "template_id": 2933,
+          "weapon_id": 410
+        },
+        {
+          "equip_weapons_id": 33,
+          "holdable_id": 2,
+          "item_id": 2674,
+          "mainhand_id": 2674,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 33,
+          "resolved_holdable_id": 2,
+          "template_id": 3497,
+          "weapon_id": 410
+        },
+        {
+          "equip_weapons_id": 33,
+          "holdable_id": 2,
+          "item_id": 2674,
+          "mainhand_id": 2674,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 33,
+          "resolved_holdable_id": 2,
+          "template_id": 4794,
+          "weapon_id": 410
+        },
+        {
+          "equip_weapons_id": 39,
+          "holdable_id": 9,
+          "item_id": 1830,
+          "mainhand_id": 1830,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 39,
+          "resolved_holdable_id": 9,
+          "template_id": 4805,
+          "weapon_id": 388
+        },
+        {
+          "equip_weapons_id": 33,
+          "holdable_id": 2,
+          "item_id": 2674,
+          "mainhand_id": 2674,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 33,
+          "resolved_holdable_id": 2,
+          "template_id": 4821,
+          "weapon_id": 410
+        },
+        {
+          "equip_weapons_id": 471,
+          "holdable_id": 7,
+          "item_id": 27789,
+          "mainhand_id": 27789,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 471,
+          "resolved_holdable_id": 7,
+          "template_id": 4953,
+          "weapon_id": 4670
+        },
+        {
+          "equip_weapons_id": 29,
+          "holdable_id": 11,
+          "item_id": 14038,
+          "mainhand_id": 14038,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 29,
+          "resolved_holdable_id": 11,
+          "template_id": 5649,
+          "weapon_id": 1777
+        },
+        {
+          "equip_weapons_id": 34,
+          "holdable_id": 2,
+          "item_id": 2674,
+          "mainhand_id": 2674,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 34,
+          "resolved_holdable_id": 2,
+          "template_id": 5650,
+          "weapon_id": 410
+        }
+      ]
+    },
+    "behavior_lua_sha256": "99c9f290036d0456278c35d6811996949ad850921b03030bb2a2a066dae89fa6",
+    "character_lua_sha256": "f4ebd6f15ee1c1004dc489b051a1ff3ea14e4e1e0440ccfd4d77e685bea049e9",
+    "decoder_sha256": "c822adf6bf99eed61dac311d065789f7df71bc6172ebd49d871aabc5cac3cc3d",
+    "decoder_source_normalization": "utf8-lf",
+    "excluded_nonempty_skill_owners": [
+      1418,
+      1627,
+      1650,
+      1677,
+      1684,
+      1782,
+      4615,
+      4957,
+      5648,
+      7675,
+      7792,
+      7932,
+      8088,
+      10905,
+      17466,
+      17467,
+      17468
+    ],
+    "native_idle_table_producer_rva": "0x265e50",
+    "native_server_sha256": "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a",
+    "native_set_skill_list_rva": "0x354860",
+    "npc_query": "SELECT id,model_id,ai_file_id,npc_ai_param_id,base_skill_id,aggression,base_skill_strafe,base_skill_delay,activate_ai_always,npc_ai_client_param_id FROM npcs ORDER BY id",
+    "parameter_query": "SELECT id,ai_param FROM npc_ai_params WHERE id=?",
+    "parameter_query_parameters": [
+      0
+    ],
+    "pipe_lua_sha256": "b589c94281edcdce77dbd6057f7d5f7d019878ed40e50c79c9cdcd65b6be908f",
+    "skill_owner_query": "SELECT DISTINCT owner_id FROM np_skills ORDER BY owner_id",
+    "source_role": "authoritative_full_r575",
+    "source_sqlite_bytes": 552178688,
+    "source_sqlite_sha256": "87531f4bf066904b4b82d0324c6a9c741de38df4fbf9fc95d0ba211287e3702f"
+  },
+  "roaming_distances": [
+    1,
+    6
+  ],
+  "schema_version": 1,
+  "scope": "aa10-shared-solo-roaming-model10-basic4-v1",
+  "templates": [
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "7665e07deccfa65019a81cb41c0597fc57fcf620f1acbd981a95e226cf6e6042",
+      "template_id": 670
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "53352db02d5ed1b9dbf1bb1024474054e5dbc3bb5a1d8b557eb3f9859756b055",
+      "template_id": 1599
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "c075a7caeb7283524b71a15c244e8b7ba6d3d893b1e5799d604167a817e03bf4",
+      "template_id": 1659
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "e462719811d05f6c055fe996e53341e1f3dec9342b9ae4fb47e769939b4ef6b0",
+      "template_id": 1771
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "19e45e9f5e98c4a4a9bd7068bc28adf7d4d5dca3f69ca973bd0290282d22bc44",
+      "template_id": 1781
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "fd5d14f10dc01e90d10177e3559fcf95f89fb6f12aeb3c02a236c72025758983",
+      "template_id": 1808
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "abd4eddd76aaa4dc2693832c889a4841027d4bd779355c3873425796e369f13b",
+      "template_id": 2768
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "d80d64a65bb8bc04a7d400d5437c9500aaf59e80e85e453418291e456fa8896a",
+      "template_id": 2783
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "178f1ace178d1774736fd005223110a3dbcf54c324cc3192d22730bff30dcb6c",
+      "template_id": 2785
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "2aa7ad3a511ab7a6631d00b703ce2c47c7e595752f9e843d1ec3e325cee9b6d4",
+      "template_id": 2786
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "9ad4ba7262802bb9b3a3db51d937446a4919de658173fdce0eca494c42c40967",
+      "template_id": 2787
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "77e14f82d50bdf11e8d65388899b0dfe59cf5fff8f1a3b1f83ec03a92d5bbea1",
+      "template_id": 2930
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "6c192cd60298830424f6f7a73cfbb514ad6c6b36bfb54d629a2c3e71595e013c",
+      "template_id": 2932
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "3ee2399fc4b6c2055be7befd19806e227519f4d89751e5dfdfaed0ccbf37b9a1",
+      "template_id": 2933
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "acd3a7402a5574bcdffda88bfe4244945e57d292a32e8db5665c457c137eeb2d",
+      "template_id": 3497
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "02c65afefc2e42ff10a02c6410f73fcf59531cf720fd678a37fbe3f1fbb19d38",
+      "template_id": 4794
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "79fe2dc4f984bfcc3c3158cbe8faab2e7823bb5a5cafd0d9184edfb108aae096",
+      "template_id": 4805
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "8c32dfed87934c73f165e9088647dbacce76563e52a4193e5001cb82890065b3",
+      "template_id": 4821
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "1c365570047ec1b5121816011e82e0467f308f2a3b13f739e4737442acb13da8",
+      "template_id": 4953
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "f351bcc7780c0013f3a8a2a5e939d39d879445bee26853d6c73605c716a198eb",
+      "template_id": 5649
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "548683f0e35204843c3ef3a6387bbd4a1c668eb849eac9f1f96c61f5d7f9328c",
+      "template_id": 5650
+    }
+  ]
+}

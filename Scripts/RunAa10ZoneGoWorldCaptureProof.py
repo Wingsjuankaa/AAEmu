@@ -760,7 +760,7 @@ def main():
         private_inputs[str(sp)] = args.solo_roaming_sha256
         solo_inputs = read(sp)
         assert solo_inputs['schema'] == 'source-qualified-solo-roaming-scene-v1'
-        assert solo_inputs['owner_zone_id'] == 178 and solo_inputs['spawn']['template_id'] == 3626
+        assert (solo_inputs['owner_zone_id'], solo_inputs['spawn']['template_id']) in ((178,3626),(149,1599))
         assert set(solo_inputs['files']) == {'definition','static','net','vertices','terrain'}
         for name, record in solo_inputs['files'].items():
             source = Path(record['path']).resolve()
@@ -1151,7 +1151,9 @@ def main():
             other.update(owner_zone_id=solo_inputs['owner_zone_id'],spatial_zone_id=solo_inputs['owner_zone_id'],
                          capacity=2,expected_npc_spawns=[solo_inputs['spawn']])
             other_scene = json.loads(json.dumps(roaming_scene))
-            other_scene.update(policy='world-idle-roaming3497-lab-v1',basic_skill_id=0,basic_max_range=0,
+            armed_other = solo_inputs['spawn']['template_id'] == 1599
+            other_scene.update(policy='world-single-damage-roaming3497-lab-v1' if armed_other else 'world-idle-roaming3497-lab-v1',
+                basic_skill_id=2 if armed_other else 0,basic_max_range=4 if armed_other else 0,
                 static_source=dict(path='/solo-static',sha256=solo_inputs['files']['static']['sha256']),
                 static_spec=solo_inputs['static_spec'],
                 roaming=dict(idle_source=dict(path='/solo-definition',sha256=solo_inputs['files']['definition']['sha256']),lua_seed=1,cry_seed=1))
@@ -1841,17 +1843,25 @@ cat /out/application-bootstrap/run.log
                 # Preserve that terminal/primary and missing evidence in proof,
                 # rather than raising an unrelated post-run count assertion.
                 if solo_inputs:
-                    proof['scope'] = 'Actual Program/GameService/Main0, one Go worker and owners179/142/178. Both original8172 source scenes and original3497 reactive/retarget/return remain accepted. Original3626/4643/type3523 owner178 demonstrates source-qualified idle World moves, in-range original CS/SC Fired without protected-faction damage or aggro, exact retirement and canonical EOF/SQL. No new3626 reactive combat, full AI/physics equivalence, Login, scale or functional RAM saving acceptance.'
+                    armed_case = solo_inputs['spawn']['template_id'] == 1599
+                    source_scope = ('Original1599/36555/type1575 owner149: source-qualified idle movement then original canonical Damage/World target/Basic, translated return and exact EOF/SQL/retirement; no new two-source retarget acceptance.' if armed_case else 'Original3626/4643/type3523 owner178: source-qualified idle movement and protected in-range CS/SC Fired without damage/aggro, exact EOF/SQL/retirement; no3626 reactive combat acceptance.')
+                    proof['scope'] = 'Actual Program/GameService/Main0 and one Go worker, preserving both8172 scenes and original3497 retarget/EOF/return. ' + source_scope + ' No full AI/physics equivalence, Login, scale or functional RAM saving acceptance.'
                     proof['World_mutation_exclusion'] = 'Actual cold factory MainWorld0 shared by original CS Decode, region tick and Go dispatch; three owners use the same World gate. No crossWorld claim.'
-                    proof['routing_scope'] = 'Existing original Program relay callbacks for owners179/142/178 in MainWorld0; no mixed Native/Go routing or global physics acceptance.'
+                    proof['routing_scope'] = 'Existing original Program relay callbacks for owners179/142 and exact third source owner in MainWorld0; no mixed Native/Go routing or global physics acceptance.'
                     other_session = (app or {}).get('other_solo_roaming_character') or {}
                     control = other_session.get('entry_control') or {}
                     canonical_sessions.append(other_session)
                     proof['other_solo_roaming_character'] = other_session
+                    combat = control.get('reactive_combat') or {}
+                    other_outcome = (combat.get('passed') and combat.get('damage_seen') and combat.get('World_target_seen') and
+                        combat.get('original_NPC_Basic_damage_seen') and combat.get('return_completed') and combat.get('Player_EOF_joined') and
+                        control.get('new_reactive_combat_accepted')) if armed_case else (
+                        control.get('legal_attack_rejected') and bool(control.get('protected_attack_range')))
+                    proof['other_reactive_combat_accepted'] = bool(other_outcome) if armed_case else None
                     proof['other_solo_roaming_accepted'] = bool(other_session.get('passed') and control.get('passed') and
                         control.get('retirement_joined') and control.get('Player_EOF_joined') and
-                        control.get('legal_attack_rejected') and control.get('unprovoked_idle_World_movement') and
-                        bool(control.get('original_SC_Fired')) and bool(control.get('protected_attack_range')) and
+                        other_outcome and control.get('unprovoked_idle_World_movement') and
+                        bool(control.get('original_SC_Fired')) and
                         control.get('manual_NPC_pose_HP_target_or_skill') is False and
                         len((app or {}).get('zone_owners_after_stop') or []) == 3)
                     proof['passed'] = proof['passed'] and proof['other_solo_roaming_accepted']

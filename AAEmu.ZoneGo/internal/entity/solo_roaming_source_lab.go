@@ -16,6 +16,14 @@ import (
 // is positively qualified there, not guessed from the five-table spawn catalog.
 const SharedSoloRoamingSourceSHA256Lab = "61ba0f390122eea5e0c004aae2ccf9daaa845b7571f232619cd6e08c51ada4b4"
 
+// Source-joined explicit mainhand min0/max4 subset, compiled from the same full
+// SQLite. This does not include the original empty-hand/fist fallback.
+const SharedSoloRoamingArmedSourceSHA256Lab = "44516415214cdf31078c62fa7ab2563e49c58712699dbce1742dd92882b7cbef"
+
+func IsSharedSoloRoamingSourceSHA256Lab(sha string) bool {
+	return sha == SharedSoloRoamingSourceSHA256Lab || sha == SharedSoloRoamingArmedSourceSHA256Lab
+}
+
 type SharedSoloRoamingSourceLab struct{ ids []uint32 }
 
 func (s *SharedSoloRoamingSourceLab) TemplateCount() int {
@@ -47,6 +55,9 @@ type soloRoamingTemplateLab struct {
 }
 
 func decodeSharedSoloRoamingSourceLab(data []byte) (*SharedSoloRoamingSourceLab, error) {
+	return decodeSoloRoamingSourceLab(data, "aa10-shared-solo-roaming-model10-v1")
+}
+func decodeSoloRoamingSourceLab(data []byte, scope string) (*SharedSoloRoamingSourceLab, error) {
 	var d struct {
 		Version    int                      `json:"schema_version"`
 		Scope      string                   `json:"scope"`
@@ -61,7 +72,7 @@ func decodeSharedSoloRoamingSourceLab(data []byte) (*SharedSoloRoamingSourceLab,
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&d) != nil || decoder.Decode(new(any)) != io.EOF || d.Version != 1 || d.Scope != "aa10-shared-solo-roaming-model10-v1" ||
+	if decoder.Decode(&d) != nil || decoder.Decode(new(any)) != io.EOF || d.Version != 1 || d.Scope != scope ||
 		len(d.Templates) < 1 || len(d.Templates) > 256 || d.Parameters == nil || len(d.Parameters) != 0 || d.Idle == nil || len(d.Idle) != 0 ||
 		d.Additional == nil || len(d.Additional) != 0 || len(d.Distances) != 2 || d.Distances[0] != 1 || d.Distances[1] != 6 {
 		return nil, fmt.Errorf("shared original roaming definition shape")
@@ -81,20 +92,26 @@ func decodeSharedSoloRoamingSourceLab(data []byte) (*SharedSoloRoamingSourceLab,
 }
 
 func (c *Content) LoadSharedSoloRoamingSourceLab(input NavigationAsset) (*SharedSoloRoamingSourceLab, error) {
-	if c == nil || input.SHA256 != SharedSoloRoamingSourceSHA256Lab {
+	if c == nil || !IsSharedSoloRoamingSourceSHA256Lab(input.SHA256) {
 		return nil, fmt.Errorf("unqualified shared roaming source")
 	}
 	c.motionMu.Lock()
 	defer c.motionMu.Unlock()
+	target := &c.soloRoaming
+	scope := "aa10-shared-solo-roaming-model10-v1"
+	if input.SHA256 == SharedSoloRoamingArmedSourceSHA256Lab {
+		target = &c.soloRoamingArmed
+		scope = "aa10-shared-solo-roaming-model10-basic4-v1"
+	}
 	if c.soloRoamingAssets[input] {
-		return c.soloRoaming, nil
+		return *target, nil
 	}
 	data, err := asset.Read(input.Path, input.SHA256, 128<<10)
 	if err != nil {
 		return nil, err
 	}
-	if c.soloRoaming == nil {
-		c.soloRoaming, err = decodeSharedSoloRoamingSourceLab(data)
+	if *target == nil {
+		*target, err = decodeSoloRoamingSourceLab(data, scope)
 		if err != nil {
 			return nil, err
 		}
@@ -103,7 +120,7 @@ func (c *Content) LoadSharedSoloRoamingSourceLab(input NavigationAsset) (*Shared
 		c.soloRoamingAssets = make(map[NavigationAsset]bool)
 	}
 	c.soloRoamingAssets[input] = true
-	return c.soloRoaming, nil
+	return *target, nil
 }
 
 func (c *Content) ValidateSharedSoloRoamingSpawnLab(s Spawn, source *SharedSoloRoamingSourceLab) error {

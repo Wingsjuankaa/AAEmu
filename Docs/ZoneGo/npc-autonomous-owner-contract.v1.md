@@ -1019,3 +1019,32 @@ App de tres owners; el ring productivo, la cadencia y las mecánicas no cambian.
 Se preservan las regresiones3497 retarget/EOF/regreso, ambos8172 y seis
 sesiones canónicas. No se amplían por ello NativeEligibility, protocolo Login,
 AI global, escala ni equivalencia de memoria.
+
+
+### Incremento148: definición armada compartida y actor1599 real
+
+La fuente Basic4 SHA44516415214cdf31078c62fa7ab2563e49c58712699dbce1742dd92882b7cbef
+es un subconjunto21 del idle158 con las mismas condiciones AI13/model10/param0,
+NpSkills vacías y caller idle. El compilador original añade joins explícitos
+Npc→pack→mainhand→item_weapon→holdable y exige Basic2/slot15, min0/max4.
+Desconocido no equivale a sin arma;137 fuentes sin arma no ganan este perfil.
+Su vector/caché inmutable es independiente del idle completo. La admisión
+reactiva compartida exige este hash y membresía/catálogo/spawner válidos;
+el source idle completo no pierde su fence histórico3497. World revalida
+el arma explícita actual0..4 junto con sus fences de crédito/vida y las
+comprobaciones originales de target/skill. Limpieza e idle no dependen del arma.
+
+App run-20261210T104908346114Z demuestra la fuente1599/36555/1575 owner149
+original, Character.Create29, Damage/Target/Basic con autoridad World/Game,
+persecución confirmada, EOF, regreso traducido24pasos/2.0854762m, RETIRE y SQL.
+No se fuerza hostilidad, stats, pose o skills del NPC. El caso no ejecuta
+retarget de dos fuentes para1599: esa regresión pertenece al3497 y se conserva
+por separado. Ambos8172 y el cierre de los tres owners también pasan.
+
+La misma escena usa físico012011/nav050045 y una propuesta Player del nodo981
+calificada por el planner con separación bidireccional; no es un sorteo NPC.
+El perfil mixto conserva los seis triángulos exactamente colapsados como
+filas excluidas, no como área o portal. No cambia la fuente raw ni la política
+estricta. El source v2 sin auxiliares no puede declarar el binding fir v3.
+Nada de esto acredita NativeWorld completa, activación/población equivalente,
+Login, escala o ahorro funcional de memoria.

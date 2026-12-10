@@ -5592,3 +5592,62 @@ calificar otro recorrido que permita combate legal desde su fuente original,
 incluyendo arma/rango y geometría, reutilizando el mismo App. Ninguna facción
 protegida se convierte en hostil para producir un positivo. Principal único,
 sin auxiliares activos;59rutas ajenas intactas y ningún servicio de jugadores operado.
+
+
+### Incremento148 — segundo roaming con combate original integrado (2026-12-10)
+
+App run-20261210T104908346114Z pasa con owners179/142/149 en un Main0 y worker.
+El NPC1599 conserva spawn36555/type1575, modelo10, nivel29, facción115 y equipo138
+(maza13881/holdable12 y escudo originales). El jugador entra mediante Create29,
+Save/Load/Select/Spawn/Notify/TCP originales: no hay asignaciones manuales de
+HP, target, aggro, equipo, nivel ni posición del NPC. Primero deambula sin
+provocación; después recibe Damage original, World fija el objetivo y aplica
+Basic2 original. Tras el EOF regresa24pasos/2.0854762m y se retira su vida exacta.
+La captura contiene SCSkillFired del Player/NPC exactos y la persistencia normal.
+
+La misma definición compartida se especializa por datos originales, sin nuevos
+catálogos ni reglas por ID en la simulación. El compilador cruza equip_pack_weapons,
+item_weapons y holdables:21plantillas cumplen arma explícita min0/max4;137 sin arma
+quedan fuera del perfil reactivo, sin convertir joins desconocidos en puño.
+El hash44516415 fija el subconjunto, separado de la caché idle158. El source
+completo conserva su límite reactivo histórico; sólo el subconjunto armado
+puede salir del descriptor3497. World comprueba además el arma ACTUAL antes de
+admitir/revalidar créditos, conserva H3 certificado para otras plantillas,
+CanAttack, visibilidad, leases, revisión y Skill.Use. No se autorizan21escenas
+por haber calificado sus datos: sólo3497 y1599 tienen esta evidencia reactiva.
+
+La celda012011/nav050045 contiene1.433registros y1.704partes en722.939B; se
+reutilizaron120definiciones y se leyeron76nuevas por slices, sin CGFs completos.
+Las196entradas se cotejaron con la FAT original porque el índice localizado
+difiere del hash histórico. No se sustituyó el hash silenciosamente. El perfil
+mixto excluye seis triángulos originales de área XY exactamente cero y todos
+sus enlaces: no crea cobertura ni repara coordenadas. Mantiene fronteras,
+fuente raw y rechazo estricto, de referencias inválidas, áreas casi nulas,
+tipos desconocidos y topología ambigua. Dos controles nuevos prueban barrera,
+ruta restante válida, fuente intacta y rechazo cuando no queda cobertura.
+El perfil compartido usa el lector estricto v2 sin exigir el binding de fir
+ausente; perfiles desconocidos siguen rechazados.
+
+El destino Player+10m quedó fuera de cobertura; se conservó ese fallo y se
+calificó el nodo original981 con una ruta de8puntos. Los CS siguen los puntos
+y paran al demostrar persecución suficiente, sin exigir llegar al final ni
+atribuir este estímulo a un sorteo nativo del NPC. No se usa una recta como
+prueba de colisión. Go398/vet/build y17controles del compilador pasan; C#317
+run-20261210T104246907579Z se reutiliza con Game/World byteidénticos en el App.
+
+Las regresiones conservan A28→B50→A65; EOF inactiva de B deja A65. El3497
+regresa26pasos/2.2664115m. Pasan ambos8172 y seis SQL/EOF; seis personajes,
+87items y12housings. Owners Births/Live/Pending0; capturas2421/2421,2463/2463 y
+2458/2458 sin timeout,18.455eventos sin overrun y worker/World cerrados. El App
+tarda242.980s con startup109.140s. La imagen148 scratch65532:65532 pasa transporte
+aislado; sus465entradas y once secciones ELF asignadas no pertenecientes a
+metadatos coinciden con la prueba. Release quita debug y cambia los build IDs;
+no se afirma igualdad del ELF completo. No se operaron servicios de jugadores.
+
+El alcance global y20tareas permanecen. Faltan, entre otros, puño sin arma,
+población/lifecycle completo, AI/skills amplias, fronteras/instancias, escala
+y equivalencia funcional de RAM. El siguiente bloqueo del mismo perfil es la
+prohibición actual de death_respawn en roaming: reutilizar el lifecycle ya
+probado del guard para calificar muerte/cadáver/delay/vida nueva de una fuente
+roaming original, antes de tratar su población como equivalente. No abrir otra
+celda/harness para ello. Las59rutas ajenas se conservan; principal sin auxiliares.

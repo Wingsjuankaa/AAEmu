@@ -36,6 +36,8 @@ static partial class Probe
     {
         var npc = OriginalGameFixtures.Npc(world, 0x112260); npc.TemplateId = 3626; npc.ModelId = 10; npc.Template = SoloTemplate();
         var data = new NpcGameData();
+        Check(!GoSceneSoloRoamingTemplateGuard.HasExplicitBasic4Weapon(npc),
+            "idle source membership cannot manufacture an equipped Basic4 weapon or fist fallback");
         Check(GoSceneSoloRoamingTemplateGuard.CreditProtocolAllowed(3497, false) &&
             !GoSceneSoloRoamingTemplateGuard.CreditProtocolAllowed(3626, false) &&
             GoSceneSoloRoamingTemplateGuard.CreditProtocolAllowed(3626, true),

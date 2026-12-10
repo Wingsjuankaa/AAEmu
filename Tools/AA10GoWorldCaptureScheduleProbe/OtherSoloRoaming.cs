@@ -23,7 +23,7 @@ static partial class ApplicationBootstrap
 
     // Another actual source NPC, through the same Program, Main0, owner and
     // canonical Character lifecycle. A protected faction is never rewritten to
-    // manufacture combat; the legal rejection is part of this source's result.
+    // manufacture combat; the two exact source cases keep their original rights.
     static async Task<Dictionary<string, object?>> RunOtherSoloRoamingCharacterAsync(string output, Server game,
         GoZoneBackendHost root, WorldInstance world, HostedWorkerView view, CancellationToken token, Action<bool, string> check)
     {
@@ -32,13 +32,16 @@ static partial class ApplicationBootstrap
         var input = inputs.RootElement; var route = routes.RootElement;
         check(input.GetProperty("schema").GetString() == "source-qualified-solo-roaming-scene-v1" &&
             route.GetProperty("schema").GetString() == "shared-solo-original-roaming-ground-routes-v1" &&
-            input.GetProperty("owner_zone_id").GetUInt32() == 178 && route.GetProperty("OwnerZoneID").GetUInt32() == 178 &&
+            input.GetProperty("owner_zone_id").GetUInt32() == route.GetProperty("OwnerZoneID").GetUInt32() &&
             route.GetProperty("Reports").GetArrayLength() == 3 && !route.GetProperty("ObservedActorsOrWorldEncounter").GetBoolean(),
             "other roaming consumes its different original owner and source-only qualified Go route witness");
         var source = input.GetProperty("spawn"); var witnessed = route.GetProperty("Spawn");
-        check(source.GetProperty("template_id").GetUInt32() == 3626 && source.GetProperty("spawner_id").GetUInt32() == 4643 &&
-            source.GetProperty("spawner_type").GetUInt32() == 3523 && source.EnumerateObject().Count() == witnessed.EnumerateObject().Count(),
-            "other roaming keeps the exact original3626/4643/3523 descriptor rather than another3497 spawn");
+        var ownerId = input.GetProperty("owner_zone_id").GetUInt32();
+        var templateId = source.GetProperty("template_id").GetUInt32();
+        var protectedSource = ownerId == 178 && templateId == 3626 && source.GetProperty("spawner_id").GetUInt32() == 4643 && source.GetProperty("spawner_type").GetUInt32() == 3523;
+        var armedSource = ownerId == 149 && templateId == 1599 && source.GetProperty("spawner_id").GetUInt32() == 36555 && source.GetProperty("spawner_type").GetUInt32() == 1575;
+        check((protectedSource || armedSource) && source.EnumerateObject().Count() == witnessed.EnumerateObject().Count(),
+            "other roaming keeps its exact original qualified NPC/spawner/type descriptor");
         foreach (var field in source.EnumerateObject())
         {
             var floating = field.Name is "x" or "y" or "z" or "heading" or "scale";
@@ -50,15 +53,15 @@ static partial class ApplicationBootstrap
         var staticSha = route.GetProperty("StaticSceneSHA").GetString()!;
         check(staticSha == input.GetProperty("files").GetProperty("static").GetProperty("sha256").GetString(),
             "other roaming route and installed source manifest share the exact new physical source");
-        var backend = root.ForZone(178);
+        var backend = root.ForZone(ownerId);
         check(root.ZoneHosts.Count == 3 && !ReferenceEquals(backend, root) && ReferenceEquals(root.ForZone(179), root) &&
             ReferenceEquals(backend.Worker, root.Worker) && ReferenceEquals(backend.Registry, root.Registry) &&
             ReferenceEquals(backend.Directory, root.Directory) && !ReferenceEquals(backend.Owner, root.Owner) &&
-            backend.Plan.Mapping.SpatialZoneId == 178 && backend.Plan.Mapping.RuntimeWorldId == 0 &&
+            backend.Plan.Mapping.SpatialZoneId == ownerId && backend.Plan.Mapping.RuntimeWorldId == 0 &&
             backend.Plan.InitialNpcSpawns.Count == 1 && backend.Plan.InitialNpcSlots == 1,
             "third original owner shares the existing worker/registry/directory and exact Main0 without another simulation");
         var descriptor = backend.Plan.InitialNpcSpawns[0];
-        check(descriptor.SpawnerId == 4643 && descriptor.SpawnerType == 3523 && descriptor.TemplateId == 3626 &&
+        check(descriptor.SpawnerId == source.GetProperty("spawner_id").GetUInt32() && descriptor.SpawnerType == source.GetProperty("spawner_type").GetUInt32() && descriptor.TemplateId == templateId &&
             descriptor.Member == 0 && descriptor.Part == 0 && descriptor.Table == 0 && descriptor.GroupType == 0 && descriptor.GroupId == 0 && descriptor.GroupMember == 0 &&
             descriptor.X == source.GetProperty("x").GetSingle() && descriptor.Y == source.GetProperty("y").GetSingle() &&
             descriptor.Z == source.GetProperty("z").GetSingle() && descriptor.Heading == source.GetProperty("heading").GetSingle() && descriptor.Scale == source.GetProperty("scale").GetSingle(),
@@ -68,9 +71,11 @@ static partial class ApplicationBootstrap
         var idle = route.GetProperty("Idle"); var home = new Vector3(idle[0].GetSingle(), idle[1].GetSingle(), idle[2].GetSingle());
         Vector2 playerGoal = default;
         WorldMutationGate.Run(world, () => {
-            check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life && npc.TemplateId == 3626 && npc.ModelId == 10 &&
-                npc.Transform.ZoneId == 178 && ReferenceEquals(world.GetBaseUnit(birth.ObjId), npc) && ReferenceEquals(npc.ParentWorld, world) &&
-                GoSceneSoloRoamingTemplateGuard.Matches(npc), "actual factory original3626 retains its World index, source metadata and full life");
+            check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life && npc.TemplateId == templateId && npc.ModelId == 10 &&
+                npc.Transform.ZoneId == ownerId && ReferenceEquals(world.GetBaseUnit(birth.ObjId), npc) && ReferenceEquals(npc.ParentWorld, world) &&
+                GoSceneSoloRoamingTemplateGuard.Matches(npc), "actual factory original source NPC retains its World index, source metadata and full life");
+            check(!armedSource || npc.Level == 29 && GoSceneSoloRoamingTemplateGuard.HasExplicitBasic4Weapon(npc),
+                "original1599 keeps level29 and its actual original explicit0..4 mainhand weapon");
             var p = npc.Transform.World.Position;
             check(Vector2.Distance(new(p.X, p.Y), new(home.X, home.Y)) <= 6, "different NPC remains around its original anchor without relocation");
             // Only the unindexed Character seed is provisioned, as in the
@@ -84,16 +89,20 @@ static partial class ApplicationBootstrap
             (_, _) => Task.CompletedTask, () => Task.CompletedTask, () => Task.CompletedTask, 0)
         {
             EventStart = eventStart,
-            EntryControlScope = "different original source3626 owner178: actual idle movement, protected faction CS rejection, exact EOF/SQL/retirement; no forced hostility or new combat acceptance",
+            RequestedLevel = armedSource ? (byte)29 : null,
+            EntryControlScope = protectedSource
+                ? "original source NPC owner178: idle movement, protected in-range CS rejection, exact EOF/SQL/retirement"
+                : "original1599 owner149: original armed source, canonical Create29, idle then original Damage/Target/Basic/translated return and exact EOF/SQL/retirement; no forced NPC hostility/stats/pose or two-source retarget claim",
             EntryControlWithInput = (player, life, send, eof) => ObserveOtherSoloRoamingAsync(folder, backend, world, birth, view, player, life,
-                home, eventStart, send, eof, token, check)
+                home, eventStart, send, eof, token, check, protectedSource)
         };
         var session = await CanonicalCharacterSession.RunAsync(folder, game, backend, world, birth, token, check, view,
             "/solo-roaming-route.json", cohort).ConfigureAwait(false);
         var control = (Dictionary<string, object?>)session["entry_control"]!;
         var playerLife = (GoWorldDirectLifeHandle)control["Player_life"]!;
-        var inputEvidence = JsonSerializer.SerializeToElement(control["original_CS_rejected_attack"], Json);
-        var attackSequence = inputEvidence.GetProperty("attack").GetInt64();
+        var inputEvidence = JsonSerializer.SerializeToElement(protectedSource ? control["original_CS_rejected_attack"]
+            : ((Dictionary<string, object?>)control["reactive_combat"]!)["CS_input"], Json);
+        var attackSequence = inputEvidence.GetProperty(protectedSource ? "attack" : "attackSequence").GetInt64();
         var fired = JsonSerializer.SerializeToElement(session["Game_frames"], Json).EnumerateArray().Where(frame => {
             if (frame.GetProperty("Direction").GetString() != "S2C" || frame.GetProperty("Level").GetByte() != 1 ||
                 frame.GetProperty("Opcode").GetUInt16() != SCOffsets.SCSkillFiredPacket || frame.GetProperty("Sequence").GetInt64() <= attackSequence) return false;
@@ -101,7 +110,7 @@ static partial class ApplicationBootstrap
             return body.ReadUInt16() > 0 && body.ReadByte() == 0 && body.ReadBc() == playerLife.ObjId &&
                 body.ReadByte() == 0 && body.ReadBc() == birth.ObjId;
         }).Select(frame => frame.Clone()).ToArray();
-        check(fired.Length > 0, "original protected in-range CS cast actually fired for the exact Player/NPC pair without damage or aggro");
+        check(fired.Length > 0, "original in-range CS cast actually fired for the exact Player/NPC pair; outcome belongs to its source-qualified control");
         control["original_SC_Fired"] = fired;
         File.WriteAllText(Path.Combine(folder, "other-solo-roaming.json"), JsonSerializer.Serialize(control, Json));
         File.WriteAllText(Path.Combine(folder, "canonical-character-session.json"), JsonSerializer.Serialize(session, Json));
@@ -111,10 +120,12 @@ static partial class ApplicationBootstrap
 
     static async Task<Dictionary<string, object?>> ObserveOtherSoloRoamingAsync(string output, GoZoneBackendHost backend,
         WorldInstance world, GoZoneBackendHostBirth birth, HostedWorkerView view, Character player, GoWorldDirectLifeHandle playerLife,
-        Vector3 home, int eventStart, Func<ushort, PacketStream, Task<long>> send, Func<Task> eof, CancellationToken token, Action<bool, string> check)
+        Vector3 home, int eventStart, Func<ushort, PacketStream, Task<long>> send, Func<Task> eof, CancellationToken token, Action<bool, string> check, bool protectedSource)
     {
+        var ownerId = backend.Plan.Mapping.SpatialZoneId;
+        var templateId = protectedSource ? 3626u : 1599u;
         var result = new Dictionary<string, object?> { ["passed"] = false, ["NPC_life"] = birth.Life, ["Player_life"] = playerLife,
-            ["manual_NPC_pose_HP_target_or_skill"] = false, ["new_reactive_combat_or_native_scheduler_parity"] = false };
+            ["manual_NPC_pose_HP_target_or_skill"] = false, ["native_scheduler_parity"] = false, ["new_reactive_combat_accepted"] = false };
         void Save() => File.WriteAllText(Path.Combine(output, "other-solo-roaming.json"), JsonSerializer.Serialize(result, Json));
         var samples = new List<object>(); var positions = new HashSet<Vector3>(); var nearest = float.MaxValue; var maximumObservedSpeed = 0f;
         var initialNpcHP = 0; var initialPlayerHP = 0;
@@ -128,17 +139,19 @@ static partial class ApplicationBootstrap
         void Observe(string phase)
         {
             WorldMutationGate.Run(world, () => {
-                check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life && npc.TemplateId == 3626 &&
-                    npc.ModelId == 10 && npc.Transform.ZoneId == 178 && ReferenceEquals(world.GetBaseUnit(birth.ObjId), npc) &&
+                check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life && npc.TemplateId == templateId &&
+                    npc.ModelId == 10 && npc.Transform.ZoneId == ownerId && ReferenceEquals(world.GetBaseUnit(birth.ObjId), npc) &&
                     ReferenceEquals(world.GetUnit(player.ObjId), player) && GoSceneSoloRoamingTemplateGuard.Matches(npc),
                     "other idle observations retain original exact current NPC/Player and source guard");
                 check(npc.Hp == initialNpcHP && npc.Hp > 0 && player.Hp == initialPlayerHP && player.Hp > 0 &&
                     !npc.IsInBattle && !player.IsInBattle && npc.CurrentTarget == null && npc.CurrentAggroTarget == null && npc.AggroTable.IsEmpty,
                     "original protected pair has no unprovoked or rejected-attack damage, NPC target or credit");
                 var zone = ZoneManager.Instance.GetZoneByKey(npc.Transform.ZoneId);
-                check(npc.Faction != null && player.Faction != null && (uint)npc.Faction.Id == 101 && (uint)npc.Faction.MotherId == 148 &&
-                    zone != null && (uint)zone.FactionId == 148 && !player.CanAttack(npc),
-                    "actual original World protects Nuia source3626 in its mother zone without modifying faction");
+                check(npc.Faction != null && player.Faction != null && zone != null && (uint)zone.FactionId == 148 &&
+                    (protectedSource ? (uint)npc.Faction.Id == 101 && (uint)npc.Faction.MotherId == 148 && !player.CanAttack(npc)
+                        : (uint)npc.Faction.Id == 115 && npc.Faction.MotherId == 0 && player.CanAttack(npc) && npc.CanAttack(player) &&
+                            GoSceneSoloRoamingTemplateGuard.HasExplicitBasic4Weapon(npc)),
+                    "actual original faction rules retain the protected or legally hostile source without modifying faction");
                 var n = npc.Transform.World.Position; var p = player.Transform.World.Position; var point = new Vector3(n.X, n.Y, n.Z);
                 var speed = npc.BaseMoveSpeed * npc.MoveSpeedMul;
                 check(float.IsFinite(speed) && speed > 0 && samples.Count < 160, "bounded other-source samples retain current original positive idle speed");
@@ -151,51 +164,6 @@ static partial class ApplicationBootstrap
         try
         {
             while (clock.Elapsed < TimeSpan.FromSeconds(22)) { token.ThrowIfCancellationRequested(); Observe("unprovoked_idle"); await Task.Delay(200, token).ConfigureAwait(false); }
-            check(ImmunityExpired(), "original LoggedOn immunity expired before attributing protected pair rejection");
-            var target = await send(CSOffsets.CSChangeTargetPacket, new PacketStream().WriteBc(birth.ObjId)).ConfigureAwait(false);
-            // Observe the same band and shape distance as original Skill.Use.
-            // Leave the NPC entirely under its existing roaming owner.
-            var rangeWait = Stopwatch.StartNew();
-            double distance = 0; SkillRangeRules.Band band = default;
-            while (true)
-            {
-                var ready = false;
-                WorldMutationGate.Run(world, () => {
-                    check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life,
-                        "protected cast range observes the exact original NPC life");
-                    var template = SkillManager.Instance.GetSkillTemplate(2);
-                    var skill = new Skill(template, player);
-                    double min = player.ApplySkillModifiers(skill, SkillAttribute.MinRange, template.MinRange);
-                    double max = player.ApplySkillModifiers(skill, SkillAttribute.Range, template.MaxRange);
-                    if (template.WeaponSlotForRangeId > 0)
-                    {
-                        min = 0; max = 3;
-                        if (player.Equipment.GetItemBySlot(template.WeaponSlotForRangeId)?.Template is WeaponTemplate weapon)
-                        { min = weapon.HoldableTemplate.MinRange; max = weapon.HoldableTemplate.MaxRange; }
-                    }
-                    band = SkillRangeRules.Band.Of(min, max);
-                    distance = player.GetDistanceTo(npc, true);
-                    ready = SkillRangeRules.Check(distance, band) == null && distance <= (band.Min + band.Max) / 2;
-                });
-                if (ready) break;
-                check(rangeWait.Elapsed < TimeSpan.FromSeconds(30), "original roaming reaches protected Player cast range without NPC relocation");
-                await Task.Delay(50, token).ConfigureAwait(false);
-            }
-            result["protected_attack_range"] = new { distance_m = distance, band, waited_seconds = rangeWait.Elapsed.TotalSeconds };
-            Save();
-            var attack = await send(CSOffsets.CSStartSkillPacket, new PacketStream().Write((uint)2).Write((byte)0).WriteBc(player.ObjId)
-                .Write((byte)0).WriteBc(birth.ObjId).Write((byte)0).Write((byte)0)).ConfigureAwait(false);
-            result["original_CS_rejected_attack"] = new { target, attack, skill_id = 2, target_opcode = CSOffsets.CSChangeTargetPacket,
-                attack_opcode = CSOffsets.CSStartSkillPacket, LoggedOn_immunity_expired = true, source_protection_is_current_World_CanAttack = true };
-            for (var i = 0; i < 8; i++) { await Task.Delay(200, token).ConfigureAwait(false); Observe("protected_CS_rejected"); }
-            result["CS_Player_selection_clear"] = await send(CSOffsets.CSChangeTargetPacket, new PacketStream().WriteBc(0u)).ConfigureAwait(false);
-            var clear = Stopwatch.StartNew();
-            while (true)
-            {
-                var cleared = false; WorldMutationGate.Run(world, () => cleared = player.CurrentTarget == null && !player.IsAutoAttack);
-                if (cleared) break; check(clear.Elapsed < TimeSpan.FromSeconds(5), "original protected attack selection clear completes"); await Task.Delay(50, token).ConfigureAwait(false);
-            }
-            Observe("after_original_selection_clear");
             var events = view.Events.Skip(eventStart).ToArray();
             var actions = events.Where(e => e.TryGetProperty("action_ack", out var a) && a.ValueKind == JsonValueKind.Object && MatchesObservedNpcActionLife(a, birth))
                 .Select(e => e.GetProperty("action_ack").Clone()).ToArray();
@@ -212,7 +180,7 @@ static partial class ApplicationBootstrap
                 "same other NPC life completes repeated original idle cycles and real Move ACKs without target or Basic actions");
             check(steps.Length >= 3 && steps.All(d => d <= maximumObservedSpeed * .05f + .005f) && steps.Any(d => d > .01f),
                 "other original World Move ACK positions obey the observed speed/cadence step budget");
-            var h4 = await backend.Worker.WaitForEventAsync("actor", 0, token, e => e.GetProperty("owner_zone_id").GetUInt32() == 178 &&
+            var h4 = await backend.Worker.WaitForEventAsync("actor", 0, token, e => e.GetProperty("owner_zone_id").GetUInt32() == ownerId &&
                 e.TryGetProperty("actor", out var a) && a.TryGetProperty("HasObservation", out var h) && h.GetBoolean() &&
                 Probe.SameCanonicalGoRef(a.GetProperty("Actor").GetProperty("Ref"), birth.ActorRef) &&
                 a.GetProperty("ObservationAck").GetProperty("WorldStateRevision").GetUInt64() > 0 &&
@@ -220,7 +188,65 @@ static partial class ApplicationBootstrap
             result["NPC_H4_ACK_event"] = h4.Clone();
             result["World_samples"] = samples; result["action_receipts"] = actions; result["phases"] = phases; result["cycle_ids"] = cycles;
             result["nearest_Player_m"] = nearest; result["idle_applied_World_step_distances_m"] = steps;
-            result["legal_attack_rejected"] = true; result["unprovoked_idle_World_movement"] = true; Save();
+            result["unprovoked_idle_World_movement"] = true; Save();
+            if (protectedSource)
+            {
+                check(ImmunityExpired(), "original LoggedOn immunity expired before attributing protected pair rejection");
+                var target = await send(CSOffsets.CSChangeTargetPacket, new PacketStream().WriteBc(birth.ObjId)).ConfigureAwait(false);
+                // Observe the same band and shape distance as original Skill.Use.
+                // Leave the NPC entirely under its existing roaming owner.
+                var rangeWait = Stopwatch.StartNew();
+                double distance = 0; SkillRangeRules.Band band = default;
+                while (true)
+                {
+                    var ready = false;
+                    WorldMutationGate.Run(world, () => {
+                        check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life,
+                            "protected cast range observes the exact original NPC life");
+                        var template = SkillManager.Instance.GetSkillTemplate(2);
+                        var skill = new Skill(template, player);
+                        double min = player.ApplySkillModifiers(skill, SkillAttribute.MinRange, template.MinRange);
+                        double max = player.ApplySkillModifiers(skill, SkillAttribute.Range, template.MaxRange);
+                        if (template.WeaponSlotForRangeId > 0)
+                        {
+                            min = 0; max = 3;
+                            if (player.Equipment.GetItemBySlot(template.WeaponSlotForRangeId)?.Template is WeaponTemplate weapon)
+                            { min = weapon.HoldableTemplate.MinRange; max = weapon.HoldableTemplate.MaxRange; }
+                        }
+                        band = SkillRangeRules.Band.Of(min, max);
+                        distance = player.GetDistanceTo(npc, true);
+                        ready = SkillRangeRules.Check(distance, band) == null && distance <= (band.Min + band.Max) / 2;
+                    });
+                    if (ready) break;
+                    check(rangeWait.Elapsed < TimeSpan.FromSeconds(30), "original roaming reaches protected Player cast range without NPC relocation");
+                    await Task.Delay(50, token).ConfigureAwait(false);
+                }
+                result["protected_attack_range"] = new { distance_m = distance, band, waited_seconds = rangeWait.Elapsed.TotalSeconds };
+                Save();
+                var attack = await send(CSOffsets.CSStartSkillPacket, new PacketStream().Write((uint)2).Write((byte)0).WriteBc(player.ObjId)
+                    .Write((byte)0).WriteBc(birth.ObjId).Write((byte)0).Write((byte)0)).ConfigureAwait(false);
+                result["original_CS_rejected_attack"] = new { target, attack, skill_id = 2, target_opcode = CSOffsets.CSChangeTargetPacket,
+                    attack_opcode = CSOffsets.CSStartSkillPacket, LoggedOn_immunity_expired = true, source_protection_is_current_World_CanAttack = true };
+                for (var i = 0; i < 8; i++) { await Task.Delay(200, token).ConfigureAwait(false); Observe("protected_CS_rejected"); }
+                result["CS_Player_selection_clear"] = await send(CSOffsets.CSChangeTargetPacket, new PacketStream().WriteBc(0u)).ConfigureAwait(false);
+                var clear = Stopwatch.StartNew();
+                while (true)
+                {
+                    var cleared = false; WorldMutationGate.Run(world, () => cleared = player.CurrentTarget == null && !player.IsAutoAttack);
+                    if (cleared) break; check(clear.Elapsed < TimeSpan.FromSeconds(5), "original protected attack selection clear completes"); await Task.Delay(50, token).ConfigureAwait(false);
+                }
+                Observe("after_original_selection_clear");
+                result["legal_attack_rejected"] = true;
+            }
+            else
+            {
+                var combat = await ObserveReactive3497Async(output, backend, world, birth, view, player, playerLife,
+                    send, eof, token, check, null, templateId, "/solo-roaming-route.json").ConfigureAwait(false);
+                check(combat["passed"] is true && combat["return_completed"] is true && combat["damage_seen"] is true &&
+                    combat["original_NPC_Basic_damage_seen"] is true, "actual original1599 completed canonical Damage, World target/Basic and translated return");
+                result["reactive_combat"] = combat; result["new_reactive_combat_accepted"] = true;
+            }
+            Save();
             await eof().ConfigureAwait(false);
             check(backend.Registry.PlayerSessionCount == 0 && !backend.Directory.TryGetLive(playerLife.Assignment.Endpoint, playerLife.ObjId, out _),
                 "other canonical EOF removes exactly its Player life and lease");
@@ -232,7 +258,7 @@ static partial class ApplicationBootstrap
             });
             await (retirement ?? throw new InvalidOperationException("other source retirement absent")).WaitAsync(token).ConfigureAwait(false);
             await backend.Owner.DrainAsync().WaitAsync(token).ConfigureAwait(false);
-            var receipt = await backend.Worker.WaitForEventAsync("actor", 0, token, e => e.GetProperty("owner_zone_id").GetUInt32() == 178 &&
+            var receipt = await backend.Worker.WaitForEventAsync("actor", 0, token, e => e.GetProperty("owner_zone_id").GetUInt32() == ownerId &&
                 e.GetProperty("actor_epoch").GetUInt64() == birth.Life.Assignment.Epoch && e.TryGetProperty("actor", out var a) &&
                 a.TryGetProperty("HasReceipt", out var h) && h.GetBoolean() && a.GetProperty("Receipt").GetProperty("Operation").GetUInt16() == 4 &&
                 a.GetProperty("Receipt").GetProperty("Status").GetUInt16() == 1 && a.GetProperty("Receipt").GetProperty("ID").GetUInt32() == birth.ObjId &&
@@ -240,7 +266,7 @@ static partial class ApplicationBootstrap
                 GoActorDigest.Read(a.GetProperty("Receipt").GetProperty("SnapshotSHA256").EnumerateArray().Select(x => x.GetByte()).ToArray()) == birth.Life.SnapshotSha256).ConfigureAwait(false);
             WorldMutationGate.Run(world, () => check(!backend.Owner.TryGetNpc(birth.ObjId, out _, out _) && world.GetBaseUnit(birth.ObjId) == null &&
                 !backend.Directory.TryGetLive(birth.Life.Assignment.Endpoint, birth.ObjId, out _) && backend.Owner.Summary is { Births: 0, Live: 0, Pending: 0 } &&
-                !backend.Worker.HasExited, "retiring exact source3626 empties only owner178 while the shared worker remains alive"));
+                !backend.Worker.HasExited, "retiring exact original source NPC empties only its original owner while the shared worker remains alive"));
             result["exact_NPC_RETIRE_ACK"] = receipt.Clone(); result["retirement_joined"] = true; result["Player_EOF_joined"] = true; result["passed"] = true; Save();
             return result;
         }
