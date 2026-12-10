@@ -41,7 +41,7 @@ type RuntimeSceneProjectionLab struct {
 type runtimeSceneEnvironment struct {
 	config          *RuntimeSceneConfig
 	scene           *geometry.CompiledStaticSceneLab
-	populationRules *spawn.Rules // Immutable qualified source value, shared by owners.
+	populationRules map[uint32]*spawn.Rules // Immutable values by original spawner type, shared by owners.
 	staticRaySource *geometry.FreshStaticMeshPartSourceLab
 }
 

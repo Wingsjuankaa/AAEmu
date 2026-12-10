@@ -49,7 +49,7 @@ func prepareRuntimeRoaming3497(c *RuntimeSceneConfig, zones []RuntimeAssignment,
 	if r == nil || r.LuaSeed == nil || r.CrySeed == nil ||
 		(r.IdleSource.SHA256 != runtimeRoaming3497IdleSourceSHA && !entity.IsSharedSoloRoamingSourceSHA256Lab(r.IdleSource.SHA256)) ||
 		(!reactiveRoaming3497(c) && (c.BasicSkillID != 0 || c.BasicMaxRange != 0) ||
-			reactiveRoaming3497(c) && (c.BasicSkillID != 2 || c.BasicMaxRange != 4)) || c.DeathRespawn || c.FreshStaticPart137 != nil || len(c.MeshProjections) != 0 ||
+			reactiveRoaming3497(c) && (c.BasicSkillID != 2 || c.BasicMaxRange != 4)) || (c.DeathRespawn && !reactiveRoaming3497(c)) || c.FreshStaticPart137 != nil || len(c.MeshProjections) != 0 ||
 		(c.StaticSpec.PartSelectionProfile != geometry.StaticMotionAuxiliaryProfileLab && !sharedWithoutAuxiliary) {
 		return fmt.Errorf("explicit original roaming source, seeds and qualified ground query profile required")
 	}

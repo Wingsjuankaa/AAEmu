@@ -34,6 +34,14 @@ static partial class Probe
 
     static void SoloRoamingTemplateControls(WorldInstance world, string output)
     {
+        var plan = new AAEmu.World.Models.GoZoneBackendHostPlan(new(179, 0), new(179, 0, 0, 0, 179, 0), 4, 2,
+            new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 38410), new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 38412))
+            { DeathRespawn = true, DeathRespawnSlots = Array.AsReadOnly(new[] { false, true }) };
+        Check(!plan.IsDeathRespawnSlot(-1) && !plan.IsDeathRespawnSlot(0) && plan.IsDeathRespawnSlot(1) && !plan.IsDeathRespawnSlot(2),
+            "bound roaming population cannot activate its disabled sibling slot or an invalid slot");
+        Check(!(plan with { DeathRespawn = false, DeathRespawnSlots = null }).IsDeathRespawnSlot(1) &&
+            (plan with { DeathRespawnSlots = null }).IsDeathRespawnSlot(0),
+            "unbound explicit population/default-disabled plans preserve existing slot semantics");
         var npc = OriginalGameFixtures.Npc(world, 0x112260); npc.TemplateId = 3626; npc.ModelId = 10; npc.Template = SoloTemplate();
         var data = new NpcGameData();
         Check(!GoSceneSoloRoamingTemplateGuard.HasExplicitBasic4Weapon(npc),

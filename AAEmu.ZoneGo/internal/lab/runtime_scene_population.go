@@ -53,45 +53,96 @@ func qualifiedScenePopulationRules(r spawn.Rules, clock entity.SpawnerTime, desc
 	return nil
 }
 
-// Read source rules once, retaining only this immutable value shared by owners.
-// The ordinary scene/default path performs no new catalog lookup or scheduling.
-func prepareScenePopulationRules(c *RuntimeConfig, content *entity.Content) (*spawn.Rules, error) {
+// Roaming retains ordinary singleton/all-day/fixed-delay source semantics.
+// Random delays, windows and grouped population remain separately qualified.
+func qualifiedSoloScenePopulationRules(r spawn.Rules, clock entity.SpawnerTime, sourceType uint32, descriptors []entity.Spawn) error {
+	if r.Validate() != nil || r.Min != 0 || r.Max != 1 || r.DelayMin <= 0 || r.DelayMin != r.DelayMax ||
+		!clock.InitiallyActive || clock.Start != 0 || clock.End != 0 || clock.Destroy != 0 || sourceType == 0 || len(descriptors) == 0 {
+		return fmt.Errorf("death_respawn requires an original active all-day singleton with positive fixed delay")
+	}
+	for _, d := range descriptors {
+		if d.SpawnerID == 0 || d.SpawnerType != sourceType || d.Member != 0 || d.Part != 0 || d.Table != 0 || d.GroupType != 0 || d.GroupID != 0 || d.GroupMember != 0 {
+			return fmt.Errorf("death_respawn requires original ordinary ungrouped singleton descriptors")
+		}
+	}
+	return nil
+}
+
+// Read each source type once; no new lookup or scheduling on the default path.
+func prepareScenePopulationRules(c *RuntimeConfig, content *entity.Content) (map[uint32]*spawn.Rules, error) {
 	if c.Scene == nil || !c.Scene.DeathRespawn {
 		return nil, nil
 	}
-	r, err := content.SpawnerRules(9075)
-	if err != nil {
-		return nil, err
+	roaming := reactiveRoaming3497(c.Scene)
+	if !roaming && c.Scene.Policy != "world-basic2-front-guard8172-lab-v1" {
+		return nil, fmt.Errorf("unqualified death population scene policy")
 	}
-	clock, err := content.SpawnerTime(9075)
-	if err != nil {
-		return nil, err
-	}
+	rules := map[uint32]*spawn.Rules{}
+	clocks := map[uint32]entity.SpawnerTime{}
 	for _, z := range c.Zones {
-		if err = qualifiedScenePopulationRules(r, clock, z.Spawns); err != nil {
-			return nil, err
-		}
-		for _, descriptor := range z.Spawns {
-			if err = content.ValidateSpawn(descriptor); err != nil {
+		for _, d := range z.Spawns {
+			if err := content.ValidateSpawn(d); err != nil {
+				return nil, err
+			}
+			r := rules[d.SpawnerType]
+			if r == nil {
+				value, err := content.SpawnerRules(d.SpawnerType)
+				if err != nil {
+					return nil, err
+				}
+				clock, err := content.SpawnerTime(d.SpawnerType)
+				if err != nil {
+					return nil, err
+				}
+				r = &value
+				rules[d.SpawnerType] = r
+				clocks[d.SpawnerType] = clock
+			}
+			var err error
+			if roaming {
+				err = qualifiedSoloScenePopulationRules(*r, clocks[d.SpawnerType], d.SpawnerType, []entity.Spawn{d})
+			} else {
+				err = qualifiedScenePopulationRules(*r, clocks[d.SpawnerType], []entity.Spawn{d})
+			}
+			if err != nil {
 				return nil, err
 			}
 		}
 	}
-	return &r, nil
+	if len(rules) == 0 {
+		return nil, fmt.Errorf("empty death population source")
+	}
+	return rules, nil
 }
 
 func newRuntimeScenePopulation(r spawn.Rules, count int) (*runtimeScenePopulation, error) {
-	if count < 1 || count > 128 || r.Validate() != nil || r.Min != 0 || r.Max != 1 || r.DelayMin != 10 || r.DelayMax != 10 {
+	if count < 1 || count > 128 {
 		return nil, fmt.Errorf("bounded death_respawn placements required")
 	}
-	p := &runtimeScenePopulation{slots: make([]runtimeScenePopulationSlot, count)}
-	for i := range p.slots {
-		controller, err := spawn.NewController(r)
+	rules := make([]*spawn.Rules, count)
+	for i := range rules {
+		rules[i] = &r
+	}
+	return newRuntimeScenePopulationSlots(rules)
+}
+
+func newRuntimeScenePopulationSlots(rules []*spawn.Rules) (*runtimeScenePopulation, error) {
+	if len(rules) < 1 || len(rules) > 128 {
+		return nil, fmt.Errorf("bounded death_respawn placements required")
+	}
+	p := &runtimeScenePopulation{slots: make([]runtimeScenePopulationSlot, len(rules))}
+	for i, r := range rules {
+		if r == nil {
+			continue
+		} // A nonpopulation binding keeps the ordinary path.
+		if r.Validate() != nil || r.Min != 0 || r.Max != 1 || r.DelayMin <= 0 || r.DelayMin != r.DelayMax {
+			return nil, fmt.Errorf("qualified fixed-delay death population required")
+		}
+		controller, err := spawn.NewController(*r)
 		if err != nil {
 			return nil, err
 		}
-		// SetActive deliberately does NOT Activate/rebuild a queue. The first
-		// birth remains an explicit host request, never an automatic initial A.
+		// First birth remains an explicit request, not an automatic initial A.
 		if err = controller.SetActive(0, true); err != nil {
 			return nil, err
 		}
@@ -106,7 +157,7 @@ func (s *runtimeScenePopulationSlot) event(kind string, slot int, ref entity.GoA
 		DueMS: s.dueMS, ActualMS: now, Reserved: state.Reserved, Queued: state.Queued}
 }
 func (s *runtimeScenePopulationSlot) release(now int64) error {
-	// Fixed10/10 makes the uniform irrelevant; this does not claim RNG parity.
+	// A qualified fixed source interval makes uniform irrelevant; no RNG parity claim.
 	if err := s.controller.Release(0, now, 0); err != nil {
 		return err
 	}
@@ -123,6 +174,9 @@ func (p *runtimeScenePopulation) committed(slot int, ref entity.GoActorRef, now 
 		return nil, fmt.Errorf("death_respawn commit requires exact full NPC life and slot")
 	}
 	s := &p.slots[slot]
+	if s.controller == nil {
+		return nil, nil
+	}
 	if !s.pendingBirth && s.activeRef == ref {
 		return nil, nil
 	}
@@ -170,13 +224,16 @@ func (p *runtimeScenePopulation) retired(ref entity.GoActorRef, now int64) (*Run
 			event = s.event("alive_retire_release", slot, ref, now)
 		}
 		s.activeRef = entity.GoActorRef{}
-		// Dead+10 remains intact even when corpse/operational RETIRE is late.
+		// The source death deadline remains intact even when operational RETIRE is late.
 		return event, nil
 	}
 	return nil, nil
 }
 
 func (p *runtimeScenePopulation) rejected(slot int, now int64) (*RuntimeScenePopulationEvent, error) {
+	if slot >= 0 && slot < len(p.slots) && p.slots[slot].controller == nil {
+		return nil, nil
+	}
 	if slot < 0 || slot >= len(p.slots) || !p.slots[slot].pendingBirth {
 		return nil, fmt.Errorf("death_respawn rejection has no pending slot")
 	}
@@ -197,6 +254,10 @@ func (s *runtimeSceneOwner) requestBirth(o *runtimeowner.Owner, ticket runtimeow
 		return frame, nil, err
 	}
 	p := s.population
+	if slot >= 0 && slot < len(p.slots) && p.slots[slot].controller == nil {
+		frame, err := o.RequestBirth(ticket, slot, now)
+		return frame, nil, err
+	}
 	summary := o.Summary()
 	if ticket != summary.Ticket {
 		return wire.Frame{}, nil, runtimeowner.ErrStaleTicket
@@ -283,7 +344,7 @@ func (s *runtimeSceneOwner) nextPopulationBirth(o *runtimeowner.Owner, ticket ru
 		slot := p.cursor
 		p.cursor = (p.cursor + 1) % len(p.slots)
 		state := &p.slots[slot]
-		if state.activeRef != (entity.GoActorRef{}) || state.pendingBirth {
+		if state.controller == nil || state.activeRef != (entity.GoActorRef{}) || state.pendingBirth {
 			continue
 		}
 		attempt, ok, err := state.controller.Begin(ms, true) // Qualified all-day source window.

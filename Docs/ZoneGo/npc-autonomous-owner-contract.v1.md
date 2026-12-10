@@ -1048,3 +1048,27 @@ filas excluidas, no como área o portal. No cambia la fuente raw ni la política
 estricta. El source v2 sin auxiliares no puede declarar el binding fir v3.
 Nada de esto acredita NativeWorld completa, activación/población equivalente,
 Login, escala o ahorro funcional de memoria.
+
+### Incremento149: lifecycle roaming original por slot
+
+El3497/27103/type3394 comparte owner179 con8172, con selección de población
+por binding. Cada tipo conserva sus Rules originales inmutables; cada slot
+habilitado usa el controller/cola existente y el loop del owner. Slots sin
+population no adquieren timers ni nacimientos automáticos. El primer H4 Dead
+confirmado ancla el delay fijo50s; RETIRE no lo reinicia. World aplica la misma
+selección por slot, sin activar al hermano deshabilitado.
+
+Focal `run-20261210T120733255685Z`: Create4/acceso0 y CS Basic2 originales,
+cadáver reclamado, H4/ReplicaRETIRE, due+50000 y request+50038ms, vida B nueva,
+primer ciclo roaming, EOF/SQL, caducidad original320s y retirada B. La traza Tool
+termina tras la sesión canónica; captura/World/worker siguen vivos durante la
+caducidad, comprobada por la propiedad World exacta. No se recrean ni retiman
+A/B para fabricar el positivo. Stop cancela el siguiente trabajo de población.
+
+Autoataque programado opt-in y CS/Go comparten el gate del mismo World. El
+marcador terminal Game impide reañadir aggro después de DoDie; no se suprime el
+validador estricto del cadáver. Control negativo256 y Go401/vet/build pasan.
+Default `run-20261210T121801151424Z` conserva seis sesiones y sus cierres.
+Focal no acredita los escenarios omitidos, física/AI completa, population
+equivalente, lifecycle1599/85s ni ahorro funcional de RAM. Preflight y los demás
+dispatch focales siguen pendientes de aceptación según el plan vigente.

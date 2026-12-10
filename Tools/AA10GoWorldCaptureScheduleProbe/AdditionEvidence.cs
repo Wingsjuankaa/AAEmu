@@ -34,6 +34,14 @@ static partial class Probe
             Check(Current().NativeIdentityDamage,"new relationship has fresh input history");
             OriginalGameFixtures.Bonus(owner,62,0);owner.RemoveBonus(62,UnitAttribute.IncomingAggroMul);
             Check(owner.IncomingAggroMul==100&&!Current().NativeIdentityDamage,"temporary incoming modifier permanently invalidates this source proof");
+            // Synthetic terminal notification exercises the same observer used
+            // by actual Game DoDie; no live gameplay death is claimed here.
+            owner.Events.OnDeath?.Invoke(owner,new OnDeathArgs{Victim=owner,Killer=player});
+            owner.ClearAllAggro();
+            foreach(var kind in new[]{AggroKind.Damage,AggroKind.Heal,AggroKind.Etc})
+                Check(!owner.AddUnitAggro(kind,player,1)&&owner.AggroTable.IsEmpty&&
+                    !player.IsInAggroListOf.ContainsKey(owner.ObjId),
+                    "a terminal Game source cannot regain outgoing/reverse aggro after its death cleanup");
         }
         finally{owner.ClearAllAggro();source.StopCapturing();source.DetachAuthority(true);}
         var taunted=OriginalGameFixtures.Npc(world,0x112236);

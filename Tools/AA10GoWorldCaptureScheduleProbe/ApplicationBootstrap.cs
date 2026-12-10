@@ -48,6 +48,11 @@ static partial class ApplicationBootstrap
         var multiGuard = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_MULTI_GUARD") == "1";
         var repeatGuard = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REPEAT_GUARD") == "1";
         var deathRespawn = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_DEATH_RESPAWN") == "1";
+        var roamingDeathRespawn = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_ROAMING_DEATH_RESPAWN") == "1";
+        var focusScenario = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_FOCUS_SCENARIO");
+        if (focusScenario is not (null or "roaming-lifecycle" or "reactive-roaming" or "aggro-two-players" or "other-roaming"))
+            throw new ArgumentException("Unknown focused scenario");
+        if (roamingDeathRespawn && !roaming3497) throw new ArgumentException("Roaming lifecycle requires the original roaming scene");
         var corpseStop = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_CORPSE_STOP") == "1";
         var forcedRetireDeath = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_FORCED_RETIRE_DEATH") == "1";
         var liveRetireAuto = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_LIVE_RETIRE_AUTO") == "1";
@@ -172,7 +177,7 @@ static partial class ApplicationBootstrap
             // NPC return. This is only its isolated test deadline, not AI time.
             var longReturn3497 = roaming3497 && Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REACTIVE_ROAMING3497") == "1";
             // Third owner adds its22s idle observation, <=30s natural range wait and joined EOF.
-            var consumerSeconds = deathRespawn ? 600 : skillFamilies ? 300 : repeatGuard ? 180 : otherSoloRoaming ? 210 : longReturn3497 ? 150 : 90;
+            var consumerSeconds = deathRespawn || roamingDeathRespawn ? 600 : skillFamilies ? 300 : repeatGuard ? 180 : otherSoloRoaming ? 210 : longReturn3497 ? 150 : 90;
             using var consumer = new CancellationTokenSource(TimeSpan.FromSeconds(consumerSeconds));
             facts["canonical_consumer_timeout_seconds_after_ApplicationStarted"] = consumerSeconds;
             facts["startup_seconds"] = watch.Elapsed.TotalSeconds;
@@ -300,7 +305,22 @@ static partial class ApplicationBootstrap
             Save("metrics-Character-start");
             var repeatProgress = new Dictionary<string, object?> { ["passed"] = false, ["completed_sessions"] = 0 };
             if (repeatGuard) facts["repeated_guard_lifecycle_progress"] = repeatProgress;
-            var source137Cohort = !skillFamilies && !repeatGuard && !multiGuard ? ReadSource137ApplicationCohort("/guard-route.json", check) : null;
+            var source137Cohort = focusScenario == null && !skillFamilies && !repeatGuard && !multiGuard ? ReadSource137ApplicationCohort("/guard-route.json", check) : null;
+            Dictionary<string,object?> canonical;
+            facts["focus_scenario"] = focusScenario;
+            if (focusScenario != null)
+            {
+                canonical = focusScenario == "roaming-lifecycle"
+                    ? await RunRoamingDeathRespawnCharacterAsync(output,game,backend,mainWorld!,roamingBirth!.Value,workerView,consumer.Token,check).ConfigureAwait(false)
+                    : focusScenario == "other-roaming"
+                    ? await RunOtherSoloRoamingCharacterAsync(output,game,backend,mainWorld!,workerView,consumer.Token,check).ConfigureAwait(false)
+                    : await RunRoaming3497CharacterAsync(output,game,backend,mainWorld!,roamingBirth!.Value,workerView,consumer.Token,check).ConfigureAwait(false);
+                check(canonical["passed"] is true,"selected focused canonical scenario completed with EOF/SQL");
+                facts["canonical_character"] = canonical;
+                facts["scenarios_executed"] = new[] { focusScenario };
+            }
+            else
+            {
             if (source137Cohort != null)
             {
                 using var setup = JsonDocument.Parse(File.ReadAllBytes("/guard-route.json"));
@@ -325,7 +345,7 @@ static partial class ApplicationBootstrap
             if (roamingBirth is { } actualRoaming)
                 facts["roaming3497_character"] = await RunRoaming3497CharacterAsync(output,game,backend,mainWorld!,
                     actualRoaming,workerView,consumer.Token,check).ConfigureAwait(false);
-            var canonical = twoZones
+            canonical = twoZones
                 ? (await RunTwoZoneCharactersAsync(output,game,backend,mainWorld!,birth,workerView,
                     source137Cohort ?? throw new InvalidOperationException("Two-zone control requires the existing original137 setup"),
                     consumer.Token,check).ConfigureAwait(false))
@@ -345,6 +365,10 @@ static partial class ApplicationBootstrap
                 canonical.Remove("secondary_zone_character");canonical.Remove("two_zone_composition");
             }
             facts["canonical_character"] = canonical;
+            if (roamingDeathRespawn)
+                facts["roaming_death_respawn_character"] = await RunRoamingDeathRespawnCharacterAsync(output, game, backend, mainWorld!,
+                    roamingBirth ?? throw new InvalidOperationException("Original roaming birth missing"), workerView, consumer.Token, check).ConfigureAwait(false);
+            }
             if (source137Cohort != null)
             {
                 var events = workerView.Events;
@@ -379,7 +403,8 @@ static partial class ApplicationBootstrap
             else Save("corpse-Stop-control-joined-with-World-still-live-before-SIGTERM");
             await workerView.StopReadOnlyRingAsync().ConfigureAwait(false);
             facts["worker_event_observer"] = new { read_only_original_ring = true, events = workerView.Events.Length,
-                no_ring_overrun = true, scope = skillFamilies ? "startup H4/mobility only; per-session canonical H4 events and World family receipts are separate evidence"
+                no_ring_overrun = true, scope = roamingDeathRespawn ? "through fresh B cycle and original canonical EOF/SQL; Tool sampler ends before unchanged loot expiry, which is checked by exact World corpse ownership; productive capture/worker remain live"
+                    : skillFamilies ? "startup H4/mobility only; per-session canonical H4 events and World family receipts are separate evidence"
                     : corpseStop ? "through exact corpse claim/ReplicaRETIRE and canonical EOF, not B combat/return" : "bounded observations through canonical combat/return; not raw private TCP or worker EOF" };
             facts["resource_snapshot_timing"] = corpseStop ? "after explicit Host Stop, before application SIGTERM" : "before application SIGTERM/Host Stop";
             facts["capture_before_stop"] = backend.CaptureSchedule.Summary;

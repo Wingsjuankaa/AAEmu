@@ -79,7 +79,7 @@ public sealed partial class GoZoneBackendHost
             List<(int Slot, GoZoneBackendHostBirth Birth)> candidates;
             lock (_gate)
                 candidates = !_started || _stopping ? [] : _birthTasks
-                    .Where(item => item.Value.Published is { } birth && birth.ObjId == npc.ObjId)
+                    .Where(item => Plan.IsDeathRespawnSlot(item.Key) && item.Value.Published is { } birth && birth.ObjId == npc.ObjId)
                     .Select(item => (item.Key, item.Value.Published!.Value)).ToList();
             foreach (var (slot, birth) in candidates)
                 if (Owner.HasClaimedNpcCorpse(birth.Life))
@@ -109,6 +109,7 @@ public sealed partial class GoZoneBackendHost
             if (candidates.Length != 1)
                 throw new GoActorProtocolException("Full retirement requires one exact published slot life");
             slot = candidates[0].Key;
+            if (!Plan.IsDeathRespawnSlot(slot)) return;
             previous = candidates[0].Value.Automatic && candidates[0].Value.Predecessor is { } predecessor && predecessor.Life == life
                 ? predecessor : candidates[0].Value.Published!.Value;
         }
@@ -144,7 +145,7 @@ public sealed partial class GoZoneBackendHost
         {
             if (!_started || _stopping || _stopped || _workerFailure != null || !Plan.DeathRespawn)
                 throw new GoPrivateActorClosedException("Automatic birth observer is not active");
-            if (slot < 0 || slot >= Plan.InitialNpcSlots || !_birthTasks.TryGetValue(slot, out var existing))
+            if (!Plan.IsDeathRespawnSlot(slot) || !_birthTasks.TryGetValue(slot, out var existing))
                 throw new ArgumentOutOfRangeException(nameof(slot));
             if (existing.Automatic && existing.Predecessor is { } predecessor && predecessor == previous)
                 return existing.Completion.Task;
@@ -267,7 +268,7 @@ public sealed partial class GoZoneBackendHost
             List<(int Slot, GoZoneBackendHostBirth Birth)> candidates;
             lock (_gate)
                 candidates = !_started || _stopping ? [] : _birthTasks
-                    .Where(item => item.Value.Published is { } birth && SameObservedRef(actorRef, birth.ActorRef))
+                    .Where(item => Plan.IsDeathRespawnSlot(item.Key) && item.Value.Published is { } birth && SameObservedRef(actorRef, birth.ActorRef))
                     .Select(item => (item.Key, item.Value.Published!.Value)).ToList();
             foreach (var (slot, birth) in candidates)
                 if (Owner.HasClaimedNpcCorpse(birth.Life))

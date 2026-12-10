@@ -6,6 +6,7 @@ import (
 
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/runtimeowner"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/spawn"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 )
 
@@ -43,14 +44,12 @@ func newRuntimeSceneOwner(env *runtimeSceneEnvironment, z RuntimeAssignment) (*r
 	s := &runtimeSceneOwner{roaming: newRuntimeRoamingStreams(env.config), environment: env, planner: planner,
 		spawns: append([]entity.Spawn(nil), z.Spawns...), slots: make([]entity.GoActorRef, len(z.Spawns)),
 		states: make(map[entity.GoActorRef]*runtimeSceneRun, len(z.Spawns))}
+	hasPopulation := env.populationRules != nil
 	if len(z.spawnEnvironments) > 0 {
-		if env.populationRules != nil {
-			return nil, fmt.Errorf("mixed-source death population not qualified")
-		}
 		byEnvironment := map[*runtimeSceneEnvironment]*runtimeSceneBinding{env: {environment: env, planner: planner, roaming: s.roaming}}
 		s.spawnBindings = make(map[uint32]*runtimeSceneBinding, len(z.spawnEnvironments))
 		for id, other := range z.spawnEnvironments {
-			if other == nil || other.populationRules != nil || other.staticRaySource != nil {
+			if other == nil || other.staticRaySource != nil {
 				return nil, fmt.Errorf("unprepared or unsupported bound scene source; fresh Aim source requires its own activation")
 			}
 			binding := byEnvironment[other]
@@ -62,11 +61,25 @@ func newRuntimeSceneOwner(env *runtimeSceneEnvironment, z RuntimeAssignment) (*r
 				binding = &runtimeSceneBinding{environment: other, planner: p, roaming: newRuntimeRoamingStreams(other.config)}
 				byEnvironment[other] = binding
 			}
+			hasPopulation = hasPopulation || other.populationRules != nil
 			s.spawnBindings[id] = binding
 		}
 	}
-	if env.populationRules != nil {
-		s.population, err = newRuntimeScenePopulation(*env.populationRules, len(z.Spawns))
+	if hasPopulation {
+		rules := make([]*spawn.Rules, len(z.Spawns))
+		for i, descriptor := range z.Spawns {
+			selected := env
+			if binding := s.spawnBindings[descriptor.SpawnerID]; binding != nil {
+				selected = binding.environment
+			}
+			if selected.populationRules != nil {
+				rules[i] = selected.populationRules[descriptor.SpawnerType]
+				if rules[i] == nil {
+					return nil, fmt.Errorf("prepared population lacks the descriptor's original source rule")
+				}
+			}
+		}
+		s.population, err = newRuntimeScenePopulationSlots(rules)
 		if err != nil {
 			return nil, err
 		}

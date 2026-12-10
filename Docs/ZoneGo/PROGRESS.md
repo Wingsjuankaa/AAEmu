@@ -5651,3 +5651,52 @@ prohibición actual de death_respawn en roaming: reutilizar el lifecycle ya
 probado del guard para calificar muerte/cadáver/delay/vida nueva de una fuente
 roaming original, antes de tratar su población como equivalente. No abrir otra
 celda/harness para ello. Las59rutas ajenas se conservan; principal sin auxiliares.
+
+## Incremento149 — roaming: muerte original y nueva vida, 2026-12-10
+
+El focal `run-20261210T120733255685Z` pasa sobre el mismo3497 original
+27103/type3394/owner179, enlazado junto al guard en Main0. Character.Create4,
+acceso0 y CS Basic2 originales matan A; no hay setter de HP, DoDie manual ni
+comando GM. World reclama el cadáver y confirma H4/ReplicaRETIRE. Go libera
+slot1 en32212ms, conserva el delay original50000ms, vence82212ms y solicita
+B en82250ms. B tiene ID/token/generación nuevos y comienza su propio roaming.
+La sesión completa EOF y SQL antes de esperar el plazo de loot original320s;
+A caduca sin retimarlo y después se retira B. Los tres owners terminan con
+Births/Live/Pending0, capturas cerradas sin timeout, worker exit0 y World
+desindexado. El focal acredita una sesión y su lifecycle, no los casos omitidos.
+
+Se corrigieron dos bloqueos demostrados por el combate real. El autoataque
+programado ahora conserva el World opt-in original y ejecuta dentro de su gate,
+rechazando vidas/contextos obsoletos; el camino Native sin gate se conserva.
+La entrada de aggro rechaza fuentes Game terminales: el golpe mortal ya no
+recrea la fila después de la limpieza original de DoDie. Se conserva el rechazo
+estricto de cadáver con aggro. El control negativo aislado stop-drain256 pasa.
+Esto no cierra todos los escritores ni todas las familias de skills.
+
+Go usa reglas inmutables por tipo original y controllers por slot; bindings
+desactivados conservan su camino normal. World lee la selección de respawn de
+cada binding y filtra sus observadores. Se verifican las filas10/50/85s del
+catálogo; sólo el lifecycle roaming50s se activa y acepta aquí, no el1599/85s.
+Go401/vet/build pasan y la imagen149 scratch65532:65532 conserva las465entradas
+y once secciones ELF asignadas de la prueba; smoke aislado correcto. No hay
+aceptación de ahorro funcional de RAM.
+
+El runner/Tool existentes incorporan `--focus-scenario` sin reemplazar default.
+Roaming-lifecycle pasa; reactive-roaming, aggro-two-players y other-roaming tienen
+dispatch pero su ejecución focal independiente aún no se acepta. El Tool espera
+su copia del evento antes de exigir el receipt; termina su muestreo tras EOF/SQL
+para no acumular minutos de H4 ni perder recibos del ring durante la caducidad.
+La captura productiva permanece viva. Default
+`run-20261210T121801151424Z` pasa con seis sesiones: ambos8172,3497 con retarget,
+EOF inactiva/retorno y1599 con Damage/Target/Basic/retorno. Conserva87items,
+42containers,12housings y cleanup sin errores;18.738eventos sin overrun.
+
+Se adopta el plan de eficiencia en `parallel-execution.v1.md` y la continuidad
+existente, conservando objetivo y20tareas. `--preflight-only` sigue pendiente;
+no se acepta todavía el método completo ni se promete aceleración porcentual.
+El siguiente trabajo es preflight/focal incremental y el consumidor original
+de combate sin arma. El compilador vigente revalida158definiciones:21armadas y
+137excluidas (132mainhand vacío,5sin pack). Full87531 contiene holdable0 fist,
+rango0..3; su enlace nativo al consumidor Basic2 sigue abierto. Son definiciones,
+no137actores simulados. No se abrieron celdas, harness ni auxiliares, ni se
+operaron Zones de jugadores. Se conservan las59rutas ajenas y CI deshabilitado.

@@ -563,6 +563,8 @@ def main():
     parser.add_argument('--solo-roaming-sha256')
     parser.add_argument('--reactive-roaming3497', action='store_true')
     parser.add_argument('--reactive-roaming3497-return-only', action='store_true', help='same canonical scene; reuse prior backoff evidence and stop Player input after NPC displacement exceeds4m')
+    parser.add_argument('--roaming-death-respawn', action='store_true', help='same original3497 slot: canonical combat death, original50s respawn, fresh life and corpse cleanup')
+    parser.add_argument('--focus-scenario', choices=('roaming-lifecycle', 'reactive-roaming', 'aggro-two-players', 'other-roaming'))
     parser.add_argument('--second-zone-source', type=Path)
     parser.add_argument('--second-zone-sha256')
     parser.add_argument('--second-zone-motion-manifest', type=Path)
@@ -591,6 +593,11 @@ def main():
     assert not args.solo_roaming_inputs or (args.roaming3497_inputs and args.two_zones and args.application_bootstrap_only)
     assert not args.reactive_roaming3497 or args.roaming3497_inputs
     assert not args.reactive_roaming3497_return_only or args.reactive_roaming3497
+    assert not args.roaming_death_respawn or (args.reactive_roaming3497_return_only and args.application_bootstrap_only)
+    assert not args.focus_scenario or (args.application_bootstrap_only and args.reactive_roaming3497)
+    assert args.focus_scenario != 'roaming-lifecycle' or args.roaming_death_respawn
+    assert args.focus_scenario != 'other-roaming' or args.solo_roaming_inputs
+    assert not (args.focus_scenario and args.roaming_death_respawn and args.focus_scenario != 'roaming-lifecycle')
     assert not args.level_read_control or (args.application_bootstrap_only and args.application_bootstrap and args.mode == 'guard-main-world' and not any((args.multi_guard, args.repeat_guard, args.continuous_combat, args.skill_families)))
     assert not args.go_runtime_diagnostics or (args.application_bootstrap_only and args.application_bootstrap and not args.reuse_application_bootstrap_proof)
     assert not args.application_bootstrap or args.mode == 'guard-main-world'
@@ -1144,6 +1151,8 @@ def main():
                 vertices=dict(path='/roaming-verts3497.bai',sha256=roaming3497['files']['vertices']['sha256']),
                 path_block=[59,58],goals=[dict(spawner_id=27103,X=rq['Idle'][0],Y=rq['Idle'][1])])
             root_assignment['spawn_scenes']=[dict(spawner_id=27103,scene=roaming_scene)]
+            if args.roaming_death_respawn:
+                roaming_scene['death_respawn'] = True
         if solo_inputs:
             # Same process/catalogs, another original owner and its qualified
             # immutable cell; no replacement of the existing179/142 journeys.
@@ -1151,6 +1160,7 @@ def main():
             other.update(owner_zone_id=solo_inputs['owner_zone_id'],spatial_zone_id=solo_inputs['owner_zone_id'],
                          capacity=2,expected_npc_spawns=[solo_inputs['spawn']])
             other_scene = json.loads(json.dumps(roaming_scene))
+            other_scene['death_respawn'] = False
             armed_other = solo_inputs['spawn']['template_id'] == 1599
             other_scene.update(policy='world-single-damage-roaming3497-lab-v1' if armed_other else 'world-idle-roaming3497-lab-v1',
                 basic_skill_id=2 if armed_other else 0,basic_max_range=4 if armed_other else 0,
@@ -1467,11 +1477,15 @@ cat /out/application-bootstrap/run.log
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 ',
                 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_ROAMING3497=1 ' +
                 ('AAEMU_ZONEGO_REACTIVE_ROAMING3497=1 ' if args.reactive_roaming3497 else '') +
+                ('AAEMU_ZONEGO_ROAMING_DEATH_RESPAWN=1 ' if args.roaming_death_respawn else '') +
                 ('AAEMU_ZONEGO_REACTIVE_ROAMING3497_RETURN_ONLY=1 ' if args.reactive_roaming3497_return_only else ''))
         if args.level_read_control:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 ', 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_LEVEL_READ_CONTROL=1 ')
         if solo_inputs:
             bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 ', 'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_OTHER_SOLO_ROAMING=1 ')
+        if args.focus_scenario:
+            bootstrap_shell = bootstrap_shell.replace('AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 ',
+                'AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE=1 AAEMU_ZONEGO_FOCUS_SCENARIO=' + args.focus_scenario + ' ')
         if args.application_bootstrap_only:
             shell = shell[:shell.index('test ! -e /src/Data\n')] + bootstrap_shell
         else:
@@ -1557,7 +1571,7 @@ cat /out/application-bootstrap/run.log
             metrics = OwnedRuntimeMetrics(run, sdk_name, db_name)
             metrics.start()
         with (run / 'run.log').open('wb') as log:
-            result = subprocess.run(command, input=context, stdout=log, stderr=subprocess.STDOUT, timeout=(900 if args.npc_death_respawn else 540) if args.application_bootstrap else 360)
+            result = subprocess.run(command, input=context, stdout=log, stderr=subprocess.STDOUT, timeout=(900 if args.npc_death_respawn or args.roaming_death_respawn else 540) if args.application_bootstrap else 360)
     except BaseException as error:
         if factory_mysql is not None:
             factory_mysql['setup_or_execution_error'] = repr(error)
@@ -1726,146 +1740,190 @@ cat /out/application-bootstrap/run.log
                 proof['routing_scope'] = 'One actual MainWorld0 and existing owner179 using the installed original Program relay callbacks and existing configured static source; no mixed Native/Go routing or global physics acceptance.'
                 canonical_path = run / 'application-bootstrap/canonical-character-session.json'
                 canonical = ((app or {}).get('canonical_character') if app else None) or (read(canonical_path) if canonical_path.is_file() else {})
-                if source137_setup is not None:
-                    actual_source137 = (app or {}).get('source137_actual_acquisition') or {}
-                    proof['source137_actual_acquisition'] = actual_source137
-                    held = (app or {}).get('route_unavailable_character') or {}
-                    proof['route_unavailable_control_accepted'] = bool(held.get('passed') and (held.get('entry_control') or {}).get('passed'))
-                    proof['route_unavailable_control'] = held.get('entry_control')
-                    proof['passed'] = proof['passed'] and proof['route_unavailable_control_accepted']
-                    proof['source137_actual_encounter_accepted'] = bool(actual_source137.get('passed') and (canonical.get('combat_journey') or {}).get('passed'))
-                    proof['passed'] = proof['passed'] and proof['source137_actual_encounter_accepted']
-                    proof['scope'] = 'Same actual Program/GameService/Main0 Scene: explicit original-source setup before NPC factory/Character Save, real World-Go Aim and source137 opaque acquisition, original geometry detour, World/Game Basic damage, canonical EOF and return. No live pose/HP/shape override, login/global native physics/full AI/RAM claim.'
-                    proof['player_input_scope'] = 'Original canonical Create/Save/LoadAccount and TCP Select/Spawn/Notify/Completed/KeepAlive/EOF; static Player source goal, no Move stimulus or Login/RSA claim.'
-                if args.skill_families:
-                    control = canonical.get('skill_families_control') or {}
-                    proof['skill_families_control'] = control
-                    proof['skill_families_accepted'] = bool(control.get('passed') and control.get('all_four_original_templates') and control.get('real_EOF_joined'))
-                    proof['passed'] = proof['passed'] and proof['skill_families_accepted']
-                    proof['scope'] = 'Actual Program/GameService/Main0, original canonical Character level55/TCP, four original World skill families, original child/Plot schedulers and cancellation/EOF joins. Existing optional Scene omitted; explicit typed SetTarget control, no autonomous AI/chase/return, Leap movement or functional RAM acceptance. Existing92 integrated journey remains separate evidence.'
-                if args.continuous_combat:
-                    control = canonical.get('continuous_combat') or {}
-                    proof['continuous_combat_control'] = control
-                    proof['continuous_combat_accepted'] = bool(canonical.get('continuous_combat_enabled') is True and control.get('passed') and len(control.get('hits') or []) >= 2 and control.get('Player_alive_before_EOF') is True and control.get('TCP_same_live_connection') is True)
-                    proof['passed'] = proof['passed'] and proof['continuous_combat_accepted']
-                    proof['scope'] = 'Actual application, original CharacterManager.Create level55 candidate and same full-life canonical Player/TCP, at least two original World Basic applications and distinct observed HP decreases while alive; original EOF/SQL and NPC return. Repeated Basic2 is explicit World-authoritative cohort policy, not full native AI skill-list parity or a universal cooldown. No HP/stat/buff override, Login/global physics/RAM acceptance.'
-                if args.multi_guard:
-                    proof['scope'] = 'Actual application, one Main0/owner179, two distinct original guard8172 slots and two canonical preauthenticated Characters; per-life chase/Basic/damage, independent EOF/return and shared navigation resources. No login/global physics/scale or memory saving claim.'
-                if args.repeat_guard:
-                    proof['scope'] = 'Actual application, one Main0/owner, two sequential canonical preauthenticated Characters: first NPC A encounter completes; second Character remains alive/admitted across active-target retirement A and recreation B, then B reacquires the same Player and completes original World Basic/damage/EOF/return. Same-ID ABA only if observed from the original allocator. No deferred Basic, login/global physics/scale/RAM claim.'
-                    proof['same_object_id_ABA_exercised'] = canonical.get('same_object_id_ABA_exercised')
-                    proof['recreated_NPC_H4_ACK'] = canonical.get('NPC_B_H4_ACK')
-                    active_retirement = canonical.get('active_NPC_retirement') or canonical.get('corpse_stop_control') or ((app or {}).get('repeated_guard_lifecycle_progress') or {}).get('active_NPC_retirement') or {}
-                    proof['active_NPC_retirement'] = active_retirement
-                    proof['active_scene_retirement_accepted'] = bool(active_retirement.get('passed'))
-                    proof['passed'] = proof['passed'] and proof['active_scene_retirement_accepted']
-                    if args.npc_live_retire_auto:
-                        proof['scope'] = 'Actual canonical Player and A1 complete, active alive A2 exact Owner full retirement, existing Go alive-retire population +10 automatic B and SAME Player WorldBasic/EOF/return. Fixture config GM50 without kill/DoDie/098, no explicit Recreate/request_birth, no corpse/natural-expiry acceptance in this live-retire control.'
-                        proof['npc_live_retire_auto_accepted'] = bool(canonical.get('npc_live_retire_auto') is True and active_retirement.get('passed') and active_retirement.get('live_retire_before', {}).get('NPC_Hp', 0) > 0 and active_retirement.get('live_retire_after_full_retire', {}).get('NPC_Hp', 0) > 0 and active_retirement.get('live_retire_automatic', {}).get('passed'))
-                        proof['passed'] = proof['passed'] and proof['npc_live_retire_auto_accepted']
-                    elif args.npc_forced_retire_death:
-                        proof['scope'] = 'Actual canonical Game session and 054 TCP target; deterministic exact retirement reservation then original 098 body injected to GamePacket.Decode in the SAME World gate, original permission/Command/Kill/ReduceHp/DoDie. Full World removal with deadH4 ACK before RETIRE, one native-qualified population release, automatic B and same Player combat/EOF/return. 098 TCP ingress reused89, not reexecuted for this injected control; no retained-corpse/natural-expiry acceptance here.'
-                        proof['npc_forced_retire_death_accepted'] = bool(canonical.get('npc_forced_retire_death') is True and active_retirement.get('passed') and active_retirement.get('GM_Game_Decode_stimulus', {}).get('injected_original_body_Decode_under_reserved_retire_gate') is True and active_retirement.get('GM_Game_Decode_stimulus', {}).get('body098_TCP') is False and active_retirement.get('forced_full_removal_completed', {}).get('passed') and active_retirement.get('forced_retire_death', {}).get('passed'))
-                        proof['passed'] = proof['passed'] and proof['npc_forced_retire_death_accepted']
-                    elif args.npc_corpse_stop:
-                        control = canonical.get('corpse_stop_control') or active_retirement
-                        proof['scope'] = 'Original GM GameTCP death, exact completed corpse/H4/ReplicaRETIRE, real canonical EOF and common SQL/session checks, then Host Stop before original corpse deadline while World remains live; original application SIGTERM joins afterward. No B combat/return or natural-expiry acceptance in this control.'
-                        proof['npc_corpse_stop_control'] = control
-                        proof['npc_corpse_stop_accepted'] = bool(canonical.get('npc_corpse_stop') is True and control.get('passed') and control.get('GM_Game_TCP_stimulus') and control.get('corpse_stop_EOF_ready') and control.get('after_Stop_before_SIGTERM', {}).get('passed'))
-                        proof['passed'] = proof['passed'] and proof['npc_corpse_stop_accepted']
-                    elif args.npc_death_respawn:
-                        proof['scope'] = 'Actual application with explicit GM50 fixture and original GameTCP054/098 kill command/ReduceCurrentHp/DoDie; native-qualified Go death+10s automatic population, separate original World corpse/loot deadline, same canonical Player and B combat/EOF/return, then natural corpse expiry. Not ordinary learned-player skill, native corpse AI or memory acceptance.'
-                        proof['npc_death_respawn_accepted'] = bool(canonical.get('npc_death_respawn') is True and active_retirement.get('passed') and active_retirement.get('GM_Game_TCP_stimulus') and active_retirement.get('corpse_A_and_live_B_coexistence', {}).get('passed') and active_retirement.get('natural_corpse_expiry', {}).get('passed'))
-                        proof['passed'] = proof['passed'] and proof['npc_death_respawn_accepted']
-                if args.two_zones:
-                    composition=(app or {}).get('two_zone_composition') or {}
-                    proof['two_zone_composition']=composition
-                    proof['two_zone_composition_accepted']=bool(composition.get('passed') and composition.get('same_Main0') and composition.get('same_worker') and composition.get('independent_EOF'))
-                    proof['passed']=proof['passed'] and proof['two_zone_composition_accepted']
-                    proof['scope']='Actual single Program/GameService/Main0 and ONE Go worker, owners179/142, original canonical Players and independent EOF/SQL/capture/cleanup.179 retains original137 movement/World damage;142 is birth/H4/Player authority ONLY with Scene absent pending original static geometry admission. No two-zone AI/physics equivalence, RAM saving, Login or scale acceptance.'
-                    if second_motion is not None:
-                        second_canonical=(app or {}).get('secondary_zone_character') or {}
-                        second_combat=second_canonical.get('combat_journey') or {}
-                        proof['second_zone_combat_journey']=second_combat
-                        proof['two_original_source_scenes_accepted']=bool(composition.get('two_original_source_scenes_executed') and
-                            composition.get('secondary_Scene_enabled') and second_canonical.get('passed') and second_combat.get('passed') and
-                            second_combat.get('manual_NPC_movement_skill_or_HP') is False)
-                        proof['passed']=proof['passed'] and proof['two_original_source_scenes_accepted']
-                        proof['scope']='Actual single Program/GameService/Main0 and one Go worker with owners179/142: both qualified original source Scenes run canonical Players, movement, World/Game Basic damage, exact EOF/SQL and return.142 source motion channel10107 excludes fresh native area class5; initial compiled-archive road profile, no arbitrary callbacks/class overrides. No full native AI/physics, buoyancy, Login, scale or functional RAM saving acceptance.'
-                if args.level_read_control:
-                    proof['level_read_control_accepted'] = level_read_controls_accepted(app or {}, args.two_zones)
-                    proof['passed'] = proof['passed'] and proof['level_read_control_accepted']
-                proof['canonical_combat_journey'] = canonical.get('combat_journey')
-                proof['canonical_combat_journey_executed'] = bool(canonical.get('combat_journey'))
-                proof['canonical_CharacterSelect_leave80_reexecuted'] = False
                 log_path = run / 'application-bootstrap/run.log'
                 log = log_path.read_text(encoding='utf-8', errors='replace') if log_path.is_file() else ''
-                canonical_sessions = canonical.get('character_sessions', []) if args.multi_guard or args.repeat_guard or args.skill_families else ([(app or {}).get('route_unavailable_character') or {}, canonical]+([(app or {}).get('secondary_zone_character') or {}] if args.two_zones else []) if source137_setup is not None else [canonical])
-                if roaming3497 is not None:
-                    canonical_sessions.append((app or {}).get('roaming3497_character') or {})
-                    roaming_session=(app or {}).get('roaming3497_character') or {}
-                    roaming_control=roaming_session.get('entry_control') or {}
-                    proof['original3497_roaming_accepted']=bool(roaming_session.get('passed') and roaming_control.get('passed') and
-                        roaming_control.get('retirement_joined') and roaming_control.get('Player_EOF_joined') and
-                        roaming_control.get('manual_NPC_pose_HP_target_or_skill') is False)
-                    proof['roaming3497_character']=roaming_session
-                    proof['passed']=proof['passed'] and proof['original3497_roaming_accepted']
-                    if args.reactive_roaming3497:
-                        reactive=roaming_control.get('reactive_combat') or {}
-                        proof['original3497_reactive_accepted']=bool(reactive.get('passed') and reactive.get('damage_seen') and
-                            reactive.get('World_target_seen') and reactive.get('original_NPC_Basic_damage_seen') and
-                            reactive.get('return_completed') and reactive.get('Player_EOF_joined') and
-                            reactive.get('manual_pose_HP_target_aggro_skill_or_level_assignment') is False)
-                        proof['passed']=proof['passed'] and proof['original3497_reactive_accepted']
-                        retarget=reactive.get('two_source_retarget') or {}
-                        second_canonical=retarget.get('second_canonical_session') or {}
-                        canonical_sessions.append(second_canonical)
-                        proof['original3497_two_source_retarget_accepted']=bool(retarget.get('passed') and
-                            retarget.get('second_EOF_joined') and retarget.get('surviving_first_target_confirmed') and
-                            retarget.get('manual_HP_pose_target_credit_or_skill_assignment') is False and
-                            second_canonical.get('passed') and second_canonical.get('canonical_EOF',{}).get('disconnect_completion_joined'))
-                        proof['passed']=proof['passed'] and proof['original3497_two_source_retarget_accepted']
-                        proof['original3497_inactive_source_EOF_accepted']=bool(proof['original3497_two_source_retarget_accepted'] and
-                            retarget.get('first_attention_reacquired_before_EOF') and retarget.get('inactive_source_EOF') and
-                            retarget.get('first_credit_before_inactive_EOF') == retarget.get('first_credit_after_second_EOF') and
-                            (retarget.get('second_credit_before_inactive_EOF') or {}).get('Damage',0)>0)
-                        proof['passed']=proof['passed'] and proof['original3497_inactive_source_EOF_accepted']
-                        if args.reactive_roaming3497_return_only:
-                            proof['original3497_long_return_accepted'] = bool(proof['original3497_reactive_accepted'] and
-                                reactive.get('return_only_control') is True and
-                                reactive.get('before_EOF_distance_to_observed_attack_position_m', 0) > 3 and
-                                reactive.get('translated_return_steps_after_ClearTarget', 0) >= 3 and
-                                reactive.get('translated_return_distance_after_ClearTarget_m', 0) > .5 and
-                                reactive.get('observed_return_displacement_m', 0) > .5)
-                            proof['passed'] = proof['passed'] and proof['original3497_long_return_accepted']
+                if not args.focus_scenario:
+                    if source137_setup is not None:
+                        actual_source137 = (app or {}).get('source137_actual_acquisition') or {}
+                        proof['source137_actual_acquisition'] = actual_source137
+                        held = (app or {}).get('route_unavailable_character') or {}
+                        proof['route_unavailable_control_accepted'] = bool(held.get('passed') and (held.get('entry_control') or {}).get('passed'))
+                        proof['route_unavailable_control'] = held.get('entry_control')
+                        proof['passed'] = proof['passed'] and proof['route_unavailable_control_accepted']
+                        proof['source137_actual_encounter_accepted'] = bool(actual_source137.get('passed') and (canonical.get('combat_journey') or {}).get('passed'))
+                        proof['passed'] = proof['passed'] and proof['source137_actual_encounter_accepted']
+                        proof['scope'] = 'Same actual Program/GameService/Main0 Scene: explicit original-source setup before NPC factory/Character Save, real World-Go Aim and source137 opaque acquisition, original geometry detour, World/Game Basic damage, canonical EOF and return. No live pose/HP/shape override, login/global native physics/full AI/RAM claim.'
+                        proof['player_input_scope'] = 'Original canonical Create/Save/LoadAccount and TCP Select/Spawn/Notify/Completed/KeepAlive/EOF; static Player source goal, no Move stimulus or Login/RSA claim.'
+                    if args.skill_families:
+                        control = canonical.get('skill_families_control') or {}
+                        proof['skill_families_control'] = control
+                        proof['skill_families_accepted'] = bool(control.get('passed') and control.get('all_four_original_templates') and control.get('real_EOF_joined'))
+                        proof['passed'] = proof['passed'] and proof['skill_families_accepted']
+                        proof['scope'] = 'Actual Program/GameService/Main0, original canonical Character level55/TCP, four original World skill families, original child/Plot schedulers and cancellation/EOF joins. Existing optional Scene omitted; explicit typed SetTarget control, no autonomous AI/chase/return, Leap movement or functional RAM acceptance. Existing92 integrated journey remains separate evidence.'
+                    if args.continuous_combat:
+                        control = canonical.get('continuous_combat') or {}
+                        proof['continuous_combat_control'] = control
+                        proof['continuous_combat_accepted'] = bool(canonical.get('continuous_combat_enabled') is True and control.get('passed') and len(control.get('hits') or []) >= 2 and control.get('Player_alive_before_EOF') is True and control.get('TCP_same_live_connection') is True)
+                        proof['passed'] = proof['passed'] and proof['continuous_combat_accepted']
+                        proof['scope'] = 'Actual application, original CharacterManager.Create level55 candidate and same full-life canonical Player/TCP, at least two original World Basic applications and distinct observed HP decreases while alive; original EOF/SQL and NPC return. Repeated Basic2 is explicit World-authoritative cohort policy, not full native AI skill-list parity or a universal cooldown. No HP/stat/buff override, Login/global physics/RAM acceptance.'
+                    if args.multi_guard:
+                        proof['scope'] = 'Actual application, one Main0/owner179, two distinct original guard8172 slots and two canonical preauthenticated Characters; per-life chase/Basic/damage, independent EOF/return and shared navigation resources. No login/global physics/scale or memory saving claim.'
+                    if args.repeat_guard:
+                        proof['scope'] = 'Actual application, one Main0/owner, two sequential canonical preauthenticated Characters: first NPC A encounter completes; second Character remains alive/admitted across active-target retirement A and recreation B, then B reacquires the same Player and completes original World Basic/damage/EOF/return. Same-ID ABA only if observed from the original allocator. No deferred Basic, login/global physics/scale/RAM claim.'
+                        proof['same_object_id_ABA_exercised'] = canonical.get('same_object_id_ABA_exercised')
+                        proof['recreated_NPC_H4_ACK'] = canonical.get('NPC_B_H4_ACK')
+                        active_retirement = canonical.get('active_NPC_retirement') or canonical.get('corpse_stop_control') or ((app or {}).get('repeated_guard_lifecycle_progress') or {}).get('active_NPC_retirement') or {}
+                        proof['active_NPC_retirement'] = active_retirement
+                        proof['active_scene_retirement_accepted'] = bool(active_retirement.get('passed'))
+                        proof['passed'] = proof['passed'] and proof['active_scene_retirement_accepted']
+                        if args.npc_live_retire_auto:
+                            proof['scope'] = 'Actual canonical Player and A1 complete, active alive A2 exact Owner full retirement, existing Go alive-retire population +10 automatic B and SAME Player WorldBasic/EOF/return. Fixture config GM50 without kill/DoDie/098, no explicit Recreate/request_birth, no corpse/natural-expiry acceptance in this live-retire control.'
+                            proof['npc_live_retire_auto_accepted'] = bool(canonical.get('npc_live_retire_auto') is True and active_retirement.get('passed') and active_retirement.get('live_retire_before', {}).get('NPC_Hp', 0) > 0 and active_retirement.get('live_retire_after_full_retire', {}).get('NPC_Hp', 0) > 0 and active_retirement.get('live_retire_automatic', {}).get('passed'))
+                            proof['passed'] = proof['passed'] and proof['npc_live_retire_auto_accepted']
+                        elif args.npc_forced_retire_death:
+                            proof['scope'] = 'Actual canonical Game session and 054 TCP target; deterministic exact retirement reservation then original 098 body injected to GamePacket.Decode in the SAME World gate, original permission/Command/Kill/ReduceHp/DoDie. Full World removal with deadH4 ACK before RETIRE, one native-qualified population release, automatic B and same Player combat/EOF/return. 098 TCP ingress reused89, not reexecuted for this injected control; no retained-corpse/natural-expiry acceptance here.'
+                            proof['npc_forced_retire_death_accepted'] = bool(canonical.get('npc_forced_retire_death') is True and active_retirement.get('passed') and active_retirement.get('GM_Game_Decode_stimulus', {}).get('injected_original_body_Decode_under_reserved_retire_gate') is True and active_retirement.get('GM_Game_Decode_stimulus', {}).get('body098_TCP') is False and active_retirement.get('forced_full_removal_completed', {}).get('passed') and active_retirement.get('forced_retire_death', {}).get('passed'))
+                            proof['passed'] = proof['passed'] and proof['npc_forced_retire_death_accepted']
+                        elif args.npc_corpse_stop:
+                            control = canonical.get('corpse_stop_control') or active_retirement
+                            proof['scope'] = 'Original GM GameTCP death, exact completed corpse/H4/ReplicaRETIRE, real canonical EOF and common SQL/session checks, then Host Stop before original corpse deadline while World remains live; original application SIGTERM joins afterward. No B combat/return or natural-expiry acceptance in this control.'
+                            proof['npc_corpse_stop_control'] = control
+                            proof['npc_corpse_stop_accepted'] = bool(canonical.get('npc_corpse_stop') is True and control.get('passed') and control.get('GM_Game_TCP_stimulus') and control.get('corpse_stop_EOF_ready') and control.get('after_Stop_before_SIGTERM', {}).get('passed'))
+                            proof['passed'] = proof['passed'] and proof['npc_corpse_stop_accepted']
+                        elif args.npc_death_respawn:
+                            proof['scope'] = 'Actual application with explicit GM50 fixture and original GameTCP054/098 kill command/ReduceCurrentHp/DoDie; native-qualified Go death+10s automatic population, separate original World corpse/loot deadline, same canonical Player and B combat/EOF/return, then natural corpse expiry. Not ordinary learned-player skill, native corpse AI or memory acceptance.'
+                            proof['npc_death_respawn_accepted'] = bool(canonical.get('npc_death_respawn') is True and active_retirement.get('passed') and active_retirement.get('GM_Game_TCP_stimulus') and active_retirement.get('corpse_A_and_live_B_coexistence', {}).get('passed') and active_retirement.get('natural_corpse_expiry', {}).get('passed'))
+                            proof['passed'] = proof['passed'] and proof['npc_death_respawn_accepted']
+                    if args.two_zones:
+                        composition=(app or {}).get('two_zone_composition') or {}
+                        proof['two_zone_composition']=composition
+                        proof['two_zone_composition_accepted']=bool(composition.get('passed') and composition.get('same_Main0') and composition.get('same_worker') and composition.get('independent_EOF'))
+                        proof['passed']=proof['passed'] and proof['two_zone_composition_accepted']
+                        proof['scope']='Actual single Program/GameService/Main0 and ONE Go worker, owners179/142, original canonical Players and independent EOF/SQL/capture/cleanup.179 retains original137 movement/World damage;142 is birth/H4/Player authority ONLY with Scene absent pending original static geometry admission. No two-zone AI/physics equivalence, RAM saving, Login or scale acceptance.'
+                        if second_motion is not None:
+                            second_canonical=(app or {}).get('secondary_zone_character') or {}
+                            second_combat=second_canonical.get('combat_journey') or {}
+                            proof['second_zone_combat_journey']=second_combat
+                            proof['two_original_source_scenes_accepted']=bool(composition.get('two_original_source_scenes_executed') and
+                                composition.get('secondary_Scene_enabled') and second_canonical.get('passed') and second_combat.get('passed') and
+                                second_combat.get('manual_NPC_movement_skill_or_HP') is False)
+                            proof['passed']=proof['passed'] and proof['two_original_source_scenes_accepted']
+                            proof['scope']='Actual single Program/GameService/Main0 and one Go worker with owners179/142: both qualified original source Scenes run canonical Players, movement, World/Game Basic damage, exact EOF/SQL and return.142 source motion channel10107 excludes fresh native area class5; initial compiled-archive road profile, no arbitrary callbacks/class overrides. No full native AI/physics, buoyancy, Login, scale or functional RAM saving acceptance.'
+                    if args.level_read_control:
+                        proof['level_read_control_accepted'] = level_read_controls_accepted(app or {}, args.two_zones)
+                        proof['passed'] = proof['passed'] and proof['level_read_control_accepted']
+                    proof['canonical_combat_journey'] = canonical.get('combat_journey')
+                    proof['canonical_combat_journey_executed'] = bool(canonical.get('combat_journey'))
+                    proof['canonical_CharacterSelect_leave80_reexecuted'] = False
+                    log_path = run / 'application-bootstrap/run.log'
+                    log = log_path.read_text(encoding='utf-8', errors='replace') if log_path.is_file() else ''
+                    canonical_sessions = canonical.get('character_sessions', []) if args.multi_guard or args.repeat_guard or args.skill_families else ([(app or {}).get('route_unavailable_character') or {}, canonical]+([(app or {}).get('secondary_zone_character') or {}] if args.two_zones else []) if source137_setup is not None else [canonical])
+                    if roaming3497 is not None:
+                        canonical_sessions.append((app or {}).get('roaming3497_character') or {})
+                        roaming_session=(app or {}).get('roaming3497_character') or {}
+                        roaming_control=roaming_session.get('entry_control') or {}
+                        proof['original3497_roaming_accepted']=bool(roaming_session.get('passed') and roaming_control.get('passed') and
+                            (roaming_control.get('retained_for_original_combat_death') if args.roaming_death_respawn else roaming_control.get('retirement_joined')) and roaming_control.get('Player_EOF_joined') and
+                            roaming_control.get('manual_NPC_pose_HP_target_or_skill') is False)
+                        proof['roaming3497_character']=roaming_session
+                        proof['passed']=proof['passed'] and proof['original3497_roaming_accepted']
+                        if args.reactive_roaming3497:
+                            reactive=roaming_control.get('reactive_combat') or {}
+                            proof['original3497_reactive_accepted']=bool(reactive.get('passed') and reactive.get('damage_seen') and
+                                reactive.get('World_target_seen') and reactive.get('original_NPC_Basic_damage_seen') and
+                                reactive.get('return_completed') and reactive.get('Player_EOF_joined') and
+                                reactive.get('manual_pose_HP_target_aggro_skill_or_level_assignment') is False)
+                            proof['passed']=proof['passed'] and proof['original3497_reactive_accepted']
+                            retarget=reactive.get('two_source_retarget') or {}
+                            second_canonical=retarget.get('second_canonical_session') or {}
+                            canonical_sessions.append(second_canonical)
+                            proof['original3497_two_source_retarget_accepted']=bool(retarget.get('passed') and
+                                retarget.get('second_EOF_joined') and retarget.get('surviving_first_target_confirmed') and
+                                retarget.get('manual_HP_pose_target_credit_or_skill_assignment') is False and
+                                second_canonical.get('passed') and second_canonical.get('canonical_EOF',{}).get('disconnect_completion_joined'))
+                            proof['passed']=proof['passed'] and proof['original3497_two_source_retarget_accepted']
+                            proof['original3497_inactive_source_EOF_accepted']=bool(proof['original3497_two_source_retarget_accepted'] and
+                                retarget.get('first_attention_reacquired_before_EOF') and retarget.get('inactive_source_EOF') and
+                                retarget.get('first_credit_before_inactive_EOF') == retarget.get('first_credit_after_second_EOF') and
+                                (retarget.get('second_credit_before_inactive_EOF') or {}).get('Damage',0)>0)
+                            proof['passed']=proof['passed'] and proof['original3497_inactive_source_EOF_accepted']
+                            if args.reactive_roaming3497_return_only:
+                                proof['original3497_long_return_accepted'] = bool(proof['original3497_reactive_accepted'] and
+                                    reactive.get('return_only_control') is True and
+                                    reactive.get('before_EOF_distance_to_observed_attack_position_m', 0) > 3 and
+                                    reactive.get('translated_return_steps_after_ClearTarget', 0) >= 3 and
+                                    reactive.get('translated_return_distance_after_ClearTarget_m', 0) > .5 and
+                                    reactive.get('observed_return_displacement_m', 0) > .5)
+                                proof['passed'] = proof['passed'] and proof['original3497_long_return_accepted']
 
-                # A failed application can stop before publishing the aggregate.
-                # Preserve that terminal/primary and missing evidence in proof,
-                # rather than raising an unrelated post-run count assertion.
-                if solo_inputs:
-                    armed_case = solo_inputs['spawn']['template_id'] == 1599
-                    source_scope = ('Original1599/36555/type1575 owner149: source-qualified idle movement then original canonical Damage/World target/Basic, translated return and exact EOF/SQL/retirement; no new two-source retarget acceptance.' if armed_case else 'Original3626/4643/type3523 owner178: source-qualified idle movement and protected in-range CS/SC Fired without damage/aggro, exact EOF/SQL/retirement; no3626 reactive combat acceptance.')
-                    proof['scope'] = 'Actual Program/GameService/Main0 and one Go worker, preserving both8172 scenes and original3497 retarget/EOF/return. ' + source_scope + ' No full AI/physics equivalence, Login, scale or functional RAM saving acceptance.'
-                    proof['World_mutation_exclusion'] = 'Actual cold factory MainWorld0 shared by original CS Decode, region tick and Go dispatch; three owners use the same World gate. No crossWorld claim.'
-                    proof['routing_scope'] = 'Existing original Program relay callbacks for owners179/142 and exact third source owner in MainWorld0; no mixed Native/Go routing or global physics acceptance.'
-                    other_session = (app or {}).get('other_solo_roaming_character') or {}
-                    control = other_session.get('entry_control') or {}
-                    canonical_sessions.append(other_session)
-                    proof['other_solo_roaming_character'] = other_session
-                    combat = control.get('reactive_combat') or {}
-                    other_outcome = (combat.get('passed') and combat.get('damage_seen') and combat.get('World_target_seen') and
-                        combat.get('original_NPC_Basic_damage_seen') and combat.get('return_completed') and combat.get('Player_EOF_joined') and
-                        control.get('new_reactive_combat_accepted')) if armed_case else (
-                        control.get('legal_attack_rejected') and bool(control.get('protected_attack_range')))
-                    proof['other_reactive_combat_accepted'] = bool(other_outcome) if armed_case else None
-                    proof['other_solo_roaming_accepted'] = bool(other_session.get('passed') and control.get('passed') and
-                        control.get('retirement_joined') and control.get('Player_EOF_joined') and
-                        other_outcome and control.get('unprovoked_idle_World_movement') and
-                        bool(control.get('original_SC_Fired')) and
-                        control.get('manual_NPC_pose_HP_target_or_skill') is False and
-                        len((app or {}).get('zone_owners_after_stop') or []) == 3)
-                    proof['passed'] = proof['passed'] and proof['other_solo_roaming_accepted']
-                expected_sessions = (5 if args.reactive_roaming3497 else 4 if roaming3497 is not None else 7 if args.skill_families else 3 if args.two_zones else 2 if args.multi_guard or args.repeat_guard or source137_setup is not None else 1) + bool(solo_inputs)
+                    # A failed application can stop before publishing the aggregate.
+                    # Preserve that terminal/primary and missing evidence in proof,
+                    # rather than raising an unrelated post-run count assertion.
+                    if solo_inputs:
+                        armed_case = solo_inputs['spawn']['template_id'] == 1599
+                        source_scope = ('Original1599/36555/type1575 owner149: source-qualified idle movement then original canonical Damage/World target/Basic, translated return and exact EOF/SQL/retirement; no new two-source retarget acceptance.' if armed_case else 'Original3626/4643/type3523 owner178: source-qualified idle movement and protected in-range CS/SC Fired without damage/aggro, exact EOF/SQL/retirement; no3626 reactive combat acceptance.')
+                        proof['scope'] = 'Actual Program/GameService/Main0 and one Go worker, preserving both8172 scenes and original3497 retarget/EOF/return. ' + source_scope + ' No full AI/physics equivalence, Login, scale or functional RAM saving acceptance.'
+                        proof['World_mutation_exclusion'] = 'Actual cold factory MainWorld0 shared by original CS Decode, region tick and Go dispatch; three owners use the same World gate. No crossWorld claim.'
+                        proof['routing_scope'] = 'Existing original Program relay callbacks for owners179/142 and exact third source owner in MainWorld0; no mixed Native/Go routing or global physics acceptance.'
+                        other_session = (app or {}).get('other_solo_roaming_character') or {}
+                        control = other_session.get('entry_control') or {}
+                        canonical_sessions.append(other_session)
+                        proof['other_solo_roaming_character'] = other_session
+                        combat = control.get('reactive_combat') or {}
+                        other_outcome = (combat.get('passed') and combat.get('damage_seen') and combat.get('World_target_seen') and
+                            combat.get('original_NPC_Basic_damage_seen') and combat.get('return_completed') and combat.get('Player_EOF_joined') and
+                            control.get('new_reactive_combat_accepted')) if armed_case else (
+                            control.get('legal_attack_rejected') and bool(control.get('protected_attack_range')))
+                        proof['other_reactive_combat_accepted'] = bool(other_outcome) if armed_case else None
+                        proof['other_solo_roaming_accepted'] = bool(other_session.get('passed') and control.get('passed') and
+                            control.get('retirement_joined') and control.get('Player_EOF_joined') and
+                            other_outcome and control.get('unprovoked_idle_World_movement') and
+                            bool(control.get('original_SC_Fired')) and
+                            control.get('manual_NPC_pose_HP_target_or_skill') is False and
+                            len((app or {}).get('zone_owners_after_stop') or []) == 3)
+                        proof['passed'] = proof['passed'] and proof['other_solo_roaming_accepted']
+                    if args.roaming_death_respawn:
+                        death_session = (app or {}).get('roaming_death_respawn_character') or {}
+                        canonical_sessions.append(death_session)
+                        lifecycle = death_session.get('entry_control') or {}
+                        proof['roaming_death_respawn_accepted'] = bool(death_session.get('passed') and lifecycle.get('passed') and bool(lifecycle.get('original_SC_Fired')) and
+                            lifecycle.get('original50s_deadline_verified') and lifecycle.get('natural_corpse_expiry') and
+                            lifecycle.get('fresh_roaming_cycle') and lifecycle.get('exact_B_retirement_joined') and
+                            lifecycle.get('Player_EOF_joined') and lifecycle.get('manual_NPC_pose_HP_target_or_DoDie') is False and
+                            lifecycle.get('GM_command_used') is False)
+                        proof['passed'] = proof['passed'] and proof['roaming_death_respawn_accepted']
+                    expected_sessions = (5 if args.reactive_roaming3497 else 4 if roaming3497 is not None else 7 if args.skill_families else 3 if args.two_zones else 2 if args.multi_guard or args.repeat_guard or source137_setup is not None else 1) + bool(solo_inputs) + args.roaming_death_respawn
+                else:
+                    control = canonical.get('entry_control') or {}
+                    canonical_sessions = [canonical]
+                    expected_sessions = 1
+                    if args.focus_scenario == 'roaming-lifecycle':
+                        focused_accepted = bool(control.get('passed') and control.get('original50s_deadline_verified') and
+                            control.get('natural_corpse_expiry') and control.get('fresh_roaming_cycle') and
+                            control.get('exact_B_retirement_joined') and control.get('Player_EOF_joined') and
+                            control.get('original_SC_Fired') and control.get('GM_command_used') is False and
+                            control.get('manual_NPC_pose_HP_target_or_DoDie') is False)
+                        proof['roaming_death_respawn_accepted'] = focused_accepted
+                    else:
+                        reactive = control.get('reactive_combat') or {}
+                        focused_accepted = bool(control.get('passed') and control.get('retirement_joined') and
+                            control.get('Player_EOF_joined') and reactive.get('passed') and reactive.get('damage_seen') and
+                            reactive.get('World_target_seen') and reactive.get('original_NPC_Basic_damage_seen') and
+                            reactive.get('return_completed') and reactive.get('manual_pose_HP_target_aggro_skill_or_level_assignment') is False)
+                        if args.focus_scenario == 'aggro-two-players':
+                            retarget = reactive.get('two_source_retarget') or {}
+                            second_session = retarget.get('second_canonical_session') or {}
+                            canonical_sessions.append(second_session)
+                            expected_sessions = 2
+                            focused_accepted = bool(focused_accepted and retarget.get('passed') and
+                                retarget.get('surviving_first_target_confirmed') and retarget.get('inactive_source_EOF') and second_session.get('passed'))
+                    proof['focus_scenario'] = args.focus_scenario
+                    proof['scenarios_executed'] = (app or {}).get('scenarios_executed') or []
+                    proof['default_regressions_reexecuted'] = False
+                    proof['focused_scenario_accepted'] = focused_accepted
+                    proof['scope'] = 'Actual original Program/Main0 focused ' + args.focus_scenario + ': authentic canonical entry and selected original state transitions, exact EOF/SQL and all-owner/worker cleanup. Omitted default scenes, global readiness and functional RAM saving are not accepted by this run.'
+                    proof['routing_scope'] = 'Configured Main0 owners share the actual worker; no omitted scene gameplay or full multi-zone population acceptance.'
+                    proof['passed'] = bool(proof['passed'] and focused_accepted and proof['scenarios_executed'] == [args.focus_scenario])
                 canonical_session_count_valid = len(canonical_sessions) == expected_sessions
                 proof['canonical_session_count_valid'] = canonical_session_count_valid
                 proof['canonical_application_primary_error'] = (app or {}).get('primary_error') if app else None

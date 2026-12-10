@@ -7,12 +7,145 @@ using AAEmu.Commons.Network;
 using AAEmu.Commons.Network.Core;
 using AAEmu.Game.Models.Game.Char;
 using AAEmu.Game.Core.Packets.C2G;
+using AAEmu.Game.Core.Packets.G2C;
 using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.Game.Models.Game.World;
 using AAEmu.World.Core.Relay.GoActors;
 
 static partial class ApplicationBootstrap
 {
+    static async Task<Dictionary<string,object?>> RunRoamingDeathRespawnCharacterAsync(string output, Server game,
+        GoZoneBackendHost backend, WorldInstance world, GoZoneBackendHostBirth original, HostedWorkerView view,
+        CancellationToken token, Action<bool,string> check)
+    {
+        var folder=Path.Combine(output,"roaming-death-respawn"); Directory.CreateDirectory(folder);
+        var start=view.Events.Length;
+        Npc oldNpc=null!; Vector2 entry=default;
+        Npc replacementNpc=null!; GoZoneBackendHostBirth replacementBirth=default; DateTime corpseDeadline=default;
+        WorldMutationGate.Run(world,()=>{
+            check(backend.Plan.IsDeathRespawnSlot(1)&&!backend.Plan.IsDeathRespawnSlot(0)&&
+                backend.Owner.TryGetNpc(original.ObjId,out oldNpc,out var life)&&life==original.Life&&oldNpc.TemplateId==3497&&oldNpc.Hp>0,
+                "only the bound roaming slot enables original automatic population");
+            var p=oldNpc.Transform.World.Position; entry=new(p.X+1,p.Y);
+        });
+        using var witness=JsonDocument.Parse(File.ReadAllBytes("/roaming-route3497.json"));
+        var cohort=new CanonicalCharacterSession.Cohort(0,0,0x7f000007,"Roamdeath",entry,
+            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes("/roaming-route3497.json"))).ToLowerInvariant(),
+            witness.RootElement.GetProperty("StaticSceneSHA").GetString()!,false,
+            (_,_)=>Task.CompletedTask,()=>Task.CompletedTask,()=>Task.CompletedTask,0)
+        {
+            RequestedLevel=4, EventStart=start,
+            EntryControlScope="original Character.Create4 and CS Basic2 combat death, original50s population, fresh NPC life, unchanged corpse deadline and EOF/SQL; no NPC HP/death setter or GM command",
+            EntryControlWithInput=async(player,playerLife,send,eof)=>{
+                var facts=new Dictionary<string,object?>{["passed"]=false,["NPC_A"]=original,
+                    ["Player_life"]=playerLife,["manual_NPC_pose_HP_target_or_DoDie"]=false,["GM_command_used"]=false};
+                void Save()=>File.WriteAllText(Path.Combine(folder,"lifecycle.json"),JsonSerializer.Serialize(facts,Json));
+                async Task Wait(Func<bool> ready,string label,int seconds=60)
+                {
+                    var clock=Stopwatch.StartNew();
+                    while(!ready()){
+                        token.ThrowIfCancellationRequested();
+                        if(backend.Worker.HasExited){facts["worker_failure"]=backend.Worker.StderrTail;facts["owner_at_failure"]=backend.Owner.Summary;Save();throw new IOException("Worker exited awaiting "+label+": "+backend.Worker.StderrTail);}
+                        if(clock.Elapsed.TotalSeconds>seconds){facts["timeout"]=label;Save();throw new TimeoutException(label);}
+                        await Task.Delay(25,token).ConfigureAwait(false);
+                    }
+                }
+                bool Read(Func<bool> action){var result=false;WorldMutationGate.Run(world,()=>result=action());return result;}
+                await Wait(()=>Read(()=>oldNpc.Hp>0&&player.Hp>0&&oldNpc.GetDistanceTo(player,true)<=3&&player.CanAttack(oldNpc)),"original canonical attack range").ConfigureAwait(false);
+                facts["before"]=new{NPC_HP=oldNpc.Hp,oldNpc.Level,Player_HP=player.Hp,Player_Level=player.Level,player.AccessLevel};Save();
+                var target=await send(CSOffsets.CSChangeTargetPacket,new PacketStream().WriteBc(original.ObjId)).ConfigureAwait(false);
+                var attack=await send(CSOffsets.CSStartSkillPacket,new PacketStream().Write((uint)2).Write((byte)0).WriteBc(player.ObjId)
+                    .Write((byte)0).WriteBc(original.ObjId).Write((byte)0).Write((byte)0)).ConfigureAwait(false);
+                facts["original_CS_combat"]=new{target,attack,skill_id=2};
+                await Wait(()=>Read(()=>oldNpc.Hp==0&&backend.Owner.HasClaimedNpcCorpse(original.Life)),"original Basic2 kills A and claims its corpse").ConfigureAwait(false);
+                await send(CSOffsets.CSChangeTargetPacket,new PacketStream().WriteBc(0u)).ConfigureAwait(false);
+                var corpse=backend.Owner.GetCorpseSnapshots().Single(c=>c.Life==original.Life);
+                var deadline=oldNpc.Despawn;
+                facts["completed_Game_death"]=corpse;facts["original_corpse_deadline"]=deadline;Save();
+                GoZoneBackendHostBirth replacement;
+                try { replacement=await backend.WaitForAutomaticNpcBirthAsync(1,original,token).ConfigureAwait(false); }
+                catch { facts["owner_at_birth_failure"]=backend.Owner.Summary; facts["corpse_at_birth_failure"]=backend.Owner.CorpseSummary; Save(); throw; }
+                check(replacement.Life!=original.Life&&replacement.Life.Token!=original.Life.Token&&
+                    replacement.ActorRef.GetProperty("Generation").GetUInt64()!=original.ActorRef.GetProperty("Generation").GetUInt64(),
+                    "roaming replacement has a fresh full life without an explicit birth control");
+                await Wait(()=>view.Events.Skip(start).Any(e=>e.TryGetProperty("population",out var p)&&p.ValueKind==JsonValueKind.Object&&
+                    Probe.SameCanonicalGoRef(p.GetProperty("actor_ref"),original.ActorRef)&&p.GetProperty("event").GetString()=="respawn_requested"),
+                    "read-only Tool observer catches the exact original-life respawn event",10).ConfigureAwait(false);
+                var populations=view.Events.Skip(start).Where(e=>e.TryGetProperty("population",out var p)&&p.ValueKind==JsonValueKind.Object&&
+                    Probe.SameCanonicalGoRef(p.GetProperty("actor_ref"),original.ActorRef)).Select(e=>e.GetProperty("population").Clone()).ToArray();
+                var release=populations.Single(p=>p.GetProperty("event").GetString()=="death_release");
+                var request=populations.Single(p=>p.GetProperty("event").GetString()=="respawn_requested");
+                check(release.GetProperty("due_mono_ms").GetInt64()-release.GetProperty("death_mono_ms").GetInt64()==50000&&
+                    request.GetProperty("due_mono_ms").GetInt64()==release.GetProperty("due_mono_ms").GetInt64()&&
+                    request.GetProperty("actual_mono_ms").GetInt64()>=request.GetProperty("due_mono_ms").GetInt64(),
+                    "roaming birth uses original50s from first committed dead H4, without resetting on RETIRE");
+                Npc fresh=null!;
+                check(Read(()=>backend.Owner.TryGetNpc(replacement.ObjId,out fresh,out var life)&&life==replacement.Life&&
+                    !ReferenceEquals(fresh,oldNpc)&&fresh.TemplateId==3497&&fresh.Hp>0&&fresh.CurrentTarget==null&&fresh.CurrentAggroTarget==null&&fresh.AggroTable.IsEmpty&&
+                    oldNpc.Despawn==deadline&&player.Hp>0&&player.IsInAggroListOf.Values.All(n=>!ReferenceEquals(n,oldNpc))),
+                    "fresh roaming life starts without old target/credit while corpse timing and Player remain original");
+                facts["NPC_B"]=replacement;facts["population"]=populations;facts["original50s_deadline_verified"]=true;Save();
+                await Wait(()=>view.Events.Skip(start).Any(e=>e.TryGetProperty("scene",out var s)&&s.ValueKind==JsonValueKind.Object&&
+                    Probe.SameCanonicalGoRef(s.GetProperty("NPC"),replacement.ActorRef)&&s.TryGetProperty("roaming",out var r)&&
+                    r.GetProperty("cycle").GetUInt64()>0),"fresh life starts its own original roaming cycle").ConfigureAwait(false);
+                await eof().ConfigureAwait(false);
+                replacementNpc=fresh; replacementBirth=replacement; corpseDeadline=deadline;
+                facts["fresh_roaming_cycle"]=true;facts["Player_EOF_joined"]=true;
+                facts["natural_corpse_expiry"]=false;facts["exact_B_retirement_joined"]=false;
+                facts["passed"]=true;Save();return facts;
+            }
+        };
+        var session=await CanonicalCharacterSession.RunAsync(folder,game,backend,world,original,token,check,view,
+            "/roaming-route3497.json",cohort).ConfigureAwait(false);
+        var control=(Dictionary<string,object?>)session["entry_control"]!;
+        var playerLife=(GoWorldDirectLifeHandle)control["Player_life"]!;
+        var attack=JsonSerializer.SerializeToElement(control["original_CS_combat"],Json).GetProperty("attack").GetInt64();
+        var fired=JsonSerializer.SerializeToElement(session["Game_frames"],Json).EnumerateArray().Where(frame=>{
+            if(frame.GetProperty("Direction").GetString()!="S2C"||frame.GetProperty("Level").GetByte()!=1||
+                frame.GetProperty("Opcode").GetUInt16()!=SCOffsets.SCSkillFiredPacket||frame.GetProperty("Sequence").GetInt64()<=attack)return false;
+            var body=new PacketStream(Convert.FromHexString(frame.GetProperty("Hex").GetString()!)[8..]);
+            return body.ReadUInt16()>0&&body.ReadByte()==0&&body.ReadBc()==playerLife.ObjId&&body.ReadByte()==0&&body.ReadBc()==original.ObjId;
+        }).Select(frame=>frame.Clone()).ToArray();
+        check(fired.Length>0,"original Basic2 fired over Game TCP for the exact killing Player/A pair");
+        control["original_SC_Fired"]=fired;
+        // Complete common Player RETIRE/SQL checks before the long original
+        // loot deadline can evict their receipts from the production ring.
+        // The Tool trace ends here, not the productive capture/World/worker.
+        await view.StopReadOnlyRingAsync().ConfigureAwait(false);
+        control["Tool_trace_ended_before_natural_expiry"]=true;
+        var expiryWatch=Stopwatch.StartNew();
+        while(true)
+        {
+            token.ThrowIfCancellationRequested();
+            if(backend.Worker.HasExited||backend.Owner.Summary.Revoking)throw new IOException("Owner failed during original corpse expiry");
+            var expired=false;
+            WorldMutationGate.Run(world,()=>expired=oldNpc.GameActorLifeEnded&&!ReferenceEquals(world.GetBaseUnit(original.ObjId),oldNpc)&&
+                !backend.Owner.HasClaimedNpcCorpse(original.Life));
+            if(expired)break;
+            if(expiryWatch.Elapsed>TimeSpan.FromSeconds(400))throw new TimeoutException("Original corpse expiry");
+            await Task.Delay(100,token).ConfigureAwait(false);
+        }
+        check(oldNpc.Despawn==corpseDeadline,"original corpse deadline was never rewritten");
+        control["natural_corpse_expiry"]=true;
+        // Keep B alive through expiry; retiring it earlier would legitimately
+        // schedule another original population birth during the long wait.
+        Task? retirement=null;
+        WorldMutationGate.Run(world,()=>{
+            check(backend.Owner.TryGetNpc(replacementBirth.ObjId,out var npc,out var life)&&
+                ReferenceEquals(npc,replacementNpc)&&life==replacementBirth.Life,"B retains its exact life through A's original expiry");
+            retirement=backend.Owner.RetireNpcAsync(backend.Owner.Ticket,replacementNpc,replacementBirth.Life);
+        });
+        await retirement!.WaitAsync(token).ConfigureAwait(false);
+        await backend.Owner.DrainAsync().WaitAsync(token).ConfigureAwait(false);
+        WorldMutationGate.Run(world,()=>check(!backend.Owner.TryGetNpc(replacementBirth.ObjId,out _,out _)&&
+            !ReferenceEquals(world.GetBaseUnit(replacementBirth.ObjId),replacementNpc)&&backend.Registry.PlayerSessionCount==0,
+            "exact B retirement and canonical EOF leave no relationship or Player lease"));
+        control["exact_B_retirement_joined"]=true;
+        File.WriteAllText(Path.Combine(folder,"lifecycle.json"),JsonSerializer.Serialize(control,Json));
+        File.WriteAllText(Path.Combine(folder,"canonical-character-session.json"),JsonSerializer.Serialize(session,Json));
+        return session;
+    }
+
     static bool MatchesObservedNpcActionLife(JsonElement ack, GoZoneBackendHostBirth birth)
     {
         var life=ack.GetProperty("Life");
@@ -67,7 +200,8 @@ static partial class ApplicationBootstrap
         GoWorldDirectLifeHandle playerLife,Vector3 home,int eventStart,Func<ushort,PacketStream,Task<long>> send,Func<Task> eof,CancellationToken token,
         Action<bool,string> check)
     {
-        await using var retarget=Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REACTIVE_ROAMING3497")=="1"
+        await using var retarget=Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REACTIVE_ROAMING3497")=="1"&&
+            Environment.GetEnvironmentVariable("AAEMU_ZONEGO_FOCUS_SCENARIO")!="reactive-roaming"
             ? new Reactive3497RetargetRun(output,game,backend,world,birth,view,player,playerLife,send,token,check) : null;
         if(retarget!=null)await retarget.Ready.WaitAsync(token).ConfigureAwait(false);
         var clock=Stopwatch.StartNew();
@@ -129,10 +263,14 @@ static partial class ApplicationBootstrap
         Dictionary<string,object?>? reactive=null;
         if(Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REACTIVE_ROAMING3497")=="1")
             reactive=await ObserveReactive3497Async(output,backend,world,birth,view,player,playerLife,send,eof,token,check,
-                ()=>(retarget ?? throw new InvalidOperationException("second canonical session absent")).ContinueAsync()).ConfigureAwait(false);
+                retarget==null ? null : ()=>retarget.ContinueAsync()).ConfigureAwait(false);
         await eof().ConfigureAwait(false);
         check(backend.Registry.PlayerSessionCount==0 && !backend.Directory.TryGetLive(playerLife.Assignment.Endpoint,playerLife.ObjId,out _),
             "nearby canonical EOF releases its exact Player life without retiring the other NPC");
+        var retainForDeath=Environment.GetEnvironmentVariable("AAEMU_ZONEGO_ROAMING_DEATH_RESPAWN")=="1";
+        JsonElement receipt=default;
+        if(!retainForDeath)
+        {
         Task? retirement=null;
         WorldMutationGate.Run(world,()=>{
             check(backend.Owner.TryGetNpc(birth.ObjId,out var npc,out var life)&&life==birth.Life &&
@@ -144,7 +282,7 @@ static partial class ApplicationBootstrap
         // A Work Task completes before RunQueueAsync clears its processing
         // flag. Join the existing FIFO/action drain before requiring Pending0.
         await backend.Owner.DrainAsync().WaitAsync(token).ConfigureAwait(false);
-        var receipt=await backend.Worker.WaitForEventAsync("actor",0,token,e=>e.TryGetProperty("actor",out var a)&&
+        receipt=await backend.Worker.WaitForEventAsync("actor",0,token,e=>e.TryGetProperty("actor",out var a)&&
             a.TryGetProperty("HasReceipt",out var h)&&h.GetBoolean()&&
             a.GetProperty("Receipt").GetProperty("Operation").GetUInt16()==4&&
             a.GetProperty("Receipt").GetProperty("Status").GetUInt16()==1&&
@@ -160,10 +298,11 @@ static partial class ApplicationBootstrap
             check(!stillOwned&&!worldPresent&&!directoryPresent&&remaining is {Births:1,Live:1,Pending:0}&&!backend.Worker.HasExited,
                 "exact roaming retirement leaves the original guard owner/worker alive with no orphan NPC");
         });
+        }
         var result=new Dictionary<string,object?>{["passed"]=true,["NPC_life"]=birth.Life,["Player_life"]=playerLife,
             ["World_samples"]=samples,["phases"]=phases,["action_receipts"]=actions,["cycle_ids"]=cycles,["nearest_Player_m"]=nearest,
             ["idle_applied_World_step_distances_m"]=idleSteps,["idle_source_Walk_mps"]=1.8f,
-            ["reactive_combat"]=reactive,["exact_NPC_RETIRE_ACK"]=receipt,["retirement_joined"]=true,["Player_EOF_joined"]=true,
+            ["reactive_combat"]=reactive,["exact_NPC_RETIRE_ACK"]=retainForDeath ? null : receipt,["retirement_joined"]=!retainForDeath,["retained_for_original_combat_death"]=retainForDeath,["Player_EOF_joined"]=true,
             ["manual_NPC_pose_HP_target_or_skill"]=false,["full_AI13_reactive_combat_or_native_scheduler_parity"]=false};
         File.WriteAllText(Path.Combine(output,"roaming3497.json"),JsonSerializer.Serialize(result,Json));
         return result;

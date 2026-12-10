@@ -19,6 +19,101 @@ func scenePopulationRules() spawn.Rules {
 	return spawn.Rules{Min: 0, Max: 1, DelayMin: 10, DelayMax: 10}
 }
 
+func TestScenePopulationMixedSourceDelaysAndDisabledSlot(t *testing.T) {
+	guard := scenePopulationRules()
+	roaming := spawn.Rules{Min: 0, Max: 1, DelayMin: 50, DelayMax: 50}
+	p, err := newRuntimeScenePopulationSlots([]*spawn.Rules{&guard, nil, &roaming})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := []entity.GoActorRef{{ID: 1, Kind: wire.GoActorNPC, WorldToken: 11, Generation: 1}, {}, {ID: 3, Kind: wire.GoActorNPC, WorldToken: 13, Generation: 1}}
+	for _, slot := range []int{0, 2} {
+		s := &p.slots[slot]
+		attempt, ok, e := s.controller.BeginImmediate(0)
+		if e != nil || !ok {
+			t.Fatal(e)
+		}
+		if e = s.controller.Finish(attempt, spawn.Announced); e != nil {
+			t.Fatal(e)
+		}
+		s.pendingBirth = true
+		if _, e = p.committed(slot, refs[slot], 0); e != nil {
+			t.Fatal(e)
+		}
+		observation := entity.GoActorObservationView{WorldStateRevision: 1, State: wire.ActorObservationState{Flags: wire.ActorObservationDead}}
+		event, e := p.observed(refs[slot], observation, 1234)
+		want := int64(11234)
+		if slot == 2 {
+			want = 51234
+		}
+		if e != nil || event == nil || event.DueMS != want {
+			t.Fatal("source intervals mixed", event, e)
+		}
+		if event, e = p.observed(refs[slot], observation, 5000); e != nil || event != nil {
+			t.Fatal("duplicate death rescheduled", event, e)
+		}
+		if event, e = p.retired(refs[slot], 8000); e != nil || event != nil || s.dueMS != want {
+			t.Fatal("RETIRE shifted death deadline", event, e)
+		}
+	}
+	disabled := entity.GoActorRef{ID: 2, Kind: wire.GoActorNPC, WorldToken: 12, Generation: 1}
+	if event, e := p.committed(1, disabled, 0); e != nil || event != nil {
+		t.Fatal(event, e)
+	}
+	if event, e := p.rejected(1, 0); e != nil || event != nil {
+		t.Fatal(event, e)
+	}
+	if p.slots[1].controller != nil || p.slots[1].activeRef != (entity.GoActorRef{}) {
+		t.Fatal("disabled slot acquired scheduling state")
+	}
+}
+
+func TestScenePopulationRoamingSourceQualification(t *testing.T) {
+	r := spawn.Rules{Min: 0, Max: 1, DelayMin: 50, DelayMax: 50}
+	c := entity.SpawnerTime{InitiallyActive: true}
+	d := entity.Spawn{SpawnerID: 27103, SpawnerType: 3394, TemplateID: 3497}
+	if err := qualifiedSoloScenePopulationRules(r, c, 3394, []entity.Spawn{d}); err != nil {
+		t.Fatal(err)
+	}
+	for _, mutate := range []func(*spawn.Rules, *entity.SpawnerTime, *entity.Spawn){
+		func(r *spawn.Rules, _ *entity.SpawnerTime, _ *entity.Spawn) { r.DelayMin = 0; r.DelayMax = 0 },
+		func(r *spawn.Rules, _ *entity.SpawnerTime, _ *entity.Spawn) { r.DelayMax++ },
+		func(_ *spawn.Rules, c *entity.SpawnerTime, _ *entity.Spawn) { c.Start = 1 },
+		func(_ *spawn.Rules, c *entity.SpawnerTime, _ *entity.Spawn) { c.InitiallyActive = false },
+		func(_ *spawn.Rules, _ *entity.SpawnerTime, d *entity.Spawn) { d.GroupMember = 1 },
+		func(_ *spawn.Rules, _ *entity.SpawnerTime, d *entity.Spawn) { d.SpawnerType++ },
+	} {
+		badR, badC, badD := r, c, d
+		mutate(&badR, &badC, &badD)
+		if qualifiedSoloScenePopulationRules(badR, badC, 3394, []entity.Spawn{d, badD}) == nil {
+			t.Fatal("later descriptor or unqualified rule accepted")
+		}
+	}
+}
+
+func TestScenePopulationRoamingFreshLifeAtOriginalFiftySeconds(t *testing.T) {
+	f := newPopulationFixture(t, false)
+	var err error
+	f.scene.population, err = newRuntimeScenePopulation(spawn.Rules{Min: 0, Max: 1, DelayMin: 50, DelayMax: 50}, len(f.scene.spawns))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.request(t, 0)
+	a := f.commit(t, 1, 0)
+	f.dead(t, a, time.Second)
+	f.retire(t, a, 5*time.Second)
+	if _, emitted, _, e := f.scene.nextPopulationBirth(f.owner, f.ticket, 50999*time.Millisecond); e != nil || emitted {
+		t.Fatal("early roaming birth", e)
+	}
+	if _, emitted, event, e := f.scene.nextPopulationBirth(f.owner, f.ticket, 51*time.Second); e != nil || !emitted || event.DueMS != 51000 {
+		t.Fatal("missing original roaming deadline", event, e)
+	}
+	b := f.commit(t, 2, 51001*time.Millisecond)
+	if b.Ref == a.Ref || b.Ref.Generation <= a.Ref.Generation || b.Ref.WorldToken == a.Ref.WorldToken {
+		t.Fatal("replacement reused old life")
+	}
+}
+
 // Existing synthetic writer/canonical semantic owner, not an original gameplay
 // capture. Diagnostics is deliberately false: scheduling must not need a logger.
 type populationFixture struct {

@@ -84,11 +84,25 @@ public sealed class GoZoneBackendHostConfig
             var sceneOwner = zone.TryGetProperty("scene", out var overrideScene) && overrideScene.ValueKind != JsonValueKind.Null ? zone : root;
             var deathRespawn = sceneOwner.TryGetProperty("scene", out var scene) &&
                 scene.TryGetProperty("death_respawn", out var deathOption) && deathOption.GetBoolean();
+            var respawnSlots = Enumerable.Repeat(deathRespawn, descriptors.Length).ToArray();
+            if (zone.TryGetProperty("spawn_scenes", out var bindings) && bindings.ValueKind != JsonValueKind.Null)
+            {
+                var seen = new HashSet<uint>();
+                foreach (var binding in bindings.EnumerateArray())
+                {
+                    var id = binding.GetProperty("spawner_id").GetUInt32();
+                    var slot = Array.FindIndex(descriptors, d => d.SpawnerId == id);
+                    if (slot < 0 || !seen.Add(id) || descriptors.Count(d => d.SpawnerId == id) != 1)
+                        throw new InvalidOperationException("Bound population requires one exact original source slot");
+                    var boundScene = binding.GetProperty("scene");
+                    respawnSlots[slot] = boundScene.TryGetProperty("death_respawn", out var option) && option.GetBoolean();
+                }
+            }
             if (!keys.Add(new(owner, join)) || !spatialScopes.Add(spatial))
                 throw new InvalidOperationException("Duplicate backend key or spatial scope");
             plans.Add(new(new(owner, join), new(owner, join, runtime, transform, spatial, spawnRoute), capacity,
                 descriptors.Length, normal, actor) { InitialNpcSpawns = Array.AsReadOnly(descriptors), CorpseCapacity = CorpseCapacity,
-                    DeathRespawn = deathRespawn });
+                    DeathRespawn = respawnSlots.Any(enabled => enabled), DeathRespawnSlots = Array.AsReadOnly(respawnSlots) });
         }
         return plans.AsReadOnly();
     }
@@ -122,6 +136,9 @@ public sealed record GoZoneBackendHostPlan(GoZoneBackendKey Key, GoZoneBackendMa
     public IReadOnlyList<GoZoneBackendHostSpawn> InitialNpcSpawns { get; init; } = Array.Empty<GoZoneBackendHostSpawn>();
     public int CorpseCapacity { get; init; }
     public bool DeathRespawn { get; init; }
+    public IReadOnlyList<bool>? DeathRespawnSlots { get; init; }
+    public bool IsDeathRespawnSlot(int slot) => slot >= 0 && slot < InitialNpcSlots &&
+        (DeathRespawnSlots == null ? DeathRespawn : slot < DeathRespawnSlots.Count && DeathRespawnSlots[slot]);
 }
 
 public readonly record struct GoZoneBackendHostSpawn(uint SpawnerId, uint SpawnerType, byte Member,

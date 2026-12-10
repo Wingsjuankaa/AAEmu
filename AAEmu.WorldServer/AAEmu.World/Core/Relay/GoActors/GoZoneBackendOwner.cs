@@ -145,7 +145,7 @@ public sealed partial class GoZoneBackendOwner
                 // Every queued operation has its fault observed even when a
                 // normal packet caller has no Task-returning protocol callback.
                 _ = work.Completion.Task.Exception;
-                try { Revoke("backend operation failed: " + e.GetType().Name); }
+                try { Revoke("backend operation failed: " + e.GetType().Name + ": " + (e.Message.Length > 512 ? e.Message[..512] : e.Message)); }
                 catch (Exception closeError) { lock (_gate) _error += "; close fault: " + closeError.GetType().Name; }
             }
         }

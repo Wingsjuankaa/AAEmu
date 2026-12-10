@@ -2392,7 +2392,8 @@ public partial class Unit : BaseUnit, IUnit
 
     private bool AddUnitAggroObserved(AggroKind kind, Unit unit, int amount, Aggro expectedRelationship)
     {
-        if (GameActorLifeUnavailable || (unit?.GameActorLifeUnavailable ?? false) ||
+        if (GameActorLifeUnavailable || GameAggroFactsTerminal || (unit?.GameActorLifeUnavailable ?? false) ||
+            (unit?.GameAggroFactsTerminal ?? false) ||
             (expectedRelationship?.Owner.GameActorLifeUnavailable ?? false)) return false;
         using var factsMutation = BeginGameAggroFactsMutation();
         //var player = unit as Character; // TODO player.Region становится равным null | player.Region becomes null

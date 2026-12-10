@@ -5,6 +5,7 @@ import (
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/catalog"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/geometry"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/spawn"
 	"os"
 	"path/filepath"
 	"testing"
@@ -55,6 +56,36 @@ func TestRuntimeOriginalGroundRoaming3497SourceLab(t *testing.T) {
 	descriptor := entity.Spawn{SpawnerID: 27103, SpawnerType: 3394, TemplateID: 3497, Scale: 1, X: 815.012, Y: 1550.69, Z: 151.477}
 	if err := content.ValidateOriginalRoaming3497Lab(descriptor); err != nil {
 		t.Fatal(err)
+	}
+	// Source-qualified delays and bound-scene wiring, using the same prepared
+	// original navigation rather than a second test planner or synthetic route.
+	for sourceType, seconds := range map[uint32]float32{9075: 10, 3394: 50, 1575: 85} {
+		rules, e := content.SpawnerRules(sourceType)
+		if e != nil || rules.DelayMin != seconds || rules.DelayMax != seconds {
+			t.Fatal("original source delay changed", sourceType, rules, e)
+		}
+	}
+	populationConfig := &RuntimeConfig{Scene: &RuntimeSceneConfig{Policy: runtimeReactiveRoaming3497Policy, DeathRespawn: true}, Zones: []RuntimeAssignment{{Spawns: []entity.Spawn{descriptor, descriptor}}}}
+	populationRules, e := prepareScenePopulationRules(populationConfig, content)
+	if e != nil || len(populationRules) != 1 || populationRules[3394].DelayMin != 50 {
+		t.Fatal("original roaming population preflight", populationRules, e)
+	}
+	guardRule := spawn.Rules{Min: 0, Max: 1, DelayMin: 10, DelayMax: 10}
+	guardEnv := &runtimeSceneEnvironment{config: &RuntimeSceneConfig{Navigation: nav}, populationRules: map[uint32]*spawn.Rules{9075: &guardRule}}
+	roamingEnv := &runtimeSceneEnvironment{config: &RuntimeSceneConfig{Navigation: nav}, populationRules: populationRules}
+	z := RuntimeAssignment{Capacity: 3, Spawns: []entity.Spawn{{SpawnerID: 100200, SpawnerType: 9075, TemplateID: 8172}, descriptor}, spawnEnvironments: map[uint32]*runtimeSceneEnvironment{descriptor.SpawnerID: roamingEnv}}
+	for _, defaultEnabled := range []bool{true, false} {
+		if !defaultEnabled {
+			guardEnv.populationRules = nil
+		}
+		owner, e := newRuntimeSceneOwner(guardEnv, z)
+		if e != nil {
+			t.Fatal("mixed bound population rejected", e)
+		}
+		if owner.population.slots[1].controller == nil || (owner.population.slots[0].controller != nil) != defaultEnabled {
+			t.Fatal("per-slot source selection lost")
+		}
+		owner.close()
 	}
 	badDescriptor := descriptor
 	badDescriptor.TemplateID = 8172

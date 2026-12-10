@@ -8,6 +8,63 @@ Cada asignación debe identificar el paso que desbloquea, el bloqueo exacto y su
 
 **Restricción de eficiencia aclarada por el usuario, 2026-12-07:** esta prioridad debe reordenar el trabajo existente para reducir desvíos, sin añadir una fase previa ni reiniciar lo validado. Continuar desde los componentes actuales; no reconstruir infraestructura, abrir otro harness ni repetir pruebas vigentes sólo por el cambio de foco. Incorporar planificación y seguimiento a los checkpoints ya usados, sin nuevos informes o ceremonias. Toda tarea adicional debe resolver un bloqueo concreto del recorrido o un riesgo esencial demostrado; conservar las verificaciones necesarias cuando cambien fuentes o aparezcan fallos. Evaluar el beneficio por comportamiento integrado validado por unidad de tiempo, sin prometer aceleración antes de medirla.
 
+## Plan aprobado de eficiencia — 2026-12-10
+
+Equilibrar tiempo y créditos por comportamiento integrado aceptado. Continuar
+desde el incremento148 y la evidencia posterior del149, conservando las20tareas
+y el objetivo global. Este mandato modifica el trabajo existente; no añade una
+fase previa, otro harness ni infraestructura. No editar fuentes congeladas.
+
+Secuencia vigente: cerrar muerte por combate original/cadáver/delay50s/vida nueva/
+retirada/limpieza del roaming; resolver después el combate sin arma excluido
+del catálogo previo (recontar antes de usar la cifra137); ampliar spawns originales
+compatibles en capacidades/celdas admitidas y definiciones compartidas; medir
+RAM/CPU/latencia con el analizador actual; continuar con hold_position/AI15.
+Repetir representante integrado → población compatible → medición → familia.
+Distinguir plantillas con datos compatibles de actores realmente simulados.
+ZG-008 y el ahorro siguen pendientes hasta comparar con Native funcionalmente
+equivalente; la falta del baseline no detiene otras capacidades.
+
+Extender incrementalmente el runner y Tool actuales:
+
+- `--preflight-only`: validar argumentos, fuentes/hashes, perfiles, personaje y
+  relación de niveles admitida, facción, equipo, navegación y puertos antes del
+  arranque World/MySQL. Reutilizar validadores; conservar los controles vivos en
+  World, sin parser alternativo ni defaults inventados.
+- `--focus-scenario`: roaming-lifecycle, reactive-roaming, aggro-two-players y
+  other-roaming. Ejecutar el caso y sus prerrequisitos auténticos por vida/estado,
+  seguido de limpieza completa. Sin opción, conservar el recorrido completo.
+  Identificar escenarios ejecutados y omitidos; no acreditar los omitidos.
+- Secuencia normal: preflight → pruebas focales → aplicación focal → regresiones
+  afectadas → publicación. Agrupar pequeños ajustes de una capacidad. Tras dos
+  fallos consecutivos de preparación, corregir el validador o reproducir el fallo
+  focal antes de repetir el recorrido completo; el objetivo permanece activo.
+
+Investigar nativo con pregunta y bloqueo concretos, usando primero corpus y
+lectores existentes. No abrir otra celda si sirve un representante original ya
+admitido. Mantener equivalencia visible; desconocidos siguen rechazados. Usar un
+principal y como máximo un auxiliar puntual independiente, con archivos y entrega
+definidos, que queda inactivo al concluir. No cambiar modelos, cuotas ni compras.
+
+Validar IA/lifecycle con focales y la escena afectada, más regresión integrada al
+cerrar capacidad; geometría compartida con negativos y recorridos afectados;
+World/protocolo/identidad con codecs, vidas/revisiones obsoletas, crédito y EOF.
+Para Tool/analizador probar su escenario/informe y reutilizar producción intacta;
+para documentación sólo referencias/consistencia. Antes de publicar producción,
+mantener build, pruebas del módulo, integración pertinente, fuentes coincidentes
+y cierre limpio. Reutilizar evidencia sólo si coinciden componentes/datos relevantes.
+
+Aceptar el método al rechazar Character55 incompatible antes del recorrido
+costoso, demostrar focal y cleanup sin atribuir escenarios omitidos, preservar
+default y separar preparación/build, startup, escenario y cleanup en registros
+existentes. Tras tres hitos funcionales comparar tiempo hasta detectar fallos,
+reintentos de preparación y ejecuciones completas por hito. No prometer porcentajes.
+Las8h37 sin turno se debieron al PC apagado: excluirlas de tiempo activo y no
+atribuir a este chat el consumo compartido de la cuenta. Mantener Linux/Docker,
+autoridad World/Game, baseline ajeno vigente, CI deshabilitado y Zones de jugadores
+bajo control del usuario. No crear informes periódicos nuevos; el porcentaje global
+requiere pesos y corte de evidencia declarados.
+
 ## Política de ejecución y antecedentes
 
 **Pauta vigente del usuario, 2026-12-08:** un agente principal continuo y, como

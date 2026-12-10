@@ -7,6 +7,7 @@ using AAEmu.Game.Models.Game.Skills;
 using AAEmu.Game.Models.Game.Skills.Templates;
 using AAEmu.Game.Models.Game.Units;
 using AAEmu.Game.Models.Game.MechanicsSandbox;
+using AAEmu.Game.Models.Game.World;
 
 namespace AAEmu.Game.Models.Tasks.Skills;
 
@@ -15,6 +16,7 @@ public class UseAutoAttackSkillTask : SkillTask
     private readonly Character _caster;
     private readonly Skill _mainhandSkill;
     private readonly MechanicsSandboxExecution.Stamp _sandboxExecution;
+    private readonly WorldInstance _gameWorld;
 
     /// <summary>
     /// Cached offhand auto-attack skill instance. Template never changes, so we build
@@ -29,10 +31,30 @@ public class UseAutoAttackSkillTask : SkillTask
         _mainhandSkill = skill;
         _caster = caster;
         _sandboxExecution = MechanicsSandboxExecution.Capture(caster);
+        // Retain opt-in even after logout clears ParentWorld. The original
+        // scheduler must not turn an ended Go task into an ungated writer.
+        _gameWorld = caster.ParentWorld?.MutationGate == null ? null : caster.ParentWorld;
         Cancelled = false;
     }
 
     public override void Execute()
+    {
+        if (_gameWorld == null)
+        {
+            ExecuteOriginal();
+            return;
+        }
+        WorldMutationGate.Run(_gameWorld, () =>
+        {
+            if (!ReferenceEquals(_caster.ParentWorld, _gameWorld) || _caster.GameActorLifeUnavailable ||
+                _caster.CurrentTarget is Unit target &&
+                (!ReferenceEquals(target.ParentWorld, _gameWorld) || target.GameActorLifeUnavailable))
+                return;
+            ExecuteOriginal();
+        });
+    }
+
+    private void ExecuteOriginal()
     {
         using var execution = MechanicsSandboxExecution.EnterScheduled(_caster, _sandboxExecution);
         if (!execution.Allowed)
