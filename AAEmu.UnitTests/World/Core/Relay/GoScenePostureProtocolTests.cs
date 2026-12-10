@@ -85,28 +85,42 @@ public class GoScenePostureProtocolTests
         return npc;
     }
 
-    private static Npc QualifiedAbsentPosture() => new()
+    private static Npc QualifiedAbsentPosture(uint templateId = 3597)
     {
-        TemplateId = 3597, ModelId = 10,
-        Template = new NpcTemplate
+        if (templateId is not (3597 or 10584)) throw new ArgumentOutOfRangeException(nameof(templateId));
+        var armed = templateId == 10584;
+        var npc = new Npc
         {
-            Id = 3597, ModelId = 10, Level = 50, FactionId = (FactionsEnum)101,
-            AiFileId = 15, AiFileName = "hold_position", NativeRoamingSourceFieldsKnown = true,
-            NpcAiClientParamId = 0, BaseSkillId = 2, BaseSkillStrafe = true,
-            EquipWeaponsId = 130, NativeRoamingSourceWeaponPackId = 130,
-            NativeRoamingSourceMainhandId = 0, NpcPostureSetId = 0, NpcPostureSets = []
+            TemplateId = templateId, ModelId = 10,
+            Template = new NpcTemplate
+            {
+                Id = templateId, ModelId = 10, Level = armed ? (byte)7 : (byte)50, FactionId = (FactionsEnum)(armed ? 115 : 101),
+                AiFileId = 15, AiFileName = "hold_position", NativeRoamingSourceFieldsKnown = true,
+                NpcAiClientParamId = 0, BaseSkillId = 2, BaseSkillStrafe = true,
+                EquipWeaponsId = armed ? 38u : 130u, NativeRoamingSourceWeaponPackId = armed ? 38u : 130u,
+                NativeRoamingSourceMainhandId = armed ? 1830u : 0u, NpcPostureSetId = 0, NpcPostureSets = []
+            }
+        };
+        if (armed)
+        {
+            npc.Template.Items.Mainhand = 1830;
+            npc.Equipment.Items.Add(new Weapon { Slot = 15, TemplateId = 1830, Template = new WeaponTemplate
+                { Id = 1830, HoldableTemplate = new Holdable { Id = 9, MinRange = 0, MaxRange = 4 } } });
         }
-    };
+        return npc;
+    }
 
     [Test]
-    public async Task AbsentPostureSourceIsKnownButNeverGrantsDefaultPostureAction()
+    [Arguments(3597u)]
+    [Arguments(10584u)]
+    public async Task AbsentPostureSourceIsKnownButNeverGrantsDefaultPostureAction(uint templateId)
     {
-        var npc = QualifiedAbsentPosture();
+        var npc = QualifiedAbsentPosture(templateId);
         await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(npc)).IsTrue();
         await Assert.That(GoSceneSoloRoamingTemplateGuard.Matches(npc)).IsFalse();
         await Assert.That(GoSceneSoloRoamingTemplateGuard.TryGetQualifiedBasicRange(npc, out var band)).IsTrue();
         await Assert.That(band.Min).IsEqualTo(0d);
-        await Assert.That(band.Max).IsEqualTo(3d);
+        await Assert.That(band.Max).IsEqualTo(templateId == 10584 ? 4d : 3d);
         await Assert.That(GoSceneHoldPositionTemplateGuard.DefaultPostureActionSource(npc)).IsFalse();
         await Assert.That(GoSceneHoldPositionTemplateGuard.AttackPostureReady(npc)).IsTrue();
         await Assert.That(npc.GameDefaultPostureActiveLab).IsTrue(); // Irrelevant for None; no synthetic disable.
@@ -114,6 +128,78 @@ public class GoScenePostureProtocolTests
         await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(npc)).IsTrue();
         await Assert.That(GoSceneHoldPositionTemplateGuard.AttackPostureReady(npc)).IsTrue();
         await Assert.That(GoSceneHoldPositionTemplateGuard.DefaultPostureActionSource(npc)).IsFalse();
+    }
+
+    [Test]
+    public async Task ArmedNoPostureSourceRejectsChangedMetadataAndNeverFallsBackToFists()
+    {
+        Action<Npc>[] mutations =
+        [
+            n => n.TemplateId = n.Template.Id = 999999,
+            n => n.Template.Id++,
+            n => n.ModelId = 11,
+            n => n.Template.ModelId = 11,
+            n => n.Template.NativeRoamingSourceFieldsKnown = false,
+            n => n.Template.AiFileId = 13,
+            n => n.Template.AiFileName = "roaming",
+            n => n.Template.NpcAiClientParamId = null,
+            n => n.Template.NpcAiParamId = 1,
+            n => n.Template.Level = 6,
+            n => n.Template.FactionId = (FactionsEnum)101,
+            n => n.Template.BaseSkillId = 0,
+            n => n.Template.BaseSkillStrafe = false,
+            n => n.Template.BaseSkillDelay = BitConverter.UInt32BitsToSingle(0x80000000),
+            n => n.Template.ActivateAiAlways = true,
+            n => n.Template.Aggression = true,
+            n => n.Template.NativeRoamingSourceWeaponPackId = null,
+            n => n.Template.NativeRoamingSourceMainhandId = null,
+            n => n.Template.NativeRoamingSourceMainhandId = 0,
+            n => n.Template.EquipWeaponsId = 39,
+            n => n.Template.Items = null!,
+            n => n.Template.Items.Mainhand = 0,
+            n => n.Template.NpcPostureSetId = 49,
+            n => n.Template.NpcPostureSets = null!,
+            n => n.Template.NpcPostureSets.Add(new NpcPosture { NpcPostureSetId = 0, AnimActionId = 0 }),
+            n => n.Template.NpcPostureSets.Add(new NpcPosture { NpcPostureSetId = 0, AnimActionId = 75 }),
+            n => n.Template.Skills = null!,
+            n => n.Template.Skills.Add(default, [new NpcSkill()]),
+            n => n.Template.Skills.Add(default, null!),
+            n => n.Equipment.Items.Clear(),
+            n => n.Equipment.Items[0].Slot = 14,
+            n => n.Equipment.Items[0].Template.Id++,
+            n => ((WeaponTemplate)n.Equipment.Items[0].Template).HoldableTemplate.Id++,
+            n => ((WeaponTemplate)n.Equipment.Items[0].Template).HoldableTemplate.MinRange = 1,
+            n => ((WeaponTemplate)n.Equipment.Items[0].Template).HoldableTemplate.MaxRange = 3
+        ];
+        foreach (var mutate in mutations)
+        {
+            var npc = QualifiedAbsentPosture(10584); mutate(npc);
+            await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(npc)).IsFalse();
+            await Assert.That(GoSceneHoldPositionTemplateGuard.DefaultPostureActionSource(npc)).IsFalse();
+        }
+        SkillManager.Instance.SetSkillForTest(new SkillTemplate { Id = 2, WeaponSlotForRangeId = 0 });
+        await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(QualifiedAbsentPosture(10584))).IsFalse();
+        SkillManager.Instance.SetSkillForTest(new SkillTemplate { Id = 2, WeaponSlotForRangeId = 15 });
+        SkillRowsLoaded.SetValue(NpcGameData.Instance, false);
+        await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(QualifiedAbsentPosture(10584))).IsFalse();
+    }
+
+    [Test]
+    [Arguments(3597u)]
+    [Arguments(10584u)]
+    public async Task AbsentPostureAttackReadinessDoesNotRequirePrivateGameDisable(uint templateId)
+    {
+        var npc = QualifiedAbsentPosture(templateId);
+        npc.IsInBattle = true;
+        await Assert.That(npc.GameDefaultPostureActiveLab).IsTrue();
+        await Assert.That(GoSceneHoldPositionTemplateGuard.AttackPostureReady(npc)).IsTrue();
+        await Assert.That(GoSceneHoldPositionTemplateGuard.DefaultPostureActionSource(npc)).IsFalse();
+        await Assert.That(npc.GameDefaultPostureActiveLab).IsTrue();
+        npc.Template.NpcPostureSets.Add(new NpcPosture { NpcPostureSetId = 0, AnimActionId = 0 });
+        await Assert.That(GoSceneHoldPositionTemplateGuard.AttackPostureReady(npc)).IsFalse();
+        npc.Template.NpcPostureSets.Clear();
+        npc.Template.Id++;
+        await Assert.That(GoSceneHoldPositionTemplateGuard.AttackPostureReady(npc)).IsFalse();
     }
 
     [Test]

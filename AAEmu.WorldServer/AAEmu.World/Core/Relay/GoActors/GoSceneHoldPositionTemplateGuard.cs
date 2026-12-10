@@ -12,8 +12,8 @@ public static class GoSceneHoldPositionTemplateGuard
     // Canonical Damage may set IsInBattle before the remote AI processes H3.
     // Native idle destructor must finish before AI target/Basic admission; the
     // raw Game damage flag alone is not evidence that attack has been entered.
-    public static bool AttackPostureReady(Npc npc) => npc.TemplateId == 3597
-        ? npc.Template is { Id: 3597, NpcPostureSetId: 0, NpcPostureSets.Count: 0 } &&
+    public static bool AttackPostureReady(Npc npc) => npc.TemplateId is 3597 or 10584
+        ? npc.Template is { NpcPostureSetId: 0, NpcPostureSets.Count: 0 } t && t.Id == npc.TemplateId &&
           npc.AnimActionId == 0 && npc.ModelPostureType == ModelPostureType.None
         : npc.TemplateId is not (3484 or 3529 or 7651) || !npc.GameDefaultPostureActiveLab;
 
@@ -31,9 +31,10 @@ public static class GoSceneHoldPositionTemplateGuard
             3529 => (Level: 7, Faction: 101u, Pack: 19u, Mainhand: 2674u, Holdable: 2u, PostureSet: 63u, Action: 69u, Talk: "fist_pos_stn_soldier_archer_talk"),
             7651 => (Level: 1, Faction: 101u, Pack: 19u, Mainhand: 2674u, Holdable: 2u, PostureSet: 53u, Action: 70u, Talk: "fist_pos_sit_crouch_investigation_talk"),
             3597 => (Level: 50, Faction: 101u, Pack: 130u, Mainhand: 0u, Holdable: 0u, PostureSet: 0u, Action: 0u, Talk: ""),
+            10584 => (Level: 7, Faction: 115u, Pack: 38u, Mainhand: 1830u, Holdable: 9u, PostureSet: 0u, Action: 0u, Talk: ""),
             _ => default
         };
-        if (npc.TemplateId is not (3484 or 3529 or 7651 or 3597) || t.Id != npc.TemplateId || npc.ModelId != 10 || t.ModelId != 10 ||
+        if (npc.TemplateId is not (3484 or 3529 or 7651 or 3597 or 10584) || t.Id != npc.TemplateId || npc.ModelId != 10 || t.ModelId != 10 ||
             !t.NativeRoamingSourceFieldsKnown || t.AiFileId != 15 || t.AiFileName != "hold_position" ||
             t.NpcAiParamId != 0 || t.NpcAiClientParamId != 0 || t.BaseSkillId != 2 || t.Aggression ||
             !t.BaseSkillStrafe || BitConverter.SingleToUInt32Bits(t.BaseSkillDelay) != 0 || t.ActivateAiAlways ||
@@ -44,15 +45,20 @@ public static class GoSceneHoldPositionTemplateGuard
             return false;
         foreach (var rows in t.Skills.Values)
             if (rows == null || rows.Count != 0) return false;
-        if (npc.TemplateId == 3597)
+        if (npc.TemplateId is 3597 or 10584)
         {
             // Original set0 has no rows. Keep the existing Game flag untouched:
             // it starts true for all Npcs but is not serialized for None.
-            return t.NpcPostureSets.Count == 0 && npc.ModelPostureType == ModelPostureType.None &&
-                t.Items is { Mainhand: 0 } && GoSceneSoloRoamingTemplateGuard.HasQualifiedEmptyMainhandSource(npc) &&
-                GoSceneSoloRoamingTemplateGuard.TryGetQualifiedBasicRange(npc, out var band) && band.Min == 0 && band.Max == 3;
+            if (t.NpcPostureSets.Count != 0 || npc.ModelPostureType != ModelPostureType.None) return false;
+            if (npc.TemplateId == 3597)
+                return t.Items is { Mainhand: 0 } && GoSceneSoloRoamingTemplateGuard.HasQualifiedEmptyMainhandSource(npc) &&
+                    GoSceneSoloRoamingTemplateGuard.TryGetQualifiedBasicRange(npc, out var band) && band.Min == 0 && band.Max == 3;
+            // Original10584 has no authored posture, but does have its own
+            // explicit mainhand1830/holdable9. Absence of posture never grants
+            // a fist fallback or permission to remove that source weapon.
+            if (t.Items is not { Mainhand: 1830 }) return false;
         }
-        if (t.NpcPostureSets is not { Count: 1 } || t.NpcPostureSets[0] is not { } posture ||
+        else if (t.NpcPostureSets is not { Count: 1 } || t.NpcPostureSets[0] is not { } posture ||
             posture.NpcPostureSetId != expected.PostureSet || posture.AnimActionId != expected.Action ||
             posture.StartTodTime != 0 || posture.TalkAnim != expected.Talk) return false;
         return npc.Equipment.GetItemBySlot(15)?.Template is WeaponTemplate { HoldableTemplate: { MinRange: 0, MaxRange: 4 } holdable } weapon &&

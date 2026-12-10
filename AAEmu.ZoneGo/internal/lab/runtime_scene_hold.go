@@ -34,11 +34,11 @@ func (s *runtimeSceneRun) holdEvent() *RuntimeSceneHoldEvent {
 		return nil
 	}
 	h := s.hold
-	return &RuntimeSceneHoldEvent{!holdNoPosture3597(s.env.config), h.postureKnown, h.postureEnabled, s.homeRotation, 3, 2}
+	return &RuntimeSceneHoldEvent{!holdNoPostureScene(s.env.config), h.postureKnown, h.postureEnabled, s.homeRotation, 3, 2}
 }
 
 func (s *runtimeSceneRun) requestHoldPosture(o *runtimeowner.Owner, t runtimeowner.Ticket, obs entity.GoActorObservationView, enabled bool, next string, now time.Duration) (wire.Frame, bool, *RuntimeSceneEvent, error) {
-	if holdNoPosture3597(s.env.config) {
+	if holdNoPostureScene(s.env.config) {
 		// Native390b34d0 returns before emitting anything when selection is null.
 		// Advance local goal state; never manufacture a World NoChange receipt.
 		h := s.hold
@@ -167,10 +167,10 @@ func (s *runtimeSceneRun) stepHoldObservation(o *runtimeowner.Owner, t runtimeow
 		}
 		return result(f, sent, err)
 	}
-	if !holdNoPosture3597(s.env.config) && (!h.postureKnown || !h.postureEnabled) {
+	if !holdNoPostureScene(s.env.config) && (!h.postureKnown || !h.postureEnabled) {
 		return s.requestHoldPosture(o, t, obs, true, "hold_enter", now)
 	}
-	if holdNoPosture3597(s.env.config) {
+	if holdNoPostureScene(s.env.config) {
 		h.postureKnown, h.postureEnabled = true, false
 	}
 	// IF_CAN_MOVE and distance LESS than3 skip return; the existing return

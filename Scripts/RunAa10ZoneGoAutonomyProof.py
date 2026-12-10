@@ -57,6 +57,8 @@ def main():
     parser.add_argument("--hold-population-static", type=Path)
     parser.add_argument("--hold-no-posture-inputs", type=Path)
     parser.add_argument("--hold-no-posture-sha256")
+    parser.add_argument("--hold-armed-no-posture-inputs", type=Path)
+    parser.add_argument("--hold-armed-no-posture-sha256")
     parser.add_argument("--solo-roaming-inputs", type=Path)
     parser.add_argument("--solo-roaming-sha256")
     parser.add_argument("--second-zone-assets", type=Path)
@@ -131,6 +133,20 @@ def main():
             path = Path(record["path"]).resolve()
             assert path.is_relative_to(ROOT) and path.stat().st_size <= 2 << 20 and sha(path) == record["sha256"]
             no_posture_sources[path] = record["sha256"]
+    armed_hold_inputs, armed_hold_sources = None, {}
+    assert bool(args.hold_armed_no_posture_inputs) == bool(args.hold_armed_no_posture_sha256)
+    if args.hold_armed_no_posture_inputs:
+        p = args.hold_armed_no_posture_inputs.resolve()
+        assert p.is_relative_to(ROOT / "artifacts/zonego") and p.stat().st_size <= 32 << 10 and sha(p) == args.hold_armed_no_posture_sha256
+        armed_hold_inputs = json.loads(p.read_text(encoding="utf-8"))
+        assert armed_hold_inputs["schema"] == "source-qualified-hold-no-posture-armed-inputs-v1"
+        assert set(armed_hold_inputs["files"]) == {"definition","placements","net","vertices","terrain","static"}
+        assert armed_hold_inputs["files"]["definition"]["sha256"] == "563dd5466969e4ca38b4cc4b6474a4a6a636a1a7097f615bff3a0ea514cb0b01"
+        armed_hold_sources[p] = args.hold_armed_no_posture_sha256
+        for record in armed_hold_inputs["files"].values():
+            path = Path(record["path"]).resolve()
+            assert path.is_relative_to(ROOT) and path.stat().st_size <= 2 << 20 and sha(path) == record["sha256"]
+            armed_hold_sources[path] = record["sha256"]
     assert bool(args.solo_roaming_inputs) == bool(args.solo_roaming_sha256)
     if args.solo_roaming_inputs:
         assert args.with_static_part_fixture, "shared original catalogs required"
@@ -232,6 +248,8 @@ sha256sum /out/zoneworker
         skipped_source_tests.append("TestRuntimeOriginalHoldBasic4PopulationSourceLab")
     if not no_posture_inputs:
         skipped_source_tests.append("TestRuntimeOriginalHoldNoPosture3597SourceLab")
+    if not armed_hold_inputs:
+        skipped_source_tests.append("TestRuntimeOriginalHoldNoPosture10584SourceLab")
     if not second_sources:
         skipped_source_tests.append("TestRuntimeSceneOriginal142MotionCorridorLab")
     if not roaming_sources:
@@ -299,6 +317,18 @@ sha256sum /out/zoneworker
         mounts += ["-e", "ZONEGO_NO_POSTURE_NAV_INPUTS=/inputs/no-posture-nav", "-e", "ZONEGO_NO_POSTURE_TERRAIN=/inputs/no-posture-heightmap.dat",
                    "-e", "ZONEGO_NO_POSTURE_STATIC=/inputs/no-posture-static.json", "-e", "ZONEGO_NO_POSTURE_RESULT=/out/hold-no-posture.json"]
         at = command.index("--entrypoint"); command[at:at] = mounts
+    if armed_hold_inputs:
+        mounts=[]
+        targets={"net":"/inputs/no-posture-armed-nav/057_053/netmission0.bai","vertices":"/inputs/no-posture-armed-nav/057_053/vertsmission0.bai",
+            "terrain":"/inputs/no-posture-armed-heightmap.dat","static":"/inputs/no-posture-armed-static.json","placements":"/inputs/no-posture-armed-placements.g"}
+        for key,target in targets.items():
+            mounts += ["--mount",f"type=bind,source={Path(armed_hold_inputs['files'][key]['path']).resolve()},target={target},readonly"]
+        mounts += ["-e","ZONEGO_NO_POSTURE_ARMED_NAV_INPUTS=/inputs/no-posture-armed-nav",
+            "-e","ZONEGO_NO_POSTURE_ARMED_TERRAIN=/inputs/no-posture-armed-heightmap.dat",
+            "-e","ZONEGO_NO_POSTURE_ARMED_STATIC=/inputs/no-posture-armed-static.json",
+            "-e","ZONEGO_NO_POSTURE_ARMED_PLACEMENTS=/inputs/no-posture-armed-placements.g",
+            "-e","ZONEGO_NO_POSTURE_ARMED_RESULT=/out/hold-no-posture-armed.json"]
+        at=command.index("--entrypoint");command[at:at]=mounts
     if solo_inputs:
         at = command.index("--entrypoint")
         mounts = ["--mount", f"type=bind,source={run}/solo-roaming-inputs.json,target=/inputs/solo-scene-inputs.json,readonly",
@@ -314,7 +344,7 @@ sha256sum /out/zoneworker
     stable = (all(sha(REPO / p) == h for p, h in manifest["source_sha256"].items()) and
               all(sha(REPO / p) == h for p, h in overlays.items()) and
               sha(FACT_VECTOR) == FACT_SHA and sha(RNE_VECTOR) == RNE_SHA)
-    stable = stable and all(sha(path) == expected for path, expected in {**second_sources, **roaming_sources, **solo_sources, **no_posture_sources}.items())
+    stable = stable and all(sha(path) == expected for path, expected in {**second_sources, **roaming_sources, **solo_sources, **no_posture_sources, **armed_hold_sources}.items())
     passed = [n.decode() for n in re.findall(rb"^--- PASS: (Test\w+)", log, re.M)]
     skipped = [n.decode() for n in re.findall(rb"^--- SKIP: (\w+)", log, re.M)]
     ok = result.returncode == 0 and stable and not skipped and b"go version go1.27.4 linux/amd64" in log
@@ -386,7 +416,19 @@ sha256sum /out/zoneworker
         assert not value["ObservedActorsOrWorldEncounter"] and not value["GameplayReady"]
         assert value["DefinitionSHA"] == no_posture_inputs["files"]["definition"]["sha256"]
         no_posture_result = dict(file=path.name,SHA256=sha(path),actual_actor_encounter=False)
+    armed_hold_result=None
+    if armed_hold_inputs and result.returncode == 0:
+        path=run/"hold-no-posture-armed.json";hold=json.loads(path.read_text(encoding="utf-8"))
+        assert hold["schema"]=="source10584-original-hold-ground-routes-v1" and hold["OriginalPlacementVerified"]
+        assert hold["Spawn"]["template_id"]==10584 and hold["Spawn"]["spawner_id"]==66016
+        assert not hold["DefaultPostureDefined"] and hold["DefaultPostureChangesExpected"]==0
+        assert hold["DefinitionSHA"]==armed_hold_inputs["files"]["definition"]["sha256"]
+        assert hold["StaticSceneSHA"]==armed_hold_inputs["files"]["static"]["sha256"]
+        assert hold["PlayerReturnPull"]["BidirectionalStaticSeparation"] and len(hold["PlayerReturnPull"]["Points"])>=2
+        assert not hold["ObservedActorsOrWorldEncounter"] and not hold["GameplayReady"]
+        armed_hold_result=dict(file=path.name,SHA256=sha(path),actual_actor_encounter=False)
     proof = dict(source137_corridor_result=corridor_result, source142_corridor_result=second_corridor_result,
+        hold_armed_no_posture_result=armed_hold_result,hold_armed_no_posture_sources={str(p):h for p,h in armed_hold_sources.items()},
         hold_no_posture_result=no_posture_result,hold_no_posture_sources={str(p):h for p,h in no_posture_sources.items()},
         hold_position_result=hold_result,hold_population_result=hold_population_result,
         solo_roaming_result=solo_result, solo_roaming_sources={str(path): expected for path, expected in solo_sources.items()},

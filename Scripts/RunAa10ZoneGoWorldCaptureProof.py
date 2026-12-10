@@ -641,6 +641,8 @@ def main():
     parser.add_argument('--hold-position-sha256')
     parser.add_argument('--hold-no-posture-inputs', type=Path)
     parser.add_argument('--hold-no-posture-sha256')
+    parser.add_argument('--hold-armed-no-posture-inputs', type=Path)
+    parser.add_argument('--hold-armed-no-posture-sha256')
     parser.add_argument('--reactive-roaming3497', action='store_true')
     parser.add_argument('--reactive-roaming3497-return-only', action='store_true', help='same canonical scene; reuse prior backoff evidence and stop Player input after NPC displacement exceeds4m')
     parser.add_argument('--roaming-death-respawn', action='store_true', help='same original3497 slot: canonical combat death, original50s respawn, fresh life and corpse cleanup')
@@ -677,6 +679,9 @@ def main():
     assert args.focus_scenario not in ('hold-position', 'hold-lifecycle') or args.hold_position_inputs
     assert bool(args.hold_no_posture_inputs) == bool(args.hold_no_posture_sha256)
     assert not args.hold_no_posture_inputs or (args.focus_scenario == 'hold-position' and args.hold_position_inputs)
+    assert bool(args.hold_armed_no_posture_inputs) == bool(args.hold_armed_no_posture_sha256)
+    assert not args.hold_armed_no_posture_inputs or (args.focus_scenario == 'hold-position' and args.hold_position_inputs and
+        args.reactive_roaming3497_return_only and not args.hold_no_posture_inputs)
     assert not args.solo_roaming_inputs or (args.roaming3497_inputs and args.two_zones and args.application_bootstrap_only)
     assert not args.reactive_roaming3497 or args.roaming3497_inputs
     assert not args.reactive_roaming3497_return_only or args.reactive_roaming3497
@@ -908,6 +913,24 @@ def main():
             guard_mounts += ['--mount',f'type=bind,source={source},target=/hold-no-posture-{key}{extension},readonly']
         assert no_posture_inputs['files']['definition']['sha256'] == 'da683a439f64e6113224559d2bd9676afc4fdc1abfac7492f20c58fe1d9f6ddc'
         assert no_posture_inputs['files']['static']['sha256'] == 'ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b'
+    armed_hold_inputs = None
+    if args.hold_armed_no_posture_inputs:
+        assert not hold_population, 'armed no-posture combat is a distinct current life, not the idle population control'
+        p=args.hold_armed_no_posture_inputs.resolve()
+        assert p.is_relative_to(ROOT/'artifacts/zonego') and p.stat().st_size <= 32 << 10 and H(p.read_bytes())==args.hold_armed_no_posture_sha256
+        armed_hold_inputs=read(p)
+        assert armed_hold_inputs['schema']=='source-qualified-hold-no-posture-armed-inputs-v1'
+        assert set(armed_hold_inputs['files'])=={'definition','placements','net','vertices','terrain','static'}
+        private_inputs[str(p)]=args.hold_armed_no_posture_sha256
+        guard_mounts += ['--mount',f'type=bind,source={p},target=/hold-armed-no-posture-inputs.json,readonly']
+        for key,record in armed_hold_inputs['files'].items():
+            source=Path(record['path']).resolve()
+            assert source.is_relative_to(ROOT) and source.stat().st_size<=2<<20 and H(source.read_bytes())==record['sha256']
+            private_inputs[str(source)]=record['sha256']
+            extension='.g' if key=='placements' else '.bai' if key in ('net','vertices') else '.dat' if key=='terrain' else '.json'
+            guard_mounts += ['--mount',f'type=bind,source={source},target=/hold-armed-no-posture-{key}{extension},readonly']
+        assert armed_hold_inputs['files']['definition']['sha256']=='563dd5466969e4ca38b4cc4b6474a4a6a636a1a7097f615bff3a0ea514cb0b01'
+        assert armed_hold_inputs['files']['static']['sha256']=='dd9d394d3ea1a8aaab7d2ac7a613bb0c0bfdc7818dba531195a0f74f59a5c9e2'
     solo_inputs = None
     solo_population = None
     assert bool(args.solo_population_inputs) == bool(args.solo_population_sha256) == bool(args.solo_population_proof)
@@ -992,6 +1015,21 @@ def main():
         assert population_record['file'] == 'hold-population.json' and not population_record['actual_actor_encounter']
         assert population_record['SHA256'] == hold_population['files']['route']['sha256']
         assert (binary_directory/population_record['file']).resolve() == Path(hold_population['files']['route']['path']).resolve()
+    armed_hold_route=None
+    if armed_hold_inputs:
+        record=worker['hold_armed_no_posture_result'];source=binary_directory/record['file']
+        assert record['file']=='hold-no-posture-armed.json' and not record['actual_actor_encounter'] and H(source.read_bytes())==record['SHA256']
+        assert worker['hold_armed_no_posture_sources'][str(args.hold_armed_no_posture_inputs.resolve())]==args.hold_armed_no_posture_sha256
+        armed_hold_route=read(source)
+        assert armed_hold_route['schema']=='source10584-original-hold-ground-routes-v1' and armed_hold_route['OriginalPlacementVerified']
+        assert armed_hold_route['Spawn']['spawner_id']==66016 and armed_hold_route['Spawn']['template_id']==10584
+        assert armed_hold_route['DefaultPostureDefined'] is False and armed_hold_route['DefaultPostureChangesExpected']==0
+        assert not armed_hold_route['ObservedActorsOrWorldEncounter'] and not armed_hold_route['GameplayReady']
+        assert armed_hold_route['DefinitionSHA']==armed_hold_inputs['files']['definition']['sha256']
+        assert armed_hold_route['StaticSceneSHA']==armed_hold_inputs['files']['static']['sha256']
+        assert armed_hold_route['PlayerReturnPull']['BidirectionalStaticSeparation'] and len(armed_hold_route['PlayerReturnPull']['Points'])>=2
+        private_inputs[str(source)]=record['SHA256']
+        guard_mounts += ['--mount',f'type=bind,source={source},target=/hold-armed-no-posture-route.json,readonly']
     solo_route = None
     if solo_inputs:
         record = worker['solo_roaming_result']
@@ -1403,6 +1441,26 @@ def main():
                 path_block=[60,59],terrain_cell=[15,14],additional_blocks=[],
                 goals=[dict(spawner_id=p['spawner_id'],X=no_posture_route['Idle'][0],Y=no_posture_route['Idle'][1])])
             root_assignment['spawn_scenes'].append(dict(spawner_id=p['spawner_id'],scene=no_posture_scene))
+        if armed_hold_inputs:
+            second_assignment=next(z for z in runtime['zones'] if z['owner_zone_id']==142)
+            assert len(second_assignment['expected_npc_spawns'])==1
+            p=armed_hold_route['Spawn']
+            second_assignment['capacity']+=1
+            second_assignment['expected_npc_spawns'].append(p)
+            armed_scene=json.loads(json.dumps(second_assignment['scene']))
+            armed_scene.update(policy='world-hold-no-default-posture10584-lab-v1',basic_skill_id=2,basic_max_range=4,death_respawn=False,
+                hold_position=dict(definition=dict(path='/hold-armed-no-posture-definition.json',sha256=armed_hold_inputs['files']['definition']['sha256']),
+                    placements=dict(path='/hold-armed-no-posture-placements.g',sha256=armed_hold_inputs['files']['placements']['sha256'])),
+                static_source=dict(path='/hold-armed-no-posture-static.json',sha256=armed_hold_inputs['files']['static']['sha256']),
+                static_spec=dict(SHA256=armed_hold_inputs['files']['static']['sha256'],Records=3183,Parts=4227,QueryEntityMask=0x10107,
+                    WorldMin=dict(X=14336,Y=13312),WorldMax=dict(X=15360,Y=14336)))
+            armed_scene.pop('fresh_static_part137',None);armed_scene.pop('static_mesh_projections',None)
+            armed_scene['navigation'].update(netmission=dict(path='/hold-armed-no-posture-net.bai',sha256=armed_hold_inputs['files']['net']['sha256']),
+                vertices=dict(path='/hold-armed-no-posture-vertices.bai',sha256=armed_hold_inputs['files']['vertices']['sha256']),
+                terrain=dict(path='/hold-armed-no-posture-terrain.dat',sha256=armed_hold_inputs['files']['terrain']['sha256']),
+                path_block=[57,53],terrain_cell=[14,13],additional_blocks=[],
+                goals=[dict(spawner_id=p['spawner_id'],X=armed_hold_route['Idle'][0],Y=armed_hold_route['Idle'][1])])
+            second_assignment.setdefault('spawn_scenes',[]).append(dict(spawner_id=p['spawner_id'],scene=armed_scene))
         if solo_inputs:
             # Same process/catalogs, another original owner and its qualified
             # immutable cell; no replacement of the existing179/142 journeys.
@@ -2214,6 +2272,11 @@ cat /out/application-bootstrap/run.log
                         if args.focus_scenario == 'hold-position':
                             focused_accepted = bool(focused_accepted and control.get('hold_position_restored') and
                                 control.get('original_idle_direction_restored') and control.get('NPC_retired'))
+                            if armed_hold_inputs:
+                                proof['hold_armed_no_posture_combat_accepted']=bool(focused_accepted and reactive.get('NPC_template_id')==10584 and
+                                    reactive.get('translated_return_after_ClearTarget') and control.get('original_None_posture_preserved') and
+                                    control.get('posture_action_ACKs')==[] and control.get('Game_private_posture_marker_not_assigned_or_compared_to_Go') is True)
+                                focused_accepted=proof['hold_armed_no_posture_combat_accepted']
                             if hold_population or no_posture_inputs:
                                 population = canonical.get('original_population') or {}
                                 mixed = bool(hold_population and no_posture_inputs)

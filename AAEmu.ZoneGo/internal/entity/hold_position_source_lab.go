@@ -126,7 +126,7 @@ func decodeSharedHoldPositionSourceLab(data []byte) (*SharedHoldPositionSourceLa
 }
 
 func (c *Content) LoadSharedHoldPositionSourceLab(input NavigationAsset) (*SharedHoldPositionSourceLab, error) {
-	if input.SHA256 == SharedHoldNoPostureSourceSHA256Lab {
+	if input.SHA256 == SharedHoldNoPostureSourceSHA256Lab || input.SHA256 == SharedHoldNoPostureArmedSourceSHA256Lab {
 		return c.loadSharedHoldNoPostureSourceLab(input)
 	}
 	if input.SHA256 == SharedHoldBasic4SourceSHA256Lab {

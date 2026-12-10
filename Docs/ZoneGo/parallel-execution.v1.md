@@ -620,3 +620,68 @@ con el lector productivo y su celda014013/block057053: los representantes ya
 admitidos sin postura están protegidos, y no se usarán sus permisos de geometría
 para la celda nueva. Se calificará sólo la celda necesaria antes de reutilizar
 el consumidor de combate existente; no hay otro harness ni paridad global aceptada.
+
+## AI15 sin postura con combate original — incremento 161
+
+run-20261210T224528514245Z pasó en220,69s con el original10584/66016/type11752,
+owner142, Model10/Actor1, nivel7, facción115, pack38/mainhand1830/holdable9,
+Basic2/rango0..4 y posturaSet0 sin filas. El Character7 ordinario produjo Damage
+por el socket y los handlers originales; World seleccionó el objetivo y aplicó
+el Basic original del NPC. Hubo persecución y29 pasos de retorno confirmado tras
+ClearTarget, unos2,50m traducidos. Se restauraron casa/dirección, sin asignación
+de pose, HP, target, aggro, skill ni nivel del NPC. EOF/SQL, retirada por vida
+exacta, ambos owners, worker y World terminaron sin errores.
+
+Anim0/ModelPostureType.None permanecieron durante el recorrido. No hubo ACKs de
+acción de postura entre nacimiento, combate, retorno y retirada; el indicador
+privado Game se registró sin asignarlo ni compararlo con el mirror Go. El caso
+3597 conserva su aceptación de reposo/retirada y su protección de facción; no se
+usa un permiso GM o una facción distinta para fabricar ese combate.
+
+Se calificó sólo014013/block057053. Los cuatro assets extraídos suman2537114bytes;
+el paquete permaneció intacto. Se reutilizó evidencia de los368 modelos, sin
+otra extracción CGF ni consulta Native. La fuente conserva3183 registros,
+4227 piezas físicas y24 referencias alineadas al terreno. El placement66020
+falló con la envolvente del galeón: se conservó esa geometría y se eligió el
+original66016 del mismo template/celda/bloque. No se atribuye navegación o
+colisión Native tridimensional al placement rechazado ni al perfil aceptado.
+
+La caché compartida diferencia las dos definiciones None por SHA; aliases de la
+misma fuente comparten el handle y deben verificar sus bytes. Los negativos
+rechazan cruces entre fuentes, equipo/facción/nivel alterados, ausencia no
+demostrada, parámetros o np_skills desconocidos. Pasaron432 Go con vet/build,
+34 C# y27 casos del compilador de AI. Se preservan los artefactos históricos
+con su procedencia: no se regeneran fixtures anteriores con otro compilador.
+
+La primera ejecución World run-20261210T223734012354Z quedó rechazada al entrar
+en reposo: cuatro condiciones del controlador todavía seleccionaban sólo3597.
+World rechazó correctamente la postura solicitada para10584, sin aplicar un
+cambio; la limpieza fue completa. Se corrigió el selector compartido y se
+extendió el negativo de entrada/destructor/retorno/reentrada a ambos perfiles.
+La ejecución positiva posterior usa esas fuentes nuevas y las432 pruebas
+repetidas. El preflight64,60s se reutiliza sólo para configuración/datos,
+puertos y C#/Tool intactos; sus fuentes de preparación no cambiaron por la
+corrección del controlador. Dos errores previos de referencias/dependencias
+se rechazaron antes de build o World/MySQL y no se cuentan como encuentros.
+
+La regresión run-20261210T225014949770Z pasó en255,86s: uno→cuatro→uno AI15,
+292 muestras, tres retiradas exactas y el combate/retorno/postura de3484 con
+Character5. El analizador actual acepta sus ventanas y la limpieza completa.
+La imagen rootless aaemu10-zonego:validated-161 contiene los493 inputs probados;
+sus secciones ejecutables coinciden con el CLI y pasó el smoke sin red, de sólo
+lectura y sin privilegios. El smoke es sintético y no sustituye a los encuentros.
+
+Este foco no prueba muerte/respawn
+de10584, otras listas/parametrizaciones, scripts de quest, grupos, latencia de
+población activa, equivalencia Native/ZG-008 ni el objetivo completo. No hubo
+otro harness ni auxiliar permanente: un auxiliar puntual cerró guard/tests de
+World y quedó inactivo. Continúan20tareas,59 archivos ajenos preservados,
+CI deshabilitado y el control del usuario sobre sus Zones.
+
+Siguiente bloqueo funcional: lifecycle del mismo10584, cuya fuente11752 declara
+54s min/max, población máxima1 y activación/timing ordinarios. Reutilizar el
+recorrido y la celda aceptados para muerte por combate original, cadáver,
+plazo original, nueva identidad y limpieza, conservando el tratamiento None y
+el estado de cadáver original. La consulta de54s es evidencia de fuente, no
+aceptación de lifecycle. Siguen pendientes población activa mayor, baseline
+Native funcionalmente equivalente y los demás dominios del objetivo global.

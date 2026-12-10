@@ -462,5 +462,34 @@ class HoldNoPostureSourceTests(unittest.TestCase):
             with self.subTest(index=index), self.assertRaises(ValueError): compiler._hold_no_posture_document(*args)
 
 
+class HoldArmedNoPostureSourceTests(unittest.TestCase):
+    def fixture(self):
+        p = SCRIPT.parent.parent / "AAEmu.ZoneGo/internal/entity/testdata/hold-position-no-posture10584-source.v1.json"
+        v = json.loads(p.read_text(encoding="utf-8"))["provenance"]
+        return [v["npc_rows"][0], [], [], v["equipment_rows"], v["Basic2"], v["posture_sets"], v["postures"], v["fist"]]
+
+    def test_source_none_keeps_its_explicit_weapon_instead_of_fist_fallback(self):
+        args = self.fixture(); d = compiler._hold_no_posture_document(*args,10584)
+        self.assertEqual(d["scope"], "aa10-original-hold-position-no-posture10584-v1")
+        r = d["templates"][0]
+        self.assertEqual((r["template_id"],r["level"],r["faction_id"],r["mainhand_item_id"],r["holdable_id"],r["default_anim_action_id"]),(10584,7,115,1830,9,0))
+        self.assertEqual(d["provenance"]["equipment_rows"][0]["max_range"],4)
+        self.assertEqual(d["provenance"]["postures"],[])
+        self.assertEqual(compiler._json(d),compiler._json(compiler._hold_no_posture_document(*copy.deepcopy(args),10584)))
+
+    def test_changed_armed_source_or_absence_evidence_is_rejected(self):
+        for change in (lambda a:a[0].update(id=3597),lambda a:a[0].update(level=50),
+            lambda a:a[0].update(faction_id=101),lambda a:a[0].update(equip_weapons_id=130),
+            lambda a:a[0].pop("npc_posture_set_id"),lambda a:a[0].update(npc_posture_set_id=False),
+            lambda a:a[0].update(so_state=None),lambda a:a[0].update(base_skill_delay=-0.0),
+            lambda a:a[2].append({"skill_id":2}),lambda a:a[5].append({"id":0}),
+            lambda a:a[6].append({"anim_action_id":75}),lambda a:a[3][0].update(mainhand_id=0),
+            lambda a:a[3][0].update(holdable_id=0),lambda a:a[3][0].update(weapon_id=None),
+            lambda a:a[3][0].update(max_range=3),lambda a:a[3][0].update(min_range=False)):
+            args=self.fixture();change(args)
+            with self.assertRaises(ValueError):compiler._hold_no_posture_document(*args,10584)
+        with self.assertRaises(ValueError):compiler._hold_no_posture_document(*self.fixture(),10585)
+
+
 if __name__ == "__main__":
     unittest.main()

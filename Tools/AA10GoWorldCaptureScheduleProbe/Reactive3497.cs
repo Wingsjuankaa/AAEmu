@@ -34,7 +34,7 @@ static partial class ApplicationBootstrap
         result["backoff_control_exercised"]=!returnOnly;
         if(returnOnly)result["scope"]="original source NPC qualified Damage/World retarget/Basic with two canonical Players and individual EOF; source-qualified Player destination and translated return/Stop/EOF; no fullAI13 parity";
         if(expectedTemplateId!=3497)result["scope"]=$"original{expectedTemplateId} single canonical Damage/World target/Basic, qualified Player movement, individual EOF and translated return; no two-source retarget or full AI13 parity claim";
-        if(expectedTemplateId==3484)result["scope"]="original3484/AI15 canonical Damage, qualified Player input, World target/Basic and original home/direction return; no groups/parameters/death or fullAI15 parity";
+        if(expectedTemplateId is 3484 or 10584)result["scope"]=$"original{expectedTemplateId}/AI15 canonical Damage, qualified Player input, World target/Basic and original home/direction return; no groups/parameters/death or fullAI15 parity";
         var samples=new List<object>();result["World_samples"]=samples;
         void Save()=>File.WriteAllText(Path.Combine(output,"reactive"+expectedTemplateId+".json"),JsonSerializer.Serialize(result,Json));
         T Read<T>(Func<Npc,T> action)
@@ -50,6 +50,8 @@ static partial class ApplicationBootstrap
                         aggro_target=npc.CurrentAggroTarget?.ObjId,npc.AnimActionId,npc.GameDefaultPostureActiveLab};Save();}
                     check(!npc.GameDefaultPostureActiveLab,"original3484 posture is disabled before World AI acquisition/attack");
                 }
+                if(expectedTemplateId==10584)check(npc.AnimActionId==0&&npc.ModelPostureType==ModelPostureType.None,
+                    "sourceNone remains absent throughout combat without changing/comparing Game private marker");
                 value=action(npc);
             });
             return value;
@@ -85,7 +87,7 @@ static partial class ApplicationBootstrap
         // model. Unit.BaseMoveSpeed is the inherited constant1, not this
         // model's ground-stance maximum. No Player stat or NPC policy changes.
         float? qualifiedPlayerMaximum=null;
-        if(returnOnly&&expectedTemplateId is 3497 or 3484)
+        if(returnOnly&&expectedTemplateId is 3497 or 3484 or 10584)
         {
             qualifiedPlayerMaximum=Read(npc=>{
                 var model=ModelManager.Instance.GetActorModel(player.ModelId)
@@ -120,7 +122,7 @@ static partial class ApplicationBootstrap
         result["CS_input"]=new{targetSequence,attackSequence,skill_id=2,
             target_opcode=CSOffsets.CSChangeTargetPacket,attack_opcode=CSOffsets.CSStartSkillPacket};
         var damageSeen=false;var targetSeen=false;var npcHitPlayer=false;
-        Vector3 returnAnchor=expectedTemplateId==3484?Read(Position):default;
+        Vector3 returnAnchor=expectedTemplateId is 3484 or 10584?Read(Position):default;
         bool ObserveInitialCombat()=>Read(npc=>{
             var hasRow=npc.AggroTable.TryGetValue(player.ObjId,out var row)&&ReferenceEquals(row.Owner,player);
             var components=hasRow?row!.GetComponents():default;
@@ -138,10 +140,10 @@ static partial class ApplicationBootstrap
             }
             if(ReferenceEquals(npc.CurrentTarget,player)&&ReferenceEquals(npc.CurrentAggroTarget,player)&&npc.IsInBattle)
             {
-                if(!targetSeen){if(expectedTemplateId!=3484)returnAnchor=Position(npc);targetSeen=true;}
+                if(!targetSeen){if(expectedTemplateId is not (3484 or 10584))returnAnchor=Position(npc);targetSeen=true;}
             }
             npcHitPlayer=player.Hp<before.Player_HP;
-            if(samples.Count<256)samples.Add(new{npc_hp=npc.Hp,player_hp=player.Hp,npc.Level,aggro=components,
+            if(samples.Count<256)samples.Add(new{npc_hp=npc.Hp,player_hp=player.Hp,npc.Level,npc.AnimActionId,npc.ModelPostureType,npc.GameDefaultPostureActiveLab,aggro=components,
                 target=npc.CurrentTarget?.ObjId,aggro_target=npc.CurrentAggroTarget?.ObjId,position=new[]{Position(npc).X,Position(npc).Y,Position(npc).Z}});
             return damageSeen&&targetSeen&&npcHitPlayer;
         });

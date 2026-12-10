@@ -78,27 +78,37 @@ static partial class ApplicationBootstrap
     static async Task<Dictionary<string,object?>> RunHoldPositionCharacterAsync(string output,Server game,
         GoZoneBackendHost backend,WorldInstance world,HostedWorkerView view,CancellationToken token,Action<bool,string> check,Action<string>? mark=null)
     {
-        using var inputDocument=JsonDocument.Parse(File.ReadAllBytes("/hold-position-inputs.json"));
-        using var routeDocument=JsonDocument.Parse(File.ReadAllBytes("/hold-position-route.json"));
+        var armedNone=File.Exists("/hold-armed-no-posture-route.json");
+        var routePath=armedNone?"/hold-armed-no-posture-route.json":"/hold-position-route.json";
+        uint template=armedNone?10584u:3484u,spawner=armedNone?66016u:4795u;
+        byte level=armedNone?(byte)7:(byte)5;
+        if(armedNone)backend=backend.ForZone(142);
+        using var inputDocument=JsonDocument.Parse(File.ReadAllBytes(armedNone?"/hold-armed-no-posture-inputs.json":"/hold-position-inputs.json"));
+        using var routeDocument=JsonDocument.Parse(File.ReadAllBytes(routePath));
         var input=inputDocument.RootElement;var route=routeDocument.RootElement;
-        check(input.GetProperty("schema").GetString()=="source-qualified-hold-position-scene-v1"&&
-            route.GetProperty("schema").GetString()=="source3484-original-hold-ground-routes-v1"&&
+        check(input.GetProperty("schema").GetString()==(armedNone?"source-qualified-hold-no-posture-armed-inputs-v1":"source-qualified-hold-position-scene-v1")&&
+            route.GetProperty("schema").GetString()==(armedNone?"source10584-original-hold-ground-routes-v1":"source3484-original-hold-ground-routes-v1")&&
             route.GetProperty("OriginalPlacementVerified").GetBoolean()&&!route.GetProperty("ObservedActorsOrWorldEncounter").GetBoolean(),
             "AI15 uses its own original source/geometry witness without an AI13 alias");
-        var slots=backend.Plan.InitialNpcSpawns.Select((s,i)=>(Spawn:s,Slot:i)).Where(x=>x.Spawn.SpawnerId==4795&&x.Spawn.TemplateId==3484).ToArray();
-        check(slots.Length==1&&backend.Plan.Mapping.SpatialZoneId==179,"original3484 has one distinct slot in the existing179 owner");
+        var slots=backend.Plan.InitialNpcSpawns.Select((s,i)=>(Spawn:s,Slot:i)).Where(x=>x.Spawn.SpawnerId==spawner&&x.Spawn.TemplateId==template).ToArray();
+        check(slots.Length==1&&backend.Plan.Mapping.SpatialZoneId==(armedNone?142u:179u),"selected original AI15 has one distinct slot in its existing owner");
+        var eventStart=view.Events.Length;
         var birth=await backend.RequestInitialNpcAsync(slots[0].Slot,token).ConfigureAwait(false);
-        check(birth==await backend.RequestInitialNpcAsync(slots[0].Slot,token).ConfigureAwait(false),"original3484 initial birth is idempotent");
+        check(birth==await backend.RequestInitialNpcAsync(slots[0].Slot,token).ConfigureAwait(false),"original hold birth is idempotent");
         var folder=Path.Combine(output,"hold-position");Directory.CreateDirectory(folder);
         var facts=new Dictionary<string,object?>{["passed"]=false,["NPC_life"]=birth.Life,
             ["scope"]="original3484/AI15 nongroup posture, canonical Damage/chase/World Basic/EOF, original home/direction reentry and exact retirement; no NPC death/groups/parameters or fullAI15 parity",
             ["manual_NPC_pose_HP_target_aggro_skill_or_level_assignment"]=false};
+        facts["NPC_template_id"]=template;
+        if(armedNone)facts["scope"]="original10584/66016/AI15 with sourceNone posture and explicit original weapon, canonical Damage/chase/World Basic/EOF, original home/direction and exact retirement; no NPC death/groups/parameters or fullAI15 parity";
         void Save()=>File.WriteAllText(Path.Combine(folder,"hold-position.json"),JsonSerializer.Serialize(facts,Json));
         T Read<T>(Func<Npc,T> action){T value=default!;WorldMutationGate.Run(world,()=>{
             check(backend.Owner.TryGetNpc(birth.ObjId,out var npc,out var life)&&life==birth.Life&&
-                ReferenceEquals(world.GetBaseUnit(birth.ObjId),npc)&&GoSceneHoldPositionTemplateGuard.Matches(npc),
-                "actual3484 retains its original source fields/equipment/posture and exact World life");value=action(npc);});return value;}
-        bool Idle()=>Read(npc=>npc.GameDefaultPostureActiveLab&&!npc.IsInBattle&&npc.CurrentTarget==null&&npc.CurrentAggroTarget==null&&npc.AggroTable.IsEmpty)&&
+                ReferenceEquals(world.GetBaseUnit(birth.ObjId),npc)&&npc.TemplateId==template&&GoSceneHoldPositionTemplateGuard.Matches(npc),
+                "actual AI15 retains its original source fields/equipment/posture and exact World life");
+            if(armedNone)check(npc.AnimActionId==0&&npc.ModelPostureType==ModelPostureType.None,"original absent posture remains None without comparing or assigning the private Game marker");
+            value=action(npc);});return value;}
+        bool Idle()=>Read(npc=>(armedNone?npc.AnimActionId==0&&npc.ModelPostureType==ModelPostureType.None:npc.GameDefaultPostureActiveLab)&&!npc.IsInBattle&&npc.CurrentTarget==null&&npc.CurrentAggroTarget==null&&npc.AggroTable.IsEmpty)&&
             view.Events.Any(e=>e.TryGetProperty("scene",out var s)&&s.ValueKind==JsonValueKind.Object&&Probe.SameCanonicalGoRef(s.GetProperty("NPC"),birth.ActorRef)&&s.GetProperty("phase").GetString()=="hold_wait");
         async Task Wait(Func<bool> ready,string label){var clock=Stopwatch.StartNew();while(!ready()){
             token.ThrowIfCancellationRequested();check(!backend.Worker.HasExited,"AI15 worker remains live: "+backend.Worker.StderrTail);
@@ -107,11 +117,11 @@ static partial class ApplicationBootstrap
         object Capture(Npc npc){var p=npc.Transform.World.Position;var r=npc.Transform.World.Rotation;var nested=new PacketStream();
             Unit.ModelPosture(nested,npc,npc.AnimActionId,npc.GameDefaultPostureActiveLab);
             var full=new PacketStream();new SCUnitStatePacket(npc).Write(full);
-            return new{position=new[]{p.X,p.Y,p.Z},rotation=new[]{r.X,r.Y,r.Z},npc.Level,npc.AnimActionId,npc.GameDefaultPostureActiveLab,
+            return new{position=new[]{p.X,p.Y,p.Z},rotation=new[]{r.X,r.Y,r.Z},npc.Level,npc.AnimActionId,npc.ModelPostureType,npc.GameDefaultPostureActiveLab,
                 posture_body_hex=Convert.ToHexString(nested.GetBytes()).ToLowerInvariant(),full_state_hex=Convert.ToHexString(full.GetBytes()).ToLowerInvariant()};}
         await Wait(Idle,"original3484 idle posture reaches World after its correlated intent").ConfigureAwait(false);
         var initial=Read(npc=>{var p=npc.Transform.World.Position;var r=npc.Transform.World.Rotation;
-            check(npc.Level==5&&npc.AnimActionId==75&&npc.GameDefaultPostureActiveLab,"original3484 keeps level5 and active source animation75");
+            check(npc.Level==level&&(armedNone?npc.AnimActionId==0&&npc.ModelPostureType==ModelPostureType.None:npc.AnimActionId==75&&npc.GameDefaultPostureActiveLab),"selected original AI15 keeps its source level and authored/absent posture");
             return(Position:new Vector3(p.X,p.Y,p.Z),Rotation:new Vector3(r.X,r.Y,r.Z));});
         facts["idle_before_Character"]=Read(Capture);Save();
         Dictionary<string,object?>? population=null;
@@ -122,11 +132,11 @@ static partial class ApplicationBootstrap
         var start=route.GetProperty("PlayerStart");var goal=new Vector2(start[0].GetSingle(),start[1].GetSingle());
         var staticSha=route.GetProperty("StaticSceneSHA").GetString()!;
         var cohort=new CanonicalCharacterSession.Cohort(0,0,0x7f000008,"Holdtester",goal,
-            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes("/hold-position-route.json"))).ToLowerInvariant(),staticSha,false,
-            (_,_)=>Task.CompletedTask,()=>Task.CompletedTask,()=>Task.CompletedTask,0){RequestedLevel=5,
-            EntryControlScope="original3484/AI15 with unchanged sitting posture/default direction and current full-life World authority",
+            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(routePath))).ToLowerInvariant(),staticSha,false,
+            (_,_)=>Task.CompletedTask,()=>Task.CompletedTask,()=>Task.CompletedTask,0){RequestedLevel=level,
+            EntryControlScope=$"original{template}/AI15 with unchanged source posture/default direction and current full-life World authority",
             EntryControlWithInput=async(player,life,send,eof)=>{
-                var combat=await ObserveReactive3497Async(folder,backend,world,birth,view,player,life,send,eof,token,check,null,3484,"/hold-position-route.json").ConfigureAwait(false);
+                var combat=await ObserveReactive3497Async(folder,backend,world,birth,view,player,life,send,eof,token,check,null,template,routePath).ConfigureAwait(false);
                 check(combat["passed"] is true&&combat["return_completed"] is true&&combat["original_NPC_Basic_damage_seen"] is true&&
                     combat["translated_return_after_ClearTarget"] is true,"original3484 canonical Damage/World Basic and translated return complete");
                 await Wait(Idle,"original3484 re-enables its default posture only after World return").ConfigureAwait(false);
@@ -136,7 +146,7 @@ static partial class ApplicationBootstrap
                 facts["reactive_combat"]=combat;facts["idle_after_return"]=Read(Capture);facts["Player_life"]=life;Save();
                 return new Dictionary<string,object?>{["passed"]=true,["Player_life"]=life,["reactive_combat"]=combat};
             }};
-        var session=await CanonicalCharacterSession.RunAsync(folder,game,backend,world,birth,token,check,view,"/hold-position-route.json",cohort).ConfigureAwait(false);
+        var session=await CanonicalCharacterSession.RunAsync(folder,game,backend,world,birth,token,check,view,routePath,cohort).ConfigureAwait(false);
         if(population!=null)session["original_population"]=population;
         check(session["passed"] is true&&backend.Registry.PlayerSessionCount==0,"AI15 canonical EOF/SQL leaves no Player session");
         Task? retirement=null;WorldMutationGate.Run(world,()=>{
@@ -150,6 +160,13 @@ static partial class ApplicationBootstrap
         var control=(Dictionary<string,object?>)session["entry_control"]!;
         control["retirement_joined"]=true;control["Player_EOF_joined"]=true;control["hold_position_restored"]=true;
         control["original_idle_direction_restored"]=true;control["NPC_retired"]=true;
+        if(armedNone){
+            var postureAcks=view.Events.Skip(eventStart).Where(e=>e.TryGetProperty("action_ack",out var a)&&a.ValueKind==JsonValueKind.Object&&
+                MatchesObservedNpcActionLife(a,birth)&&a.GetProperty("Kind").GetUInt16()==(ushort)GoZoneActionKind.DefaultPosture).ToArray();
+            check(postureAcks.Length==0,"sourceNone emits no posture action across birth, combat, return and retirement");
+            control["posture_action_ACKs"]=postureAcks;control["original_None_posture_preserved"]=true;
+            control["Game_private_posture_marker_not_assigned_or_compared_to_Go"]=true;
+        }
         facts["canonical_character"]=session;facts["NPC_retired"]=true;facts["passed"]=true;Save();
         return session;
     }
