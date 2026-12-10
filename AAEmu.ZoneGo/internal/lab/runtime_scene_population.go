@@ -73,8 +73,8 @@ func prepareScenePopulationRules(c *RuntimeConfig, content *entity.Content) (map
 	if c.Scene == nil || !c.Scene.DeathRespawn {
 		return nil, nil
 	}
-	roaming := reactiveRoaming3497(c.Scene)
-	if !roaming && c.Scene.Policy != "world-basic2-front-guard8172-lab-v1" {
+	solo := reactiveOriginalScene(c.Scene)
+	if !solo && c.Scene.Policy != "world-basic2-front-guard8172-lab-v1" {
 		return nil, fmt.Errorf("unqualified death population scene policy")
 	}
 	rules := map[uint32]*spawn.Rules{}
@@ -99,7 +99,7 @@ func prepareScenePopulationRules(c *RuntimeConfig, content *entity.Content) (map
 				clocks[d.SpawnerType] = clock
 			}
 			var err error
-			if roaming {
+			if solo {
 				err = qualifiedSoloScenePopulationRules(*r, clocks[d.SpawnerType], d.SpawnerType, []entity.Spawn{d})
 			} else {
 				err = qualifiedScenePopulationRules(*r, clocks[d.SpawnerType], []entity.Spawn{d})

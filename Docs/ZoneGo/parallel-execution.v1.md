@@ -413,3 +413,47 @@ descrito. Muerte/cadáver/reaparición de AI15, grupos, parámetros, mayor pobla
 otros dominios y Native equivalente/ZG-008 siguen pendientes. Continuar desde
 estos componentes, con un principal y como máximo un auxiliar puntual para un
 bloqueo independiente; permanecen el objetivo global y las20tareas.
+
+## Muerte y reaparición original de AI15 — incremento 157
+
+El representante3484/4795 usa la cola de población existente. El catálogo
+original3381 exige un singleton activo todo el día, min0/max1 y delay45/45.
+Su primer H4 Dead confirmado libera la reserva y fija el plazo; RETIRE no lo
+desplaza. No se añade otro scheduler ni un temporizador por NPC. Continúan las
+restricciones de definición, colocación, grupo y geometría ya calificadas.
+
+La ejecución final run-20261210T194850173996Z pasó con Character original de
+nivel5 y CS Basic2: muerte real, cadáver y vencimiento natural sin reescribir
+su plazo, plazo de45000ms desde el ancla observada y nacimiento posterior al
+vencimiento, token/generación nuevos,
+postura activa, posición/dirección originales y atención vacía en B. Completó
+EOF/SQL y retirada exacta de B, cerrando los dos owners, worker y World.
+No se asignan HP, muerte, pose, nivel, amenaza ni skills al NPC desde el Tool.
+
+El observador conserva los resultados del combate original. Un personaje
+normal puede perder: se observó Player0HP/NPC56HP, con atención retirada y
+postura de reposo restaurada. El Tool admite como máximo dos personajes
+ordinarios consecutivos contra la misma vida del NPC, con EOF/SQL y reposo real
+entre ellos; si ambos pierden, falla sin relanzar World ni regenerar al NPC.
+La ejecución aceptada necesitó sólo uno: no acredita el recorrido completo de
+dos personajes ni retarget simultáneo. El verificador exige identidad completa,
+snapshot y generación, distinta vida de jugador y pruebas de derrota/EOF para
+contar un precursor. Pasaron cuatro casos Python con sus negativos. La captura
+del Tool tiene límite64MiB en este foco; el ring de producción conserva su límite.
+
+La regresión actual run-20261210T195001830613Z confirmó el lifecycle de3497:
+combate canónico, plazo original50s, nueva vida, ciclo roaming y vencimiento
+natural del cadáver, retirada/EOF/SQL y cierre limpio. Pasaron417 pruebas Go y
+vet/build; coinciden las fuentes y el payload ejecutable de la imagen rootless
+aaemu10-zonego:validated-157. Se reutilizan los seis casos C# de156 para Game/World
+intactos y la regresión default de156 para sus rutas sin población por muerte;
+no se atribuyen esos escenarios omitidos a las ejecuciones focales nuevas.
+
+El lector productivo sólo encuentra4795/3381 como spawn estático de3484 en179.
+El catálogo también contiene3727, etiquetado Q/categoría0, pero no aparece en
+esa escena; no se activa ni se cuenta como actor. El próximo aumento requiere
+otros spawns originales compatibles y sus controles, distinguiendo datos de
+actores observados. Siguen pendientes mayor población, otros contratos AI15,
+otros dominios y Native equivalente/ZG-008. Se preservan el objetivo global,
+sus20tareas, los59 archivos ajenos, el CI deshabilitado y el control del usuario
+sobre las Zones de jugadores.

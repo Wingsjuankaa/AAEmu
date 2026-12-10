@@ -13,6 +13,68 @@ using AAEmu.World.Core.Relay.GoActors;
 
 static partial class ApplicationBootstrap
 {
+    sealed record HoldLifecycleAttempt(int Number,Vector3 InitialPosition,Vector3 InitialRotation);
+
+    // A normal level5 Player can lose the original fight (observed NPC56HP,
+    // Player0). Preserve that outcome, join EOF/SQL, and allow one fresh ordinary
+    // Player to finish the SAME NPC life. No retry of World or reroll of NPC stats.
+    static async Task<Dictionary<string,object?>> RunHoldDeathRespawnCharacterAsync(string output,Server game,
+        GoZoneBackendHost backend,WorldInstance world,GoZoneBackendHostBirth original,HostedWorkerView view,
+        CancellationToken token,Action<bool,string> check)
+    {
+        var folder=Path.Combine(output,"hold-death-respawn");Directory.CreateDirectory(folder);
+        Vector3 home=default,direction=default;
+        WorldMutationGate.Run(world,()=>{
+            check(backend.Owner.TryGetNpc(original.ObjId,out var npc,out var life)&&life==original.Life&&
+                GoSceneHoldPositionTemplateGuard.Matches(npc)&&npc.Hp>0,"AI15 lifecycle starts at its exact original live NPC");
+            var p=npc.Transform.World.Position;var r=npc.Transform.World.Rotation;
+            home=new(p.X,p.Y,p.Z);direction=new(r.X,r.Y,r.Z);
+        });
+        var preceding=new List<Dictionary<string,object?>>();
+        for(var attempt=0;attempt<2;attempt++)
+        {
+            var clock=Stopwatch.StartNew();
+            while(true)
+            {
+                token.ThrowIfCancellationRequested();
+                var ready=false;WorldMutationGate.Run(world,()=>{
+                    check(backend.Owner.TryGetNpc(original.ObjId,out var npc,out var life)&&life==original.Life&&
+                        GoSceneHoldPositionTemplateGuard.Matches(npc)&&npc.Hp>0,"sequential Players keep the same original NPC life");
+                    ready=npc.GameDefaultPostureActiveLab&&!npc.IsInBattle&&npc.CurrentTarget==null&&npc.CurrentAggroTarget==null&&npc.AggroTable.IsEmpty;
+                });
+                var latest=view.Events.LastOrDefault(e=>e.TryGetProperty("scene",out var s)&&s.ValueKind==JsonValueKind.Object&&
+                    Probe.SameCanonicalGoRef(s.GetProperty("NPC"),original.ActorRef));
+                if(ready&&latest.ValueKind==JsonValueKind.Object&&latest.GetProperty("scene").GetProperty("phase").GetString()=="hold_wait")break;
+                if(backend.Worker.HasExited)throw new IOException("AI15 worker ended before the next ordinary Player");
+                if(clock.Elapsed>TimeSpan.FromSeconds(40))throw new TimeoutException("AI15 clears defeated Player and restores its own idle state");
+                await Task.Delay(50,token).ConfigureAwait(false);
+            }
+            check(backend.Registry.PlayerSessionCount==0,"prior ordinary Player EOF leaves no session before the next cohort");
+            var session=await RunOriginalSingletonDeathRespawnCharacterAsync(output,game,backend,world,original,view,token,check,3484,
+                new HoldLifecycleAttempt(attempt,home,direction)).ConfigureAwait(false);
+            var control=(Dictionary<string,object?>)session["entry_control"]!;
+            check(session["passed"] is true&&control["passed"] is true&&control["Player_EOF_joined"] is true,
+                "each ordinary lifecycle cohort joins original EOF/SQL");
+            if(control.TryGetValue("Player_defeated",out var defeated)&&defeated is true)
+            {
+                check(control["defeated_Player_HP"] is int hp&&hp==0&&control["surviving_NPC_HP"] is int left&&left>0&&
+                    control["NPC_survived_Player"] is true,"original combat outcome is retained without healing or overriding either participant");
+                preceding.Add(session);
+                File.WriteAllText(Path.Combine(folder,"preceding-defeated-Players.json"),JsonSerializer.Serialize(preceding,Json));
+                continue;
+            }
+            check(control["original45s_deadline_verified"] is true&&control["fresh_hold_state"] is true&&
+                control["natural_corpse_expiry"] is true&&control["exact_B_retirement_joined"] is true,
+                "bounded ordinary cohorts complete actual AI15 death and its original lifecycle");
+            session["preceding_defeated_Player_sessions"]=preceding;
+            session["maximum_sequential_ordinary_Players"]=2;
+            File.WriteAllText(Path.Combine(folder,"lifecycle.json"),JsonSerializer.Serialize(control,Json));
+            File.WriteAllText(Path.Combine(folder,"canonical-character-session.json"),JsonSerializer.Serialize(session,Json));
+            return session;
+        }
+        throw new InvalidOperationException("Both bounded ordinary Players lost; preserve their evidence instead of rerolling the NPC or World");
+    }
+
     static async Task<Dictionary<string,object?>> RunHoldPositionCharacterAsync(string output,Server game,
         GoZoneBackendHost backend,WorldInstance world,HostedWorkerView view,CancellationToken token,Action<bool,string> check)
     {

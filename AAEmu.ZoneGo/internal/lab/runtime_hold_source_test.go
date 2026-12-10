@@ -43,6 +43,13 @@ func TestRuntimeOriginalHoldPosition3484SourceLab(t *testing.T) {
 	if err = prepareRuntimeSceneGroup(c, content); err != nil {
 		t.Fatal("actual hold source preflight", err)
 	}
+	// The catalog supplies45s to the existing singleton population contract.
+	// Enabling it cannot substitute the guard10s or roaming50s interval.
+	s.DeathRespawn = true
+	rules, err := prepareScenePopulationRules(c, content)
+	if err != nil || len(rules) != 1 || rules[3381] == nil || rules[3381].DelayMin != 45 || rules[3381].DelayMax != 45 {
+		t.Fatal("original3484 all-day singleton population source", rules, err)
+	}
 	planner, err := nav.NewGroundRoutePlannerLab()
 	if err != nil {
 		t.Fatal(err)
@@ -92,6 +99,7 @@ func TestRuntimeOriginalHoldPosition3484SourceLab(t *testing.T) {
 	}
 	witness := map[string]any{"schema": "source3484-original-hold-ground-routes-v1", "Spawn": spawn, "Idle": home, "PlayerCandidate": endpoint, "PlayerStart": start.WorldPosition, "PlayerReturnPull": map[string]any{"Points": points, "Evidence": path.Evidence(), "BidirectionalStaticSeparation": true}, "IdleDirectionRadians": [3]float32{0, 0, spawn.Heading}, "DefinitionSHA": entity.SharedHoldPositionSourceSHA256Lab, "PlacementSHA": runtimeHoldPosition179PlacementSHA, "StaticSceneSHA": sha, "Outbound": path.Evidence(), "Return": back.Evidence(), "OriginalPlacementVerified": true, "ObservedActorsOrWorldEncounter": false, "GameplayReady": false}
 	if output := os.Getenv("ZONEGO_HOLD_RESULT"); output != "" {
+		witness["OriginalRespawnDelaySeconds"] = rules[3381].DelayMin
 		raw, e := json.Marshal(witness)
 		if e != nil {
 			t.Fatal(e)

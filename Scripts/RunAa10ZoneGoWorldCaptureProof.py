@@ -558,6 +558,55 @@ def level_read_controls_accepted(application, two_zones):
     return True
 
 
+def hold_lifecycle_defeats_accepted(canonical):
+    """Verify only the bounded sequential Player outcomes; no gameplay authority."""
+    def complete_life(life, kind):
+        if not isinstance(life, dict) or set(life) != {'Assignment', 'ObjId', 'Kind', 'Token', 'SnapshotSha256'}:
+            return False
+        assignment, digest = life['Assignment'], life['SnapshotSha256']
+        return (type(life['Kind']) is int and life['Kind'] == kind and type(life['ObjId']) is int and 0 < life['ObjId'] < 1 << 24 and
+                type(life['Token']) is int and life['Token'] > 0 and isinstance(assignment, dict) and
+                set(assignment) == {'Directory', 'ConnectionSerial', 'Endpoint', 'Epoch', 'Profile'} and
+                assignment['Endpoint'] == {'ZoneId': 179, 'InstanceId': 0} and
+                all(type(assignment[k]) is int and assignment[k] > 0 for k in ('Directory', 'ConnectionSerial', 'Epoch', 'Profile')) and
+                isinstance(digest, dict) and set(digest) == set('ABCD') and
+                all(type(v) is int and 0 <= v < 1 << 64 for v in digest.values()) and any(digest.values()))
+
+    if not isinstance(canonical, dict):
+        return False
+    control = canonical.get('entry_control') or {}
+    if not isinstance(control, dict):
+        return False
+    birth, player = control.get('NPC_A') or {}, control.get('Player_life')
+    if not isinstance(birth, dict):
+        return False
+    npc, ref = birth.get('Life'), birth.get('ActorRef') or {}
+    if not (complete_life(npc, 1) and complete_life(player, 0) and npc['Assignment'] == player['Assignment'] and
+            birth.get('ObjId') == npc['ObjId'] and
+            isinstance(ref, dict) and set(ref) == {'Epoch', 'WorldToken', 'Generation', 'LocalSession', 'ZoneID', 'InstanceID', 'ID', 'Kind'} and
+            ref['ID'] == npc['ObjId'] and ref['Epoch'] == npc['Assignment']['Epoch'] and ref['Kind'] == 1 and
+            ref['WorldToken'] == npc['Token'] and ref['ZoneID'] == 179 and ref['InstanceID'] == 0 and
+            type(ref['Generation']) is int and ref['Generation'] > 0):
+        return False
+    defeats = canonical.get('preceding_defeated_Player_sessions')
+    if not isinstance(defeats, list) or len(defeats) > 1 or canonical.get('maximum_sequential_ordinary_Players') != 2:
+        return False
+    for prior in defeats:
+        if not isinstance(prior, dict):
+            return False
+        loss = prior.get('entry_control') or {}
+        if not isinstance(loss, dict):
+            return False
+        if not (prior.get('passed') and prior.get('original_Character_Create_requested_level') == 5 and loss.get('passed') and
+                loss.get('Player_defeated') and loss.get('defeated_Player_HP') == 0 and loss.get('NPC_survived_Player') and
+                type(loss.get('surviving_NPC_HP')) is int and loss['surviving_NPC_HP'] > 0 and loss.get('Player_EOF_joined') and
+                loss.get('NPC_A') == birth and complete_life(loss.get('Player_life'), 0) and
+                loss['Player_life']['Assignment'] == npc['Assignment'] and loss['Player_life'] != player and
+                loss.get('GM_command_used') is False and loss.get('manual_NPC_pose_HP_target_or_DoDie') is False):
+            return False
+    return True
+
+
 def main():
     method_before = H(Path(__file__).read_bytes())
     parser = argparse.ArgumentParser()
@@ -591,7 +640,7 @@ def main():
     parser.add_argument('--reactive-roaming3497', action='store_true')
     parser.add_argument('--reactive-roaming3497-return-only', action='store_true', help='same canonical scene; reuse prior backoff evidence and stop Player input after NPC displacement exceeds4m')
     parser.add_argument('--roaming-death-respawn', action='store_true', help='same original3497 slot: canonical combat death, original50s respawn, fresh life and corpse cleanup')
-    parser.add_argument('--focus-scenario', choices=('roaming-lifecycle', 'reactive-roaming', 'aggro-two-players', 'other-roaming', 'hold-position'))
+    parser.add_argument('--focus-scenario', choices=('roaming-lifecycle', 'reactive-roaming', 'aggro-two-players', 'other-roaming', 'hold-position', 'hold-lifecycle'))
     parser.add_argument('--preflight-only', action='store_true', help='same runtime/character source validators in the existing Tool; no World/MySQL or gameplay')
     parser.add_argument('--character-level', type=int, help='explicit focused canonical Create level; preflight and actual session share the same resolver')
     parser.add_argument('--second-zone-source', type=Path)
@@ -620,8 +669,8 @@ def main():
     assert bool(args.roaming3497_inputs) == bool(args.roaming3497_sha256)
     assert bool(args.solo_roaming_inputs) == bool(args.solo_roaming_sha256)
     assert bool(args.hold_position_inputs) == bool(args.hold_position_sha256)
-    assert not args.hold_position_inputs or (args.focus_scenario == 'hold-position' and args.roaming3497_inputs and args.two_zones and args.application_bootstrap_only and not args.solo_roaming_inputs)
-    assert args.focus_scenario != 'hold-position' or args.hold_position_inputs
+    assert not args.hold_position_inputs or (args.focus_scenario in ('hold-position', 'hold-lifecycle') and args.roaming3497_inputs and args.two_zones and args.application_bootstrap_only and not args.solo_roaming_inputs)
+    assert args.focus_scenario not in ('hold-position', 'hold-lifecycle') or args.hold_position_inputs
     assert not args.solo_roaming_inputs or (args.roaming3497_inputs and args.two_zones and args.application_bootstrap_only)
     assert not args.reactive_roaming3497 or args.roaming3497_inputs
     assert not args.reactive_roaming3497_return_only or args.reactive_roaming3497
@@ -1257,6 +1306,9 @@ def main():
                 vertices=dict(path='/roaming-verts3497.bai',sha256=roaming3497['files']['vertices']['sha256']),path_block=[59,58],
                 goals=[dict(spawner_id=4795,X=hq['Idle'][0],Y=hq['Idle'][1])])
             root_assignment['spawn_scenes'].append(dict(spawner_id=4795,scene=hold_scene))
+            if args.focus_scenario == 'hold-lifecycle':
+                assert hq['OriginalRespawnDelaySeconds'] == 45
+                hold_scene['death_respawn'] = True
         if solo_inputs:
             # Same process/catalogs, another original owner and its qualified
             # immutable cell; no replacement of the existing179/142 journeys.
@@ -1466,7 +1518,7 @@ def main():
     manifest['declared_dependency_compiled_hashes'] = dependency_compiled
     manifest['declared_dependency_EOL_only_differences'] = dependency_eol_only
     manifest['private_input_sha256'] = private_inputs
-    manifest['scene_transcript_budgets'] = {'frames_per_channel': 16384, 'bytes_per_channel': 4 * 1024 * 1024, 'worker_events': 32768 if args.reactive_roaming3497 else 16384, 'worker_bytes': (32 if args.reactive_roaming3497 else 16) * 1024 * 1024} if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world') else None
+    manifest['scene_transcript_budgets'] = {'frames_per_channel': 16384, 'bytes_per_channel': 4 * 1024 * 1024, 'worker_events': 32768 if args.reactive_roaming3497 else 16384, 'worker_bytes': (64 if args.focus_scenario == 'hold-lifecycle' else 32 if args.reactive_roaming3497 else 16) * 1024 * 1024} if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world') else None
     manifest['reactive3497_return_only'] = args.reactive_roaming3497_return_only
     manifest['mode_group'] = args.mode if args.mode in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world') else ('supplement' if args.supplement else 'producer')
     manifest['additional_csharp_freeze_sha256'] = {str(p): H(b) for p, b in freeze_inputs[1:]}
@@ -1709,7 +1761,7 @@ cat /out/application-bootstrap/run.log
             metrics = OwnedRuntimeMetrics(run, sdk_name, db_name)
             metrics.start()
         with (run / 'run.log').open('wb') as log:
-            result = subprocess.run(command, input=context, stdout=log, stderr=subprocess.STDOUT, timeout=180 if args.preflight_only else (900 if args.npc_death_respawn or args.roaming_death_respawn else 540) if args.application_bootstrap else 360)
+            result = subprocess.run(command, input=context, stdout=log, stderr=subprocess.STDOUT, timeout=180 if args.preflight_only else (900 if args.npc_death_respawn or args.roaming_death_respawn or args.focus_scenario == 'hold-lifecycle' else 540) if args.application_bootstrap else 360)
     except BaseException as error:
         if factory_mysql is not None:
             factory_mysql['setup_or_execution_error'] = repr(error)
@@ -2047,6 +2099,18 @@ cat /out/application-bootstrap/run.log
                             control.get('original_SC_Fired') and control.get('GM_command_used') is False and
                             control.get('manual_NPC_pose_HP_target_or_DoDie') is False)
                         proof['roaming_death_respawn_accepted'] = focused_accepted
+                    elif args.focus_scenario == 'hold-lifecycle':
+                        defeats = canonical.get('preceding_defeated_Player_sessions') or []
+                        defeats_valid = hold_lifecycle_defeats_accepted(canonical)
+                        canonical_sessions.extend(defeats if isinstance(defeats, list) else [])
+                        expected_sessions = 1 + len(defeats) if isinstance(defeats, list) else -1
+                        focused_accepted = bool(control.get('passed') and control.get('original45s_deadline_verified') and
+                            control.get('natural_corpse_expiry') and control.get('fresh_hold_state') and
+                            control.get('exact_B_retirement_joined') and control.get('Player_EOF_joined') and
+                            control.get('original_SC_Fired') and control.get('GM_command_used') is False and
+                            control.get('manual_NPC_pose_HP_target_or_DoDie') is False and defeats_valid)
+                        proof['preceding_defeated_Players_accepted'] = defeats_valid
+                        proof['hold_death_respawn_accepted'] = focused_accepted
                     else:
                         reactive = control.get('reactive_combat') or {}
                         focused_accepted = bool(control.get('passed') and control.get('retirement_joined') and

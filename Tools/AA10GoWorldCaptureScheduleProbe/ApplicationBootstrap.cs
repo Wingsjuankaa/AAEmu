@@ -50,7 +50,7 @@ static partial class ApplicationBootstrap
         var deathRespawn = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_DEATH_RESPAWN") == "1";
         var roamingDeathRespawn = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_ROAMING_DEATH_RESPAWN") == "1";
         var focusScenario = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_FOCUS_SCENARIO");
-        if (focusScenario is not (null or "roaming-lifecycle" or "reactive-roaming" or "aggro-two-players" or "other-roaming" or "hold-position"))
+        if (focusScenario is not (null or "roaming-lifecycle" or "reactive-roaming" or "aggro-two-players" or "other-roaming" or "hold-position" or "hold-lifecycle"))
             throw new ArgumentException("Unknown focused scenario");
         if (roamingDeathRespawn && !roaming3497) throw new ArgumentException("Roaming lifecycle requires the original roaming scene");
         var corpseStop = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_CORPSE_STOP") == "1";
@@ -177,7 +177,7 @@ static partial class ApplicationBootstrap
             // NPC return. This is only its isolated test deadline, not AI time.
             var longReturn3497 = roaming3497 && Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REACTIVE_ROAMING3497") == "1";
             // Third owner adds its22s idle observation, <=30s natural range wait and joined EOF.
-            var consumerSeconds = deathRespawn || roamingDeathRespawn ? 600 : skillFamilies ? 300 : repeatGuard ? 180 : otherSoloRoaming ? 210 : longReturn3497 ? 150 : 90;
+            var consumerSeconds = deathRespawn || roamingDeathRespawn || focusScenario == "hold-lifecycle" ? 600 : skillFamilies ? 300 : repeatGuard ? 180 : otherSoloRoaming ? 210 : longReturn3497 ? 150 : 90;
             using var consumer = new CancellationTokenSource(TimeSpan.FromSeconds(consumerSeconds));
             facts["canonical_consumer_timeout_seconds_after_ApplicationStarted"] = consumerSeconds;
             facts["startup_seconds"] = watch.Elapsed.TotalSeconds;
@@ -233,14 +233,14 @@ static partial class ApplicationBootstrap
             GoZoneBackendHostBirth? roamingBirth = null;
             if (roaming3497)
             {
-                check(backend.Plan.InitialNpcSlots == (focusScenario=="hold-position"?3:2) && backend.Plan.InitialNpcSpawns.Count == (focusScenario=="hold-position"?3:2),
+                check(backend.Plan.InitialNpcSlots == (focusScenario is "hold-position" or "hold-lifecycle"?3:2) && backend.Plan.InitialNpcSpawns.Count == (focusScenario is "hold-position" or "hold-lifecycle"?3:2),
                     "original3497 shares the179 owner with its guard and optional distinct original3484 slot");
                 var second = await backend.RequestInitialNpcAsync(1, startup.Token).ConfigureAwait(false);
                 check(second != birth && second == await backend.RequestInitialNpcAsync(1, startup.Token).ConfigureAwait(false),
                     "original3497 has its own idempotent source slot and full life");
                 births.Add(second); roamingBirth = second;
             }
-            if(focusScenario=="hold-position")births.Add(await backend.RequestInitialNpcAsync(2,startup.Token).ConfigureAwait(false));
+            if(focusScenario is "hold-position" or "hold-lifecycle")births.Add(await backend.RequestInitialNpcAsync(2,startup.Token).ConfigureAwait(false));
             WorldMutationGate.Run(mainWorld, () =>
             {
                 check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life &&
@@ -313,6 +313,8 @@ static partial class ApplicationBootstrap
             {
                 canonical = focusScenario == "roaming-lifecycle"
                     ? await RunRoamingDeathRespawnCharacterAsync(output,game,backend,mainWorld!,roamingBirth!.Value,workerView,consumer.Token,check).ConfigureAwait(false)
+                    : focusScenario == "hold-lifecycle"
+                    ? await RunHoldDeathRespawnCharacterAsync(output,game,backend,mainWorld!,births[2],workerView,consumer.Token,check).ConfigureAwait(false)
                     : focusScenario == "hold-position"
                     ? await RunHoldPositionCharacterAsync(output,game,backend,mainWorld!,workerView,consumer.Token,check).ConfigureAwait(false)
                     : focusScenario == "other-roaming"

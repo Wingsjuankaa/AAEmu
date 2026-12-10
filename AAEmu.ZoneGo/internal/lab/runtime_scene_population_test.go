@@ -92,9 +92,20 @@ func TestScenePopulationRoamingSourceQualification(t *testing.T) {
 }
 
 func TestScenePopulationRoamingFreshLifeAtOriginalFiftySeconds(t *testing.T) {
+	checkScenePopulationFreshLifeAtFixedDelay(t, 50)
+}
+
+func TestScenePopulationHoldFreshLifeAtOriginalFortyFiveSeconds(t *testing.T) {
+	checkScenePopulationFreshLifeAtFixedDelay(t, 45)
+}
+
+// Synthetic queue/semantic owner control; original3381 qualification is checked
+// separately against the actual source catalog, not asserted by this fixture.
+func checkScenePopulationFreshLifeAtFixedDelay(t *testing.T, delay float32) {
+	t.Helper()
 	f := newPopulationFixture(t, false)
 	var err error
-	f.scene.population, err = newRuntimeScenePopulation(spawn.Rules{Min: 0, Max: 1, DelayMin: 50, DelayMax: 50}, len(f.scene.spawns))
+	f.scene.population, err = newRuntimeScenePopulation(spawn.Rules{Min: 0, Max: 1, DelayMin: delay, DelayMax: delay}, len(f.scene.spawns))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,13 +113,14 @@ func TestScenePopulationRoamingFreshLifeAtOriginalFiftySeconds(t *testing.T) {
 	a := f.commit(t, 1, 0)
 	f.dead(t, a, time.Second)
 	f.retire(t, a, 5*time.Second)
-	if _, emitted, _, e := f.scene.nextPopulationBirth(f.owner, f.ticket, 50999*time.Millisecond); e != nil || emitted {
-		t.Fatal("early roaming birth", e)
+	due := time.Second + time.Duration(delay*1000)*time.Millisecond
+	if _, emitted, _, e := f.scene.nextPopulationBirth(f.owner, f.ticket, due-time.Millisecond); e != nil || emitted {
+		t.Fatal("early singleton birth", e)
 	}
-	if _, emitted, event, e := f.scene.nextPopulationBirth(f.owner, f.ticket, 51*time.Second); e != nil || !emitted || event.DueMS != 51000 {
-		t.Fatal("missing original roaming deadline", event, e)
+	if _, emitted, event, e := f.scene.nextPopulationBirth(f.owner, f.ticket, due); e != nil || !emitted || event.DueMS != due.Milliseconds() {
+		t.Fatal("missing original singleton deadline", event, e)
 	}
-	b := f.commit(t, 2, 51001*time.Millisecond)
+	b := f.commit(t, 2, due+time.Millisecond)
 	if b.Ref == a.Ref || b.Ref.Generation <= a.Ref.Generation || b.Ref.WorldToken == a.Ref.WorldToken {
 		t.Fatal("replacement reused old life")
 	}

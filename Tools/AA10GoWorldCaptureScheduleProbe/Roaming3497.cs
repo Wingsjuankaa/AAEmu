@@ -14,28 +14,46 @@ using AAEmu.World.Core.Relay.GoActors;
 
 static partial class ApplicationBootstrap
 {
-    static async Task<Dictionary<string,object?>> RunRoamingDeathRespawnCharacterAsync(string output, Server game,
+    static Task<Dictionary<string,object?>> RunRoamingDeathRespawnCharacterAsync(string output, Server game,
         GoZoneBackendHost backend, WorldInstance world, GoZoneBackendHostBirth original, HostedWorkerView view,
         CancellationToken token, Action<bool,string> check)
+        => RunOriginalSingletonDeathRespawnCharacterAsync(output,game,backend,world,original,view,token,check,3497);
+
+    static async Task<Dictionary<string,object?>> RunOriginalSingletonDeathRespawnCharacterAsync(string output, Server game,
+        GoZoneBackendHost backend, WorldInstance world, GoZoneBackendHostBirth original, HostedWorkerView view,
+        CancellationToken token, Action<bool,string> check,uint templateId,HoldLifecycleAttempt? holdAttempt=null)
     {
-        var folder=Path.Combine(output,"roaming-death-respawn"); Directory.CreateDirectory(folder);
+        check(templateId is 3497 or 3484,"only source-qualified original singleton lifecycle representatives");
+        var hold=templateId==3484;var slot=hold?2:1;var delayMs=hold?45000L:50000L;
+        check(hold==(holdAttempt!=null)&&(!hold||holdAttempt!.Number is 0 or 1),
+            "AI15 lifecycle has at most two explicit ordinary Player attempts; roaming remains its original single cohort");
+        var routePath=hold?"/hold-position-route.json":"/roaming-route3497.json";
+        using var witness=JsonDocument.Parse(File.ReadAllBytes(routePath));
+        if(hold)check(witness.RootElement.GetProperty("OriginalRespawnDelaySeconds").GetSingle()==45,
+            "original3381 source witness retains its fixed45s interval");
+        var folder=hold?Path.Combine(output,"hold-death-respawn","attempt-"+holdAttempt!.Number):Path.Combine(output,"roaming-death-respawn"); Directory.CreateDirectory(folder);
         var start=view.Events.Length;
         Npc oldNpc=null!; Vector2 entry=default;
+        Vector3 initialPosition=default,initialRotation=default;
         Npc replacementNpc=null!; GoZoneBackendHostBirth replacementBirth=default; DateTime corpseDeadline=default;
         WorldMutationGate.Run(world,()=>{
-            check(backend.Plan.IsDeathRespawnSlot(1)&&!backend.Plan.IsDeathRespawnSlot(0)&&
-                backend.Owner.TryGetNpc(original.ObjId,out oldNpc,out var life)&&life==original.Life&&oldNpc.TemplateId==3497&&oldNpc.Hp>0,
-                "only the bound roaming slot enables original automatic population");
+            check(Enumerable.Range(0,backend.Plan.InitialNpcSlots).All(i=>backend.Plan.IsDeathRespawnSlot(i)==(i==slot))&&
+                backend.Owner.TryGetNpc(original.ObjId,out oldNpc,out var life)&&life==original.Life&&oldNpc.TemplateId==templateId&&oldNpc.Hp>0,
+                "only the exact original singleton slot enables automatic population");
             var p=oldNpc.Transform.World.Position; entry=new(p.X+1,p.Y);
+            var r=oldNpc.Transform.World.Rotation;initialPosition=new(p.X,p.Y,p.Z);initialRotation=new(r.X,r.Y,r.Z);
+            if(hold){var point=witness.RootElement.GetProperty("PlayerStart");entry=new(point[0].GetSingle(),point[1].GetSingle());
+                initialPosition=holdAttempt!.InitialPosition;initialRotation=holdAttempt.InitialRotation;
+                check(GoSceneHoldPositionTemplateGuard.Matches(oldNpc)&&oldNpc.GameDefaultPostureActiveLab,
+                    "original3484 begins in its unchanged source posture");}
         });
-        using var witness=JsonDocument.Parse(File.ReadAllBytes("/roaming-route3497.json"));
-        var cohort=new CanonicalCharacterSession.Cohort(0,0,0x7f000007,"Roamdeath",entry,
-            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes("/roaming-route3497.json"))).ToLowerInvariant(),
+        var cohort=new CanonicalCharacterSession.Cohort(0,0,hold?0x7f000009u+(uint)holdAttempt!.Number:0x7f000007u,hold?"Holddeath"+holdAttempt!.Number:"Roamdeath",entry,
+            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(routePath))).ToLowerInvariant(),
             witness.RootElement.GetProperty("StaticSceneSHA").GetString()!,false,
             (_,_)=>Task.CompletedTask,()=>Task.CompletedTask,()=>Task.CompletedTask,0)
         {
-            RequestedLevel=CanonicalCharacterSession.RoamingLifecycleLevel, EventStart=start,
-            EntryControlScope="original Character.Create4 and CS Basic2 combat death, original50s population, fresh NPC life, unchanged corpse deadline and EOF/SQL; no NPC HP/death setter or GM command",
+            RequestedLevel=hold?(byte)5:CanonicalCharacterSession.RoamingLifecycleLevel, EventStart=start,
+            EntryControlScope=$"original Character.Create{(hold?5:4)} and CS Basic2 combat death, original{delayMs/1000}s singleton population, fresh NPC life, unchanged corpse deadline and EOF/SQL; no NPC HP/death setter or GM command",
             EntryControlWithInput=async(player,playerLife,send,eof)=>{
                 var facts=new Dictionary<string,object?>{["passed"]=false,["NPC_A"]=original,
                     ["Player_life"]=playerLife,["manual_NPC_pose_HP_target_or_DoDie"]=false,["GM_command_used"]=false};
@@ -46,7 +64,15 @@ static partial class ApplicationBootstrap
                     while(!ready()){
                         token.ThrowIfCancellationRequested();
                         if(backend.Worker.HasExited){facts["worker_failure"]=backend.Worker.StderrTail;facts["owner_at_failure"]=backend.Owner.Summary;Save();throw new IOException("Worker exited awaiting "+label+": "+backend.Worker.StderrTail);}
-                        if(clock.Elapsed.TotalSeconds>seconds){facts["timeout"]=label;Save();throw new TimeoutException(label);}
+                        if(clock.Elapsed.TotalSeconds>seconds){
+                            facts["timeout"]=label;
+                            WorldMutationGate.Run(world,()=>facts["timeout_world"]=new{
+                                NPC_HP=oldNpc.Hp,Player_HP=player.Hp,oldNpc.GameActorLifeEnded,
+                                NPC_current_target=oldNpc.CurrentTarget?.ObjId,NPC_aggro_target=oldNpc.CurrentAggroTarget?.ObjId,
+                                oldNpc.GameDefaultPostureActiveLab,oldNpc.IsInBattle,
+                                NPC_distance_to_Player=oldNpc.GetDistanceTo(player,true),elapsed_seconds=clock.Elapsed.TotalSeconds});
+                            Save();throw new TimeoutException(label);
+                        }
                         await Task.Delay(25,token).ConfigureAwait(false);
                     }
                 }
@@ -57,13 +83,25 @@ static partial class ApplicationBootstrap
                 var attack=await send(CSOffsets.CSStartSkillPacket,new PacketStream().Write((uint)2).Write((byte)0).WriteBc(player.ObjId)
                     .Write((byte)0).WriteBc(original.ObjId).Write((byte)0).Write((byte)0)).ConfigureAwait(false);
                 facts["original_CS_combat"]=new{target,attack,skill_id=2};
-                await Wait(()=>Read(()=>oldNpc.Hp==0&&backend.Owner.HasClaimedNpcCorpse(original.Life)),"original Basic2 kills A and claims its corpse").ConfigureAwait(false);
+                // Original combat can still be progressing at60s (actual3484:
+                // NPC113HP, Player328HP). This is only an observer deadline;
+                // retain original skills, damage, stats and AI scheduling.
+                await Wait(()=>Read(()=>(oldNpc.Hp==0&&backend.Owner.HasClaimedNpcCorpse(original.Life))||(hold&&player.Hp==0)),
+                    "original Basic2 kills A and claims its corpse",seconds:hold?180:60).ConfigureAwait(false);
+                if(hold&&Read(()=>player.Hp==0&&oldNpc.Hp>0))
+                {
+                    check(Read(()=>backend.Owner.TryGetNpc(original.ObjId,out var current,out var currentLife)&&
+                        ReferenceEquals(current,oldNpc)&&currentLife==original.Life),"defeated Player leaves the same live original NPC, never a new controlled birth");
+                    facts["Player_defeated"]=true;facts["NPC_survived_Player"]=true;
+                    Read(()=>{facts["defeated_Player_HP"]=player.Hp;facts["surviving_NPC_HP"]=oldNpc.Hp;return true;});
+                    await eof().ConfigureAwait(false);facts["Player_EOF_joined"]=true;facts["passed"]=true;Save();return facts;
+                }
                 await send(CSOffsets.CSChangeTargetPacket,new PacketStream().WriteBc(0u)).ConfigureAwait(false);
                 var corpse=backend.Owner.GetCorpseSnapshots().Single(c=>c.Life==original.Life);
                 var deadline=oldNpc.Despawn;
                 facts["completed_Game_death"]=corpse;facts["original_corpse_deadline"]=deadline;Save();
                 GoZoneBackendHostBirth replacement;
-                try { replacement=await backend.WaitForAutomaticNpcBirthAsync(1,original,token).ConfigureAwait(false); }
+                try { replacement=await backend.WaitForAutomaticNpcBirthAsync(slot,original,token).ConfigureAwait(false); }
                 catch { facts["owner_at_birth_failure"]=backend.Owner.Summary; facts["corpse_at_birth_failure"]=backend.Owner.CorpseSummary; Save(); throw; }
                 check(replacement.Life!=original.Life&&replacement.Life.Token!=original.Life.Token&&
                     replacement.ActorRef.GetProperty("Generation").GetUInt64()!=original.ActorRef.GetProperty("Generation").GetUInt64(),
@@ -75,29 +113,40 @@ static partial class ApplicationBootstrap
                     Probe.SameCanonicalGoRef(p.GetProperty("actor_ref"),original.ActorRef)).Select(e=>e.GetProperty("population").Clone()).ToArray();
                 var release=populations.Single(p=>p.GetProperty("event").GetString()=="death_release");
                 var request=populations.Single(p=>p.GetProperty("event").GetString()=="respawn_requested");
-                check(release.GetProperty("due_mono_ms").GetInt64()-release.GetProperty("death_mono_ms").GetInt64()==50000&&
+                check(release.GetProperty("due_mono_ms").GetInt64()-release.GetProperty("death_mono_ms").GetInt64()==delayMs&&
                     request.GetProperty("due_mono_ms").GetInt64()==release.GetProperty("due_mono_ms").GetInt64()&&
                     request.GetProperty("actual_mono_ms").GetInt64()>=request.GetProperty("due_mono_ms").GetInt64(),
-                    "roaming birth uses original50s from first committed dead H4, without resetting on RETIRE");
+                    "singleton birth uses its original interval from first committed dead H4, without resetting on RETIRE");
                 Npc fresh=null!;
                 check(Read(()=>backend.Owner.TryGetNpc(replacement.ObjId,out fresh,out var life)&&life==replacement.Life&&
-                    !ReferenceEquals(fresh,oldNpc)&&fresh.TemplateId==3497&&fresh.Hp>0&&fresh.CurrentTarget==null&&fresh.CurrentAggroTarget==null&&fresh.AggroTable.IsEmpty&&
+                    !ReferenceEquals(fresh,oldNpc)&&fresh.TemplateId==templateId&&fresh.Hp>0&&fresh.CurrentTarget==null&&fresh.CurrentAggroTarget==null&&fresh.AggroTable.IsEmpty&&
                     oldNpc.Despawn==deadline&&player.Hp>0&&player.IsInAggroListOf.Values.All(n=>!ReferenceEquals(n,oldNpc))),
                     "fresh roaming life starts without old target/credit while corpse timing and Player remain original");
-                facts["NPC_B"]=replacement;facts["population"]=populations;facts["original50s_deadline_verified"]=true;Save();
+                facts["NPC_B"]=replacement;facts["population"]=populations;
+                facts[hold?"original45s_deadline_verified":"original50s_deadline_verified"]=true;Save();
                 await Wait(()=>view.Events.Skip(start).Any(e=>e.TryGetProperty("scene",out var s)&&s.ValueKind==JsonValueKind.Object&&
-                    Probe.SameCanonicalGoRef(s.GetProperty("NPC"),replacement.ActorRef)&&s.TryGetProperty("roaming",out var r)&&
-                    r.GetProperty("cycle").GetUInt64()>0),"fresh life starts its own original roaming cycle").ConfigureAwait(false);
+                    Probe.SameCanonicalGoRef(s.GetProperty("NPC"),replacement.ActorRef)&&
+                    (hold?s.GetProperty("phase").GetString()=="hold_wait"&&s.GetProperty("hold_position").GetProperty("posture_enabled").GetBoolean():
+                        s.TryGetProperty("roaming",out var r)&&r.GetProperty("cycle").GetUInt64()>0)),
+                    "fresh life starts its own original idle controller").ConfigureAwait(false);
+                if(hold)check(Read(()=>{
+                    var p=fresh.Transform.World.Position;var r=fresh.Transform.World.Rotation;
+                    return GoSceneHoldPositionTemplateGuard.Matches(fresh)&&fresh.GameDefaultPostureActiveLab&&!fresh.IsInBattle&&
+                        Vector3.Distance(new(p.X,p.Y,p.Z),initialPosition)<.01f&&
+                        Math.Abs(Math.IEEERemainder(r.Z-initialRotation.Z,2*Math.PI))<Math.PI/64+.001;
+                }),"AI15 fresh life restores its own source home/direction and active posture without old combat state");
                 await eof().ConfigureAwait(false);
                 replacementNpc=fresh; replacementBirth=replacement; corpseDeadline=deadline;
-                facts["fresh_roaming_cycle"]=true;facts["Player_EOF_joined"]=true;
+                facts[hold?"fresh_hold_state":"fresh_roaming_cycle"]=true;facts["Player_EOF_joined"]=true;
                 facts["natural_corpse_expiry"]=false;facts["exact_B_retirement_joined"]=false;
                 facts["passed"]=true;Save();return facts;
             }
         };
         var session=await CanonicalCharacterSession.RunAsync(folder,game,backend,world,original,token,check,view,
-            "/roaming-route3497.json",cohort).ConfigureAwait(false);
+            routePath,cohort).ConfigureAwait(false);
         var control=(Dictionary<string,object?>)session["entry_control"]!;
+        if(hold&&control.TryGetValue("Player_defeated",out var defeated)&&defeated is true)
+            return session; // Canonical EOF/SQL has joined; the bounded wrapper admits the next fresh Player.
         var playerLife=(GoWorldDirectLifeHandle)control["Player_life"]!;
         var attack=JsonSerializer.SerializeToElement(control["original_CS_combat"],Json).GetProperty("attack").GetInt64();
         var fired=JsonSerializer.SerializeToElement(session["Game_frames"],Json).EnumerateArray().Where(frame=>{

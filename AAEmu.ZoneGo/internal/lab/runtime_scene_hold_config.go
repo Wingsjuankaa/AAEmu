@@ -25,7 +25,7 @@ func holdPosition3484(c *RuntimeSceneConfig) bool {
 // This does not widen to other AI15 templates, groups, parameters or cells.
 func prepareRuntimeHoldPosition3484(c *RuntimeSceneConfig, zones []RuntimeAssignment, content *entity.Content) error {
 	if !holdPosition3484(c) || c.HoldPosition == nil || c.Roaming != nil || c.Navigation == nil ||
-		c.BasicSkillID != 2 || c.BasicMaxRange != 4 || c.DeathRespawn || c.FreshStaticPart137 != nil || len(c.MeshProjections) != 0 ||
+		c.BasicSkillID != 2 || c.BasicMaxRange != 4 || c.FreshStaticPart137 != nil || len(c.MeshProjections) != 0 ||
 		c.StaticSpec.PartSelectionProfile != geometry.StaticMotionAuxiliaryProfileLab ||
 		c.Navigation.Block != ([2]int{59, 58}) || c.Navigation.Cell != ([2]int{14, 14}) ||
 		c.HoldPosition.Placements.SHA256 != runtimeHoldPosition179PlacementSHA || len(zones) == 0 {

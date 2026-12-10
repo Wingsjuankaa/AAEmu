@@ -27,7 +27,10 @@ sealed class HostedWorkerView : IAsyncDisposable
     // Three-owner App147 measured 13,932 events at the 32MiB byte cap
     // before completing its old scenes. Preserve the lossless bounded Tool
     // capture; production ring/event limits and ownership remain unchanged.
-    readonly long maxHostedBytes = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_OTHER_SOLO_ROAMING") == "1"
+    // AI15's two bounded sequential ordinary cohorts retain their complete
+    // lifecycle trace. A failed long combat already reached the32MiB Tool cap.
+    readonly long maxHostedBytes = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_OTHER_SOLO_ROAMING") == "1" ||
+        Environment.GetEnvironmentVariable("AAEMU_ZONEGO_FOCUS_SCENARIO") == "hold-lifecycle"
         ? 64L * 1024 * 1024
         : Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REACTIVE_ROAMING3497") == "1" ? 32L * 1024 * 1024 : 16L * 1024 * 1024;
     internal HostedWorkerView(string output) => directory = output;
