@@ -424,6 +424,7 @@ sha256sum /out/zoneworker
         assert not hold["DefaultPostureDefined"] and hold["DefaultPostureChangesExpected"]==0
         assert hold["DefinitionSHA"]==armed_hold_inputs["files"]["definition"]["sha256"]
         assert hold["StaticSceneSHA"]==armed_hold_inputs["files"]["static"]["sha256"]
+        assert hold["OriginalRespawnDelaySeconds"]==54
         assert hold["PlayerReturnPull"]["BidirectionalStaticSeparation"] and len(hold["PlayerReturnPull"]["Points"])>=2
         assert not hold["ObservedActorsOrWorldEncounter"] and not hold["GameplayReady"]
         armed_hold_result=dict(file=path.name,SHA256=sha(path),actual_actor_encounter=False)

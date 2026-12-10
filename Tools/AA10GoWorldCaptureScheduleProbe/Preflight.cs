@@ -62,10 +62,11 @@ static partial class ApplicationBootstrap
                 if(noPosture)check(focus=="hold-position"&&primary.InitialNpcSpawns[noPostureSlot].SpawnerId==4859&&primary.InitialNpcSpawns[noPostureSlot].TemplateId==3597&&
                     Enumerable.Range(0,slots).All(i=>!primary.IsDeathRespawnSlot(i)),"no-posture3597 preserves the exact source slot without unqualified death population");
                 if(armedNone){var other=plans.Single(p=>p.Mapping.SpatialZoneId==142);
-                    check(focus=="hold-position"&&!population&&!noPosture&&other.InitialNpcSlots==2&&other.InitialNpcSpawns.Count==2&&
+                    check((focus is "hold-position" or "hold-lifecycle")&&!population&&!noPosture&&other.InitialNpcSlots==2&&other.InitialNpcSpawns.Count==2&&
                         other.InitialNpcSpawns[1].SpawnerId==66016&&other.InitialNpcSpawns[1].TemplateId==10584&&
-                        Enumerable.Range(0,2).All(i=>!other.IsDeathRespawnSlot(i)),"armed None combat selects its exact original142 slot, not the protected3597 idle control");}
-                if(focus=="hold-lifecycle")check(Enumerable.Range(0,primary.InitialNpcSlots).All(i=>primary.IsDeathRespawnSlot(i)==(i==2)),
+                        Enumerable.Range(0,2).All(i=>other.IsDeathRespawnSlot(i)==(focus=="hold-lifecycle"&&i==1)),"armed None selects its exact original142 slot and source lifecycle control");
+                    check(Enumerable.Range(0,primary.InitialNpcSlots).All(i=>!primary.IsDeathRespawnSlot(i)),"armed None lifecycle does not enable an unrelated179 slot");}
+                if(focus=="hold-lifecycle"&&!armedNone)check(Enumerable.Range(0,primary.InitialNpcSlots).All(i=>primary.IsDeathRespawnSlot(i)==(i==2)),
                     "AI15 lifecycle enables population only for its exact original3484 slot");
             }
             var rows=new List<object>();

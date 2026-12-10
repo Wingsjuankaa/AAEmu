@@ -99,6 +99,53 @@ func TestScenePopulationHoldFreshLifeAtOriginalFortyFiveSeconds(t *testing.T) {
 	checkScenePopulationFreshLifeAtFixedDelay(t, 45)
 }
 
+func TestScenePopulationHoldNoPostureFreshLifeAtOriginalFiftyFourSeconds(t *testing.T) {
+	checkScenePopulationFreshLifeAtFixedDelay(t, 54)
+}
+
+func TestScenePopulationHoldNoPostureExactSourceQualification(t *testing.T) {
+	r := spawn.Rules{Min: 0, Max: 1, DelayMin: 54, DelayMax: 54}
+	clock := entity.SpawnerTime{InitiallyActive: true}
+	d := entity.Spawn{SpawnerID: 66016, SpawnerType: 11752, TemplateID: 10584}
+	if err := qualifiedHoldNoPosturePopulationRules(r, clock, []entity.Spawn{d}); err != nil {
+		t.Fatal(err)
+	}
+	for _, mutate := range []func(*spawn.Rules, *entity.SpawnerTime, *entity.Spawn){
+		func(r *spawn.Rules, _ *entity.SpawnerTime, _ *entity.Spawn) { r.DelayMin = 50; r.DelayMax = 50 },
+		func(r *spawn.Rules, _ *entity.SpawnerTime, _ *entity.Spawn) { r.DelayMax++ },
+		func(r *spawn.Rules, _ *entity.SpawnerTime, _ *entity.Spawn) { r.Min = 1 },
+		func(r *spawn.Rules, _ *entity.SpawnerTime, _ *entity.Spawn) { r.Max = 2 },
+		func(_ *spawn.Rules, c *entity.SpawnerTime, _ *entity.Spawn) { c.InitiallyActive = false },
+		func(_ *spawn.Rules, c *entity.SpawnerTime, _ *entity.Spawn) { c.Start = 1 },
+		func(_ *spawn.Rules, c *entity.SpawnerTime, _ *entity.Spawn) { c.End = 1 },
+		func(_ *spawn.Rules, c *entity.SpawnerTime, _ *entity.Spawn) { c.Destroy = 1 },
+		func(_ *spawn.Rules, _ *entity.SpawnerTime, d *entity.Spawn) { d.SpawnerID = 66020 },
+		func(_ *spawn.Rules, _ *entity.SpawnerTime, d *entity.Spawn) { d.SpawnerType = 3494 },
+		func(_ *spawn.Rules, _ *entity.SpawnerTime, d *entity.Spawn) { d.TemplateID = 3597 },
+		func(_ *spawn.Rules, _ *entity.SpawnerTime, d *entity.Spawn) { d.GroupID = 1 },
+		func(_ *spawn.Rules, _ *entity.SpawnerTime, d *entity.Spawn) { d.Member = 1 },
+	} {
+		badRules, badClock, badDescriptor := r, clock, d
+		mutate(&badRules, &badClock, &badDescriptor)
+		if qualifiedHoldNoPosturePopulationRules(badRules, badClock, []entity.Spawn{badDescriptor}) == nil {
+			t.Fatal("unqualified None lifecycle source accepted")
+		}
+	}
+	for _, descriptors := range [][]entity.Spawn{nil, {d, d}} {
+		if qualifiedHoldNoPosturePopulationRules(r, clock, descriptors) == nil {
+			t.Fatal("non-singleton None lifecycle accepted")
+		}
+	}
+	for _, config := range []*RuntimeConfig{
+		{Scene: &RuntimeSceneConfig{Policy: runtimeHoldNoPosture3597Policy, DeathRespawn: true}},
+		{Scene: &RuntimeSceneConfig{Policy: runtimeHoldNoPosture10584Policy, DeathRespawn: true}, Zones: []RuntimeAssignment{{RuntimeMapping: RuntimeMapping{ZoneID: 179}, Spawns: []entity.Spawn{d}}}},
+	} {
+		if _, err := prepareScenePopulationRules(config, nil); err == nil {
+			t.Fatal("protected or wrong-owner None lifecycle reached source population lookup")
+		}
+	}
+}
+
 // Synthetic queue/semantic owner control; original3381 qualification is checked
 // separately against the actual source catalog, not asserted by this fixture.
 func checkScenePopulationFreshLifeAtFixedDelay(t *testing.T, delay float32) {
@@ -123,6 +170,17 @@ func checkScenePopulationFreshLifeAtFixedDelay(t *testing.T, delay float32) {
 	b := f.commit(t, 2, due+time.Millisecond)
 	if b.Ref == a.Ref || b.Ref.Generation <= a.Ref.Generation || b.Ref.WorldToken == a.Ref.WorldToken {
 		t.Fatal("replacement reused old life")
+	}
+	// Old corpse/death notifications cannot release the fresh population unit.
+	dead := entity.GoActorObservationView{WorldStateRevision: 99, State: wire.ActorObservationState{Flags: wire.ActorObservationDead}}
+	if event, e := f.scene.population.observed(a.Ref, dead, due.Milliseconds()+2); e != nil || event != nil {
+		t.Fatal("old death released replacement life", event, e)
+	}
+	if event, e := f.scene.population.retired(a.Ref, due.Milliseconds()+3); e != nil || event != nil {
+		t.Fatal("old retirement released replacement life", event, e)
+	}
+	if slot := &f.scene.population.slots[0]; slot.activeRef != b.Ref || slot.released || slot.dueMS != 0 {
+		t.Fatal("old life contaminated fresh population metadata")
 	}
 }
 

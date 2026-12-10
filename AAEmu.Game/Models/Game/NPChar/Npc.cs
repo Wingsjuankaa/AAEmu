@@ -1060,6 +1060,11 @@ public partial class Npc : Unit
         //Equip = new Item[28];
     }
 
+    // Lobby/EOF can retire a replica while retaining the old Character object.
+    // The current connection must still bind this exact recipient, never just its id.
+    internal static bool CanReceiveTaggedKillRewards(Character player) =>
+        !player.GameActorLifeUnavailable && ReferenceEquals(player.Connection?.ActiveChar, player);
+
     public override void DoDie(BaseUnit killer, KillReason killReason)
     {
         var eligiblePlayers = new HashSet<Character>();
@@ -1143,6 +1148,12 @@ public partial class Npc : Unit
 
             foreach (var pl in eligiblePlayers)
             {
+                // A retained tag is not authority to mutate a retired World life.
+                // Keep the original tagging decision: never transfer this credit
+                // to a different Character that happens to reuse its object id.
+                if (!CanReceiveTaggedKillRewards(pl))
+                    continue;
+
                 var plMod = 1f;
                 var mateMod = 1f;
 

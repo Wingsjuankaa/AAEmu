@@ -67,5 +67,37 @@ class HoldLifecycleIdentityTests(unittest.TestCase):
         self.assertFalse(hold_lifecycle_defeats_accepted(self.report))
 
 
+class HoldNoneLifecycleIdentityTests(unittest.TestCase):
+    def fixture(self):
+        old=HoldLifecycleIdentityTests();old.setUp();report=old.report
+        for control in [report['entry_control'],report['preceding_defeated_Player_sessions'][0]['entry_control']]:
+            control['NPC_template_id']=10584
+            for life in (control['NPC_A']['Life'],control['Player_life']):
+                life['Assignment']['Endpoint']['ZoneId']=142
+            control['NPC_A']['ActorRef']['ZoneID']=142
+        report['preceding_defeated_Player_sessions'][0]['original_Character_Create_requested_level']=7
+        return report
+
+    def test_none_original142_requires_its_own_explicit_profile(self):
+        report=self.fixture()
+        self.assertTrue(hold_lifecycle_defeats_accepted(report,10584))
+        report['preceding_defeated_Player_sessions']=[]
+        self.assertTrue(hold_lifecycle_defeats_accepted(report,10584))
+        self.assertFalse(hold_lifecycle_defeats_accepted(report))
+        self.assertFalse(hold_lifecycle_defeats_accepted(report,3597))
+
+    def test_none_cannot_borrow_previous_zone_level_or_identity(self):
+        for change in (
+            lambda r:r['entry_control'].pop('NPC_template_id'),
+            lambda r:r['entry_control'].update(NPC_template_id=3597),
+            lambda r:r['entry_control']['NPC_A']['ActorRef'].update(ZoneID=179),
+            lambda r:r['preceding_defeated_Player_sessions'][0].update(original_Character_Create_requested_level=5),
+            lambda r:r['preceding_defeated_Player_sessions'][0]['entry_control']['NPC_A']['Life']['SnapshotSha256'].update(D=99),
+            lambda r:r['entry_control']['Player_life']['Assignment']['Endpoint'].update(ZoneId=179),
+            lambda r:r['preceding_defeated_Player_sessions'][0]['entry_control'].update(Player_EOF_joined=False)):
+            report=self.fixture();change(report)
+            self.assertFalse(hold_lifecycle_defeats_accepted(report,10584))
+
+
 if __name__ == '__main__':
     unittest.main()

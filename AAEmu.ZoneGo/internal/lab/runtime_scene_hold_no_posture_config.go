@@ -59,7 +59,7 @@ func prepareRuntimeHoldNoPostureScene(c *RuntimeSceneConfig, zones []RuntimeAssi
 		zone, template, spawner, spawnerType, maxRange = 142, 10584, 66016, 11752, 4
 	}
 	if c.HoldPosition == nil || c.Roaming != nil || c.Navigation == nil ||
-		c.HoldPosition.Definition.SHA256 != definition || c.HoldPosition.Placements.SHA256 != placements || c.DeathRespawn ||
+		c.HoldPosition.Definition.SHA256 != definition || c.HoldPosition.Placements.SHA256 != placements || (c.DeathRespawn && !holdNoPosture10584(c)) ||
 		c.BasicSkillID != 2 || c.BasicMaxRange != maxRange || c.FreshStaticPart137 != nil || len(c.MeshProjections) != 0 ||
 		c.StaticSource.SHA256 != staticSHA || c.StaticSpec.Records != records || c.StaticSpec.Parts != parts ||
 		c.StaticSpec.QueryEntityMask != mask || c.StaticSpec.PartSelectionProfile != "" ||

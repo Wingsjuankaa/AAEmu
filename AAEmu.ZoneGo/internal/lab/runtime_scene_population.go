@@ -68,12 +68,27 @@ func qualifiedSoloScenePopulationRules(r spawn.Rules, clock entity.SpawnerTime, 
 	return nil
 }
 
+// This source None representative has its own original54s queue interval.
+// Posture absence never grants population to the protected3597 or another
+// descriptor, source type or timing regime.
+func qualifiedHoldNoPosturePopulationRules(r spawn.Rules, clock entity.SpawnerTime, descriptors []entity.Spawn) error {
+	if qualifiedSoloScenePopulationRules(r, clock, 11752, descriptors) != nil || len(descriptors) != 1 ||
+		r.DelayMin != 54 || r.DelayMax != 54 || descriptors[0].SpawnerID != 66016 || descriptors[0].TemplateID != 10584 {
+		return fmt.Errorf("death_respawn requires exact original10584/66016/11752 active singleton source54s")
+	}
+	return nil
+}
+
 // Read each source type once; no new lookup or scheduling on the default path.
 func prepareScenePopulationRules(c *RuntimeConfig, content *entity.Content) (map[uint32]*spawn.Rules, error) {
 	if c.Scene == nil || !c.Scene.DeathRespawn {
 		return nil, nil
 	}
 	solo := reactiveOriginalScene(c.Scene)
+	noPosture := holdNoPostureScene(c.Scene)
+	if noPosture && (!holdNoPosture10584(c.Scene) || len(c.Zones) != 1 || c.Zones[0].ZoneID != 142 || len(c.Zones[0].Spawns) != 1) {
+		return nil, fmt.Errorf("only the original142/10584 None slot admits death population")
+	}
 	if !solo && c.Scene.Policy != "world-basic2-front-guard8172-lab-v1" {
 		return nil, fmt.Errorf("unqualified death population scene policy")
 	}
@@ -99,7 +114,9 @@ func prepareScenePopulationRules(c *RuntimeConfig, content *entity.Content) (map
 				clocks[d.SpawnerType] = clock
 			}
 			var err error
-			if solo {
+			if noPosture {
+				err = qualifiedHoldNoPosturePopulationRules(*r, clocks[d.SpawnerType], []entity.Spawn{d})
+			} else if solo {
 				err = qualifiedSoloScenePopulationRules(*r, clocks[d.SpawnerType], d.SpawnerType, []entity.Spawn{d})
 			} else {
 				err = qualifiedScenePopulationRules(*r, clocks[d.SpawnerType], []entity.Spawn{d})

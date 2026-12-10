@@ -22,6 +22,10 @@ static partial class ApplicationBootstrap
         GoZoneBackendHost backend,WorldInstance world,GoZoneBackendHostBirth original,HostedWorkerView view,
         CancellationToken token,Action<bool,string> check)
     {
+        var armedNone=File.Exists("/hold-armed-no-posture-route.json");
+        uint template=armedNone?10584u:3484u;
+        var deadlineKey=armedNone?"original54s_deadline_verified":"original45s_deadline_verified";
+        if(armedNone){backend=backend.ForZone(142);original=await backend.RequestInitialNpcAsync(1,token).ConfigureAwait(false);}
         var folder=Path.Combine(output,"hold-death-respawn");Directory.CreateDirectory(folder);
         Vector3 home=default,direction=default;
         WorldMutationGate.Run(world,()=>{
@@ -40,7 +44,8 @@ static partial class ApplicationBootstrap
                 var ready=false;WorldMutationGate.Run(world,()=>{
                     check(backend.Owner.TryGetNpc(original.ObjId,out var npc,out var life)&&life==original.Life&&
                         GoSceneHoldPositionTemplateGuard.Matches(npc)&&npc.Hp>0,"sequential Players keep the same original NPC life");
-                    ready=npc.GameDefaultPostureActiveLab&&!npc.IsInBattle&&npc.CurrentTarget==null&&npc.CurrentAggroTarget==null&&npc.AggroTable.IsEmpty;
+                    ready=(armedNone?npc.AnimActionId==0&&npc.ModelPostureType==ModelPostureType.None:npc.GameDefaultPostureActiveLab)&&
+                        !npc.IsInBattle&&npc.CurrentTarget==null&&npc.CurrentAggroTarget==null&&npc.AggroTable.IsEmpty;
                 });
                 var latest=view.Events.LastOrDefault(e=>e.TryGetProperty("scene",out var s)&&s.ValueKind==JsonValueKind.Object&&
                     Probe.SameCanonicalGoRef(s.GetProperty("NPC"),original.ActorRef));
@@ -50,7 +55,7 @@ static partial class ApplicationBootstrap
                 await Task.Delay(50,token).ConfigureAwait(false);
             }
             check(backend.Registry.PlayerSessionCount==0,"prior ordinary Player EOF leaves no session before the next cohort");
-            var session=await RunOriginalSingletonDeathRespawnCharacterAsync(output,game,backend,world,original,view,token,check,3484,
+            var session=await RunOriginalSingletonDeathRespawnCharacterAsync(output,game,backend,world,original,view,token,check,template,
                 new HoldLifecycleAttempt(attempt,home,direction)).ConfigureAwait(false);
             var control=(Dictionary<string,object?>)session["entry_control"]!;
             check(session["passed"] is true&&control["passed"] is true&&control["Player_EOF_joined"] is true,
@@ -63,7 +68,7 @@ static partial class ApplicationBootstrap
                 File.WriteAllText(Path.Combine(folder,"preceding-defeated-Players.json"),JsonSerializer.Serialize(preceding,Json));
                 continue;
             }
-            check(control["original45s_deadline_verified"] is true&&control["fresh_hold_state"] is true&&
+            check(control[deadlineKey] is true&&control["fresh_hold_state"] is true&&
                 control["natural_corpse_expiry"] is true&&control["exact_B_retirement_joined"] is true,
                 "bounded ordinary cohorts complete actual AI15 death and its original lifecycle");
             session["preceding_defeated_Player_sessions"]=preceding;

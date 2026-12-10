@@ -36,8 +36,18 @@ func TestRuntimeOriginalHoldNoPosture10584SourceLab(t *testing.T) {
 	if err := prepareRuntimeSceneGroup(c, content); err != nil {
 		t.Fatal("original10584 source admission", err)
 	}
+	// The checked source catalog supplies the queue interval; enabling lifecycle
+	// cannot substitute a guard10s, hold45s or roaming50s delay.
+	s.DeathRespawn = true
+	if err := prepareRuntimeHoldNoPostureScene(s, c.Zones, content); err != nil {
+		t.Fatal("original10584 lifecycle source admission", err)
+	}
+	rules, err := prepareScenePopulationRules(c, content)
+	if err != nil || len(rules) != 1 || rules[11752] == nil || rules[11752].DelayMin != 54 || rules[11752].DelayMax != 54 {
+		t.Fatal("original10584 all-day singleton population source", rules, err)
+	}
 	for _, change := range []func(*RuntimeSceneConfig){
-		func(s *RuntimeSceneConfig) { s.DeathRespawn = true }, func(s *RuntimeSceneConfig) { s.BasicMaxRange = 3 },
+		func(s *RuntimeSceneConfig) { s.BasicMaxRange = 3 },
 		func(s *RuntimeSceneConfig) { s.Navigation.Cell = [2]int{15, 14} }, func(s *RuntimeSceneConfig) { s.StaticSpec.Parts-- },
 		func(s *RuntimeSceneConfig) {
 			s.HoldPosition.Definition.SHA256 = entity.SharedHoldNoPostureSourceSHA256Lab
@@ -92,8 +102,9 @@ func TestRuntimeOriginalHoldNoPosture10584SourceLab(t *testing.T) {
 		t.Fatal(err)
 	}
 	witness := map[string]any{"schema": "source10584-original-hold-ground-routes-v1", "Spawn": p, "Idle": home, "PlayerCandidate": end, "PlayerStart": start.WorldPosition,
-		"PlayerReturnPull": map[string]any{"Points": points, "Evidence": path.Evidence(), "BidirectionalStaticSeparation": true},
-		"DefinitionSHA":    entity.SharedHoldNoPostureArmedSourceSHA256Lab, "StaticSceneSHA": s.StaticSource.SHA256, "PlacementSHA": s.HoldPosition.Placements.SHA256,
+		"OriginalRespawnDelaySeconds": rules[p.SpawnerType].DelayMin,
+		"PlayerReturnPull":            map[string]any{"Points": points, "Evidence": path.Evidence(), "BidirectionalStaticSeparation": true},
+		"DefinitionSHA":               entity.SharedHoldNoPostureArmedSourceSHA256Lab, "StaticSceneSHA": s.StaticSource.SHA256, "PlacementSHA": s.HoldPosition.Placements.SHA256,
 		"DefaultPostureDefined": false, "DefaultPostureChangesExpected": 0, "Outbound": path.Evidence(), "Return": back.Evidence(),
 		"PlayerCandidateScope":      "NPC-model10 source geometry only; actual ordinary Character model/entry/faction and live combat still require World",
 		"OriginalPlacementVerified": true, "ObservedActorsOrWorldEncounter": false, "GameplayReady": false}

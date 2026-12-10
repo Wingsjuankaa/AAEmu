@@ -560,8 +560,11 @@ def level_read_controls_accepted(application, two_zones):
     return True
 
 
-def hold_lifecycle_defeats_accepted(canonical):
+def hold_lifecycle_defeats_accepted(canonical, template_id=3484):
     """Verify only the bounded sequential Player outcomes; no gameplay authority."""
+    if type(template_id) is not int or template_id not in (3484,10584):
+        return False
+    zone, level = (179,5) if template_id == 3484 else (142,7)
     def complete_life(life, kind):
         if not isinstance(life, dict) or set(life) != {'Assignment', 'ObjId', 'Kind', 'Token', 'SnapshotSha256'}:
             return False
@@ -569,7 +572,7 @@ def hold_lifecycle_defeats_accepted(canonical):
         return (type(life['Kind']) is int and life['Kind'] == kind and type(life['ObjId']) is int and 0 < life['ObjId'] < 1 << 24 and
                 type(life['Token']) is int and life['Token'] > 0 and isinstance(assignment, dict) and
                 set(assignment) == {'Directory', 'ConnectionSerial', 'Endpoint', 'Epoch', 'Profile'} and
-                assignment['Endpoint'] == {'ZoneId': 179, 'InstanceId': 0} and
+                assignment['Endpoint'] == {'ZoneId': zone, 'InstanceId': 0} and
                 all(type(assignment[k]) is int and assignment[k] > 0 for k in ('Directory', 'ConnectionSerial', 'Epoch', 'Profile')) and
                 isinstance(digest, dict) and set(digest) == set('ABCD') and
                 all(type(v) is int and 0 <= v < 1 << 64 for v in digest.values()) and any(digest.values()))
@@ -579,6 +582,8 @@ def hold_lifecycle_defeats_accepted(canonical):
     control = canonical.get('entry_control') or {}
     if not isinstance(control, dict):
         return False
+    if template_id == 10584 and control.get('NPC_template_id') != template_id:
+        return False
     birth, player = control.get('NPC_A') or {}, control.get('Player_life')
     if not isinstance(birth, dict):
         return False
@@ -587,7 +592,7 @@ def hold_lifecycle_defeats_accepted(canonical):
             birth.get('ObjId') == npc['ObjId'] and
             isinstance(ref, dict) and set(ref) == {'Epoch', 'WorldToken', 'Generation', 'LocalSession', 'ZoneID', 'InstanceID', 'ID', 'Kind'} and
             ref['ID'] == npc['ObjId'] and ref['Epoch'] == npc['Assignment']['Epoch'] and ref['Kind'] == 1 and
-            ref['WorldToken'] == npc['Token'] and ref['ZoneID'] == 179 and ref['InstanceID'] == 0 and
+            ref['WorldToken'] == npc['Token'] and ref['ZoneID'] == zone and ref['InstanceID'] == 0 and
             type(ref['Generation']) is int and ref['Generation'] > 0):
         return False
     defeats = canonical.get('preceding_defeated_Player_sessions')
@@ -599,7 +604,7 @@ def hold_lifecycle_defeats_accepted(canonical):
         loss = prior.get('entry_control') or {}
         if not isinstance(loss, dict):
             return False
-        if not (prior.get('passed') and prior.get('original_Character_Create_requested_level') == 5 and loss.get('passed') and
+        if not (prior.get('passed') and prior.get('original_Character_Create_requested_level') == level and loss.get('passed') and
                 loss.get('Player_defeated') and loss.get('defeated_Player_HP') == 0 and loss.get('NPC_survived_Player') and
                 type(loss.get('surviving_NPC_HP')) is int and loss['surviving_NPC_HP'] > 0 and loss.get('Player_EOF_joined') and
                 loss.get('NPC_A') == birth and complete_life(loss.get('Player_life'), 0) and
@@ -680,7 +685,7 @@ def main():
     assert bool(args.hold_no_posture_inputs) == bool(args.hold_no_posture_sha256)
     assert not args.hold_no_posture_inputs or (args.focus_scenario == 'hold-position' and args.hold_position_inputs)
     assert bool(args.hold_armed_no_posture_inputs) == bool(args.hold_armed_no_posture_sha256)
-    assert not args.hold_armed_no_posture_inputs or (args.focus_scenario == 'hold-position' and args.hold_position_inputs and
+    assert not args.hold_armed_no_posture_inputs or (args.focus_scenario in ('hold-position','hold-lifecycle') and args.hold_position_inputs and
         args.reactive_roaming3497_return_only and not args.hold_no_posture_inputs)
     assert not args.solo_roaming_inputs or (args.roaming3497_inputs and args.two_zones and args.application_bootstrap_only)
     assert not args.reactive_roaming3497 or args.roaming3497_inputs
@@ -1417,7 +1422,7 @@ def main():
                 for p in hold_population['spawns']:
                     root_assignment['spawn_scenes'].append(dict(spawner_id=p['spawner_id'],scene=hold_scene))
             root_assignment['spawn_scenes'].append(dict(spawner_id=4795,scene=hold_scene))
-            if args.focus_scenario == 'hold-lifecycle':
+            if args.focus_scenario == 'hold-lifecycle' and not armed_hold_inputs:
                 assert hq['OriginalRespawnDelaySeconds'] == 45
                 hold_scene['death_respawn'] = True
         if no_posture_inputs:
@@ -1448,7 +1453,9 @@ def main():
             second_assignment['capacity']+=1
             second_assignment['expected_npc_spawns'].append(p)
             armed_scene=json.loads(json.dumps(second_assignment['scene']))
-            armed_scene.update(policy='world-hold-no-default-posture10584-lab-v1',basic_skill_id=2,basic_max_range=4,death_respawn=False,
+            if args.focus_scenario == 'hold-lifecycle':
+                assert armed_hold_route['OriginalRespawnDelaySeconds']==54
+            armed_scene.update(policy='world-hold-no-default-posture10584-lab-v1',basic_skill_id=2,basic_max_range=4,death_respawn=args.focus_scenario=='hold-lifecycle',
                 hold_position=dict(definition=dict(path='/hold-armed-no-posture-definition.json',sha256=armed_hold_inputs['files']['definition']['sha256']),
                     placements=dict(path='/hold-armed-no-posture-placements.g',sha256=armed_hold_inputs['files']['placements']['sha256'])),
                 static_source=dict(path='/hold-armed-no-posture-static.json',sha256=armed_hold_inputs['files']['static']['sha256']),
@@ -2253,16 +2260,24 @@ cat /out/application-bootstrap/run.log
                         proof['roaming_death_respawn_accepted'] = focused_accepted
                     elif args.focus_scenario == 'hold-lifecycle':
                         defeats = canonical.get('preceding_defeated_Player_sessions') or []
-                        defeats_valid = hold_lifecycle_defeats_accepted(canonical)
+                        defeats_valid = hold_lifecycle_defeats_accepted(canonical,10584 if armed_hold_inputs else 3484)
                         canonical_sessions.extend(defeats if isinstance(defeats, list) else [])
                         expected_sessions = 1 + len(defeats) if isinstance(defeats, list) else -1
-                        focused_accepted = bool(control.get('passed') and control.get('original45s_deadline_verified') and
+                        deadline_key='original54s_deadline_verified' if armed_hold_inputs else 'original45s_deadline_verified'
+                        focused_accepted = bool(control.get('passed') and control.get(deadline_key) and
                             control.get('natural_corpse_expiry') and control.get('fresh_hold_state') and
                             control.get('exact_B_retirement_joined') and control.get('Player_EOF_joined') and
                             control.get('original_SC_Fired') and control.get('GM_command_used') is False and
                             control.get('manual_NPC_pose_HP_target_or_DoDie') is False and defeats_valid)
                         proof['preceding_defeated_Players_accepted'] = defeats_valid
                         proof['hold_death_respawn_accepted'] = focused_accepted
+                        if armed_hold_inputs:
+                            focused_accepted=bool(focused_accepted and control.get('NPC_template_id')==10584 and
+                                control.get('fresh_None_posture') and control.get('posture_action_ACKs')==[] and
+                                control.get('Game_private_posture_marker_not_assigned_or_compared_to_Go') is True and
+                                (control.get('original_corpse_posture') or {}).get('forced_None') is False)
+                            proof['hold_armed_no_posture_death_respawn_accepted']=focused_accepted
+                            proof['hold_death_respawn_accepted']=focused_accepted
                     else:
                         reactive = control.get('reactive_combat') or {}
                         focused_accepted = bool(control.get('passed') and control.get('retirement_joined') and

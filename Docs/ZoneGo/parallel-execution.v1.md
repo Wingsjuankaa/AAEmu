@@ -685,3 +685,79 @@ plazo original, nueva identidad y limpieza, conservando el tratamiento None y
 el estado de cadáver original. La consulta de54s es evidencia de fuente, no
 aceptación de lifecycle. Siguen pendientes población activa mayor, baseline
 Native funcionalmente equivalente y los demás dominios del objetivo global.
+
+
+## Incremento162 — lifecycle original AI15 None de10584
+
+El encuentro focal final run-20261210T233720716100Z pasó en287.17s. El mismo
+NPC10584/placement66016/tipo11752 de la celda014013/block057053 murió por
+CS Basic2 de un Character ordinario de nivel7 (AccessLevel0). Su cadáver
+conservó el plazo original de20s y body de postura0000, sin forzar estado None
+ni alterar HP, nivel, target, skill o pose. La cola recibió una sola muerte
+comprometida y solicitó la nueva vida a54s, sin reiniciar el plazo al retirar A.
+
+El allocator reutilizó ObjId272; el token y la generación cambiaron de2 a4.
+World/Go verificaron el snapshot exacto de B, casa/dirección originales, HP vivo,
+aggro vacío y su controlador en reposo None. No hubo ACK DefaultPosture para A
+o B; el marcador privado Game no se asignó ni comparó con el espejo Go. Pasaron
+expiración natural, retirada de B por vida exacta, EOF/SQL, ambos owners vacíos,
+worker y World con exit0 y sin errores de limpieza. Un solo Character completó
+el combate: el segundo cohort acotado conserva controles de esquema y no se
+acredita como derrota real en esta ejecución.
+
+La primera ejecución run-20261210T230424722425Z quedó rechazada por una
+comprobación nueva del Tool que exigía cambiar SnapshotSHA256 entre vidas. El
+hash representa bytes del nacimiento, no un contador: al reutilizar el número
+y la misma fuente puede coincidir. Se corrigió sólo esa exigencia, manteniendo
+el token/generación nuevos y la validación de snapshot contra la publicación
+actual en World. La ejecución posterior demuestra esas fuentes corregidas;
+la primera conserva evidencia de rechazo y limpieza, sin acreditarse aceptación.
+
+Pasaron434 Go con vet/build y6 controles Python del informe lifecycle. Las34
+pruebas C# de postura del161 se reutilizan porque sus fuentes de producción y
+pruebas no cambiaron; el Tool sí se recompiló y ejecutó. La imagen rootless
+aaemu10-zonego:validated-162 contiene los493 inputs de compilación probados;
+las secciones ELF ejecutables coinciden con el CLI y pasó el smoke aislado.
+El smoke sigue siendo sintético. No se extrajeron assets ni se hicieron nuevas
+consultas Native; se conservan los59 archivos ajenos y las20tareas globales.
+
+La primera regresión integrada de3484/45s run-20261210T231555496532Z
+rechazó el recorrido: el primer Character perdió y salió por EOF, y el segundo
+provocó la muerte del mismo NPC. El tagging original aún refería al primero;
+Npc.DoDie intentó darle XP/nivel después de terminar su vida, cuando su réplica ya
+se había retirado. El relay de nivel perdió su binding correcto y el callback de
+quest recibió Connection.ActiveChar nulo. No se acredita muerte completa ni
+limpieza correcta a esta ejecución: el worker salió1 y el cierre quedó fenced;
+los contenedores efímeros sí se retiraron.
+
+El primer guard sólo comprobaba GameActorLifeUnavailable. La repetición
+run-20261210T232327429607Z demostró que ReplicaOnly/lobby retira la réplica sin
+marcar necesariamente terminado el objeto original, y se rechazó por el mismo
+fallo. Antes de repetir World se cerraron cuatro casos focales de identidad:
+Character conectado con HP0, lobby con objeto aún vivo, mismo ObjId con otro
+Character activo, y vidas Ending/Ended. El guard final exige además la referencia
+exacta Connection.ActiveChar del destinatario original. Conserva la decisión de
+tagging y no reasigna crédito al nuevo Character que reutiliza el número.
+
+Pasaron las4 pruebas de crédito y se repitieron las34 de postura, con build de
+las dependencias actuales y sin incluir los cambios ajenos. El Tool conserva la
+referencia expirada y comprueba que XP/nivel no cambien. La regresión final3484/45s run-20261210T233216438237Z pasó en302.31s
+tras una derrota/EOF real y un segundo Character ordinario. El tagging del primero
+(ObjId272, nivel5, XP6000) se conservó; su conexión ya no lo tenía activo y el
+segundo tenía ObjId273. Se comprobó que XP/nivel del primero no cambiaron, sin
+redistribuir ese derecho al segundo. El caso de reutilización del mismo número
+está cubierto por el focal de objetos, no se atribuye a este encuentro. Pasaron
+cadáver, plazo45s, vida nueva, postura/casa/dirección, EOF/SQL y retirada, con
+ambos owners vacíos y worker/World exit0. La ejecución final10584/54s run-20261210T233720716100Z pasó con el mismo guard,
+sin acciones de postura inventadas ni mutación del marcador privado, y con
+cadáver, vida nueva, EOF/SQL, retirada y ambos owners/worker/World limpios.
+La ejecución previa run-20261210T231054288607Z validó el lifecycle antes de
+añadir el guard; la aceptación de las fuentes finales corresponde a la última.
+
+Siguiente paso funcional tras esa regresión: reunir los perfiles AI15 ya
+aceptados en la población original compatible, reutilizando sus celdas y
+geometría, y medir con el analizador actual. Separar reposo/población de combate
+activo;3597 mantiene su protección de facción. ZG-008, ahorro frente a Native
+funcionalmente equivalente, otras parametrizaciones y el objetivo global siguen
+pendientes. No se atribuye esta aceptación al recorrido default omitido ni a
+otras familias. El auxiliar puntual terminó y quedó inactivo.
