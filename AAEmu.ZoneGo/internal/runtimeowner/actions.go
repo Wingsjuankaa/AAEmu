@@ -148,7 +148,8 @@ func (o *Owner) actionAck(frame wire.Frame) (Step, error) {
 	o.actionPending = pendingAction{}
 	o.actionLast = ack
 	o.actionLastValid = true
-	return Step{Kind: "action_ack", ActionAck: ack, HasActionAck: true, ActionActorRef: p.actorRef}, nil
+	return Step{Kind: "action_ack", ActionAck: ack, HasActionAck: true, ActionActorRef: p.actorRef,
+		ActionRequestedAt: p.deadline - o.actionTimeout}, nil
 }
 
 // ActionDeadline clamps existing transport waits to the earliest action OR

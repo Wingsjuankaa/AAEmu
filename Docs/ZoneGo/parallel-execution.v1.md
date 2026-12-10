@@ -309,3 +309,41 @@ población preceden al combate y el worker probado conserva el mismo payload.
 La continuidad durable mantiene el objetivo completo y las 20 tareas. Siguen
 pendientes latencia, mayor población, Native equivalente/ZG-008 y AI15; no se
 operan Zones de jugadores ni se crean otro harness o informes periódicos.
+
+## Latencia del recorrido original — incremento 154
+
+Se reutiliza el plazo pendiente menos su timeout inmutable para recuperar
+la creación de cada acción. La cola acotada existente registra cuándo termina
+la lectura del frame; el owner registra despacho y ACK validado. Son relojes
+monotónicos del mismo owner. El observador emite estos metadatos únicamente
+para un ACK correlacionado y no repetido, junto a su ticket, secuencia, vida y
+digest existentes. Se conservan wire, autoridad, plazos y planificación, sin
+otro temporizador o almacén de acciones. El Step grande sigue en stack; se
+copia sólo el pequeño valor diagnóstico que se publica.
+
+El analizador existente requiere identidad completa del protocolo: owner,
+instancia, epoch, ObjId, kind, token y los 32 bytes del snapshot. Valida orden
+de los cuatro relojes, coherencia UTC/monotónico y origen constante por owner;
+un replay no crea otra muestra. Los negativos rechazan relojes ausentes o
+duplicados, vida incorrecta, cambios de origen y cobertura insuficiente.
+Los informes anteriores conservan su resultado y las capturas antiguas sin
+relojes no se aceptan como medición de latencia.
+
+Se aprovechan las muestras World existentes: la intersección de la primera
+y última observación de cada vida activa delimita las ventanas estables y
+excluye alta/retirada y confirmaciones que cruzan sus bordes. La captura real
+pasó población, combate/retorno canónico y cierre limpio. Hubo 1.536 ACK nuevos
+medidos en el worker completo. Para el principal, one/two/one aportó 80/102/78
+muestras: medianas de 0,190/0,284/0,188 ms y p95 de 0,320/0,510/0,455 ms.
+El adicional aportó seis muestras en la ventana de dos: mediana 0,164 ms y
+p95 de 0,347 ms. Son rangos descriptivos de esta escena, con observación
+incluida; el percentil usa rango más próximo y el adicional tiene poca muestra.
+
+El intervalo incluye preparación/escritura, World, transporte y cola/validación
+de Go. No acredita RTT de Internet, latencia de renderizado, SLA, población a
+escala ni ahorro Native. Pasaron 405 pruebas Go, vet/build y cinco negativos
+Python; la imagen rootless conserva el payload probado. Pasó la regresión
+default de seis sesiones canónicas y el cierre limpio de los tres owners,
+worker y World. El objetivo y sus 20 tareas siguen
+vigentes; el siguiente frente funcional es un representante original de AI15
+en geometría aceptada, con diferencias nativas concretas antes de implementar.

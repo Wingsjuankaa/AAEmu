@@ -49,6 +49,7 @@ type RuntimeEvent struct {
 	Actor            *actorpeer.Event                 `json:"actor,omitempty"`
 	WorldNotice      *runtimeowner.WorldFactionNotice `json:"world_notice,omitempty"`
 	ActionAck        *wire.ZoneActionAck              `json:"action_ack,omitempty"`
+	ActionTiming     *RuntimeActionTiming             `json:"action_timing,omitempty"`
 	Error            string                           `json:"error,omitempty"`
 	GameplayReady    bool                             `json:"gameplay_ready"`
 	Scene            *RuntimeSceneEvent               `json:"scene,omitempty"`
@@ -286,9 +287,10 @@ func ConnectZoneRuntimes(ctx context.Context, path string, runFor time.Duration,
 }
 
 type runtimeInput struct {
-	side  runtimeowner.Side
-	frame wire.Frame
-	err   error
+	side       runtimeowner.Side
+	frame      wire.Frame
+	err        error
+	receivedAt time.Time
 }
 
 func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, content *entity.Content, commands <-chan RuntimeControl, observe func(RuntimeEvent)) (result error) {
@@ -301,7 +303,7 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 	var epoch uint64
 	var started time.Time
 	observerBroken := false
-	emit := func(kind string, actorEvent *actorpeer.Event, notice *runtimeowner.WorldFactionNotice, actionAck *wire.ZoneActionAck, birth *runtimeowner.BirthCommitReceipt, e error) error {
+	emit := func(kind string, actorEvent *actorpeer.Event, notice *runtimeowner.WorldFactionNotice, actionAck *wire.ZoneActionAck, birth *runtimeowner.BirthCommitReceipt, timing *RuntimeActionTiming, e error) error {
 		if observe == nil {
 			return nil
 		}
@@ -309,7 +311,7 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			return actorpeer.ErrObserver
 		}
 		event := RuntimeEvent{Profile: c.Profile, Kind: kind, ZoneID: z.ZoneID,
-			NormalInstanceID: z.NormalInstanceID, ActorInstanceID: z.ActorInstanceID, ActorEpoch: epoch, Actor: actorEvent, WorldNotice: notice, ActionAck: actionAck, Birth: birth}
+			NormalInstanceID: z.NormalInstanceID, ActorInstanceID: z.ActorInstanceID, ActorEpoch: epoch, Actor: actorEvent, WorldNotice: notice, ActionAck: actionAck, Birth: birth, ActionTiming: timing}
 		if owner != nil {
 			summary := owner.Summary()
 			event.Summary = &summary
@@ -368,7 +370,7 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 		if owner != nil {
 			owner.Close()
 		}
-		if err := emit("runtime_closed", nil, nil, nil, nil, result); result == nil {
+		if err := emit("runtime_closed", nil, nil, nil, nil, nil, result); result == nil {
 			result = err
 		}
 	}()
@@ -398,8 +400,9 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 				if err == nil {
 					frame, err = wire.ReadFrame(conn)
 				}
+				receivedAt := time.Now()
 				select {
-				case input <- runtimeInput{side: side, frame: frame, err: err}:
+				case input <- runtimeInput{side: side, frame: frame, err: err, receivedAt: receivedAt}:
 				case <-peerCtx.Done():
 					return
 				}
@@ -475,7 +478,7 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 		return err
 	}
 	startReader(actor, runtimeowner.SideActor)
-	if err = emit("runtime_transports_ready", nil, nil, nil, nil, nil); err != nil {
+	if err = emit("runtime_transports_ready", nil, nil, nil, nil, nil, nil); err != nil {
 		return err
 	}
 	bindDeadline := time.NewTimer(time.Duration(c.HandshakeTimeoutMS) * time.Millisecond)
@@ -499,7 +502,7 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 	if err != nil {
 		return err
 	}
-	if err = emit("owner_activated", nil, nil, nil, nil, nil); err != nil {
+	if err = emit("owner_activated", nil, nil, nil, nil, nil, nil); err != nil {
 		return err
 	}
 	sceneEnvironment := z.sceneEnvironment
@@ -611,7 +614,7 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			if command.RuntimeTicket != ticket || command.Command == "activate" ||
 				((command.Command == "request_aim_pair" || command.Command == "request_level_pair") && c.Profile != ZoneSceneProfile) ||
 				(!runtimeActionProfile(c.Profile) && command.Command != "request_birth" && command.Command != "request_aim_pair" && command.Command != "request_level_pair") || (sceneRun != nil && command.Command != "request_birth" && command.Command != "request_aim_pair" && command.Command != "request_level_pair") {
-				if err = emit("control_rejected", nil, nil, nil, nil, runtimeowner.ErrStaleTicket); err != nil {
+				if err = emit("control_rejected", nil, nil, nil, nil, nil, runtimeowner.ErrStaleTicket); err != nil {
 					return err
 				}
 				continue
@@ -665,7 +668,7 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 					}
 					continue
 				}
-				if err = emit("control_rejected", nil, nil, nil, nil, err); err != nil {
+				if err = emit("control_rejected", nil, nil, nil, nil, nil, err); err != nil {
 					return err
 				}
 				continue
@@ -673,7 +676,7 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			if err = write(destination, frame); err != nil {
 				return err
 			}
-			if err = emit(kind, nil, nil, nil, nil, nil); err != nil {
+			if err = emit(kind, nil, nil, nil, nil, nil, nil); err != nil {
 				return err
 			}
 			if err = emitPopulation(population); err != nil {
@@ -687,6 +690,11 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			step, err := owner.Handle(ticket.ownerTicket(), next.side, next.frame, handledAt)
 			if err != nil {
 				return err
+			}
+			var timing *RuntimeActionTiming
+			if observe != nil && step.HasActionAck && !step.ActionReplayed {
+				value := makeRuntimeActionTiming(started, step.ActionRequestedAt, next.receivedAt, handledAt, time.Since(started))
+				timing = &value // Never take an address into the large Step.
 			}
 			// Consume the exact committed H4 before any ACK write or later
 			// RETIRE can remove this life. No diagnostics/observer dependency.
@@ -778,7 +786,7 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 					return err
 				}
 			}
-			if err = emit(step.Kind, actorEvent, notice, actionAck, birth, nil); err != nil {
+			if err = emit(step.Kind, actorEvent, notice, actionAck, birth, timing, nil); err != nil {
 				return err
 			}
 			if err = emitScene(sceneDetail); err != nil {

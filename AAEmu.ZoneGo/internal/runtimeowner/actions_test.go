@@ -109,6 +109,9 @@ func TestRuntimeOwnerActionsPendingACKReplayNoSecondStore(t *testing.T) {
 	if e != nil || !st.HasActionAck || st.ActionReplayed || st.ActionActorRef != a.Ref {
 		t.Fatal(st, e)
 	}
+	if st.ActionRequestedAt != 0 {
+		t.Fatal("ACK lost the original zero-time request clock", st.ActionRequestedAt)
+	}
 	after, _ := o.Lookup(a.Ref.ID)
 	if after != expected || after.Context != before.Context {
 		t.Fatal("ACK mutated observation or birth")
@@ -125,8 +128,8 @@ func TestRuntimeOwnerActionsPendingACKReplayNoSecondStore(t *testing.T) {
 		t.Fatal("last replay disturbed new pending", e)
 	}
 	_, reject := actionAckFor(t, next, wire.ZoneActionRejectedBeforeCommit)
-	if _, e = o.Handle(o.ticket, SideActor, reject, 6); e != nil {
-		t.Fatal(e)
+	if st, e = o.Handle(o.ticket, SideActor, reject, 6); e != nil || st.ActionReplayed || st.ActionRequestedAt != 4 {
+		t.Fatal("replay changed the new request clock", st, e)
 	}
 }
 func TestRuntimeOwnerActionsRetireReadmitBeforeACK(t *testing.T) {

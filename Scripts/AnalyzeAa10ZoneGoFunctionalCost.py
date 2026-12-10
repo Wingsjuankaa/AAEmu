@@ -5,7 +5,9 @@ import copy
 import datetime as dt
 import hashlib
 import json
+import math
 import statistics
+import struct
 
 H = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
 
@@ -270,11 +272,114 @@ def summarize_population(path):
                       "One execution cannot establish marginal per-actor RAM, scale, latency SLA or Native saving."]}
 
 
+def population_action_latency(events, population, phase_windows):
+    """Read matched ACK diagnostics; never infer timestamps from transcript order."""
+    def world_key(life):
+        assignment = life["Assignment"]; endpoint = assignment["Endpoint"]; digest = life["SnapshotSha256"]
+        return (endpoint["ZoneId"], endpoint["InstanceId"], assignment["Epoch"], life["ObjId"], life["Kind"],
+                life["Token"], struct.pack("<4Q", *(digest[k] for k in "ABCD")).hex())
+
+    lives = {"primary": population["primary_life"], "extra": population["extra_life"]}
+    identities = {world_key(life): role for role, life in lives.items()}
+    assert len(identities) == 2
+    sample_phases = {"metrics-original-population-one-idle": ("one-original-idle", ["primary"]),
+                     "metrics-original-population-two-idle": ("two-original-idle", ["primary", "extra"]),
+                     "metrics-original-population-one-after-extra": ("one-after-extra-retirement", ["primary"])}
+    windows = {}; output = {}
+    for phase, (sample_phase, roles) in sample_phases.items():
+        samples = [row for row in population["samples"] if row["phase"] == sample_phase]
+        assert all(row["ObjId"] == row["Life"]["ObjId"] for row in samples)
+        assert {identities[world_key(row["Life"])] for row in samples} == set(roles)
+        per_life = {}
+        for role in roles:
+            times = [stamp(row["utc"]) for row in samples if world_key(row["Life"]) == world_key(lives[role])]
+            assert len(times) >= 2 and all(a < b for a, b in zip(times, times[1:]))
+            per_life[role] = (times[0], times[-1])
+        # Existing World samples end before birth/retirement control begins.
+        # Intersect each life's first/last samples to exclude those transitions.
+        low = max(stamp(phase_windows[phase]["UTC_begin"]), *(v[0] for v in per_life.values()))
+        high = min(stamp(phase_windows[phase]["UTC_end"]), *(v[1] for v in per_life.values()))
+        assert low < high
+        windows[phase] = (low, high, roles)
+        output[phase] = {"UTC_begin": dt.datetime.fromtimestamp(low, dt.timezone.utc).isoformat(),
+                         "UTC_end": dt.datetime.fromtimestamp(high, dt.timezone.utc).isoformat(),
+                         "source_World_samples": len(samples), "values": {r: [] for r in roles}, "rejected_moves": 0}
+
+    seen = {}; origins = {}; replayed = 0; timed = 0; excluded = 0
+    for event in events:
+        ack = event.get("action_ack"); timing = event.get("action_timing")
+        if ack is None:
+            assert timing is None, "timing without a validated ACK"
+            continue
+        ticket = ack["Ticket"]; life = ack["Life"]
+        assert (event["owner_zone_id"], event["actor_instance_id"], event["actor_epoch"]) == (
+            ticket["ZoneID"], ticket["ActorInstanceID"], ticket["ActorEpoch"])
+        key = (json.dumps(ticket, sort_keys=True), json.dumps(life, sort_keys=True), ack["Sequence"], tuple(ack["RequestSHA256"]))
+        body = json.dumps(ack, sort_keys=True)
+        if key in seen:
+            assert timing is None and seen[key] == body, "duplicate timed ACK or changed replay"
+            replayed += 1
+            continue
+        assert isinstance(timing, dict), "fresh ACK lacks measured clocks"
+        seen[key] = body
+        assert len(seen) <= 32768
+        clocks = [timing[k] for k in ("request_created_ns", "frame_read_ns", "ack_handle_ns", "ack_validated_ns")]
+        assert timing["clock_ordered"] is True and all(type(v) is int for v in clocks)
+        q, r, h, v = clocks
+        assert 0 <= q <= r <= h <= v, "backward action clock"
+        begin, end = stamp(timing["request_utc"]), stamp(timing["ack_utc"])
+        assert abs((end - begin) - (v - q) / 1e9) <= .000002, "UTC/monotonic duration mismatch"
+        owner = (ticket["ZoneID"], ticket["ActorInstanceID"], ticket["ActorEpoch"])
+        origin = begin - q / 1e9
+        assert owner not in origins or abs(origin - origins[owner]) <= .000002, "owner clock origin changed"
+        origins[owner] = origin
+        timed += 1
+        selected = [(p, roles) for p, (low, high, roles) in windows.items() if low <= begin <= end <= high]
+        assert len(selected) <= 1
+        if not selected or ticket["ZoneID"] != 149:
+            excluded += 1
+            continue
+        phase, roles = selected[0]
+        identity = (*owner, life["ID"], life["Kind"], life["Token"], bytes(life["SnapshotSHA256"]).hex())
+        assert identity in identities and identities[identity] in roles, "wrong population life in observed window"
+        if ack["Kind"] != 1:
+            excluded += 1
+            continue
+        if ack["Status"] == 3:
+            output[phase]["rejected_moves"] += 1
+            continue
+        assert ack["Status"] in (1, 2)
+        output[phase]["values"][identities[identity]].append({"request_to_frame_read_ns": r-q,
+            "input_queue_ns": h-r, "ack_validation_ns": v-h, "request_to_validated_ack_ns": v-q})
+
+    def distribution(values):
+        ordered = sorted(values)
+        return {**stats(values), "mean": statistics.mean(values),
+                **{f"p{p}_nearest_rank": ordered[math.ceil(p * len(ordered) / 100) - 1] for p in (50, 95, 99)}}
+
+    for phase, result in output.items():
+        result["by_life"] = {}
+        for role, values in result.pop("values").items():
+            assert len(values) >= 2, (phase, role, "insufficient successful move ACK samples")
+            result["by_life"][role] = {"canonical_life": lives[role], "samples": len(values),
+                "nanoseconds": {k: distribution([row[k] for row in values]) for k in values[0]}}
+    return {"schema": "original-population-action-latency-v1", "windows": output,
+            "matched_nonreplayed_ACKs_all_owners": timed, "replayed_ACKs_not_counted": replayed,
+            "outside_selected_population_moves": excluded,
+            "scope": "Owner request creation to matched validated ACK; includes planning/write/World/network/Go queue. Not isolated network RTT or client rendering.",
+            "window_scope": "Intersection of existing application phase and first/last World samples for every active full life; transition/control intervals excluded.",
+            "identity_scope": "Wire owner/instance/epoch/id/kind/token/all32 snapshot bytes; private directory/connection binding remains proven by canonical application evidence.",
+            "limits": ["UTC joins phases on the shared VM clock; elapsed components use only the owner's monotonic clock.",
+                       "Diagnostics and observer overhead included. Small sample nearest-rank tails are descriptive, not an SLA or a confidence interval.",
+                       "Successful Applied/NoChange moves only; rejected moves counted separately; extra actor combat/return not claimed."]}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--comparison", type=Path)
     parser.add_argument("--population-run", type=Path)
     parser.add_argument("--population-output", type=Path)
+    parser.add_argument("--population-latency", action="store_true")
     parser.add_argument("--runtime-profile-run", type=Path, action="append", default=[])
     parser.add_argument("--profile-output", type=Path)
     parser.add_argument("--runs-root", type=Path)
@@ -283,10 +388,17 @@ def main():
     if args.population_run:
         assert args.population_output and not args.comparison and not args.runtime_profile_run
         result = summarize_population(args.population_run.resolve())
+        if args.population_latency:
+            path = args.population_run.resolve(); log = path / "application-bootstrap/go-runtime.jsonl"
+            assert 0 < log.stat().st_size <= 64 * 1024 * 1024
+            population = json.loads((path / "application-bootstrap/original-population.json").read_text(encoding="utf-8"))
+            with log.open(encoding="utf-8") as source:
+                result["action_latency"] = population_action_latency((json.loads(line) for line in source), population, result["windows"])
+            result["action_latency"]["raw_transcript_SHA256"] = H(log)
         args.population_output.write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
         print(json.dumps({"run":result["run"],"windows":list(result["windows"]),"Native_saving_accepted":False}))
         return
-    assert not args.population_output
+    assert not args.population_output and not args.population_latency
     if args.runtime_profile_run:
         assert args.profile_output and not args.comparison and not args.runs_root and not args.allow_partial
         paths = [path.resolve() for path in args.runtime_profile_run]

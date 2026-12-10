@@ -74,19 +74,22 @@ type Step struct {
 	HasAimPairRead               bool
 	ActionAck                    wire.ZoneActionAck
 	HasActionAck, ActionReplayed bool
-	WorldNotice                  WorldFactionNotice
-	HasWorldNotice               bool
-	Outbound                     Outbound
-	HasOutbound                  bool
-	Actor                        actorpeer.EngineStep
-	Bootstrap                    bootstrap.Summary
-	Kind                         string
-	CloseBoth                    bool
-	Birth                        BirthCommitReceipt
-	HasBirth                     bool
-	RetiredRef                   entity.GoActorRef
-	HasRetiredRef                bool
-	ActionActorRef               entity.GoActorRef
+	// Observer-only request clock, recovered from the existing pending deadline.
+	// A replay has no new request clock and must not create another sample.
+	ActionRequestedAt time.Duration
+	WorldNotice       WorldFactionNotice
+	HasWorldNotice    bool
+	Outbound          Outbound
+	HasOutbound       bool
+	Actor             actorpeer.EngineStep
+	Bootstrap         bootstrap.Summary
+	Kind              string
+	CloseBoth         bool
+	Birth             BirthCommitReceipt
+	HasBirth          bool
+	RetiredRef        entity.GoActorRef
+	HasRetiredRef     bool
+	ActionActorRef    entity.GoActorRef
 	// Value-only lifecycle metadata is emitted even with Diagnostics disabled.
 	// Scheduling must not depend on an optional observer or rescan a later tick.
 	ObservedRef, BirthRef entity.GoActorRef
