@@ -1129,3 +1129,60 @@ Game/World productivos no cambiaron. Evidencia privada: ai-skill-lists-169.
 Permanecen20 tareas, objetivo completo y ZG-008/Native equivalente pendientes;
 no se acepta todaAI15, quest97, grupos ni parámetros.59 cambios ajenos y Zones
 de jugadores preservados, CI solicitado deshabilitado; no se necesitó auxiliar.
+
+
+### Incremento170: doce originales y geometría compartida entre perfiles
+
+Se calificaron10584/66020 y66018 en014013 con la definición563dd546 intacta,
+actor10/escala1, arma y ausencia original de postura. No se leyeron nuevos assets:
+057053/057052, terreno y geometría ya estaban adquiridos. La fuente antigua dd9
+califica66016/66018 y rechaza66020;1907 califica los tres con todas las3183 filas,
+4227 piezas y cada segmento de ida/vuelta comprobado. Se conservan obstáculos y
+posiciones originales. El permiso de lifecycle sigue restringido a66016 con su
+geometría previa; los extras sólo se aceptan en reposo y retirada.
+
+El inicializador productivo demuestra que10584 y7669 comparten únicamente la
+fuente física1907, manteniendo entornos de estado distintos. La reutilización de
+configuraciones JSON idénticas dentro del owner se extendió del perfil Basic4 al
+10584 sin RNG. Una prueba de roundtrip del JSON reproduce los bindings distintos
+que antes provocaban navegación/goals desparejados, y verifica la preparación
+compartida y negativos de identidad, posición, escala, navegación y lifecycle.
+El preflight corregido run-20261211T030227423129Z pasó en68,04s, con16 descriptors
+configurados, cero actores y sin World/MySQL. No se atribuyen16 NPC vivos.
+
+Los fallos se conservan: el primer informe Go sobrescribió la variable del commit
+con una variante geométrica; se renombró y añadió la invariante commit/freeze/
+contexto antes de emitir evidencia. El primer preflight encontró los bindings
+None independientes, corregidos y probados focalmente antes de World. La primera
+prueba World run-20261211T030345170313Z observó12 y retiró11, pero el Tool esperaba
+sólo2 vidas None; se derivó el conteo de sus descriptors originales. La segunda
+run-20261211T030934033105Z pasó la aplicación completa, pero otro conteo fijo2 en
+el agregador mantuvo el informe raíz falso. Ambos informes siguen fallidos;
+los diagnósticos leen su evidencia, sin promoverlos ni reescribir datos.
+
+run-20261211T031606780187Z pasó directamente en293,61s con runner corregido:
+12 originales simultáneos,11 retiradas exactas,4 vidas None/body0000 sin ACK de
+postura inventado, HP/home/dirección conservados, combates/retornos3484 y7669,
+ambos EOF/SQL, owners vacíos, World/worker0 y cleanup vacío. No se atribuye
+combate/lifecycle a los nuevos placements por compartir plantilla.
+
+| NPC en reposo | Worker PSS mediana (MiB) | CPU (% de un núcleo) | Game/World/Tool PSS mediana (MiB) |
+| --- | ---: | ---: | ---: |
+| 1 inicial | 72.09 | 1.40 | 2148.99 |
+| 12 | 72.13 | 1.69 | 2183.92 |
+| 1 tras retirar extras | 72.14 | 1.53 | 2192.47 |
+
+Siete muestras en cada ventana, CPU ponderada y métricas aceptadas sin
+reclasificación. Fuentes precargadas, costes separados, sin GC forzado, ahorro
+causal por NPC, latencia activa, extrapolación o comparación Native equivalente.
+Pasaron444 Go/vet/build y39 Python de analizador/métricas/lifecycle; la evidencia
+real anterior de diez se volvió a analizar sin reejecución. Se reutilizan52 C# de
+postura/identidad/crédito con inputs relevantes idénticos. La imagen rootless170
+actual (image-v2) coincide con los497 inputs de GoProofv3, secciones ELF asignadas
+no metadata iguales, sin intérprete dinámico y smoke sintético correcto.
+Game/World y las colas/consumers de lifecycle no cambiaron; la preparación fuente
+de66016/54s y32643/56s se volvió a validar en Go, sin nueva atribución de muerte
+a los extras. Evidencia privada: ai-skill-lists-170. Permanecen20 tareas, objetivo
+completo, ZG-008/Native equivalente y otras familias/mecánicas pendientes. Se
+conservan59 cambios ajenos, CI solicitado deshabilitado y control de Zones de
+jugadores. Un principal, ningún auxiliar ni nuevo harness en este incremento.

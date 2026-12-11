@@ -346,5 +346,33 @@ class HoldTenPopulationEvidenceTests(unittest.TestCase):
             with self.assertRaises((AssertionError,KeyError)):validate_hold_population(p)
 
 
+class HoldTwelvePopulationEvidenceTests(unittest.TestCase):
+    def fixture(self):
+        p=HoldTenPopulationEvidenceTests().fixture();p['simultaneous_original_NPCs']=12
+        templates=[r for r in p['samples'] if r['TemplateId']==10584]
+        for row in p['samples']:
+            if row['phase']=='ten-original-idle':row['phase']='twelve-original-idle'
+        for i,spawner in enumerate((66020,66018)):
+            life=copy.deepcopy(p['extra_lives'][-2]);life.update(ObjId=311+i,Token=41+i)
+            p['extra_lives'].append(life);p['absent_default_posture_lives'].append(life)
+            for row in templates:
+                new=copy.deepcopy(row);new.update(Life=life,ObjId=311+i,phase='twelve-original-idle',position=[50+i,0,0]);p['samples'].append(new)
+            receipt=copy.deepcopy(p['extra_RETIRE_ACKs'][-2]);receipt['actor']['Receipt'].update(ID=311+i,Token=41+i);p['extra_RETIRE_ACKs'].append(receipt)
+            p['source_descriptors'].append(dict(owner_zone_id=142,slot=4+i,spawner_id=spawner,template_id=10584))
+        return p
+
+    def test_twelve_exact_original_lives_preserve_four_absent_postures(self):
+        self.assertEqual(list(validate_hold_population(self.fixture()).values()),[1,12,1])
+
+    def test_new_absence_sources_cannot_borrow_posture_identity_or_retirement(self):
+        for change in (lambda p:p['samples'][-1].update(posture_body_hex='04003200000001'),
+            lambda p:p['samples'][-1].update(ModelPostureType=4),lambda p:p['absent_default_posture_lives'].pop(),
+            lambda p:p['source_descriptors'][-1].update(spawner_id=66016),lambda p:p['extra_RETIRE_ACKs'].pop(),
+            lambda p:p['samples'][-1].update(Life=copy.deepcopy(p['primary_life'])),
+            lambda p:p['extra_lives'][-1]['Assignment']['Endpoint'].update(ZoneId=179)):
+            p=self.fixture();change(p)
+            with self.assertRaises((AssertionError,KeyError)):validate_hold_population(p)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -62,9 +62,10 @@ static partial class ApplicationBootstrap
             var armedNone=File.Exists("/hold-armed-no-posture-route.json");
             var crossarm=File.Exists("/hold-crossarm-route.json");
             var crossarmPopulation=File.Exists("/hold-crossarm-population-route.json");
+            var armedPopulation=File.Exists("/hold-armed-no-posture-population-route.json");
             var crossarmLifecycle=crossarm&&focus=="hold-lifecycle";
             var populationSources=focus=="hold-position"||crossarmLifecycle;
-            var otherInitialSlots=crossarmPopulation?4:crossarm?3:2;
+            var otherInitialSlots=armedPopulation?6:crossarmPopulation?4:crossarm?3:2;
             facts["Tool_transcript_byte_limit"]=HostedWorkerView.TranscriptByteLimit();
             if(crossarm)check(HostedWorkerView.TranscriptByteLimit()==64L*1024*1024,"joint two-cohort trace has its bounded64MiB observer profile before World startup");
             var combinedHold=armedNone&&File.Exists("/hold-population-route.json")&&File.Exists("/hold-no-posture-route.json");
@@ -95,7 +96,10 @@ static partial class ApplicationBootstrap
                     check(populationSources&&combinedHold&&other.InitialNpcSpawns[2].SpawnerId==32643&&other.InitialNpcSpawns[2].TemplateId==7669&&other.IsDeathRespawnSlot(2)==crossarmLifecycle,
                         "original7669 shares142 and only its exact32643 slot selects the original lifecycle");}
                 if(crossarmPopulation){var other=plans.Single(p=>p.Mapping.SpatialZoneId==142);
-                    check(crossarm&&other.InitialNpcSlots==4&&other.InitialNpcSpawns[3].SpawnerId==32641&&other.InitialNpcSpawns[3].TemplateId==7669&&!other.IsDeathRespawnSlot(3),"additional original7669 keeps a distinct exact slot without unproven lifecycle");}
+                    check(crossarm&&other.InitialNpcSlots==otherInitialSlots&&other.InitialNpcSpawns[3].SpawnerId==32641&&other.InitialNpcSpawns[3].TemplateId==7669&&!other.IsDeathRespawnSlot(3),"additional original7669 keeps a distinct exact slot without unproven lifecycle");}
+                if(armedPopulation){var other=plans.Single(p=>p.Mapping.SpatialZoneId==142);
+                    check(focus=="hold-position"&&crossarmPopulation&&other.InitialNpcSlots==6&&other.InitialNpcSpawns[4].SpawnerId==66020&&other.InitialNpcSpawns[4].TemplateId==10584&&
+                        other.InitialNpcSpawns[5].SpawnerId==66018&&other.InitialNpcSpawns[5].TemplateId==10584&&Enumerable.Range(0,6).All(i=>!other.IsDeathRespawnSlot(i)),"additional original10584 lives keep their exact slots without inherited lifecycle");}
                 if(focus=="hold-lifecycle"&&!armedNone)check(Enumerable.Range(0,primary.InitialNpcSlots).All(i=>primary.IsDeathRespawnSlot(i)==(i==2)),
                     "AI15 lifecycle enables population only for its exact original3484 slot");
             }

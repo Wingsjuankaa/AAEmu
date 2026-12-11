@@ -235,8 +235,8 @@ def validate_hold_population(population):
     mixed = multi or population["schema"] == "original-hold-mixed-population-v1"
     no_posture = mixed or population["schema"] == "original-hold-no-posture-population-v1"
     assert population["schema"] in ("original-hold-population-v1","original-hold-no-posture-population-v1","original-hold-mixed-population-v1","original-hold-multi-owner-population-v1","original-hold-priest-population-v1") and population["passed"]
-    count = (population["simultaneous_original_NPCs"] if population.get("simultaneous_original_NPCs") in (9,10) else 6) if priest else 5 if multi else 4 if mixed else 2 if no_posture else 3
-    middle = {2:"two",3:"three",4:"four",5:"five",6:"six",9:"nine",10:"ten"}[count]
+    count = (population["simultaneous_original_NPCs"] if population.get("simultaneous_original_NPCs") in (9,10,12) else 6) if priest else 5 if multi else 4 if mixed else 2 if no_posture else 3
+    middle = {2:"two",3:"three",4:"four",5:"five",6:"six",9:"nine",10:"ten",12:"twelve"}[count]
     assert population["simultaneous_original_NPCs"] == count and population["extra_retirement_joined"]
     if no_posture:
         assert population["absent_default_posture_verified"] and population["extra_posture_action_ACKs"] == []
@@ -251,19 +251,20 @@ def validate_hold_population(population):
     if mixed: profiles.append((3597,50,0))
     elif no_posture: profiles = [(3484,5,75),(3597,50,0)]
     if multi:
-        if priest:profiles.extend([(502,50,213)]*(4 if count in (9,10) else 1))
+        if priest:profiles.extend([(502,50,213)]*(4 if count in (9,10,12) else 1))
         profiles.append((10584,7,0))
-        if count==10:profiles.append((7669,7,50))
+        if count in (10,12):profiles.append((7669,7,50))
+        if count==12:profiles.extend([(10584,7,0)]*2)
         assert population["owner_zone_ids"] == [179,142]
-        assert [identity[0] for identity in identities] == [179]*(8 if count==10 else count-1)+([142,142] if count==10 else [142])
-        assert {key(life) for life in population["absent_default_posture_lives"]} == {identities[3],identities[8] if count==10 else identities[-1]}
-    if count in (9,10):
+        assert [identity[0] for identity in identities] == [179]*(8 if count in (10,12) else count-1)+([142]*4 if count==12 else [142]*2 if count==10 else [142])
+        assert {key(life) for life in population["absent_default_posture_lives"]} == ({identities[3],identities[8],identities[10],identities[11]} if count==12 else {identities[3],identities[8] if count==10 else identities[-1]})
+    if count in (9,10,12):
         assert population["source_descriptors"]==[
             dict(owner_zone_id=179,slot=3,spawner_id=15755,template_id=3529),
             dict(owner_zone_id=179,slot=4,spawner_id=15821,template_id=7651),
             dict(owner_zone_id=179,slot=5,spawner_id=4859,template_id=3597),
             *[dict(owner_zone_id=179,slot=6+i,spawner_id=spawner,template_id=502) for i,spawner in enumerate((4846,41199,41198,167879))],
-            dict(owner_zone_id=142,slot=1,spawner_id=66016,template_id=10584)]+([dict(owner_zone_id=142,slot=3,spawner_id=32641,template_id=7669)] if count==10 else [])
+            dict(owner_zone_id=142,slot=1,spawner_id=66016,template_id=10584)]+([dict(owner_zone_id=142,slot=3,spawner_id=32641,template_id=7669)] if count in (10,12) else [])+([dict(owner_zone_id=142,slot=4,spawner_id=66020,template_id=10584),dict(owner_zone_id=142,slot=5,spawner_id=66018,template_id=10584)] if count==12 else [])
     expected = dict(zip(identities, profiles))
     initial = {}; times = {}
     for row in population["samples"]:
@@ -357,6 +358,7 @@ def summarize_population(path):
                 "metrics-original-population-six-idle":"six-original-idle",
                 "metrics-original-population-nine-idle":"nine-original-idle",
                 "metrics-original-population-ten-idle":"ten-original-idle",
+                "metrics-original-population-twelve-idle":"twelve-original-idle",
                 "metrics-original-population-two-idle":"two-original-idle",
                 "metrics-original-population-one-after-extra":"one-after-extra-retirement"}[phase]
             per_life = {}

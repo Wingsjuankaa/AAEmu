@@ -67,11 +67,11 @@ func partitionRuntimeSceneAssignments(c *RuntimeConfig) (map[*RuntimeSceneConfig
 		if base == nil {
 			base = c.Scene
 		}
-		// Only this RNG-free profile shares identical immutable environments
+		// These qualified RNG-free profiles share identical immutable environments
 		// within one owner. Existing roaming stream identities stay untouched.
 		sharedHold := map[string]*RuntimeSceneConfig{}
 		internHold := func(scene *RuntimeSceneConfig) (*RuntimeSceneConfig, error) {
-			if scene == nil || scene.Policy != runtimeHoldPositionBasic4Policy {
+			if scene == nil || (scene.Policy != runtimeHoldPositionBasic4Policy && !holdNoPosture10584(scene)) {
 				return scene, nil
 			}
 			data, err := json.Marshal(scene)

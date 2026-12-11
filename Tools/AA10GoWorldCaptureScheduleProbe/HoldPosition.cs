@@ -190,7 +190,8 @@ static partial class ApplicationBootstrap
         var priestSpawners=OriginalHoldPriestSpawners();
         var rootHoldCount=OriginalHoldInitialSlots()-2;
         var crossarmExtra=File.Exists("/hold-crossarm-population-route.json");
-        var holdCount=rootHoldCount+(armedExtra?1:0)+(crossarmExtra?1:0);
+        var armedPopulation=File.Exists("/hold-armed-no-posture-population-route.json");
+        var holdCount=rootHoldCount+(armedExtra?1:0)+(crossarmExtra?1:0)+(armedPopulation?2:0);
         GoZoneBackendHost Host(GoZoneBackendHostBirth birth)=>backend.ForZone((uint)birth.Life.Assignment.Endpoint.ZoneId);
         check(backend.Plan.Mapping.SpatialZoneId==179&&backend.Plan.InitialNpcSlots==rootHoldCount+2,"original hold sources share the179 owner");
         var result=new Dictionary<string,object?>{["schema"]=priest?"original-hold-priest-population-v1":armedExtra?"original-hold-multi-owner-population-v1":noPosture&&definedPopulation?"original-hold-mixed-population-v1":noPosture?"original-hold-no-posture-population-v1":"original-hold-population-v1",["passed"]=false,
@@ -239,6 +240,7 @@ static partial class ApplicationBootstrap
         for(var i=0;i<priestSpawners.Length;i++)descriptors.Add((179u,6+i,priestSpawners[i],502u));
         if(armedExtra)descriptors.Add((142u,1,66016u,10584u));
         if(crossarmExtra)descriptors.Add((142u,3,32641u,7669u));
+        if(armedPopulation)descriptors.AddRange([(142u,4,66020u,10584u),(142u,5,66018u,10584u)]);
         foreach(var expected in descriptors){
             var owner=backend.ForZone(expected.Owner);
             var descriptor=owner.Plan.InitialNpcSpawns[expected.Slot];
@@ -250,7 +252,7 @@ static partial class ApplicationBootstrap
         }
         result["extra_lives"]=extras.Select(b=>b.Life).ToArray();Save();
         result["source_descriptors"]=descriptors.Select(x=>new{owner_zone_id=x.Owner,slot=x.Slot,spawner_id=x.Spawner,template_id=x.Template}).ToArray();
-        var middle=holdCount==10?"ten":holdCount==9?"nine":holdCount==6?"six":holdCount==5?"five":holdCount==4?"four":holdCount==3?"three":"two";
+        var middle=holdCount==12?"twelve":holdCount==10?"ten":holdCount==9?"nine":holdCount==6?"six":holdCount==5?"five":holdCount==4?"four":holdCount==3?"three":"two";
         await Window(middle+"-original-idle","metrics-original-population-"+middle+"-idle",new[]{primary}.Concat(extras).ToArray()).ConfigureAwait(false);
         var receipts=new List<JsonElement>();
         foreach(var extra in extras){var owner=Host(extra);Task? retirement=null;WorldMutationGate.Run(world,()=>{
@@ -268,7 +270,7 @@ static partial class ApplicationBootstrap
         result["extra_RETIRE_ACKs"]=receipts;result["extra_retirement_joined"]=true;
         await Window("one-after-extra-retirement","metrics-original-population-one-after-extra",primary).ConfigureAwait(false);
         if(noPosture){
-            check(absent.Count==(armedExtra?2:1),"exact original None population lives are observed");
+            check(absent.Count==descriptors.Count(x=>x.Template is 3597 or 10584),"exact original None population lives are observed");
             var postureAcks=view.Events.Skip(eventStart).Where(e=>e.TryGetProperty("action_ack",out var action)&&action.ValueKind==JsonValueKind.Object&&
                 absent.Any(b=>MatchesObservedNpcActionLife(action,b))&&action.GetProperty("Kind").GetUInt16()==(ushort)GoZoneActionKind.DefaultPosture).ToArray();
             check(postureAcks.Length==0,"None original lives manufacture no posture action across birth/idle/retirement");

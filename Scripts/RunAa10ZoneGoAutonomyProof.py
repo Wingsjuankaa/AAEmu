@@ -144,7 +144,7 @@ def main():
         assert p.is_relative_to(ROOT / "artifacts/zonego") and p.stat().st_size <= 32 << 10 and sha(p) == args.hold_armed_no_posture_sha256
         armed_hold_inputs = json.loads(p.read_text(encoding="utf-8"))
         assert armed_hold_inputs["schema"] == "source-qualified-hold-no-posture-armed-inputs-v1"
-        assert set(armed_hold_inputs["files"]) == {"definition","placements","net","vertices","terrain","static"}
+        assert set(armed_hold_inputs["files"]) == ({"definition","placements","net","vertices","terrain","static"}|({"population_static","net_057052","vertices_057052"} if armed_hold_inputs.get("additional_placements") is True else set()))
         assert armed_hold_inputs["files"]["definition"]["sha256"] == "563dd5466969e4ca38b4cc4b6474a4a6a636a1a7097f615bff3a0ea514cb0b01"
         armed_hold_sources[p] = args.hold_armed_no_posture_sha256
         for record in armed_hold_inputs["files"].values():
@@ -276,6 +276,8 @@ sha256sum /out/zoneworker
     if geometry_scene_tests:
         shell = shell.replace("go vet ./...", "go test ./internal/geometry -run '^Test(StaticAuxiliaryQuery|CompiledStaticScene|CompiledStaticMotion|SharedQuery|QueryReuses|IndexedQueue|WorkspaceAllocation|IndependentQueries|StaticMeshProjection|MixedProfile|RejectUnsupportedTopology|RouteGoesAroundHoleWithoutCrossingItsBoundary)' -count=1 -v\ngo vet ./...")
     skipped_source_tests = []
+    if not (armed_hold_inputs and armed_hold_inputs.get("additional_placements")):
+        skipped_source_tests.append("TestRuntimeOriginalArmedNonePopulationGeometryLab")
     if not (crossarm_inputs and crossarm_inputs.get("additional_placements")):
         skipped_source_tests.append("TestRuntimeOriginalHoldCrossarmPopulationGeometryLab")
     if not hold_source:
@@ -375,6 +377,11 @@ sha256sum /out/zoneworker
                 q=Path(crossarm_inputs["files"][key]["path"]).resolve()
                 command[at:at]=["--mount",f"type=bind,source={q},target=/inputs/crossarm-population-nav/{name},readonly"]
             command[at:at]=["-e","ZONEGO_CROSSARM_POPULATION_NAV=/inputs/crossarm-population-nav","-e","ZONEGO_CROSSARM_POPULATION_RESULT=/out/hold-crossarm-population.json"]
+    if armed_hold_inputs and armed_hold_inputs.get("additional_placements"):
+        assert crossarm_inputs and crossarm_inputs.get("additional_placements")
+        for key,other in (("population_static","static"),("net_057052","net_057052"),("vertices_057052","vertices_057052")):
+            assert armed_hold_inputs["files"][key]["sha256"]==crossarm_inputs["files"][other]["sha256"]
+        at=command.index("--entrypoint");command[at:at]=["-e","ZONEGO_ARMED_NONE_POPULATION_RESULT=/out/hold-armed-no-posture-population.json"]
     if priest_inputs:
         q=Path(priest_inputs["files"]["static"]["path"]).resolve();at=command.index("--entrypoint")
         command[at:at]=["--mount",f"type=bind,source={q},target=/inputs/hold-priest-static.json,readonly",
@@ -486,6 +493,17 @@ sha256sum /out/zoneworker
         assert hold["PlayerReturnPull"]["BidirectionalStaticSeparation"] and len(hold["PlayerReturnPull"]["Points"])>=2
         assert not hold["ObservedActorsOrWorldEncounter"] and not hold["GameplayReady"]
         armed_hold_result=dict(file=path.name,SHA256=sha(path),actual_actor_encounter=False)
+    armed_population_result=None
+    if armed_hold_inputs and armed_hold_inputs.get("additional_placements") and result.returncode==0:
+        q=run/"hold-armed-no-posture-population.json";v=json.loads(q.read_text(encoding="utf-8"))
+        assert v["schema"]=="source10584-original-population-geometry-v1" and v["OriginalPlacementVerified"] and v["SharedPhysicalSourceVerified"] and v["DifferentStateEnvironmentsVerified"]
+        assert v["DefinitionSHA"]==armed_hold_inputs["files"]["definition"]["sha256"] and v["PlacementSHA"]==armed_hold_inputs["files"]["placements"]["sha256"]
+        base_variant,refined=v["variants"]
+        assert base_variant["StaticSceneSHA"]==armed_hold_inputs["files"]["static"]["sha256"] and refined["StaticSceneSHA"]==armed_hold_inputs["files"]["population_static"]["sha256"]
+        assert [row["Spawn"]["spawner_id"] for row in base_variant["qualified"]]==[66016,66018] and [row["Spawn"]["spawner_id"] for row in base_variant["rejected"]]==[66020]
+        assert [row["Spawn"]["spawner_id"] for row in refined["qualified"]]==[66016,66020,66018] and refined["rejected"]==[]
+        assert not v["ObservedActorsOrWorldEncounter"] and not v["GameplayReady"]
+        armed_population_result=dict(file=q.name,SHA256=sha(q),actual_actor_encounter=False)
     priest_result=None
     if priest_inputs and result.returncode==0:
         q=run/"hold-priest.json";v=json.loads(q.read_text(encoding="utf-8"))
@@ -522,10 +540,11 @@ sha256sum /out/zoneworker
         assert v["DefinitionSHA"]==crossarm_inputs["files"]["definition"]["sha256"] and v["StaticSceneSHA"]==crossarm_inputs["files"]["static"]["sha256"]
         assert not v["ObservedActorsOrWorldEncounter"] and not v["GameplayReady"]
         crossarm_population_result=dict(file=q.name,SHA256=sha(q),actual_actor_encounter=False)
+    assert isinstance(base,str) and base==manifest["source_commit"]==freeze["base_head"], "proof base must remain the exact compiled commit"
     proof = dict(source137_corridor_result=corridor_result, source142_corridor_result=second_corridor_result,
         hold_crossarm_population_result=crossarm_population_result,hold_crossarm_result=crossarm_result,hold_crossarm_sources={str(p):h for p,h in crossarm_sources.items()},
         hold_priest_population_result=priest_population_result,hold_priest_result=priest_result,hold_priest_sources={str(p):h for p,h in priest_sources.items()},
-        hold_armed_no_posture_result=armed_hold_result,hold_armed_no_posture_sources={str(p):h for p,h in armed_hold_sources.items()},
+        hold_armed_no_posture_population_result=armed_population_result,hold_armed_no_posture_result=armed_hold_result,hold_armed_no_posture_sources={str(p):h for p,h in armed_hold_sources.items()},
         hold_no_posture_result=no_posture_result,hold_no_posture_sources={str(p):h for p,h in no_posture_sources.items()},
         hold_position_result=hold_result,hold_population_result=hold_population_result,
         solo_roaming_result=solo_result, solo_roaming_sources={str(path): expected for path, expected in solo_sources.items()},
