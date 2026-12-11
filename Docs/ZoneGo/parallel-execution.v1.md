@@ -2951,3 +2951,37 @@ Siguen pendientes publicación/dominio/CVar y postproceso/estado no calificados;
 conservan objetivo completo,20tareas,Linux/Docker,unprincipal+uninvestigador,
 59archivos ajenos yCIapagada. Evidencia:
 detection-consumer-frontier/pair-contact-state-217/.
+
+
+## Incremento 218 — estado escalar y punto del resultado hacia World
+
+Se implementa la proyección numérica cerrada de040 con valores propios Go:
+restaurar punto como f32(f64(local)+origen64), conservar mínimo double y punto
+entre parejas, no sustituir ganador en empate y convertir a f32 sólo al terminar.
+El estado distingue ausencia de contacto de contacto válido a distancia0 aunque
+ambos produzcan el mismo escalar0. Una pareja sin contacto no lee campos de
+contacto sin inicializar; entrada inválida no modifica parcialmente el ganador.
+El perfil es el sweep vertical500 original/paramsNULL/+62=0.
+
+El punto inicial del mínimo exterior es una entrada explícita del productor de
+cajas ordenadas, nunca un centro de cápsula inventado. Esta API no enumera ni
+poda World. La prueba retail existente sólo añade la restauración del punto de
+su pareja ganadora y continúa usando el mismo viaje para el consumidor de área;
+no instala una semilla ficticia de World. Se conservan resultados condicionados
+de ambas rocas/alturas. Pruebas sintéticas separadas verifican precisión f64,
+empates, mínimo exterior y diferencia de estado entre cero y ausencia.
+
+041 descarta reglas numéricas de normal/distancia en los dos cuerpos del
+posproceso de malla, pero exige scratch válido/disjunto y helpers acotados.
+Las seis liberaciones condicionales se omiten con las reservas originales039.
+042 cierra sólo productor y papel lógico de bitmap/lista, sin clonar asignador
+Native ni perseguir CRT por inercia: Go conserva valores separados. No se
+acredita paso incondicional ni World global mientras falten esas guardas.
+El scene estático existente de movimiento usa mask10107; no reutilizarlo como
+certificado completo de la consulta de área mask5.
+
+Siguen publicación/dominio/CVar/selección/pruning/callbacks World y cuerpo7648.
+ÚltimoWorld203, sinZones de jugadores ni baseline equivalente/ahorroRAM aceptado.
+Se conservan objetivo completo,20tareas,Linux/Docker,unprincipal+uninvestigador,
+59archivos ajenos yCIapagada. Evidencia:
+detection-consumer-frontier/area-world-contact-state-218/.
