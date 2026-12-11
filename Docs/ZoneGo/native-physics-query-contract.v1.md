@@ -164,3 +164,55 @@ habitual pasó301 tests más vet; no incluye estos cinco focales, ejecutados
 aparte sobre los mismos370 inputs. No se repitieron campañas fuzz ni App/H5
 sin cambios en sus fuentes. El ELF nuevo se registra por separado, sin afirmar
 identidad con el anterior. La aceptación física de la escena sigue abierta.
+
+## Incremento192: barrido vertical de la cápsula de spawn
+
+La rama móvil de3514fd70 entra por el byte+60 y llama3514e580;3514dfd0
+corresponde al recorrido sin barrido. Se reutilizaron los índices existentes
+en Docker, sin ejecutar DLL ni crear otro harness. Todos los exports nuevos
+y reutilizados se volvieron a verificar contra el mismo PE Physics r575.
+Contrato y referencias exactas: detection-consumer-frontier/area-capsule-sweep-192/
+native-sweep-contract.v1.json.
+
+Se portó35175490, esfera/triángulo: caras, tres vértices y tres aristas,
+discriminantes double, selecciones por bits f32 y códigos de feature originales.
+El campo mode+24 es un mínimo retenido; se elige la mayor despenetración.
+La normal del leaf queda sin normalizar. El perfil finito/RNE y sus errores
+son restricciones de laboratorio; no acreditan MXCSR retail.
+
+351767c0 llama primero351716d0 con feature0x43 y después a las esferas de ambos
+extremos. Para el eje exacto(0,0,1) y dirección paralela, los denominadores de
+los dos grupos iniciales del cilindro son+0; sus primeros tests de signo no
+pueden seleccionar contacto.0x43 evita el bloque restante en35171f7b..351744fe.
+Se conservaron las instrucciones ADD/LEA/XOR/SAR/NEG/XOR/TEST/JZ, incluido NEG,
+y una prueba evalúa los gates fuente con ambos signos de cero y varias escalas.
+La especialización ejecuta las dos esferas en orden, con el blend f64→f32 del
+mínimo y features0x41/0x42. No autoriza ejes inclinados ni traslación oblicua.
+351769e0 aporta la inversión de dirección, punto, normal y orden de features.
+
+La preparación ya sigue3514efb0: origen común en la posición de la pieza mesh,
+resta double→f32 antes del desplazamiento de la cápsula.35141cc0 distingue el
+puntero de geometría del de árbol. CSingleBoxTree+ b8 llama351adf00 y luego
+geometry+1c0; no es Geometry+ b8.351423d0/351420d0 preparan la cápsula con su
+frame propio;351c3c60/351c27a0 preparan finalmente triángulos y normales en el
+marco común. Los valores relativos temporales del filtro no son su salida final.
+El código reutiliza PhysicalFrameContactToWorldIEEELab y no duplica vertices.
+
+3514e580 exige dot(normal cruda,dirección de barrido)>0, despenetración<=longitud
+y viaje=longitud−despenetración estrictamente menor que el double retenido.
+35093100 convierte el viaje final a f32 antes de3933f340. No comparar directamente
+la despenetración double con1m: un viaje redondeado a499 hace que el consumidor
+rechace, incluso si la despenetración era ligeramente inferior a1.
+
+El test entre entity y geometry enlaza la cápsula leída del catálogo de fixture,
+la petición existente, preparación, leaf, reducción y consumidor original:
+con un conjunto sintético completo de un triángulo, rechaza obstáculo alto,
+ajusta una subida inferior a1m, conservaZ sin contacto y respeta el umbral
+redondeado. Pasaron build/pruebas del módulo y vet de entity/geometría en Linux.
+No se conecta una consulta desconocida como Clear ni se cambia una vida World.
+
+La consulta sobre las rocas originales1497/1498 sigue pendiente: faltan su
+vínculo de frame/CGF, selección de entidades y flags de pieza para máscara5,
+materiales, condiciones de ocupación/CVar y cierre completo de la consulta.
+Los ejes fuera del perfil se rechazan. La imagen192 es sólo fuente de laboratorio;
+última integración/medición World válida187, actores nuevos0 y ZG-008 pendiente.

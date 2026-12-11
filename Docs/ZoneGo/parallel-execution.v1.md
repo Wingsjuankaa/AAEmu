@@ -2255,3 +2255,32 @@ Siguiente acción: cerrar esa consulta vertical y su vínculo a las piezas ya
 calificadas; no reinterpretar una cajaXY como hit3D ni resamplear arbitrariamente.
 Actores nuevos0; integración y mediciones válidas siguen en187. Se conservan
 el plan de eficiencia, las20tareas, el objetivo completo y todos sus pendientes.
+
+## Incremento192 — leaf de cápsula vertical y consumidor de spawn
+
+Se reutilizó el corpus para cerrar la rama móvil3514e580, el leaf esfera/triángulo
+35175490, las envolturas351767c0/351769e0 y el marco común de preparación. El
+perfil vertical conserva las dos esferas y puede eliminar el cilindro mediante
+sus gates originales; no se portó por imitación toda la rutina general.
+Se mantienen normales/features, orden f32/f64 y el redondeo final del viaje.
+Detalle en [el contrato físico](native-physics-query-contract.v1.md#incremento192-barrido-vertical-de-la-cápsula-de-spawn).
+
+La prueba entre componentes ya ejecuta petición→preparación→contacto→viaje→
+decisión de altura sobre un conjunto sintético completo: obstáculo alto
+rechazado, subida menor a1m ajustada, ausencia de contacto y borde redondeado.
+Build/pruebas del módulo y vet pasaron en Docker. Preparación y consultas no
+asignan memoria por operación en los casos medidos ni retienen copias de malla.
+Esto no es una aceptación de la física World ni un ahorro frente a Native.
+
+La preparación focal tuvo un fallo de argumentosGo, corregido antes de repetir
+el focal; no hubo World/MySQL ni reintento de aplicación. Se conservaron los
+logs y sólo se repitió la prueba modificada antes del build final del módulo.
+Evidencia: detection-consumer-frontier/area-capsule-sweep-192/
+{native-sweep-contract.v1.json,component-acceptance.v1.json,image/image-manifest.json}.
+
+Siguiente bloqueo concreto: enlazar los CGF/frame originales de1497/1498 en014014,
+sus flags/materiales y la máscara5 con esta consulta; después cerrar ocupación,
+condicionalZ y reintento original antes de ampliar la cohorte4904 en World.
+No ignorar el primer nacimiento, elegir otro punto ni usar el AABB2D como hit3D.
+Se conservan la última integración187, las20tareas, Native comparable/ZG-008
+pendientes, CI deshabilitado,59cambios ajenos y control de Zones de jugadores.

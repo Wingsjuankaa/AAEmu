@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/catalog"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/geometry"
 )
 
 func spawnCapsuleTestModels(t *testing.T) *MotionModels {
@@ -134,6 +135,55 @@ func TestOriginalActorSpawnCapsuleRetailSourceLab(t *testing.T) {
 		}
 		if err := os.WriteFile(path, body, 0600); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+func TestOriginalAreaSweepPreparedGeometryRoundTripLab(t *testing.T) {
+	shape, err := spawnCapsuleTestModels(t).ActorSpawnCapsuleLab(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := NewOriginalAreaSpawnSweepLab([3]float32{1, 2, 100}, shape)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A complete synthetic source set of ONE triangle, not a retail World.
+	// This checks the existing original request/consumer with the prepared
+	// geometry leaf, retained double travel and native final f32 conversion.
+	for _, tc := range []struct {
+		plane          float32
+		contact, admit bool
+		z              float32
+	}{
+		{102, true, false, 100}, {100, true, true, 100.899994}, {99, false, true, 100}, {100.1, true, false, 100},
+	} {
+		pair, err := geometry.PrepareOriginalAreaCapsuleTrianglePairIEEELab(geometry.AreaCapsuleTrianglePairIEEEInput{
+			SweepCenter: geometry.Vec3{X: q.Center[0], Y: q.Center[1], Z: q.Center[2]}, Radius: shape.Radius, HalfHeight: shape.HalfHeight,
+			MeshFrame:     geometry.PhysicalFrameIEEE{Position: geometry.Vec3{X: 1, Y: 2, Z: tc.plane}, Basis: [9]float32{1, 0, 0, 0, 1, 0, 0, 0, 1}, Scale: 1},
+			LocalVertices: [3]geometry.Vec3{{X: -10, Y: -10}, {X: 10, Y: -10}, {Y: 10}}, LocalNormal: geometry.Vec3{Z: 1}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		leaf, hit, err := geometry.UnprojectCapsuleTriangleParallelIEEELab(pair.Leaf)
+		if err != nil || hit != tc.contact {
+			t.Fatal(tc, leaf, hit, err)
+		}
+		retained := float64(1e10)
+		if hit {
+			var selected bool
+			retained, selected, err = geometry.ReduceCapsuleSweepContactIEEELab(leaf, pair.CastDirection, pair.CastLength, retained)
+			if err != nil || !selected {
+				t.Fatal(tc, retained, selected, err)
+			}
+		}
+		distance := float32(0)
+		if retained < 1e10 {
+			distance = float32(retained)
+		}
+		position, admit, err := q.ApplySourceResult(true, distance)
+		if err != nil || admit != tc.admit || position != ([3]float32{1, 2, tc.z}) {
+			t.Fatal(tc, position, admit, err, distance, leaf)
 		}
 	}
 }
