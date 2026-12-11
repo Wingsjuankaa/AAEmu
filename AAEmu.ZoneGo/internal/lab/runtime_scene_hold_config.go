@@ -83,7 +83,7 @@ func prepareRuntimeHoldBasic4(c *RuntimeSceneConfig, zones []RuntimeAssignment, 
 	priest := c.HoldPosition != nil && c.HoldPosition.Definition.SHA256 == entity.SharedHoldPriestSourceSHA256Lab
 	limit := 3
 	if priest {
-		limit = 4
+		limit = 7
 	}
 	// One larger-radius certificate retains identical geometry and can serve all
 	// original actors in this cell, rather than loading a second physical scene.
@@ -115,11 +115,24 @@ func prepareRuntimeHoldBasic4(c *RuntimeSceneConfig, zones []RuntimeAssignment, 
 			wantType, wantTemplate = 3426, 3529
 		case 15821:
 			wantType, wantTemplate = 8506, 7651
-		case 4846:
+		case 4846, 41199, 41198, 167879:
 			if !priest {
 				return fmt.Errorf("original502 requires its own qualified source version")
 			}
 			wantType, wantTemplate = 481, 502
+			if block, net, vertices, additional := runtimeHoldPriestAdditionalBlock(s.SpawnerID); additional {
+				found := false
+				for _, candidate := range c.Navigation.AdditionalBlocks {
+					for _, id := range candidate.SpawnerIDs {
+						if id == s.SpawnerID && candidate.Block == block && candidate.NetMission.SHA256 == net && candidate.Vertices.SHA256 == vertices {
+							found = true
+						}
+					}
+				}
+				if !found {
+					return fmt.Errorf("original502 placement requires its qualified navigation block")
+				}
+			}
 		default:
 			return fmt.Errorf("hold descriptor outside original cohort")
 		}
@@ -146,4 +159,18 @@ func prepareRuntimeHoldBasic4(c *RuntimeSceneConfig, zones []RuntimeAssignment, 
 		}
 	}
 	return nil
+}
+
+// Exact source blocks qualified with the source-radius static certificate.
+// Other placements remain unsupported even when they share a template or block.
+func runtimeHoldPriestAdditionalBlock(id uint32) ([2]int, string, string, bool) {
+	switch id {
+	case 41199:
+		return [2]int{59, 59}, "ba2687844afd039f19a43fc547bf387a01ca671754362460b7993b19e624c844", "041961f9b88d2930ddd31f51d47094c337b6c199bc33c8e3a14614c8544fe254", true
+	case 41198:
+		return [2]int{56, 59}, "66174812c790cee4786392b28ed31b903e311b4cb3977efb574d30aaa3d29aef", "f746eedce23292dbb5526b7886e1b8df5154a3210289102a9870d3f4750708a7", true
+	case 167879:
+		return [2]int{58, 58}, "5fb88c8f6d75302878ce3de4c775061e8fc986ac16769384197d389f3e54e532", "cc6a400079506a30d72bde30d69cc17f5ddcdf8a11e6b2a3f4bc27e0f0d86c5e", true
+	}
+	return [2]int{}, "", "", false
 }

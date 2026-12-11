@@ -156,7 +156,7 @@ def main():
         p=args.hold_priest_inputs.resolve()
         assert p.is_relative_to(ROOT/"artifacts/zonego") and p.stat().st_size<=32<<10 and sha(p)==args.hold_priest_sha256
         priest_inputs=json.loads(p.read_text(encoding="utf-8"))
-        assert priest_inputs["schema"]=="source-qualified-hold-priest-inputs-v1" and set(priest_inputs["files"])=={"definition","static"}
+        assert priest_inputs["schema"]=="source-qualified-hold-priest-inputs-v1" and set(priest_inputs["files"])==({"definition","static"} | ({f"{kind}_{block}" for kind in ("net","vertices") for block in ("057056","059059","056059","058058")} if priest_inputs.get("additional_placements") is True else set()))
         assert priest_inputs["files"]["definition"]["sha256"]=="303965a574db27b4d5027c4aef943aad2e33e5dbb7ae0e1a9836b57394de9012"
         assert priest_inputs["files"]["static"]["sha256"]=="8b74db58865477f87ef7259ed6b2267b85e319c1af61f99de1616f82bcc46940"
         priest_sources[p]=args.hold_priest_sha256
@@ -349,6 +349,14 @@ sha256sum /out/zoneworker
         q=Path(priest_inputs["files"]["static"]["path"]).resolve();at=command.index("--entrypoint")
         command[at:at]=["--mount",f"type=bind,source={q},target=/inputs/hold-priest-static.json,readonly",
             "-e","ZONEGO_HOLD_502_RADIUS_STATIC=/inputs/hold-priest-static.json","-e","ZONEGO_HOLD_502_RESULT=/out/hold-priest.json"]
+        if priest_inputs.get("additional_placements"):
+            at=command.index("--entrypoint")
+            for key,record in priest_inputs["files"].items():
+                if key in ("definition","static"):continue
+                kind,block=key.split("_")
+                target=f"/inputs/extra-priest-nav/{block[:3]}_{block[3:]}/{'netmission0.bai' if kind=='net' else 'vertsmission0.bai'}"
+                command[at:at]=["--mount",f"type=bind,source={Path(record['path']).resolve()},target={target},readonly"]
+            command[at:at]=["-e","ZONEGO_HOLD_PRIEST_POPULATION_NAV=/inputs/extra-priest-nav","-e","ZONEGO_HOLD_PRIEST_POPULATION_RESULT=/out/hold-priest-population.json"]
     if solo_inputs:
         at = command.index("--entrypoint")
         mounts = ["--mount", f"type=bind,source={run}/solo-roaming-inputs.json,target=/inputs/solo-scene-inputs.json,readonly",
@@ -456,8 +464,17 @@ sha256sum /out/zoneworker
         assert v["Agent"]["ModelID"]==11 and v["Agent"]["ActorModelID"]==2
         assert not v["ObservedActorsOrWorldEncounter"] and not v["GameplayReady"]
         priest_result=dict(file=q.name,SHA256=sha(q),actual_actor_encounter=False)
+    priest_population_result=None
+    if priest_inputs and priest_inputs.get("additional_placements") and result.returncode==0:
+        q=run/"hold-priest-population.json";v=json.loads(q.read_text(encoding="utf-8"))
+        assert v["schema"]=="source502-additional-placement-geometry-v1"
+        assert [row["Spawn"]["spawner_id"] for row in v["qualified"]]==[4846,41199,41198,167879]
+        assert [row["Spawn"]["spawner_id"] for row in v["rejected"]]==[4865,4797]
+        assert v["DefinitionSHA"]==priest_inputs["files"]["definition"]["sha256"] and v["StaticSceneSHA"]==priest_inputs["files"]["static"]["sha256"]
+        assert not v["ObservedActorsOrWorldEncounter"] and not v["GameplayReady"]
+        priest_population_result=dict(file=q.name,SHA256=sha(q),actual_actor_encounter=False)
     proof = dict(source137_corridor_result=corridor_result, source142_corridor_result=second_corridor_result,
-        hold_priest_result=priest_result,hold_priest_sources={str(p):h for p,h in priest_sources.items()},
+        hold_priest_population_result=priest_population_result,hold_priest_result=priest_result,hold_priest_sources={str(p):h for p,h in priest_sources.items()},
         hold_armed_no_posture_result=armed_hold_result,hold_armed_no_posture_sources={str(p):h for p,h in armed_hold_sources.items()},
         hold_no_posture_result=no_posture_result,hold_no_posture_sources={str(p):h for p,h in no_posture_sources.items()},
         hold_position_result=hold_result,hold_population_result=hold_population_result,

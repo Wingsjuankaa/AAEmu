@@ -297,3 +297,142 @@ func checkRuntimeOriginalHold502GeometrySourceLab(t *testing.T) {
 		}
 	}
 }
+
+// Batch queries preserve every original position. A rejected source is recorded,
+// never relocated or converted into an obstacle-free straight segment.
+func TestRuntimeOriginalHoldPriestAdditionalPlacementsLab(t *testing.T) {
+	root := os.Getenv("ZONEGO_HOLD_PRIEST_POPULATION_NAV")
+	if root == "" {
+		t.Skip("explicit original502 additional navigation assets required")
+	}
+	c, content := originalHoldRuntimeConfigLab(t)
+	if err := prepareRuntimeSceneGroup(c, content); err != nil {
+		t.Fatal(err)
+	}
+	s := c.Scene
+	s.StaticSource = entity.NavigationAsset{Path: os.Getenv("ZONEGO_HOLD_502_RADIUS_STATIC"), SHA256: runtimeHoldPriestStaticSHA}
+	s.StaticSpec.SHA256 = runtimeHoldPriestStaticSHA
+	scene, err := geometry.LoadCompiledStaticSceneLab(s.StaticSource.Path, s.StaticSpec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authored, err := placement.Load(s.HoldPosition.Placements.Path, runtimeHoldPosition179PlacementSHA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spawns := []entity.Spawn{}
+	for _, id := range []uint32{4846, 4865, 41199, 41198, 167879, 4797} {
+		p, ok := authored.Find(id)
+		if !ok || p.SpawnerType != 481 || p.Area || p.HasRoamingArea || p.PointCount != 1 || p.TriangleCount != 0 || p.PathCount != 0 {
+			t.Fatal("original502 nongroup singleton required", id)
+		}
+		point, ok := authored.Point(int(p.PointStart))
+		if !ok {
+			t.Fatal(id)
+		}
+		spawn := entity.Spawn{SpawnerID: id, SpawnerType: 481, TemplateID: 502, X: point.Position.X, Y: point.Position.Y, Z: point.Position.Z, Heading: point.Heading, Scale: 1.1}
+		if err := content.ValidateSpawn(spawn); err != nil {
+			t.Fatal(id, err)
+		}
+		spawns = append(spawns, spawn)
+		s.Navigation.Goals = append(s.Navigation.Goals, entity.NavigationGoal{SpawnerID: id, X: 14336 + spawn.X, Y: 13312 + spawn.Y})
+	}
+	s.Navigation.AdditionalBlocks = []entity.NavigationBlock{entity.NavigationBlock{Block: [2]int{57, 56}, NetMission: entity.NavigationAsset{Path: filepath.Join(root, "057_056/netmission0.bai"), SHA256: "b507fecf2ff4746ef7a7629e93e311815aac4d3ceaf4efdd94ec329587f6be3e"}, Vertices: entity.NavigationAsset{Path: filepath.Join(root, "057_056/vertsmission0.bai"), SHA256: "a21425e9fc93e6eb1e4270453b732deae45cc2e61e5bca8b0ea26aad33ea2046"}, SpawnerIDs: []uint32{4865}}, entity.NavigationBlock{Block: [2]int{59, 59}, NetMission: entity.NavigationAsset{Path: filepath.Join(root, "059_059/netmission0.bai"), SHA256: "ba2687844afd039f19a43fc547bf387a01ca671754362460b7993b19e624c844"}, Vertices: entity.NavigationAsset{Path: filepath.Join(root, "059_059/vertsmission0.bai"), SHA256: "041961f9b88d2930ddd31f51d47094c337b6c199bc33c8e3a14614c8544fe254"}, SpawnerIDs: []uint32{41199, 4797}}, entity.NavigationBlock{Block: [2]int{56, 59}, NetMission: entity.NavigationAsset{Path: filepath.Join(root, "056_059/netmission0.bai"), SHA256: "66174812c790cee4786392b28ed31b903e311b4cb3977efb574d30aaa3d29aef"}, Vertices: entity.NavigationAsset{Path: filepath.Join(root, "056_059/vertsmission0.bai"), SHA256: "f746eedce23292dbb5526b7886e1b8df5154a3210289102a9870d3f4750708a7"}, SpawnerIDs: []uint32{41198}}, entity.NavigationBlock{Block: [2]int{58, 58}, NetMission: entity.NavigationAsset{Path: filepath.Join(root, "058_058/netmission0.bai"), SHA256: "5fb88c8f6d75302878ce3de4c775061e8fc986ac16769384197d389f3e54e532"}, Vertices: entity.NavigationAsset{Path: filepath.Join(root, "058_058/vertsmission0.bai"), SHA256: "cc6a400079506a30d72bde30d69cc17f5ddcdf8a11e6b2a3f4bc27e0f0d86c5e"}, SpawnerIDs: []uint32{167879}}}
+	motion := entity.LabMotion{Navigation: s.Navigation}
+	if err := motion.PrepareNavigation(content); err != nil {
+		t.Fatal(err)
+	}
+	planner, err := s.Navigation.NewGroundRoutePlannerLab()
+	if err != nil {
+		t.Fatal(err)
+	}
+	qualified, rejected := []any{}, []any{}
+	for _, spawn := range spawns {
+		home := [3]float32{14336 + spawn.X, 13312 + spawn.Y, spawn.Z}
+		failures := []string{}
+		var out, back *entity.GroundRouteCandidateLab
+		for _, delta := range []geometry.Vec2{{X: 4}, {X: -4}, {Y: 4}, {Y: -4}} {
+			request := entity.GroundRouteRequestLab{UnitID: spawn.SpawnerID, SpawnerID: spawn.SpawnerID, TemplateID: 502, ModelID: 11, Scale: 1.1, Stance: 1, WorldStart: home, WorldGoal: geometry.Vec2{X: home[0] + delta.X, Y: home[1] + delta.Y}, MaxDistance: 100, StaticScene: scene}
+			out, err = planner.Plan(request)
+			if err != nil {
+				failures = append(failures, err.Error())
+				continue
+			}
+			end, e := out.Point(out.PointCount() - 1)
+			if e != nil {
+				t.Fatal(e)
+			}
+			request.WorldStart, request.WorldGoal = end, geometry.Vec2{X: home[0], Y: home[1]}
+			back, err = planner.Plan(request)
+			if err != nil {
+				failures = append(failures, err.Error())
+				continue
+			}
+			break
+		}
+		if err != nil || out == nil || back == nil {
+			rejected = append(rejected, map[string]any{"Spawn": spawn, "Home": home, "reasons": failures})
+			t.Log("rejected original502", spawn.SpawnerID, failures)
+			continue
+		}
+		for _, candidate := range []*entity.GroundRouteCandidateLab{out, back} {
+			for i := 1; i < candidate.PointCount(); i++ {
+				a, _ := candidate.Point(i - 1)
+				b, _ := candidate.Point(i)
+				if scene.SeparateSegmentForQueryLab(scene.Identity(), geometry.Vec2{X: a[0], Y: a[1]}, geometry.Vec2{X: b[0], Y: b[1]}, candidate.Agent().Radius, geometry.StaticMotionEntityMaskLab) != geometry.StaticEnclosuresSeparatedLab {
+					t.Fatal("original static separation lost", spawn.SpawnerID)
+				}
+			}
+		}
+		admitted := *s
+		definition := *s.HoldPosition
+		definition.Definition = entity.NavigationAsset{Path: filepath.Join("..", "entity", "testdata", "hold-position-basic4-priest-source.v1.json"), SHA256: entity.SharedHoldPriestSourceSHA256Lab}
+		admitted.HoldPosition = &definition
+		z := c.Zones[0]
+		z.Spawns = []entity.Spawn{spawn}
+		if e := prepareRuntimeHoldBasic4(&admitted, []RuntimeAssignment{z}, content); e != nil {
+			t.Fatal("qualified source placement preflight", spawn.SpawnerID, e)
+		}
+		for _, change := range []func(*RuntimeSceneConfig, *entity.Spawn){
+			func(s *RuntimeSceneConfig, p *entity.Spawn) { p.X += .01 },
+			func(s *RuntimeSceneConfig, p *entity.Spawn) { p.Scale = 1 },
+			func(s *RuntimeSceneConfig, p *entity.Spawn) { p.SpawnerID = 4797 },
+			func(s *RuntimeSceneConfig, p *entity.Spawn) { p.SpawnerID = 4865 },
+			func(s *RuntimeSceneConfig, p *entity.Spawn) { p.GroupID = 1 },
+			func(s *RuntimeSceneConfig, p *entity.Spawn) { s.DeathRespawn = true },
+			func(s *RuntimeSceneConfig, p *entity.Spawn) {
+				s.StaticSource.SHA256 = runtimeHoldBasic4StaticSHA
+				s.StaticSpec.SHA256 = runtimeHoldBasic4StaticSHA
+			},
+		} {
+			bad := admitted
+			badSpawn := spawn
+			change(&bad, &badSpawn)
+			badZ := z
+			badZ.Spawns = []entity.Spawn{badSpawn}
+			if e := prepareRuntimeHoldBasic4(&bad, []RuntimeAssignment{badZ}, content); e == nil {
+				t.Fatal("unqualified source placement admitted", spawn.SpawnerID)
+			}
+		}
+		if spawn.SpawnerID != 4846 {
+			bad := admitted
+			nav := *admitted.Navigation
+			nav.AdditionalBlocks = nil
+			bad.Navigation = &nav
+			if e := prepareRuntimeHoldBasic4(&bad, []RuntimeAssignment{z}, content); e == nil {
+				t.Fatal("missing additional block admitted", spawn.SpawnerID)
+			}
+		}
+		qualified = append(qualified, map[string]any{"Spawn": spawn, "Home": home, "Agent": out.Agent(), "Outbound": out.Evidence(), "Return": back.Evidence()})
+		t.Log("qualified original502", spawn.SpawnerID)
+	}
+	if output := os.Getenv("ZONEGO_HOLD_PRIEST_POPULATION_RESULT"); output != "" {
+		body, e := json.MarshalIndent(map[string]any{"schema": "source502-additional-placement-geometry-v1", "qualified": qualified, "rejected": rejected, "PlacementSHA": runtimeHoldPosition179PlacementSHA, "DefinitionSHA": entity.SharedHoldPriestSourceSHA256Lab, "StaticSceneSHA": runtimeHoldPriestStaticSHA, "ObservedActorsOrWorldEncounter": false, "GameplayReady": false}, "", "  ")
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = os.WriteFile(output, append(body, '\n'), 0644); e != nil {
+			t.Fatal(e)
+		}
+	}
+}

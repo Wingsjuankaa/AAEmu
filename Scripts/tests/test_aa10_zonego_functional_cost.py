@@ -283,5 +283,43 @@ class HoldPriestPopulationEvidenceTests(unittest.TestCase):
             p=self.fixture();change(p)
             with self.assertRaises((AssertionError,KeyError)):validate_hold_population(p)
 
+class HoldPriestAdditionalPopulationEvidenceTests(unittest.TestCase):
+    def fixture(self):
+        p=HoldPriestPopulationEvidenceTests().fixture()
+        p['simultaneous_original_NPCs']=9
+        priest_rows=[r for r in p['samples'] if r['TemplateId']==502]
+        for row in p['samples']:
+            if row['phase']=='six-original-idle':row['phase']='nine-original-idle'
+        for index in range(3):
+            life=copy.deepcopy(p['extra_lives'][3]);life.update(ObjId=300+index,Token=30+index)
+            p['extra_lives'].insert(4+index,life)
+            for row in priest_rows:
+                new=copy.deepcopy(row);new.update(Life=life,ObjId=life['ObjId'],position=[30+index,0,0]);p['samples'].append(new)
+            receipt=copy.deepcopy(p['extra_RETIRE_ACKs'][3]);receipt['actor']['Receipt'].update(ID=life['ObjId'],Token=life['Token'])
+            p['extra_RETIRE_ACKs'].insert(4+index,receipt)
+        p['source_descriptors']=[
+            dict(owner_zone_id=179,slot=3,spawner_id=15755,template_id=3529),
+            dict(owner_zone_id=179,slot=4,spawner_id=15821,template_id=7651),
+            dict(owner_zone_id=179,slot=5,spawner_id=4859,template_id=3597),
+            *[dict(owner_zone_id=179,slot=6+i,spawner_id=spawner,template_id=502) for i,spawner in enumerate((4846,41199,41198,167879))],
+            dict(owner_zone_id=142,slot=1,spawner_id=66016,template_id=10584)]
+        return p
+
+    def test_nine_distinct_lives_same_original_priest_source_and_exact_withdrawals(self):
+        self.assertEqual(list(validate_hold_population(self.fixture()).values()),[1,9,1])
+
+    def test_rejected_placement_missing_actor_stale_life_and_missing_retirement_rejected(self):
+        for change in (
+            lambda p:p['source_descriptors'][4].update(spawner_id=4797),
+            lambda p:p['source_descriptors'][4].update(owner_zone_id=142),
+            lambda p:p['samples'].pop(),
+            lambda p:p['extra_lives'].__setitem__(5,p['extra_lives'][4]),
+            lambda p:p['extra_RETIRE_ACKs'].pop(5),
+            lambda p:p['extra_RETIRE_ACKs'][5]['actor']['Receipt'].update(Token=99),
+        ):
+            p=self.fixture();change(p)
+            with self.assertRaises((AssertionError,KeyError)):validate_hold_population(p)
+
+
 if __name__ == "__main__":
     unittest.main()

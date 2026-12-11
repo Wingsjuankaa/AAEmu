@@ -10,7 +10,17 @@ using AAEmu.World.Models;
 
 static partial class ApplicationBootstrap
 {
-    private static int OriginalHoldInitialSlots() => 3+(File.Exists("/hold-population-route.json")?2:0)+(File.Exists("/hold-no-posture-route.json")?1:0)+(File.Exists("/hold-priest-route.json")?1:0);
+    private static int OriginalHoldInitialSlots() => 3+(File.Exists("/hold-population-route.json")?2:0)+(File.Exists("/hold-no-posture-route.json")?1:0)+OriginalHoldPriestSpawners().Length;
+
+    private static uint[] OriginalHoldPriestSpawners()
+    {
+        if(!File.Exists("/hold-priest-route.json"))return [];
+        if(!File.Exists("/hold-priest-population-route.json"))return [4846u];
+        using var document=JsonDocument.Parse(File.ReadAllBytes("/hold-priest-population-route.json"));
+        var ids=document.RootElement.GetProperty("qualified").EnumerateArray().Select(x=>x.GetProperty("Spawn").GetProperty("spawner_id").GetUInt32()).ToArray();
+        if(!ids.SequenceEqual(new uint[]{4846,41199,41198,167879}))throw new InvalidDataException("qualified original502 population differs from its source witness");
+        return ids;
+    }
 
     // Same Tool, runtime parser and canonical acquisition validator. This path
     // never invokes Program.Main, a World factory, a Character factory or MySQL.

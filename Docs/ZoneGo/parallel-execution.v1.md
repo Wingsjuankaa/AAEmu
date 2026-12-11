@@ -882,3 +882,49 @@ La memoria no bajó en la ventana de retirada y no se fuerza GC. MySQL quedó en
 205,87..205,88MiB PSS mediana. Los certificados distintos de estáticos conservan
 sus propios handles: no se presenta como una deduplicación física ya realizada. Continúan20tareas, ZG-008,
 comparación Native equivalente, población activa y el objetivo global completo.
+
+## Incremento165 — nueve AI15 originales y placements compartidos del502
+
+Se ampliaron los actores de la misma fuente502/AI15/modelo11/ActorModel2,
+escala1,1, arma26033 y postura213. A partir del inventario original existente
+se extrajeron sólo ocho BAI necesarios (857056 bytes), con MD5/SHA verificados
+y paquete original intacto. El certificado de radio0,605 y sus1757 registros /
+2858 piezas permanecieron idénticos. Las consultas con colisión de ida y vuelta
+admiten41199/41198/167879 además del4846 anterior;4865/4797 se rechazan y4818
+continúa pendiente. No se movió ningún placement ni se admitió una ruta sin
+estáticos como comprobación física. Los nuevos actores usan la misma definición
+y el mismo certificado; cada uno conserva su bloque de navegación original.
+
+El gate exige identidad, punto/dirección, escala y bloque/hash propios; mantiene
+rechazados grupos, cambios de fuente y lifecycle no probado del502. El runner y
+Tool existentes consumen el lote calificado y comparten el cálculo de slots,
+sin otro harness. El analizador valida nueve vidas, ambos None, perfiles,
+ventanas y ocho retiradas exactas. Pasaron438 Go/vet/build y17+8 casos Python.
+Se reutilizan45 casos C# de postura/identidad/crédito: los inputs de producción
+son idénticos al164; sólo cambian HoldPosition.cs y Preflight.cs del Tool. Los
+informes históricos de cuatro/cinco/seis se revalidaron sin repetir World.
+
+Preflight run-20261211T005256854041Z pasó en91,33s sin World/MySQL. Una sola
+aplicación focal, run-20261211T005441571558Z, pasó en321,81s: nueve NPC con
+estado propio en reposo, ocho retiradas, ambos None sin ACK inventado, combate /
+retorno del3484 con Character5, EOF/SQL y todos los owners, World y worker limpios.
+Runner y medición pasaron directamente, sin reclasificación. Los tres placements
+nuevos acreditan reposo/postura/retirada; no heredan el combate del principal.
+Imagen rootless aaemu10-zonego:validated-165:494 inputs probados, secciones ELF
+ejecutables coincidentes y smoke aislado correcto. El smoke no acredita gameplay.
+
+| AI15 en reposo | Worker PSS mediana (MiB) | CPU (% de un núcleo) | Game/World/Tool PSS mediana (MiB) |
+| --- | ---: | ---: | ---: |
+| 1 inicial | 69.95 | 2.22 | 2193.61 |
+| 9 | 69.98 | 2.89 | 2194.92 |
+| 1 tras retirar extras | 69.98 | 2.62 | 2205.01 |
+
+Siete muestras de memoria por ventana, CPU ponderada por intervalos. Las fuentes
+y escenas ya están configuradas antes de la primera ventana; esto no mide RAM
+por NPC, ahorro Native, una Zone completa, población en combate o liberación al
+retirar actores. No se fuerza GC ni se atribuyen diferencias entre ejecuciones
+a una mejora causal. Evidencia privada: detection-consumer-frontier/ai-skill-lists-165.
+Continúan las20tareas, ZG-008, baseline Native equivalente y la migración completa.
+La próxima ampliación funcional debe demostrar combate/retorno del propio502
+sobre el4846 ya calificado, reutilizando sus fuentes y el recorrido actual;
+no ampliar celdas o plantillas para sustituir ese comportamiento pendiente.
