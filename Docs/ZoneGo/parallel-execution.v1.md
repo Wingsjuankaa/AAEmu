@@ -2604,3 +2604,34 @@ No hay factor de aceleración global ni créditos atribuibles medidos. Se mantie
 el objetivo completo/20tareas, un principal y el REA existente, CI deshabilitado,
 59cambios ajenos, control del usuario sobre Zones y Native comparable/ZG-008
 pendientes. Evidencia: detection-consumer-frontier/spawn-scene-provenance-203/.
+
+## Incremento204 — precheck original conectado al sampler
+
+Se compone el cache existente con el orden39347670: contar todos los candidatos,
+rechazar>50 antes de filtros, consultar8592, resolver modelo/cuerpo y evaluar
+World1e0 con retorno EAX entero!=0.50 continúa; un resultado negativo también
+rechaza. Cada lectura debe nombrar la misma vida completa y un desconocido
+interrumpe el intento. El byte8592 no se deduce de HP/H4Dead. La petición de
+pareja conserva primitive6, centro con offset original, dirección0, maskAny1 y
+flag0; no hereda las máscaras8/13 del query World200 posterior.
+
+El callback se conecta al hook de admisión existente y sólo puede rechazar o
+continuar: exige otro callback para los gates restantes. Un cache local vacío
+no acredita dominio Native completo ni WorldClear. El focal de Owner prueba
+rechazo sin WZ2, remuestreo sin rebobinar RNG, continuación/descriptor ajustado,
+rechazo World y Unknown sin reservas pendientes. Sus cuerpos/lecturas son
+sintéticos explícitos; no se acepta física7648 por ellos.20focales sin skips,
+build/tests del módulo, vet y smoke Docker no root pasan. No hay otra colección
+de actores ni harness; la imagen contiene556inputs congelados.
+
+La aplicación World203 se conserva sólo como antecedente de la ruta fuente no
+modificada: no se atribuye al nuevo ELF ni al precheck optativo. No se ejecutó
+otra aplicación World, no se activó el muestreo ni se admitió4904.
+REA-008 demuestra que un callback Character.virtual30→virtual110 recibe el MISMO
+body principal después del constructor; su efecto sigue abierto. No se presume
+lista cápsula-only por count1/add_boxfalse ni se afirma que ya se demostraron
+piezas adicionales. Conservar perfil/escala/aplicación de dims, piezas completas,
+dominio del banco, spacing y query final como fronteras independientes.
+Objetivo completo/20tareas, CI deshabilitado,59archivos ajenos y control del
+usuario sobre Zones permanecen. Evidencia:
+detection-consumer-frontier/spawn-actor-precheck-204/.
