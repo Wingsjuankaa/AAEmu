@@ -579,7 +579,7 @@ static partial class Probe
             if (!actual.TryGetProperty(field, out var a) || !expected.TryGetProperty(field, out var e) || a.GetRawText() != e.GetRawText()) return false;
         return true;
     }
-    static GoWorldThreatLife CombatJsonLife(JsonElement value) => new(value.GetProperty("Token").GetUInt64(),
+    internal static GoWorldThreatLife CombatJsonLife(JsonElement value) => new(value.GetProperty("Token").GetUInt64(),
         value.GetProperty("ID").GetUInt32(), (GoActorKind)value.GetProperty("Kind").GetByte(), CombatJsonDigest(value.GetProperty("SnapshotSHA256")));
     static GoActorObservationVector CombatJsonVector(JsonElement value) => new(value[0].GetSingle(), value[1].GetSingle(), value[2].GetSingle());
 }

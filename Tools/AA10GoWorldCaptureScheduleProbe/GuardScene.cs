@@ -511,7 +511,7 @@ static partial class Probe
             "input reverses only the last admitted segment from the actual scene goal");
         return new(destination, goal);
     }
-    static GoWorldThreatLife InputWireLife(GoWorldDirectLifeHandle life) =>
+    internal static GoWorldThreatLife InputWireLife(GoWorldDirectLifeHandle life) =>
         new(life.Token, life.ObjId, life.Kind, life.SnapshotSha256);
     static IEnumerable<(ActionsTcpProxy.CapturedFrame Frame, GoActorObservation Value)> InputObservations(Scene s) =>
         s.Actor.Frames.Where(f => f.Opcode == GoActorObservationProtocolWire.ObservationOpcode &&

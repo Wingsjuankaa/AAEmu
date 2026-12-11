@@ -769,6 +769,7 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 				}
 			}
 			if step.HasLevelPairRead {
+				sceneRun.acceptLevelRead(step.LevelPairRead)
 				read := RuntimeLevelReadEvent{Sequence: step.LevelPairRead.Sequence, Witness: step.LevelPairRead.Witness, Available: step.LevelPairRead.Available}
 				if read.Available {
 					snapshot, e := owner.CurrentSceneLevelPairLab(ticket.ownerTicket(), step.LevelPairRead.Binding)

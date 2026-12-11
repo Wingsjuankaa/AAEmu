@@ -7,6 +7,7 @@ using AAEmu.Game.Core.Managers;
 using AAEmu.Game.GameData;
 using AAEmu.Game.Models.Game.Items;
 using AAEmu.Game.Models.Game.Items.Templates;
+using AAEmu.Game.Models.Game.Models;
 using AAEmu.Game.Models.Game.NPChar;
 using AAEmu.Game.Models.Game.Skills.Templates;
 using AAEmu.Game.Models.StaticValues;
@@ -17,6 +18,56 @@ namespace AAEmu.UnitTests.World.Core.Relay;
 [NotInParallel]
 public class GoScenePostureProtocolTests
 {
+    [Test]
+    public async Task AggressiveOriginalSourceCannotAliasPassiveOrChangedTemplate()
+    {
+        var modelField=typeof(Singleton<ModelManager>).GetField("s_instance",BindingFlags.Static|BindingFlags.NonPublic)!;
+        var previous=modelField.GetValue(null);
+        try
+        {
+            var models=new ModelManager();
+            typeof(ModelManager).GetField("_loaded",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(models,true);
+            typeof(ModelManager).GetField("_modelTypes",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(models,new Dictionary<uint,ModelType>{{10,new ModelType{Id=10,SubType="ActorModel",SubId=1}}});
+            typeof(ModelManager).GetField("_models",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(models,new Dictionary<string,Dictionary<uint,Model>>{{"ActorModel",new Dictionary<uint,Model>{{1,new ActorModel{Id=1}}}}});
+            modelField.SetValue(null,models);
+            Npc Original()=>new Npc{TemplateId=1598,ModelId=10,Template=new NpcTemplate{
+                Id=1598,ModelId=10,Level=28,FactionId=(FactionsEnum)115,AiFileId=13,AiFileName="roaming",NativeRoamingSourceFieldsKnown=true,
+                NpcAiClientParamId=0,BaseSkillId=2,Aggression=true,BaseSkillStrafe=true,UseRangeMod=true,AttackStartRangeScale=1,
+                EquipWeaponsId=136,NativeRoamingSourceWeaponPackId=136,NativeRoamingSourceMainhandId=8143,
+                Items=new(){Mainhand=8143}}};
+            Npc Armed(){var n=Original();n.Equipment.Items.Add(new Weapon{Slot=15,TemplateId=8143,Template=new WeaponTemplate{Id=8143,HoldableTemplate=new Holdable{Id=5,MinRange=0,MaxRange=4}}});return n;}
+            await Assert.That(GoSceneAggressiveRoamingTemplateGuard.Matches(Armed())).IsTrue();
+            await Assert.That(GoSceneSoloRoamingTemplateGuard.Matches(Armed())).IsFalse();
+            await Assert.That(GoSceneAggressiveRoamingTemplateGuard.Matches(Original())).IsFalse();
+            foreach(var mutate in new Action<Npc>[] {
+                n=>n.Template.Aggression=false,n=>n.Template.NativeRoamingSourceFieldsKnown=false,n=>n.Template.NpcAiClientParamId=null,
+                n=>n.Template.UseRangeMod=false,n=>n.Template.AttackStartRangeScale=2,n=>n.Template.NativeRoamingSourceMainhandId=null,
+                n=>n.Template.EquipWeaponsId=0,n=>n.Template.NpcPostureSets.Add(new NpcPosture{AnimActionId=75}),
+                n=>n.Template.Skills.Add(default,[new NpcSkill()]),n=>n.Template.BaseSkillDelay=BitConverter.UInt32BitsToSingle(0x80000000),
+                n=>n.Equipment.Items[0].TemplateId=1830 })
+            {
+                var n=Armed();mutate(n);
+                await Assert.That(GoSceneAggressiveRoamingTemplateGuard.Matches(n)).IsFalse();
+            }
+        }
+        finally {modelField.SetValue(null,previous);}
+    }
+
+    [Test]
+    [Arguments(0,28,28,9f,true)]
+    [Arguments(0,28,28,10f,false)]
+    [Arguments(0,28,55,9f,false)]
+    [Arguments(0,28,55,4.99f,true)]
+    [Arguments(0,28,55,5f,false)]
+    [Arguments(100,28,28,10f,true)]
+    [Arguments(100,28,28,10.01f,false)]
+    [Arguments(-50,28,28,5f,false)]
+    [Arguments(int.MaxValue,28,28,9f,true)]
+    public async Task AggressiveNearRechecksCurrentLevelsAndStrictServerBoundary(int raw,int npcLevel,int targetLevel,float distance,bool expected)
+    {
+        await Assert.That(GoSceneAggressiveRoamingTemplateGuard.NearRangeAllowed(new(0,0,0),new(distance,0,0),raw,(byte)npcLevel,(byte)targetLevel)).IsEqualTo(expected);
+        await Assert.That(GoSceneAggressiveRoamingTemplateGuard.NearRangeAllowed(new(float.NaN,0,0),new(distance,0,0),raw,(byte)npcLevel,(byte)targetLevel)).IsFalse();
+    }
     private static readonly FieldInfo NpcDataInstance = typeof(Singleton<NpcGameData>)
         .GetField("s_instance", BindingFlags.Static | BindingFlags.NonPublic)!;
     private static readonly FieldInfo SkillInstance = typeof(Singleton<SkillManager>)

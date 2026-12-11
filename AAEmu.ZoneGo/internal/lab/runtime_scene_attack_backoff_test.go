@@ -72,3 +72,45 @@ func TestBackoffMetadataIsDiscardedOnRetirementAndCannotReachReplacementLab(t *t
 		t.Fatal("ABA reused old goal")
 	}
 }
+
+// An accepted World Use can miss or be absorbed. The original attack pipeline
+// must continue through backoff without waiting for a damage delta, including
+// the aggressive acquisition family. Controlled receipts are not World proof.
+func TestAggressiveAcceptedBasicContinuesOriginalAttackWithoutDamageLab(t *testing.T) {
+	group, observations, actors := sceneControllerFixture(t)
+	state, err := group.bindObservation(observations[0], actors[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.env.config = &RuntimeSceneConfig{Policy: runtimeAggressiveRoamingPolicy}
+	target := entity.GoActorRef{ID: 300, Kind: wire.GoActorCharacter, Generation: 1, WorldToken: 3}
+	state.roaming = &runtimeSceneRoamingRun{runtimeSceneAttackRun: runtimeSceneAttackRun{combat: true}}
+	state.phase, state.beforeHP, state.skillTargetRevision = "attacking", 100, 10
+	ref := state.npc
+	ack := wire.ZoneActionAck{Ticket: wire.ZoneActionTicket{ZoneID: ref.ZoneID, ActorEpoch: ref.Epoch}, Kind: wire.SceneActionUseBasicSkill,
+		Life: wire.WorldThreatLife{ID: ref.ID, Token: ref.WorldToken, Kind: ref.Kind, SnapshotSHA256: state.snapshotSHA}, Status: wire.ZoneActionApplied, Effects: wire.SceneActionSkillAccepted}
+	current := observations[0].Observation
+	current.WorldStateRevision = 20
+	group.acknowledge(ref, ack, current, time.Second)
+	if state.phase != "waiting_damage" || !state.roaming.backoffDue {
+		t.Fatal("accepted Use lost original continuation")
+	}
+	unchanged := entity.GoActorObservationView{WorldStateRevision: 11}
+	unchanged.State.HP = 100
+	if err := state.observeSkillDamage(unchanged, 4*time.Second); err != nil || state.skillAck || state.damage {
+		t.Fatal("missing damage was fabricated or retained", err)
+	}
+	// Until fresh mobility arrives, the original backoff owns the continuation.
+	_, sent, _, handled, err := state.stepAttackBackoff(nil, runtimeowner.Ticket{}, actors[0], current, wire.NPCMobility{ObservationRevision: 19}, target, 4*time.Second)
+	if err != nil || sent || !handled {
+		t.Fatal("aggressive accepted Use bypassed original backoff", err)
+	}
+	// A completed stop requires an actual newer observation before chasing.
+	state.roaming.backoffDue = false
+	state.roaming.backoff = &runtimeAttackBackoff{target: target, active: true, Result: 2, Stage: "duration"}
+	state.phase, state.stopObservationFloor, state.issuedRevision = "attack_backoff_confirming_stop", 19, 19
+	_, sent, _, handled, err = state.stepAttackBackoff(nil, runtimeowner.Ticket{}, actors[0], current, wire.NPCMobility{ObservationRevision: 20}, target, 4*time.Second)
+	if err != nil || sent || !handled || state.phase != "chasing" {
+		t.Fatal("confirmed backoff did not resume chase", err)
+	}
+}

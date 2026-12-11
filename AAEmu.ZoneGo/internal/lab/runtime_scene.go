@@ -194,7 +194,7 @@ func prepareRuntimeSceneGroupCached(c *RuntimeConfig, content *entity.Content, c
 		return nil
 	}
 	s := c.Scene
-	roaming := s.Policy == runtimeRoaming3497Policy || reactiveRoaming3497(s)
+	roaming := s.Policy == runtimeRoaming3497Policy || reactiveRoaming3497(s) || aggressiveRoaming(s)
 	hold := holdPositionScene(s)
 	guard := s.Policy == "world-basic2-front-guard8172-lab-v1"
 	if c.Profile != ZoneSceneProfile || (!roaming && !guard && !hold) || s.Navigation == nil ||
@@ -664,6 +664,12 @@ func (s *runtimeSceneRun) stepObservation(o *runtimeowner.Owner, t runtimeowner.
 		return wire.Frame{}, false, event, nil
 	}
 	if s.roaming != nil && !s.roaming.combat {
+		if aggressiveRoaming(s.env.config) {
+			frame, sent, detail, handled, err := s.stepAggressiveRoaming(o, t, a, obs, m, now)
+			if handled || err != nil {
+				return frame, sent, detail, err
+			}
+		}
 		return s.stepRoamingObservation(o, t, a, obs, m, now)
 	}
 	if s.hold != nil && !s.hold.combat {
@@ -895,7 +901,7 @@ func (s *runtimeSceneRun) moveAlongRoute(o *runtimeowner.Owner, t runtimeowner.T
 	if e == nil {
 		s.issuedRevision = obs.WorldStateRevision
 		s.segments = incrementSceneCount(s.segments)
-		if r := s.originalAttack(); r != nil && r.combat && !s.clearConfirmed && reactiveOriginalScene(s.env.config) {
+		if r := s.originalAttack(); r != nil && r.combat && !s.clearConfirmed && originalCombatScene(s.env.config) {
 			r.lastAttackMove, r.lastAttackMoveKnown = motion, true
 		}
 	}

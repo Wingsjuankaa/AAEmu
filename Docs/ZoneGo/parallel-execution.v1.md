@@ -1219,3 +1219,51 @@ combate/retorno/lifecycle y el runner actuales; no declarar nueva escena aceptad
 hasta demostrarla en World. La última aceptación funcional sigue siendo170.
 Siguen20 tareas, objetivo completo, ZG-008/Native equivalente,59 cambios ajenos,
 CI solicitado deshabilitado y Zones de jugadores bajo control del usuario.
+
+### Incremento172: adquisición agresiva original y combate integrado
+
+Se integró1598/36554/type1574 de149, AI13/roaming, sobre012011/050045 y la
+geometría ya calificada. La nueva política separa la fuente agresiva de las
+pasivas y sigue limitada a ese placement y un Player. Consulta niveles actuales
+del par, drena lecturas obsoletas y World vuelve a validar fuente, arma8143,
+facción, niveles, getter61 y distancias antes de añadir Direct+1. No se inyectan
+Damage, HP, targets, nivel ni posición del NPC. La rama cercana nativa no añade
+un gate de cono/ray; el adaptador usa el proxy World61 ya explícito del laboratorio.
+La equivalencia con el productor externo de percepción Native sigue abierta.
+
+El primer World aceptó Direct y Use, pero Go no continuaba: el controlador de
+backoff compartido aún excluía el perfil agresivo. Una regresión reprodujo el
+fallo antes de conectar esa familia al combate original, conservando separada
+la selección reactiva por créditos. El segundo World persiguió, hizo daño y
+regresó tras matar al Player; falló el comprobador por consultar sólo el último
+recibo, sobrescrito por cooldown. Ahora conserva el reporte BodyEntered de las
+vidas exactas y exige su ACK aceptado; el movimiento CS usa95% del presupuesto
+real transcurrido, sin alterar velocidades ni stats. Se conservan ambos informes
+fallidos. Errores de API/namespace del Tool y sus helpers privados fueron
+rechazados en preflight antes de World/MySQL; no se acreditan como gameplay.
+
+run-20261211T044801731213Z pasó en269,78s: Direct antes de Damage,227 entradas CS,
+710 muestras World, persecución no recta con desviación máxima3,86m y obstáculos
+conservados, Basic original, Player vivo con1628HP al EOF, NPC5709HP intactos,
+regreso a su referencia de adquisición y retirada exacta. Owners vacíos, capturas
+cerradas/dispuestas sin timeout, cero sesiones, World/worker0 y cleanup vacío.
+La regresión reactiva anterior run-20261211T045321028774Z pasó en218,05s con esas
+mismas fuentes, combate/retorno/EOF y cierre limpio. Ambos informes identifican
+sus escenarios focales; no atribuyen ejecución al recorrido default omitido.
+
+Pasaron439 Go/vet/build y62 C# de fuente/rango/identidad/postura/crédito. La
+imagen scratch aaemu10-zonego:increment172 usa65532:65532; suite completa del
+módulo en su build,501 inputs idénticos a GoProofv3, código/datos ELF iguales
+excluyendo metadata de build y smoke sintético correcto. SHT_NOBITS se compara
+por tipo/dirección/tamaño, no leyendo contenido de archivo inexistente. No se
+operaron Zones de jugadores ni se copiaron repositorios/clientes completos.
+
+Se acepta una plantilla/placement agresivo integrado; las otras23 definiciones
+son sólo fuente compatible. Lifecycle agresivo, más población, otras familias,
+ZG-008 y ahorro Native funcionalmente equivalente siguen pendientes. No hay
+medición nueva de ahorro ni readiness global. Se conservan20 tareas,59 cambios
+ajenos y CI solicitado deshabilitado. Un principal, sin auxiliar. Evidencia:
+ai-skill-lists-172/functional-acceptance.v1.json y sus ejecuciones referenciadas.
+Siguiente paso: ampliar población original compatible en geometría admitida,
+con vidas independientes y definiciones compartidas, sin extrapolar los24 datos
+a actores simulados ni abrir celdas innecesarias.

@@ -109,6 +109,7 @@ def main():
         roaming_sources[roaming_static]=args.roaming_static_sha256
         assert all(path.is_file() and path.stat().st_size <= 2 << 20 and sha(path) == expected for path, expected in roaming_sources.items())
     solo_sources, solo_inputs = {}, None
+    aggressive_solo = False
     hold_source = None
     if args.hold_position_placements:
         assert roaming_sources, "AI15 reuses the qualified014014/059058 sources"
@@ -188,7 +189,8 @@ def main():
         assert path.is_relative_to(ROOT / "artifacts/zonego") and path.stat().st_size <= 128 << 10
         assert sha(path) == args.solo_roaming_sha256
         solo_inputs = json.loads(path.read_text(encoding="utf-8"))
-        assert solo_inputs["schema"] == "source-qualified-solo-roaming-scene-v1"
+        aggressive_solo = solo_inputs["schema"] == "source-qualified-aggressive-solo-roaming-scene-v1"
+        assert aggressive_solo or solo_inputs["schema"] == "source-qualified-solo-roaming-scene-v1"
         assert set(solo_inputs["files"]) in ({"definition", "static", "net", "vertices", "terrain"}, {"definition", "static", "net", "vertices", "terrain", "placements"})
         solo_sources[path] = args.solo_roaming_sha256
         for name, record in solo_inputs["files"].items():
@@ -280,6 +282,10 @@ sha256sum /out/zoneworker
         skipped_source_tests.append("TestRuntimeOriginalArmedNonePopulationGeometryLab")
     if not (crossarm_inputs and crossarm_inputs.get("additional_placements")):
         skipped_source_tests.append("TestRuntimeOriginalHoldCrossarmPopulationGeometryLab")
+    if not crossarm_inputs:
+        skipped_source_tests.append("TestRuntimeOriginalHoldCrossarm7669SourceLab")
+    if not priest_inputs:
+        skipped_source_tests.extend(("TestRuntimeOriginalHoldPriestAdditionalPlacementsLab", "TestRuntimeOriginalHold502GeometrySourceLab"))
     if not hold_source:
         skipped_source_tests.append("TestRuntimeOriginalHoldPosition3484SourceLab")
     if not hold_population_static:
@@ -292,8 +298,10 @@ sha256sum /out/zoneworker
         skipped_source_tests.append("TestRuntimeSceneOriginal142MotionCorridorLab")
     if not roaming_sources:
         skipped_source_tests.append("TestRuntimeOriginalGroundRoaming3497SourceLab")
-    if not solo_inputs:
+    if not solo_inputs or aggressive_solo:
         skipped_source_tests.append("TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab")
+    if not aggressive_solo:
+        skipped_source_tests.append("TestRuntimeAggressiveRoaming1598OriginalGroundSourceLab")
     if skipped_source_tests:
         pattern = "^(" + "|".join(skipped_source_tests) + ")$"
         shell = shell.replace("./cmd/zoneworker -count=1 -v", "./cmd/zoneworker -skip '" + pattern + "' -count=1 -v")
@@ -397,8 +405,8 @@ sha256sum /out/zoneworker
     if solo_inputs:
         at = command.index("--entrypoint")
         mounts = ["--mount", f"type=bind,source={run}/solo-roaming-inputs.json,target=/inputs/solo-scene-inputs.json,readonly",
-                  "-e", "ZONEGO_SOLO_ROAMING_INPUTS=/inputs/solo-scene-inputs.json",
-                  "-e", "ZONEGO_SOLO_ROAMING_RESULT=/out/solo-roaming.json"]
+                  "-e", ("ZONEGO_AGGRESSIVE_ROAMING_INPUTS" if aggressive_solo else "ZONEGO_SOLO_ROAMING_INPUTS") + "=/inputs/solo-scene-inputs.json",
+                  "-e", ("ZONEGO_AGGRESSIVE_ROAMING_RESULT" if aggressive_solo else "ZONEGO_SOLO_ROAMING_RESULT") + "=/out/solo-roaming.json"]
         for name, record in solo_inputs["files"].items():
             mounts += ["--mount", f"type=bind,source={Path(record['path']).resolve()},target=/inputs/solo-{name},readonly"]
         command[at:at] = mounts
@@ -444,17 +452,20 @@ sha256sum /out/zoneworker
     if solo_inputs and result.returncode == 0:
         path = run / "solo-roaming.json"
         solo = json.loads(path.read_text(encoding="utf-8"))
-        assert solo["schema"] == "shared-solo-original-roaming-ground-routes-v1" and len(solo["Reports"]) == 3
+        assert solo["schema"] == ("source1598-original-roaming-ground-routes-v1" if aggressive_solo else "shared-solo-original-roaming-ground-routes-v1")
+        assert len(solo["Reports"]) == (25 if aggressive_solo else 3)
         assert not solo["ObservedActorsOrWorldEncounter"] and not solo["NativeRNGReplay"]
         assert same_spawn_descriptor(solo["Spawn"], solo_inputs["spawn"]) and solo["OwnerZoneID"] == solo_inputs["owner_zone_id"]
         assert solo["StaticSceneSHA"] == solo_inputs["files"]["static"]["sha256"]
-        assert "TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab" in passed
+        assert ("TestRuntimeAggressiveRoaming1598OriginalGroundSourceLab" if aggressive_solo else "TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab") in passed
+        if aggressive_solo:
+            assert solo["accepted"] == 25 and solo["OriginalPlacementVerified"] and solo["PlayerPursuit"]["BidirectionalStaticSeparation"] and solo["PlayerPursuit"]["DirectConservativeEnclosureOverlap"]
         population_idle_only = solo_inputs.get("population_idle_only", False)
         assert type(population_idle_only) is bool and population_idle_only == solo.get("PopulationIdleOnly", False)
         if population_idle_only:
             assert solo["OriginalPlacementVerified"] and solo["PlayerReturnPull"] is None
         solo_result = dict(file=path.name, SHA256=sha(path), actual_actor_encounter=False,
-                           population_idle_only=population_idle_only)
+                           population_idle_only=population_idle_only, acquisition_family="aggressive-near" if aggressive_solo else "passive")
     hold_result = None
     hold_population_result = None
     if hold_source and result.returncode == 0:
@@ -550,7 +561,8 @@ sha256sum /out/zoneworker
         solo_roaming_result=solo_result, solo_roaming_sources={str(path): expected for path, expected in solo_sources.items()},
         roaming3497_result=roaming_result, roaming_navigation_sources={str(p): h for p,h in roaming_sources.items()},
         second_zone_sources={str(path): expected for path, expected in second_sources.items()},
-        optional_second_zone_test_not_executed=not bool(second_sources), schema_version=1, succeeded=ok, source_base_commit=base,
+        optional_second_zone_test_not_executed=not bool(second_sources), omitted_source_tests=skipped_source_tests,
+        schema_version=1, succeeded=ok, source_base_commit=base,
         static_part_fixture=static_fixture,
         geometry_scene_tests_included=geometry_scene_tests,
         started_utc=started, completed_utc=dt.datetime.now(dt.timezone.utc).isoformat(),

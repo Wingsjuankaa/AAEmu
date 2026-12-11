@@ -44,7 +44,7 @@ func (s *runtimeSceneRun) attackMoveFacing(o *runtimeowner.Owner, obs entity.GoA
 	// An encounter remains active until its return/Stop is confirmed. After
 	// World's exact ClearTarget ACK, following the return route must not require
 	// the departed attention target. Preserve current no-turn facts above.
-	if r == nil || !r.combat || !reactiveOriginalScene(s.env.config) || s.clearConfirmed {
+	if r == nil || !r.combat || !originalCombatScene(s.env.config) || s.clearConfirmed {
 		return routeRotation, event, true, nil
 	}
 	if !r.runGoalKnown || r.runGoal.RampDistance != 0 {

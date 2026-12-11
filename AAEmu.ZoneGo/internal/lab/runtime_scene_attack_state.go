@@ -31,3 +31,10 @@ func (s *runtimeSceneRun) originalAttack() *runtimeSceneAttackRun {
 func reactiveOriginalScene(c *RuntimeSceneConfig) bool {
 	return reactiveRoaming3497(c) || holdPositionScene(c)
 }
+
+// Acquisition rules differ by idle family. Once World accepts a target, these
+// qualified families run the same original attack behavior and continuation.
+// Keep reactive credit selection separate from this shared combat predicate.
+func originalCombatScene(c *RuntimeSceneConfig) bool {
+	return reactiveOriginalScene(c) || aggressiveRoaming(c)
+}

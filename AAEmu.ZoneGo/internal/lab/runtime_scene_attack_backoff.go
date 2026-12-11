@@ -59,7 +59,7 @@ func (s *runtimeSceneRun) stepAttackBackoff(o *runtimeowner.Owner, t runtimeowne
 		return f, sent, s.event(obs.WorldStateRevision), handled, e
 	}
 	r := s.originalAttack()
-	if r == nil || !r.combat || !reactiveOriginalScene(s.env.config) {
+	if r == nil || !r.combat || !originalCombatScene(s.env.config) {
 		return result(wire.Frame{}, false, false, nil)
 	}
 	if m.ObservationRevision != obs.WorldStateRevision {

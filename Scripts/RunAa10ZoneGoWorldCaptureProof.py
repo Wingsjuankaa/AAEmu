@@ -657,7 +657,7 @@ def main():
     parser.add_argument('--reactive-roaming3497', action='store_true')
     parser.add_argument('--reactive-roaming3497-return-only', action='store_true', help='same canonical scene; reuse prior backoff evidence and stop Player input after NPC displacement exceeds4m')
     parser.add_argument('--roaming-death-respawn', action='store_true', help='same original3497 slot: canonical combat death, original50s respawn, fresh life and corpse cleanup')
-    parser.add_argument('--focus-scenario', choices=('roaming-lifecycle', 'reactive-roaming', 'aggro-two-players', 'other-roaming', 'hold-position', 'hold-lifecycle'))
+    parser.add_argument('--focus-scenario', choices=('roaming-lifecycle', 'reactive-roaming', 'aggro-two-players', 'other-roaming', 'aggressive-roaming', 'hold-position', 'hold-lifecycle'))
     parser.add_argument('--preflight-hosted-replay',type=Path)
     parser.add_argument('--preflight-hosted-replay-sha256')
     parser.add_argument('--preflight-only', action='store_true', help='same runtime/character source validators in the existing Tool; no World/MySQL or gameplay')
@@ -703,6 +703,7 @@ def main():
     assert not args.focus_scenario or (args.application_bootstrap_only and args.reactive_roaming3497)
     assert args.focus_scenario != 'roaming-lifecycle' or args.roaming_death_respawn
     assert args.focus_scenario != 'other-roaming' or args.solo_roaming_inputs
+    assert args.focus_scenario != 'aggressive-roaming' or args.solo_roaming_inputs
     assert not (args.focus_scenario and args.roaming_death_respawn and args.focus_scenario != 'roaming-lifecycle')
     assert not args.preflight_only or (args.application_bootstrap_only and not args.go_runtime_diagnostics and not args.level_read_control)
     assert args.character_level is None or (args.focus_scenario and 1 <= args.character_level <= 255)
@@ -993,6 +994,7 @@ def main():
                 kind,block=key.split('_');target=f"/hold-priest-nav/{block[:3]}_{block[3:]}/{'netmission0.bai' if kind=='net' else 'vertsmission0.bai'}"
             guard_mounts += ['--mount',f'type=bind,source={path},target={target},readonly']
     solo_inputs = None
+    aggressive_solo = False
     solo_population = None
     assert bool(args.solo_population_inputs) == bool(args.solo_population_sha256) == bool(args.solo_population_proof)
     assert not args.solo_population_inputs or (args.focus_scenario == 'other-roaming' and args.solo_roaming_inputs)
@@ -1003,9 +1005,10 @@ def main():
         assert H(sp.read_bytes()) == args.solo_roaming_sha256
         private_inputs[str(sp)] = args.solo_roaming_sha256
         solo_inputs = read(sp)
-        assert solo_inputs['schema'] == 'source-qualified-solo-roaming-scene-v1'
+        aggressive_solo = args.focus_scenario == 'aggressive-roaming'
+        assert solo_inputs['schema'] == ('source-qualified-aggressive-solo-roaming-scene-v1' if aggressive_solo else 'source-qualified-solo-roaming-scene-v1')
         assert not solo_inputs.get('population_idle_only', False), 'idle-only population source cannot replace a canonical encounter/return witness'
-        assert (solo_inputs['owner_zone_id'], solo_inputs['spawn']['template_id']) in ((178,3626),(149,1599),(133,551))
+        assert (solo_inputs['owner_zone_id'], solo_inputs['spawn']['template_id']) in (((149,1598),) if aggressive_solo else ((178,3626),(149,1599),(133,551)))
         assert set(solo_inputs['files']) in ({'definition','static','net','vertices','terrain'}, {'definition','static','net','vertices','terrain','placements'})
         for name, record in solo_inputs['files'].items():
             source = Path(record['path']).resolve()
@@ -1166,10 +1169,13 @@ def main():
         assert source.is_file() and source.stat().st_size <= 2 << 20 and H(source.read_bytes()) == record['SHA256']
         private_inputs[str(source)] = record['SHA256']
         solo_route = read(source)
-        assert solo_route['schema'] == 'shared-solo-original-roaming-ground-routes-v1'
+        assert solo_route['schema'] == ('source1598-original-roaming-ground-routes-v1' if aggressive_solo else 'shared-solo-original-roaming-ground-routes-v1')
         assert same_spawn_descriptor(solo_route['Spawn'], solo_inputs['spawn']) and solo_route['OwnerZoneID'] == solo_inputs['owner_zone_id']
         assert solo_route['StaticSceneSHA'] == solo_inputs['files']['static']['sha256']
-        assert len(solo_route['Reports']) == 3 and not solo_route['ObservedActorsOrWorldEncounter']
+        assert len(solo_route['Reports']) == (25 if aggressive_solo else 3) and not solo_route['ObservedActorsOrWorldEncounter']
+        if aggressive_solo:
+            assert record.get('acquisition_family') == 'aggressive-near' and solo_route['schema'] == 'source1598-original-roaming-ground-routes-v1'
+            assert solo_route['accepted'] == 25 and solo_route['OriginalPlacementVerified'] and solo_route['PlayerPursuit']['BidirectionalStaticSeparation'] and solo_route['PlayerPursuit']['DirectConservativeEnclosureOverlap']
         guard_mounts += ['--mount',f'type=bind,source={source},target=/solo-roaming-route.json,readonly']
     if source137_setup is not None:
         setup_record=worker['source137_corridor_result']
@@ -1653,9 +1659,9 @@ def main():
                          capacity=2,expected_npc_spawns=[solo_inputs['spawn']])
             other_scene = json.loads(json.dumps(roaming_scene))
             other_scene['death_respawn'] = False
-            combat_other = solo_inputs['spawn']['template_id'] in (1599,551)
+            combat_other = aggressive_solo or solo_inputs['spawn']['template_id'] in (1599,551)
             other_range = 3 if solo_inputs['spawn']['template_id'] == 551 else 4
-            other_scene.update(policy='world-single-damage-roaming3497-lab-v1' if combat_other else 'world-idle-roaming3497-lab-v1',
+            other_scene.update(policy='world-near-aggressive-roaming1598-lab-v1' if aggressive_solo else 'world-single-damage-roaming3497-lab-v1' if combat_other else 'world-idle-roaming3497-lab-v1',
                 basic_skill_id=2 if combat_other else 0,basic_max_range=other_range if combat_other else 0,
                 static_source=dict(path='/solo-static',sha256=solo_inputs['files']['static']['sha256']),
                 static_spec=solo_inputs['static_spec'],
@@ -2437,6 +2443,12 @@ cat /out/application-bootstrap/run.log
                             control.get('original_SC_Fired') and control.get('GM_command_used') is False and
                             control.get('manual_NPC_pose_HP_target_or_DoDie') is False)
                         proof['roaming_death_respawn_accepted'] = focused_accepted
+                    elif args.focus_scenario == 'aggressive-roaming':
+                        focused_accepted = bool(control.get('passed') and control.get('Direct_before_Damage') and
+                            control.get('original_NPC_Basic_damage_seen') and control.get('pursuit_around_retained_obstacle') and
+                            control.get('return_completed') and control.get('Player_EOF_joined') and control.get('retirement_joined') and
+                            control.get('NPC_retired') and control.get('manual_NPC_pose_HP_target_aggro_skill_or_level_assignment') is False)
+                        proof['aggressive_roaming_accepted'] = focused_accepted
                     elif args.focus_scenario == 'hold-lifecycle':
                         defeats = canonical.get('preceding_defeated_Player_sessions') or []
                         defeats_valid = hold_lifecycle_defeats_accepted(canonical,7669 if crossarm_inputs else 10584 if armed_hold_inputs else 3484)

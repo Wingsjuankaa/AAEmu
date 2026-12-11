@@ -70,7 +70,7 @@ public sealed partial class GoZoneBackendOwner
             !TrySceneBaseline(npc, birth.Life, request.BaselineRevision, out var npcDigest, out _) ||
             !TrySceneBaseline(player, playerLife, request.Target.ObservationRevision, out var targetDigest, out _) ||
             GoSceneActionProtocolWire.PairBaselineDigest(npcDigest, targetDigest) != request.BaselineDigest) return false;
-        if (npc.TemplateId != 8172 && !TryCaptureReactiveSceneCredits(birth, npc, player, request.Target.ThreatRevision,
+        if (npc.TemplateId != 8172 && !GoSceneAggressiveRoamingTemplateGuard.HasDirectRelationship(npc, player) && !TryCaptureReactiveSceneCredits(birth, npc, player, request.Target.ThreatRevision,
                 request.Target.ThreatRevision != 0, out _)) return false;
         template = SkillManager.Instance.GetSkillTemplate(2);
         if (template is not { Id: 2, CastingTime: 0, ChannelingTime: 0, Plot: null, PlotOnly: false, UseAnimTime: true } ||
@@ -106,7 +106,7 @@ public sealed partial class GoZoneBackendOwner
         ValidateBackendPlayerLife(player, playerLife);
         _ = SceneObservation(npc, Ticket.Mapping);
         if (!GoSceneHoldPositionTemplateGuard.AttackPostureReady(npc) || npc.Hp <= 0 || player.Hp <= 0 || !ReferenceEquals(npc.CurrentTarget, player) || !ReferenceEquals(npc.CurrentAggroTarget, player) || !npc.IsInBattle ||
-            (npc.TemplateId != 8172 && !TryCaptureReactiveSceneCredits(birth, npc, player,
+            (npc.TemplateId != 8172 && !GoSceneAggressiveRoamingTemplateGuard.HasDirectRelationship(npc, player) && !TryCaptureReactiveSceneCredits(birth, npc, player,
                 birth.Source?.Summary.WorldRevision ?? 0, certifiedReactive, out _)) ||
             npc.Template.BaseSkillId != 2 || !ReferenceEquals(SkillManager.Instance.GetSkillTemplate(2), template) ||
             npc.Faction == null || player.Faction == null || !npc.CanAttack(player) || !npc.CanSeeTarget(player) ||

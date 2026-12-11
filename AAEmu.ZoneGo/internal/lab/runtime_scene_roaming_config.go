@@ -9,6 +9,11 @@ import (
 
 const runtimeRoaming3497Policy = "world-idle-roaming3497-lab-v1"
 const runtimeReactiveRoaming3497Policy = "world-single-damage-roaming3497-lab-v1"
+const runtimeAggressiveRoamingPolicy = "world-near-aggressive-roaming1598-lab-v1"
+
+func aggressiveRoaming(c *RuntimeSceneConfig) bool {
+	return c != nil && c.Policy == runtimeAggressiveRoamingPolicy
+}
 
 func reactiveRoaming3497(c *RuntimeSceneConfig) bool {
 	return c != nil && c.Policy == runtimeReactiveRoaming3497Policy
@@ -41,12 +46,12 @@ func newRuntimeRoamingStreams(c *RuntimeSceneConfig) *runtimeRoamingStreams {
 }
 func prepareRuntimeRoaming3497(c *RuntimeSceneConfig, zones []RuntimeAssignment, content *entity.Content) error {
 	r := c.Roaming
-	// Source membership is separate from the still-unadmitted proactive scene.
-	// Never run an aggressive definition under the passive idle/reactive policies.
-	if r != nil && r.IdleSource.SHA256 == entity.SharedAggressiveSoloRoamingSourceSHA256Lab {
-		return fmt.Errorf("aggressive roaming requires separately qualified proactive acquisition")
+	// Source membership cannot cross the passive/aggressive policy boundary.
+	if aggressiveRoaming(c) != (r != nil && r.IdleSource.SHA256 == entity.SharedAggressiveSoloRoamingSourceSHA256Lab) {
+		return fmt.Errorf("aggressive roaming requires its separately qualified acquisition policy and source")
 	}
-	sharedCombat := r != nil && (r.IdleSource.SHA256 == entity.SharedSoloRoamingArmedSourceSHA256Lab || r.IdleSource.SHA256 == entity.SharedSoloRoamingUnarmedSourceSHA256Lab)
+	combat := reactiveRoaming3497(c) || aggressiveRoaming(c)
+	sharedCombat := r != nil && (r.IdleSource.SHA256 == entity.SharedSoloRoamingArmedSourceSHA256Lab || r.IdleSource.SHA256 == entity.SharedSoloRoamingUnarmedSourceSHA256Lab || r.IdleSource.SHA256 == entity.SharedAggressiveSoloRoamingSourceSHA256Lab)
 	basicRange := float32(4) // Existing exact original3497/armed compatibility.
 	if r != nil && r.IdleSource.SHA256 == entity.SharedSoloRoamingUnarmedSourceSHA256Lab {
 		basicRange = 3
@@ -54,11 +59,11 @@ func prepareRuntimeRoaming3497(c *RuntimeSceneConfig, zones []RuntimeAssignment,
 	// Strict v2 is valid without an unrelated fir binding. Shared reactive
 	// admission additionally requires the original source-joined weapon or explicit-empty-hand subset.
 	sharedWithoutAuxiliary := r != nil && entity.IsSharedSoloRoamingSourceSHA256Lab(r.IdleSource.SHA256) &&
-		(!reactiveRoaming3497(c) || sharedCombat) && c.StaticSpec.PartSelectionProfile == "" && c.StaticSpec.QueryEntityMask == geometry.StaticMotionEntityMaskLab
+		(!combat || sharedCombat) && c.StaticSpec.PartSelectionProfile == "" && c.StaticSpec.QueryEntityMask == geometry.StaticMotionEntityMaskLab
 	if r == nil || c.HoldPosition != nil || r.LuaSeed == nil || r.CrySeed == nil ||
 		(r.IdleSource.SHA256 != runtimeRoaming3497IdleSourceSHA && !entity.IsSharedSoloRoamingSourceSHA256Lab(r.IdleSource.SHA256)) ||
-		(!reactiveRoaming3497(c) && (c.BasicSkillID != 0 || c.BasicMaxRange != 0) ||
-			reactiveRoaming3497(c) && (c.BasicSkillID != 2 || c.BasicMaxRange != basicRange)) || (c.DeathRespawn && !reactiveRoaming3497(c)) || c.FreshStaticPart137 != nil || len(c.MeshProjections) != 0 ||
+		(!combat && (c.BasicSkillID != 0 || c.BasicMaxRange != 0) ||
+			combat && (c.BasicSkillID != 2 || c.BasicMaxRange != basicRange)) || (c.DeathRespawn && !reactiveRoaming3497(c)) || c.FreshStaticPart137 != nil || len(c.MeshProjections) != 0 ||
 		(c.StaticSpec.PartSelectionProfile != geometry.StaticMotionAuxiliaryProfileLab && !sharedWithoutAuxiliary) {
 		return fmt.Errorf("explicit original roaming source, seeds and qualified ground query profile required")
 	}
@@ -75,6 +80,17 @@ func prepareRuntimeRoaming3497(c *RuntimeSceneConfig, zones []RuntimeAssignment,
 		}
 	}
 	for _, zone := range zones {
+		if aggressiveRoaming(c) {
+			// First integrated representative only. The other23 definitions are
+			// source coverage, not a grant to simulate additional placements.
+			if zone.ZoneID != 149 || len(zone.Spawns) != 1 || zone.Capacity != 2 {
+				return fmt.Errorf("aggressive scene requires original1598 and one Player in owner149")
+			}
+			s := zone.Spawns[0]
+			if s.TemplateID != 1598 || s.SpawnerID != 36554 || s.SpawnerType != 1574 || s.X != 1711.45 || s.Y != 2395.69 || s.Z != 131.859 || s.Heading != .837758 || s.Scale != 1 {
+				return fmt.Errorf("aggressive scene requires exact original1598/36554 point")
+			}
+		}
 		if (shared == nil || reactiveRoaming3497(c) && !sharedCombat) && zone.ZoneID != 179 {
 			return fmt.Errorf("original3497 source belongs to owner179")
 		}

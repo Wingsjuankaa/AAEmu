@@ -71,7 +71,7 @@ public sealed partial class GoZoneBackendOwner
         var projection = (float)raw;
         if (!double.IsFinite(raw) || !float.IsFinite(projection) || (double)projection != raw ||
             Math.Truncate(raw) != raw || projection < -2147483648f || projection >= 2147483648f) return false;
-        var turn = IsOriginalReactiveTemplate(npc) && v.KnownActorModel && v.GroundModel && v.TurnFactsCaptured
+        var turn = (IsOriginalReactiveTemplate(npc) || GoSceneAggressiveRoamingTemplateGuard.Matches(npc)) && v.KnownActorModel && v.GroundModel && v.TurnFactsCaptured
             ? GoNpcMobilityFlags.TurnFactsKnown | (v.CanTurn ? GoNpcMobilityFlags.CanTurn : 0) : GoNpcMobilityFlags.None;
         value = new(Ticket.ActorAssignment.Epoch, life, revision, digest, npc.ModelId, unchecked((sbyte)v.Stance), (byte)npc.CurrentAlertness,
             turn | (v.InBattle ? GoNpcMobilityFlags.InBattle : 0) | (SceneMovementAllowed(v) && MovementRelay.SupportsExactWorldUnitMove(npc) ? GoNpcMobilityFlags.MovementAllowed : 0),

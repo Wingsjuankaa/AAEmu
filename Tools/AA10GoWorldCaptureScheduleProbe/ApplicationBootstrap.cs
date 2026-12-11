@@ -50,7 +50,7 @@ static partial class ApplicationBootstrap
         var deathRespawn = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_DEATH_RESPAWN") == "1";
         var roamingDeathRespawn = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_ROAMING_DEATH_RESPAWN") == "1";
         var focusScenario = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_FOCUS_SCENARIO");
-        if (focusScenario is not (null or "roaming-lifecycle" or "reactive-roaming" or "aggro-two-players" or "other-roaming" or "hold-position" or "hold-lifecycle"))
+        if (focusScenario is not (null or "roaming-lifecycle" or "reactive-roaming" or "aggro-two-players" or "other-roaming" or "aggressive-roaming" or "hold-position" or "hold-lifecycle"))
             throw new ArgumentException("Unknown focused scenario");
         if (roamingDeathRespawn && !roaming3497) throw new ArgumentException("Roaming lifecycle requires the original roaming scene");
         var corpseStop = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_NPC_CORPSE_STOP") == "1";
@@ -318,6 +318,8 @@ static partial class ApplicationBootstrap
                     ? await RunHoldDeathRespawnCharacterAsync(output,game,backend,mainWorld!,births[2],workerView,consumer.Token,check).ConfigureAwait(false)
                     : focusScenario == "hold-position"
                     ? await RunHoldPositionCharacterAsync(output,game,backend,mainWorld!,workerView,consumer.Token,check,Save).ConfigureAwait(false)
+                    : focusScenario == "aggressive-roaming"
+                    ? await RunAggressiveRoamingCharacterAsync(output,game,backend,mainWorld!,workerView,consumer.Token,check,Save).ConfigureAwait(false)
                     : focusScenario == "other-roaming"
                     ? await RunOtherSoloRoamingCharacterAsync(output,game,backend,mainWorld!,workerView,consumer.Token,check,Save).ConfigureAwait(false)
                     : await RunRoaming3497CharacterAsync(output,game,backend,mainWorld!,roamingBirth!.Value,workerView,consumer.Token,check).ConfigureAwait(false);

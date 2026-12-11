@@ -74,11 +74,11 @@ public sealed partial class GoZoneBackendOwner
             return ActionAck(request, hash, changed ? GoZoneActionStatus.Applied : GoZoneActionStatus.NoChange);
         }
 
-        // Guard8172 alone may acquire with Direct+1. Qualified solo roaming can
-        // react only to existing qualified canonical Damage sources;
-        // no proximity/level read grants hostility and no Direct is fabricated.
+        // Guard8172 and the explicit aggressive original1598 source can acquire
+        // with Direct+1. Passive sources still require canonical Damage.
         var reactiveRoaming = IsOriginalReactiveTemplate(npc);
-        if (npc.TemplateId != 8172 && !reactiveRoaming) return rejected;
+        var aggressiveRoaming = GoSceneAggressiveRoamingTemplateGuard.Matches(npc);
+        if (npc.TemplateId != 8172 && !reactiveRoaming && !aggressiveRoaming) return rejected;
         if (!GoSceneHoldPositionTemplateGuard.AttackPostureReady(npc)) return rejected;
 
         if (!TrySceneTargetReference(request.Target, out var player, out var playerLife) ||
@@ -101,6 +101,17 @@ public sealed partial class GoZoneBackendOwner
         if (certified && !HasRecordedSceneAttention(birth, npc, player)) return rejected;
         if (npc.AggroTable.TryGetValue(player.ObjId, out var beforeRow) && !ReferenceEquals(beforeRow.Owner, player)) return rejected;
         if (beforeRow == null && npc.AggroTable.Count >= _reservation.Options.MaxRows) return rejected;
+        if (aggressiveRoaming)
+        {
+            // This is the original fresh/no-existing-row near branch. Never
+            // add Direct to a Damage relationship or use an old level read.
+            var raw61 = npc.CalculateWithBonuses(0, UnitAttribute.AggroRangeMul);
+            if (beforeRow != null || !npc.AggroTable.IsEmpty || npc.Level > 127 || player.Level > 127 ||
+                !double.IsFinite(raw61) || Math.Truncate(raw61) != raw61 || raw61 < int.MinValue || raw61 > int.MaxValue ||
+                (double)(float)raw61 != raw61 ||
+                !GoSceneAggressiveRoamingTemplateGuard.NearRangeAllowed(npcValue.WorldPosition, playerValue.WorldPosition,
+                    (int)raw61, (byte)npc.Level, (byte)player.Level)) return rejected;
+        }
         if (reactiveRoaming)
         {
             // Attention changes never clear the prior relation or add Direct.

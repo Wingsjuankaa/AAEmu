@@ -12,6 +12,7 @@ import (
 // actions remain in the existing Owner/World, with the same full-life fencing.
 type runtimeSceneRoamingRun struct {
 	runtimeSceneAttackRun
+	acquisition *runtimeSceneAggressiveAcquisition
 
 	streams                                         *runtimeRoamingStreams
 	pipe                                            entity.OriginalRoamingPipeLab

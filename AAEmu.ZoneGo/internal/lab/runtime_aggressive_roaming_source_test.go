@@ -79,6 +79,25 @@ func TestRuntimeAggressiveRoaming1598OriginalGroundSourceLab(t *testing.T) {
 	if err := nav.ValidateSpawns([]entity.Spawn{spawn}); err != nil {
 		t.Fatal(err)
 	}
+	if spawn.SpawnerID == 36554 {
+		seed := uint32(1)
+		config := &RuntimeSceneConfig{Policy: runtimeAggressiveRoamingPolicy, Navigation: nav, StaticSource: input.Files["static"], StaticSpec: input.StaticSpec, BasicSkillID: 2, BasicMaxRange: 4, MaxRouteDistance: 100, Roaming: &RuntimeSceneRoamingConfig{IdleSource: input.Files["definition"], LuaSeed: &seed, CrySeed: &seed}}
+		zones := []RuntimeAssignment{{RuntimeMapping: RuntimeMapping{ZoneID: 149, SpatialZoneID: 149}, Capacity: 2, Spawns: []entity.Spawn{spawn}}}
+		if err := prepareRuntimeSceneGroup(&RuntimeConfig{Profile: ZoneSceneProfile, Scene: config, Zones: zones}, content); err != nil {
+			t.Fatal("actual aggressive preflight", err)
+		}
+		bad := zones[0]
+		bad.Capacity = 3
+		if err := prepareRuntimeRoaming3497(config, []RuntimeAssignment{bad}, content); err == nil {
+			t.Fatal("unqualified extra Player admitted")
+		}
+		bad = zones[0]
+		bad.Spawns = []entity.Spawn{spawn}
+		bad.Spawns[0].SpawnerID = 36553
+		if err := prepareRuntimeRoaming3497(config, []RuntimeAssignment{bad}, content); err == nil {
+			t.Fatal("negative source placement admitted by membership")
+		}
+	}
 	scene, err := geometry.LoadCompiledStaticSceneLab(input.Files["static"].Path, input.StaticSpec)
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +127,69 @@ func TestRuntimeAggressiveRoaming1598OriginalGroundSourceLab(t *testing.T) {
 			reports = append(reports, map[string]any{"draws": draws, "evidence": candidate.Route.Evidence()})
 		}
 	}
-	witness := map[string]any{"schema": "source1598-original-roaming-ground-routes-v1", "spawn": spawn, "idle": idle, "accepted": accepted, "physical_rejected": physicalRejected, "reports": reports, "actually_simulated_actors": 0, "world_execution_claimed": false, "gameplay_ready": false, "native_RNG_replay": false}
+	var pursuit any
+	entryGoal := geometry.Vec2{X: idle[0] + 2, Y: idle[1]}
+	if spawn.SpawnerID == 36554 {
+		entryRequest := request
+		entryRequest.WorldGoal = entryGoal
+		entry, err := planner.Plan(entryRequest)
+		if err != nil {
+			t.Fatal("canonical entry source route", err)
+		}
+		start, err := entry.Point(entry.PointCount() - 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, dy := range []float32{-24, -16, -12, -8, 8, 12, 16, 24} {
+			if pursuit != nil {
+				break
+			}
+			for _, dx := range []float32{-24, -16, -12, -8, 0, 8, 12, 16, 24} {
+				goal := geometry.Vec2{X: idle[0] + dx, Y: idle[1] + dy}
+				if scene.SeparateSegmentForQueryLab(scene.Identity(), entryGoal, goal, entry.Agent().Radius, geometry.StaticMotionEntityMaskLab) != geometry.StaticEnclosureOverlapLab {
+					continue
+				}
+				q := request
+				q.WorldStart = start
+				q.WorldGoal = goal
+				route, err := planner.Plan(q)
+				if err != nil || route.PointCount() < 3 {
+					continue
+				}
+				last, err := route.Point(route.PointCount() - 1)
+				if err != nil {
+					t.Fatal(err)
+				}
+				back := q
+				back.WorldStart = last
+				back.WorldGoal = entryGoal
+				if _, err := planner.Plan(back); err != nil {
+					continue
+				}
+				var points [][3]float32
+				for i := 0; i < route.PointCount(); i++ {
+					point, err := route.Point(i)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if i > 0 {
+						previous := points[i-1]
+						a, b := geometry.Vec2{X: previous[0], Y: previous[1]}, geometry.Vec2{X: point[0], Y: point[1]}
+						if scene.SeparateSegmentForQueryLab(scene.Identity(), a, b, route.Agent().Radius, geometry.StaticMotionEntityMaskLab) != geometry.StaticEnclosuresSeparatedLab || scene.SeparateSegmentForQueryLab(scene.Identity(), b, a, route.Agent().Radius, geometry.StaticMotionEntityMaskLab) != geometry.StaticEnclosuresSeparatedLab {
+							t.Fatal("pursuit segment not bidirectionally separated")
+						}
+					}
+					points = append(points, point)
+				}
+				pursuit = map[string]any{"Points": points, "Evidence": route.Evidence(), "BidirectionalStaticSeparation": true, "DirectConservativeEnclosureOverlap": true, "WorldExecutionClaimed": false}
+				break
+			}
+		}
+		if pursuit == nil {
+			t.Fatal("no source-qualified pursuit around a retained obstacle; do not replace with a straight line")
+		}
+	}
+	witness := map[string]any{"schema": "source1598-original-roaming-ground-routes-v1", "Spawn": spawn, "OwnerZoneID": input.Owner, "Idle": idle, "ZoneOrigin": input.Origin, "PathBlock": input.Block, "TerrainCell": input.Cell, "StaticSceneSHA": input.Files["static"].SHA256, "DefinitionSHA": input.Files["definition"].SHA256, "OriginalPlacementVerified": true, "SourcePolicy": runtimeAggressiveRoamingPolicy, "PlayerEntryGoal": [2]float32{entryGoal.X, entryGoal.Y}, "PlayerPursuit": pursuit, "accepted": accepted, "physical_rejected": physicalRejected, "Reports": reports, "actually_simulated_actors": 0, "ObservedActorsOrWorldEncounter": false, "GameplayReady": false, "NativeRNGReplay": false}
 	if output := os.Getenv("ZONEGO_AGGRESSIVE_ROAMING_RESULT"); output != "" {
 		raw, err := json.Marshal(witness)
 		if err != nil {
