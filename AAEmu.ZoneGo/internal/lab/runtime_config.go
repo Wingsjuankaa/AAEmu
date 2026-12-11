@@ -35,12 +35,13 @@ type RuntimeMapping struct {
 
 type RuntimeAssignment struct {
 	RuntimeMapping
-	Capacity          int                        `json:"capacity"`
-	Spawns            []entity.Spawn             `json:"expected_npc_spawns"`
-	Scene             *RuntimeSceneConfig        `json:"scene,omitempty"`
-	SpawnScenes       []RuntimeSpawnSceneBinding `json:"spawn_scenes,omitempty"`
-	sceneEnvironment  *runtimeSceneEnvironment
-	spawnEnvironments map[uint32]*runtimeSceneEnvironment
+	Capacity                    int                        `json:"capacity"`
+	Spawns                      []entity.Spawn             `json:"expected_npc_spawns"`
+	Scene                       *RuntimeSceneConfig        `json:"scene,omitempty"`
+	SpawnScenes                 []RuntimeSpawnSceneBinding `json:"spawn_scenes,omitempty"`
+	sceneEnvironment            *runtimeSceneEnvironment
+	spawnEnvironments           map[uint32]*runtimeSceneEnvironment
+	qualifiedAggressiveNeighbor bool // Derived from the full original owner before partitioning; never decoded from JSON.
 }
 
 type RuntimeConfig struct {

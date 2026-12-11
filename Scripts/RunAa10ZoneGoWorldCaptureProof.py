@@ -639,6 +639,7 @@ def main():
     parser.add_argument('--roaming3497-inputs', type=Path)
     parser.add_argument('--roaming3497-sha256')
     parser.add_argument('--solo-roaming-inputs', type=Path)
+    parser.add_argument('--aggressive-roaming-neighbor', action='store_true', help='Co-simulate only original1599/36555 beside accepted1598 on their shared qualified physical cell')
     parser.add_argument('--solo-population-inputs', type=Path)
     parser.add_argument('--solo-population-sha256')
     parser.add_argument('--solo-population-proof', type=Path)
@@ -704,6 +705,7 @@ def main():
     assert args.focus_scenario != 'roaming-lifecycle' or args.roaming_death_respawn
     assert args.focus_scenario != 'other-roaming' or args.solo_roaming_inputs
     assert args.focus_scenario != 'aggressive-roaming' or args.solo_roaming_inputs
+    assert not args.aggressive_roaming_neighbor or args.focus_scenario == 'aggressive-roaming'
     assert not (args.focus_scenario and args.roaming_death_respawn and args.focus_scenario != 'roaming-lifecycle')
     assert not args.preflight_only or (args.application_bootstrap_only and not args.go_runtime_diagnostics and not args.level_read_control)
     assert args.character_level is None or (args.focus_scenario and 1 <= args.character_level <= 255)
@@ -1176,6 +1178,15 @@ def main():
         if aggressive_solo:
             assert record.get('acquisition_family') == 'aggressive-near' and solo_route['schema'] == 'source1598-original-roaming-ground-routes-v1'
             assert solo_route['accepted'] == 25 and solo_route['OriginalPlacementVerified'] and solo_route['PlayerPursuit']['BidirectionalStaticSeparation'] and solo_route['PlayerPursuit']['DirectConservativeEnclosureOverlap']
+        if args.aggressive_roaming_neighbor:
+            neighbor = solo_route['MixedNeighbor']
+            assert neighbor['JSONRoundtripPrepared'] and neighbor['OriginalPlacementVerified'] and neighbor['SharedImmutableStatic'] and neighbor['SeparateControllersAndStreams']
+            assert neighbor['PopulationIdleOnly'] and neighbor['PlayerReturnPull'] is None and not neighbor['ObservedActorsOrWorldEncounter']
+            assert neighbor['Spawn']['template_id']==1599 and neighbor['Spawn']['spawner_id']==36555 and neighbor['Spawn']['spawner_type']==1575
+            neighbor_definition = REPO/'AAEmu.ZoneGo/internal/entity/testdata/solo-roaming-model10-basic4-source.v1.json'
+            assert H(neighbor_definition.read_bytes())==neighbor['DefinitionSHA']=='44516415214cdf31078c62fa7ab2563e49c58712699dbce1742dd92882b7cbef'
+            private_inputs[str(neighbor_definition)] = neighbor['DefinitionSHA']
+            guard_mounts += ['--mount',f'type=bind,source={neighbor_definition},target=/solo-neighbor-definition,readonly']
         guard_mounts += ['--mount',f'type=bind,source={source},target=/solo-roaming-route.json,readonly']
     if source137_setup is not None:
         setup_record=worker['source137_corridor_result']
@@ -1679,6 +1690,16 @@ def main():
                 other['expected_npc_spawns'].append(extra)
                 home = solo_population['witness']['Idle']
                 navigation['goals'].append(dict(spawner_id=extra['spawner_id'],X=home[0],Y=home[1]))
+            if args.aggressive_roaming_neighbor:
+                neighbor = solo_route['MixedNeighbor']; extra = neighbor['Spawn']
+                other['capacity'] = 3
+                other['expected_npc_spawns'].append(extra)
+                neighbor_scene = json.loads(json.dumps(other_scene))
+                neighbor_scene['policy'] = 'world-single-damage-roaming3497-lab-v1'
+                neighbor_scene['roaming']['idle_source'] = dict(path='/solo-neighbor-definition',sha256=neighbor['DefinitionSHA'])
+                origin = solo_inputs['zone_origin']
+                neighbor_scene['navigation']['goals'] = [dict(spawner_id=extra['spawner_id'],X=origin[0]+extra['x'],Y=origin[1]+extra['y'])]
+                other['spawn_scenes'] = [dict(spawner_id=extra['spawner_id'],scene=neighbor_scene)]
             other['scene'] = other_scene
             runtime['zones'].append(other)
         boot_inputs = run / 'application-inputs'
@@ -2449,6 +2470,14 @@ cat /out/application-bootstrap/run.log
                             control.get('return_completed') and control.get('Player_EOF_joined') and control.get('retirement_joined') and
                             control.get('NPC_retired') and control.get('manual_NPC_pose_HP_target_aggro_skill_or_level_assignment') is False)
                         proof['aggressive_roaming_accepted'] = focused_accepted
+                        if args.aggressive_roaming_neighbor:
+                            population=canonical.get('original_population') or {}
+                            qualified=bool(population.get('passed') and population.get('schema')=='original-aggressive-mixed-population-v1' and
+                                population.get('simultaneous_original_NPCs')==2 and population.get('extra_retirement_joined') and
+                                population.get('manual_NPC_pose_HP_target_or_skill') is False and population.get('shared_immutable_static') and
+                                population.get('extra_combat_or_return_claimed') is False)
+                            proof['aggressive_roaming_population_accepted']=qualified
+                            focused_accepted=focused_accepted and qualified
                     elif args.focus_scenario == 'hold-lifecycle':
                         defeats = canonical.get('preceding_defeated_Player_sessions') or []
                         defeats_valid = hold_lifecycle_defeats_accepted(canonical,7669 if crossarm_inputs else 10584 if armed_hold_inputs else 3484)

@@ -15,6 +15,39 @@ func aggressiveRoaming(c *RuntimeSceneConfig) bool {
 	return c != nil && c.Policy == runtimeAggressiveRoamingPolicy
 }
 
+func originalAggressive1598Spawn(s entity.Spawn) bool {
+	return s == (entity.Spawn{SpawnerID: 36554, SpawnerType: 1574, TemplateID: 1598, X: 1711.45, Y: 2395.69, Z: 131.859, Heading: .837758, Scale: 1})
+}
+
+// Only the two previously qualified original neighbors may increase the owner
+// bound. Derive this from all descriptors AND their policies before partitioning;
+// a larger capacity alone never admits another Player or an unknown NPC.
+func qualifiedAggressiveNeighborOwner(z RuntimeAssignment, base *RuntimeSceneConfig, selected map[uint32]*RuntimeSceneConfig) bool {
+	if z.ZoneID != 149 || z.Capacity != 3 || len(z.Spawns) != 2 {
+		return false
+	}
+	var aggressive, passive *RuntimeSceneConfig
+	for _, s := range z.Spawns {
+		c := base
+		if override := selected[s.SpawnerID]; override != nil {
+			c = override
+		}
+		if c == nil || c.Roaming == nil || c.Navigation == nil || c.DeathRespawn {
+			return false
+		}
+		if originalAggressive1598Spawn(s) && aggressiveRoaming(c) && c.Roaming.IdleSource.SHA256 == entity.SharedAggressiveSoloRoamingSourceSHA256Lab {
+			aggressive = c
+		} else if s == (entity.Spawn{SpawnerID: 36555, SpawnerType: 1575, TemplateID: 1599, X: 1700.55, Y: 2384.93, Z: 132.64, Heading: .837758, Scale: 1}) && reactiveRoaming3497(c) && c.Roaming.IdleSource.SHA256 == entity.SharedSoloRoamingArmedSourceSHA256Lab {
+			passive = c
+		} else {
+			return false
+		}
+	}
+	return aggressive != nil && passive != nil && aggressive.StaticSource == passive.StaticSource && aggressive.StaticSpec == passive.StaticSpec &&
+		aggressive.Navigation.NetMission == passive.Navigation.NetMission && aggressive.Navigation.Vertices == passive.Navigation.Vertices &&
+		aggressive.Navigation.Terrain == passive.Navigation.Terrain && aggressive.Navigation.Block == passive.Navigation.Block && aggressive.Navigation.Cell == passive.Navigation.Cell
+}
+
 func reactiveRoaming3497(c *RuntimeSceneConfig) bool {
 	return c != nil && c.Policy == runtimeReactiveRoaming3497Policy
 }
@@ -83,11 +116,11 @@ func prepareRuntimeRoaming3497(c *RuntimeSceneConfig, zones []RuntimeAssignment,
 		if aggressiveRoaming(c) {
 			// First integrated representative only. The other23 definitions are
 			// source coverage, not a grant to simulate additional placements.
-			if zone.ZoneID != 149 || len(zone.Spawns) != 1 || zone.Capacity != 2 {
+			if zone.ZoneID != 149 || len(zone.Spawns) != 1 || (zone.Capacity != 2 && !(zone.Capacity == 3 && zone.qualifiedAggressiveNeighbor)) {
 				return fmt.Errorf("aggressive scene requires original1598 and one Player in owner149")
 			}
 			s := zone.Spawns[0]
-			if s.TemplateID != 1598 || s.SpawnerID != 36554 || s.SpawnerType != 1574 || s.X != 1711.45 || s.Y != 2395.69 || s.Z != 131.859 || s.Heading != .837758 || s.Scale != 1 {
+			if !originalAggressive1598Spawn(s) {
 				return fmt.Errorf("aggressive scene requires exact original1598/36554 point")
 			}
 		}

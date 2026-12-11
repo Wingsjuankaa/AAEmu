@@ -302,21 +302,23 @@ def summarize_population(path):
     proof = json.loads((path / "proof.json").read_text(encoding="utf-8"))
     app = json.loads((path / "application-bootstrap/application-bootstrap.json").read_text(encoding="utf-8"))
     population = app["canonical_character"]["original_population"]
+    aggressive=population.get("schema")=="original-aggressive-mixed-population-v1"
     priest=population.get("schema")=="original-hold-priest-population-v1"
     multi = priest or population.get("schema") == "original-hold-multi-owner-population-v1"
     mixed = multi or population.get("schema") == "original-hold-mixed-population-v1"
     no_posture = population.get("schema") == "original-hold-no-posture-population-v1"
     hold = mixed or population.get("schema") in ("original-hold-population-v1","original-hold-no-posture-population-v1")
-    acceptance = "hold_priest_population_accepted" if priest else "hold_armed_no_posture_population_accepted" if multi else "hold_mixed_population_accepted" if mixed else "hold_no_posture_accepted" if no_posture else "hold_population_accepted" if hold else "original_population_accepted"
+    acceptance = "aggressive_roaming_population_accepted" if aggressive else "hold_priest_population_accepted" if priest else "hold_armed_no_posture_population_accepted" if multi else "hold_mixed_population_accepted" if mixed else "hold_no_posture_accepted" if no_posture else "hold_population_accepted" if hold else "original_population_accepted"
     assert proof["exit_code"] == 0 and proof[acceptance] and app["passed"]
-    assert proof["focused_scenario_accepted"] and proof["canonical_session_count_valid"] and proof["scenarios_executed"] == ["hold-position" if hold else "other-roaming"]
+    assert proof["focused_scenario_accepted"] and proof["canonical_session_count_valid"] and proof["scenarios_executed"] == ["aggressive-roaming" if aggressive else "hold-position" if hold else "other-roaming"]
     assert proof["Program_GameService_startup_executed"] and proof["Program_ApplicationStarted_proven_in_source_run"] and proof["Go_executed_in_application"]
     assert proof["canonical_handler_tail_log_validation"] and all(row["passed"] for row in proof["canonical_handler_tail_log_validation"])
     assert app["cleanup_errors"] == [] and app["WorldMain_completed"] and app["WorldMain_exit"] == 0 and app["host_after_stop"]["worker_exit"] == 0
     assert all(owner["IsStopped"] and owner["owner"]["Births"] == owner["owner"]["Live"] == owner["owner"]["Pending"] == 0 for owner in app["zone_owners_after_stop"])
-    canonical = app["canonical_character"]; control = canonical["entry_control"]; combat = control["reactive_combat"]
+    canonical = app["canonical_character"]; control = canonical["entry_control"]; combat = control if aggressive else control["reactive_combat"]
     assert canonical["passed"] and control["passed"] and control["retirement_joined"] and control["Player_EOF_joined"]
-    assert all(combat[key] is True for key in ["passed","damage_seen","World_target_seen","original_NPC_Basic_damage_seen","return_completed","Player_EOF_joined"])
+    keys = ["passed","Direct_before_Damage","pursuit_around_retained_obstacle","original_NPC_Basic_damage_seen","return_completed","Player_EOF_joined"] if aggressive else ["passed","damage_seen","World_target_seen","original_NPC_Basic_damage_seen","return_completed","Player_EOF_joined"]
+    assert all(combat[key] is True for key in keys)
     metrics = proof["runtime_metrics"]; reclassified = False
     if not metrics["measurement_accepted"]:
         missing = metrics["missing_required_coverage"]

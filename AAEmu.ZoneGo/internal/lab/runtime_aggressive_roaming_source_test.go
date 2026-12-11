@@ -79,6 +79,7 @@ func TestRuntimeAggressiveRoaming1598OriginalGroundSourceLab(t *testing.T) {
 	if err := nav.ValidateSpawns([]entity.Spawn{spawn}); err != nil {
 		t.Fatal(err)
 	}
+	var neighborWitness map[string]any
 	if spawn.SpawnerID == 36554 {
 		seed := uint32(1)
 		config := &RuntimeSceneConfig{Policy: runtimeAggressiveRoamingPolicy, Navigation: nav, StaticSource: input.Files["static"], StaticSpec: input.StaticSpec, BasicSkillID: 2, BasicMaxRange: 4, MaxRouteDistance: 100, Roaming: &RuntimeSceneRoamingConfig{IdleSource: input.Files["definition"], LuaSeed: &seed, CrySeed: &seed}}
@@ -97,6 +98,68 @@ func TestRuntimeAggressiveRoaming1598OriginalGroundSourceLab(t *testing.T) {
 		if err := prepareRuntimeRoaming3497(config, []RuntimeAssignment{bad}, content); err == nil {
 			t.Fatal("negative source placement admitted by membership")
 		}
+		// Both originals already have independent World acceptance. Exercise the
+		// actual JSON/partition/preparation path before granting their coexistence.
+		t.Run("mixed_original1598_and1599", func(t *testing.T) {
+			neighbor := entity.Spawn{SpawnerID: 36555, SpawnerType: 1575, TemplateID: 1599, X: 1700.55, Y: 2384.93, Z: 132.64, Heading: .837758, Scale: 1}
+			original, ok := placements.Find(neighbor.SpawnerID)
+			if !ok || original.SpawnerType != neighbor.SpawnerType || original.Area || original.PointCount != 1 || original.PathCount != 0 || original.TriangleCount != 0 || original.HasRoamingArea {
+				t.Fatal("neighbor must retain an original ordinary ungrouped point")
+			}
+			position, ok := placements.Point(int(original.PointStart))
+			if !ok || position.Position != (placement.Vec3{X: neighbor.X, Y: neighbor.Y, Z: neighbor.Z}) || position.Heading != neighbor.Heading {
+				t.Fatal("neighbor differs from original placement")
+			}
+			neighborNav := *nav
+			neighborNav.Goals = []entity.NavigationGoal{{SpawnerID: neighbor.SpawnerID, X: input.Origin[0] + neighbor.X, Y: input.Origin[1] + neighbor.Y}}
+			neighborScene := *config
+			neighborScene.Policy, neighborScene.Navigation = runtimeReactiveRoaming3497Policy, &neighborNav
+			neighborScene.Roaming = &RuntimeSceneRoamingConfig{IdleSource: entity.NavigationAsset{Path: "../entity/testdata/solo-roaming-model10-basic4-source.v1.json", SHA256: entity.SharedSoloRoamingArmedSourceSHA256Lab}, LuaSeed: &seed, CrySeed: &seed}
+			mixed := RuntimeConfig{Profile: ZoneSceneProfile, Scene: config, Zones: []RuntimeAssignment{{RuntimeMapping: zones[0].RuntimeMapping, Capacity: 3, Spawns: []entity.Spawn{spawn, neighbor}, SpawnScenes: []RuntimeSpawnSceneBinding{{SpawnerID: neighbor.SpawnerID, Scene: &neighborScene}}}}}
+			encoded, err := json.Marshal(mixed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var decoded RuntimeConfig
+			if err := json.Unmarshal(encoded, &decoded); err != nil {
+				t.Fatal(err)
+			}
+			if err := prepareRuntimeScene(&decoded, content); err != nil {
+				t.Fatal("mixed original owner preflight", err)
+			}
+			z := decoded.Zones[0]
+			other := z.spawnEnvironments[neighbor.SpawnerID]
+			if other == nil || other == z.sceneEnvironment || other.scene != z.sceneEnvironment.scene {
+				t.Fatal("mixed policies must share only the exact immutable physical scene")
+			}
+			owner, err := newRuntimeSceneOwner(z.sceneEnvironment, z)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer owner.close()
+			binding := owner.spawnBindings[neighbor.SpawnerID]
+			if binding == nil || binding.planner == owner.planner || binding.roaming == owner.roaming || len(owner.slots) != 2 || len(owner.states) != 0 {
+				t.Fatal("mixed originals require separate controller workspaces and streams, no fabricated actors")
+			}
+			neighborWitness = map[string]any{"Spawn": neighbor, "DefinitionSHA": entity.SharedSoloRoamingArmedSourceSHA256Lab, "OriginalPlacementVerified": true, "PopulationIdleOnly": true, "PlayerReturnPull": nil, "ObservedActorsOrWorldEncounter": false, "SharedImmutableStatic": true, "SeparateControllersAndStreams": true, "JSONRoundtripPrepared": true}
+			for _, mutate := range []func(*RuntimeConfig){
+				func(c *RuntimeConfig) { c.Zones[0].Spawns[1].SpawnerID++ },
+				func(c *RuntimeConfig) { c.Zones[0].Spawns[1].X++ },
+				func(c *RuntimeConfig) { c.Zones[0].Capacity++ },
+				func(c *RuntimeConfig) {
+					c.Zones[0].SpawnScenes[0].Scene.Roaming.IdleSource = c.Scene.Roaming.IdleSource
+				},
+			} {
+				var invalid RuntimeConfig
+				if err := json.Unmarshal(encoded, &invalid); err != nil {
+					t.Fatal(err)
+				}
+				mutate(&invalid)
+				if err := prepareRuntimeScene(&invalid, content); err == nil {
+					t.Fatal("unqualified mixed source/capacity admitted")
+				}
+			}
+		})
 	}
 	scene, err := geometry.LoadCompiledStaticSceneLab(input.Files["static"].Path, input.StaticSpec)
 	if err != nil {
@@ -190,6 +253,7 @@ func TestRuntimeAggressiveRoaming1598OriginalGroundSourceLab(t *testing.T) {
 		}
 	}
 	witness := map[string]any{"schema": "source1598-original-roaming-ground-routes-v1", "Spawn": spawn, "OwnerZoneID": input.Owner, "Idle": idle, "ZoneOrigin": input.Origin, "PathBlock": input.Block, "TerrainCell": input.Cell, "StaticSceneSHA": input.Files["static"].SHA256, "DefinitionSHA": input.Files["definition"].SHA256, "OriginalPlacementVerified": true, "SourcePolicy": runtimeAggressiveRoamingPolicy, "PlayerEntryGoal": [2]float32{entryGoal.X, entryGoal.Y}, "PlayerPursuit": pursuit, "accepted": accepted, "physical_rejected": physicalRejected, "Reports": reports, "actually_simulated_actors": 0, "ObservedActorsOrWorldEncounter": false, "GameplayReady": false, "NativeRNGReplay": false}
+	witness["MixedNeighbor"] = neighborWitness
 	if output := os.Getenv("ZONEGO_AGGRESSIVE_ROAMING_RESULT"); output != "" {
 		raw, err := json.Marshal(witness)
 		if err != nil {

@@ -138,6 +138,7 @@ func partitionRuntimeSceneAssignments(c *RuntimeConfig) (map[*RuntimeSceneConfig
 			local.Scene = scene
 			local.SpawnScenes = nil
 			local.spawnEnvironments = nil
+			local.qualifiedAggressiveNeighbor = qualifiedAggressiveNeighborOwner(z, base, selected)
 			groups[scene] = append(groups[scene], local)
 		}
 	}

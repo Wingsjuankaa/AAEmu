@@ -297,21 +297,23 @@ static partial class ApplicationBootstrap
 
     static async Task<Dictionary<string, object?>> ObserveOriginalSoloPopulationAsync(string output, GoZoneBackendHost backend,
         WorldInstance world, GoZoneBackendHostBirth primary, HostedWorkerView view, CancellationToken token,
-        Action<bool, string> check, Action<string>? mark)
+        Action<bool, string> check, Action<string>? mark, bool aggressiveMixed = false)
     {
-        using var input = JsonDocument.Parse(File.ReadAllBytes("/solo-population-inputs.json"));
-        using var route = JsonDocument.Parse(File.ReadAllBytes("/solo-population-route.json"));
-        var source = input.RootElement.GetProperty("spawn"); var witness = route.RootElement;
-        check(input.RootElement.GetProperty("population_idle_only").GetBoolean() && witness.GetProperty("PopulationIdleOnly").GetBoolean() &&
+        using var input = JsonDocument.Parse(File.ReadAllBytes(aggressiveMixed?"/solo-roaming-route.json":"/solo-population-inputs.json"));
+        using var route = JsonDocument.Parse(File.ReadAllBytes(aggressiveMixed?"/solo-roaming-route.json":"/solo-population-route.json"));
+        var source = aggressiveMixed?input.RootElement.GetProperty("MixedNeighbor").GetProperty("Spawn"):input.RootElement.GetProperty("spawn");
+        var witness = aggressiveMixed?route.RootElement.GetProperty("MixedNeighbor"):route.RootElement;
+        check((aggressiveMixed || input.RootElement.GetProperty("population_idle_only").GetBoolean()) && witness.GetProperty("PopulationIdleOnly").GetBoolean() &&
             witness.GetProperty("OriginalPlacementVerified").GetBoolean() && witness.GetProperty("PlayerReturnPull").ValueKind == JsonValueKind.Null &&
             !witness.GetProperty("ObservedActorsOrWorldEncounter").GetBoolean(), "extra original source is idle/navigation qualification, not a combat/return claim");
         var descriptor = backend.Plan.InitialNpcSpawns[1];
-        check(backend.Plan.Mapping.SpatialZoneId == 149 && descriptor.SpawnerId == 36552 && descriptor.SpawnerType == 1575 && descriptor.TemplateId == 1599 &&
+        check(backend.Plan.Mapping.SpatialZoneId == 149 && descriptor.SpawnerId == (aggressiveMixed?36555u:36552u) && descriptor.SpawnerType == 1575 && descriptor.TemplateId == 1599 &&
             descriptor.Member == 0 && descriptor.Part == 0 && descriptor.Table == 0 && descriptor.GroupType == 0 && descriptor.GroupId == 0 && descriptor.GroupMember == 0 &&
             descriptor.X == source.GetProperty("x").GetSingle() && descriptor.Y == source.GetProperty("y").GetSingle() && descriptor.Z == source.GetProperty("z").GetSingle() &&
             descriptor.Heading == source.GetProperty("heading").GetSingle() && descriptor.Scale == source.GetProperty("scale").GetSingle(), "extra slot retains the actual original singleton descriptor");
         var result = new Dictionary<string, object?> { ["passed"] = false, ["simultaneous_original_NPCs"] = 2,
             ["primary_life"] = primary.Life, ["extra_combat_or_return_claimed"] = false, ["manual_NPC_pose_HP_target_or_skill"] = false };
+        if(aggressiveMixed){result["schema"]="original-aggressive-mixed-population-v1";result["shared_immutable_static"]=witness.GetProperty("SharedImmutableStatic").GetBoolean();}
         var samples = new List<object>(); var positions = new Dictionary<uint, HashSet<Vector3>>();var initialHP = new Dictionary<uint,int>();
         var clock = Stopwatch.StartNew();
         void Save() { result["samples"] = samples;result["seconds"] = clock.Elapsed.TotalSeconds;
@@ -322,9 +324,9 @@ static partial class ApplicationBootstrap
                 check(samples.Count < 900 && backend.Registry.PlayerSessionCount == 0, "bounded population window has no Character workload");
                 foreach (var birth in births)
                 {
-                    check(backend.Owner.TryGetNpc(birth.ObjId,out var npc,out var life) && life == birth.Life && npc.TemplateId == 1599 && npc.Level == 29 &&
+                    check(backend.Owner.TryGetNpc(birth.ObjId,out var npc,out var life) && life == birth.Life && npc.TemplateId == (aggressiveMixed&&birth==primary?1598u:1599u) && npc.Level == (aggressiveMixed&&birth==primary?28:29) &&
                         ReferenceEquals(world.GetBaseUnit(birth.ObjId),npc) && ReferenceEquals(npc.ParentWorld,world) && npc.Transform.ZoneId == 149 &&
-                        GoSceneSoloRoamingTemplateGuard.Matches(npc) && GoSceneSoloRoamingTemplateGuard.HasExplicitBasic4Weapon(npc) &&
+                        (aggressiveMixed&&birth==primary?GoSceneAggressiveRoamingTemplateGuard.Matches(npc):GoSceneSoloRoamingTemplateGuard.Matches(npc) && GoSceneSoloRoamingTemplateGuard.HasExplicitBasic4Weapon(npc)) &&
                         npc.Hp > 0 && !npc.IsInBattle && npc.CurrentTarget == null && npc.CurrentAggroTarget == null && npc.AggroTable.IsEmpty,
                         "each original population life remains separately indexed and idle under current World guards");
                     if (!initialHP.TryGetValue(birth.ObjId,out var hp)) initialHP[birth.ObjId] = hp = npc.Hp;
@@ -345,8 +347,8 @@ static partial class ApplicationBootstrap
             "second original slot has an idempotent distinct full life");
         result["extra_life"] = extra.Life;Save();
         WorldMutationGate.Run(world, () => {
-            check(backend.Owner.TryGetNpc(primary.ObjId,out var a,out _) && backend.Owner.TryGetNpc(extra.ObjId,out var b,out _) && ReferenceEquals(a.Template,b.Template),
-                "two original actors share the current NPC template");
+            check(backend.Owner.TryGetNpc(primary.ObjId,out var a,out _) && backend.Owner.TryGetNpc(extra.ObjId,out var b,out _) && (aggressiveMixed?!ReferenceEquals(a.Template,b.Template)&&a.Template.ModelId==b.Template.ModelId:ReferenceEquals(a.Template,b.Template)),
+                "original actors retain their source templates and common model");
             result["owner_with_two_lives"] = backend.Owner.Summary;
             // Births counts retained birth records, not only pending creates.
             // Live capture may legitimately have queued observation work.

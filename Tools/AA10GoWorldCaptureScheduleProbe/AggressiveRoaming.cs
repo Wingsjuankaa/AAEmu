@@ -32,14 +32,17 @@ static partial class ApplicationBootstrap
             spawn.GetProperty("spawner_id").GetUInt32()==36554 && spawn.GetProperty("spawner_type").GetUInt32()==1574,
             "exact original1598/36554/type1574 owner149");
         var backend=root.ForZone(149);
-        var descriptor=backend.Plan.InitialNpcSpawns.Single();
-        check(backend.Plan.InitialNpcSlots==1 && descriptor.TemplateId==1598 && descriptor.SpawnerId==36554 && descriptor.SpawnerType==1574 &&
+        var mixed=backend.Plan.InitialNpcSlots==2;
+        var descriptor=backend.Plan.InitialNpcSpawns[0];
+        check(backend.Plan.InitialNpcSlots==(mixed?2:1) && descriptor.TemplateId==1598 && descriptor.SpawnerId==36554 && descriptor.SpawnerType==1574 &&
             descriptor.X==spawn.GetProperty("x").GetSingle() && descriptor.Y==spawn.GetProperty("y").GetSingle() &&
             descriptor.Z==spawn.GetProperty("z").GetSingle() && descriptor.Heading==spawn.GetProperty("heading").GetSingle() && descriptor.Scale==1,
             "productive host preserves the original point and one-Player source scope");
         var birth=await backend.RequestInitialNpcAsync(0,token).ConfigureAwait(false);
         WorldMutationGate.Run(world,()=>check(backend.Owner.TryGetNpc(birth.ObjId,out var npc,out var life) && life==birth.Life &&
             npc.Level==28 && GoSceneAggressiveRoamingTemplateGuard.Matches(npc),"actual factory preserves original aggressive NPC and weapon"));
+        Dictionary<string,object?>? population=null;
+        if(mixed)population=await ObserveOriginalSoloPopulationAsync(output,backend,world,birth,view,token,check,mark,aggressiveMixed:true).ConfigureAwait(false);
         var entry=route.GetProperty("PlayerEntryGoal");var folder=Path.Combine(output,"aggressive-roaming");Directory.CreateDirectory(folder);
         var eventStart=view.Events.Length;
         var cohort=new CanonicalCharacterSession.Cohort(0,0,0x7f000016,"Nearroamer",new(entry[0].GetSingle(),entry[1].GetSingle()),
@@ -50,7 +53,9 @@ static partial class ApplicationBootstrap
             EntryControlScope="original aggressive1598: current-level near acquisition before Damage, original World Basic, CS pursuit around retained geometry, return/EOFSQL/retirement; no native external-perception parity claim",
             EntryControlWithInput=(player,life,send,eof)=>ObserveAggressiveRoamingAsync(folder,backend,world,birth,view,player,life,route,eventStart,send,eof,token,check,mark)
         };
-        return await CanonicalCharacterSession.RunAsync(folder,game,backend,world,birth,token,check,view,"/solo-roaming-route.json",cohort).ConfigureAwait(false);
+        var canonical=await CanonicalCharacterSession.RunAsync(folder,game,backend,world,birth,token,check,view,"/solo-roaming-route.json",cohort).ConfigureAwait(false);
+        if(population!=null)canonical["original_population"]=population;
+        return canonical;
     }
 
     static async Task<Dictionary<string,object?>> ObserveAggressiveRoamingAsync(string output,GoZoneBackendHost backend,WorldInstance world,

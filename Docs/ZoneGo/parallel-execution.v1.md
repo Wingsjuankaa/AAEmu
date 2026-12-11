@@ -1267,3 +1267,53 @@ ai-skill-lists-172/functional-acceptance.v1.json y sus ejecuciones referenciadas
 Siguiente paso: ampliar población original compatible en geometría admitida,
 con vidas independientes y definiciones compartidas, sin extrapolar los24 datos
 a actores simulados ni abrir celdas innecesarias.
+
+### Incremento173: población mixta sobre la misma geometría149
+
+El censo original149 tiene sólo dos1598:36554 ya aceptado y36553 conservado como
+negativo de la envolvente del silo. Se reutilizó el vecino1599/36555 ya integrado
+en148, en012011/050045, sin nueva plantilla, celda, navegación, consulta Native
+o harness. El owner puede preparar exactamente esa pareja y un Player; derivar
+el permiso desde todos los descriptors y sus fuentes antes de particionarlos
+impide que capacidad3 sola conceda otro Player o NPC desconocido. La preparación
+JSON real conserva políticas separadas, RNG/planners independientes y un único
+puntero a la geometría inmutable. La regresión falló antes del cambio y pasó
+con positivos/negativos de fuente, posición, capacidad y binding.
+
+El runner añade --aggressive-roaming-neighbor al foco existente. El Tool reutiliza
+el recorrido original de población/retirada y después el combate agresivo, sin
+modificar World/Game, protocolo ni mecánicas. Preflight run-20261211T050701646589Z
+pasó en63,30s sin World/MySQL. La primera ejecución real
+run-20261211T050813120395Z pasó en299,73s:1/2/1 originales en149,65 y20 posiciones
+World distintas, HP/vidas independientes y retirada exacta del1599. Después1598
+adquirió antes de Damage, persiguió con obstáculos conservados, hizo Basic por
+World y regresó tras el EOF del Player vivo con2160HP. NPC5709HP intactos,
+retirada exacta final, owners/sesiones vacíos, capturas cerradas sin timeout,
+World/worker0 y cleanup vacío. No se atribuye combate nuevo al vecino.
+
+El analizador existente admite esta población y aceptó directamente las tres
+ventanas de10s, sin reclasificación ni repetir la aplicación:
+
+| NPC149 | Go PSS mediana (MiB) | CPU (% de un núcleo) | Game/World/Tool PSS mediana (MiB) |
+| --- | ---: | ---: | ---: |
+| 1 inicial | 51.19 | 1.57 | 2193.74 |
+| 2 | 54.23 | 1.72 | 2200.43 |
+| 1 después de retirar | 57.28 | 1.71 | 2198.56 |
+
+Siete/ocho/siete muestras; incluyen los otros owners y fuentes precargadas. La
+memoria creció también tras retirar el extra: NO es un coste causal de3MiB por
+NPC, prueba de fuga ni ahorro frente a170, cuyas fuentes/cohorte eran distintas.
+Sin GC forzado, extrapolación al mundo o equivalencia Native. El analizador de
+latencia enlazó vidas/ACK/revisiones y relojes existentes: durante la ventana
+doble44 moves del principal y51 del vecino; p99 petición→ACK validado0,588ms y
+0,843ms respectivamente. No equivale a latencia de cliente ni carga masiva.
+
+Pasaron439 Go/vet/build y31 Python de analizador/métricas. Se reutilizan62 C#
+con inputs relevantes idénticos; World/Game no cambiaron. Imagen rootless173,
+suite completa Go en build,501 inputs iguales a la prueba, código/datos ELF
+iguales excluyendo metadata y smoke sintético correcto. Se mantienen20 tareas,
+ZG-008/Native equivalente y el objetivo global pendientes.59 cambios ajenos,
+CI solicitado deshabilitado y Zones de jugadores preservados; ningún auxiliar.
+Evidencia privada: ai-skill-lists-173/functional-acceptance.v1.json y
+population-cost.v1.json. Siguiente ampliación debe reunir población original ya
+calificada y evitar otra sucesión de micropruebas por cada NPC individual.
