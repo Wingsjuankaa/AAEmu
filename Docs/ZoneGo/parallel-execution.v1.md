@@ -1666,3 +1666,46 @@ faltan permisos de área/path/equipo, cerrar ese contrato concreto, sin repetir
 el oso aceptado ni inventar defaults. Un principal, ningún auxiliar; objetivo
 completo/20tareas vigentes,59ajenos y Zones de jugadores preservados, CI apagado
 según lo solicitado. No hubo nueva celda, navegación, harness ni copia completa.
+
+
+## Incremento 180: radio original del jabalí sobre el archivo015014 íntegro
+
+El compilador estático existente añade --archived-source/--archived-source-sha256
+como alternativa al modo fresh anterior. Sólo admite el archivo015014 ya
+calificado ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b,
+autenticando sus bytes antes de emitir salida. Conserva todas las enclosures,
+bits, registros/partes, alineaciones y margen; cambia únicamente el presupuesto
+de radio RNE32 y su provenance. No deriva colisión ni excluye helpers. Rechaza
+NaN, infinito, bool, radios no positivos/fuera de100, subnormal que redondea0,
+fuente desconocida o incompleta y mezclas de modos CLI. No sobreescribe entrada.
+
+La evidencia del recorrido anterior se mantiene con su radio original bajo
+previous_route_evidence. La salida nueva tiene segments[] y
+all_segments_admitted=false: no hereda aprobación de otra ruta. El lector Go
+existente ya comprueba las enclosures por consulta y no confía en ese booleano.
+El canal sigue siendo archive sin exclusiones (0), no un10107 inventado. La
+próxima admisión de roaming debe cerrar expresamente ese perfil, sin relajar
+los perfiles fresh anteriores ni declarar paridad Native.
+
+Dos compilaciones produjeron los mismos431991bytes, SHA
+e7b9583ae2bc384950eaf7c3c8e886bb4ec2b3bd49f7651b2b00ba26cb567435,
+con580registros/1024partes y margen0.01 idénticos. Con radio original1.1,
+3475/134225 está separado y pasa8rutas cortas;134224 solapa y sigue rechazado.
+Las consultas de oso179 conservan26613positivo y4851/4903/4886solapados. No se
+abrió otra celda ni se extrajo navegación. Este resultado no prueba referencias
+largas de roaming, actores World ni combate/respawn del jabalí.
+
+Pasaron17Python del compilador y la consulta Go original de seis puntos. El
+modo fresh se recompiló con su comando anterior: sólo cambia compiler_SHA256,
+sin modificar registros, partes, perfiles o radio. No cambió Go/CSharp/imagen
+productiva, por lo que no se repiten460Go/74CSharp ni se inicia World por esta
+etapa de fuente. Se reutiliza la aceptación funcional del oso179.
+
+Evidencia: ai-skill-lists-180/source-validation.v1.json,
+original-ground179-geometry-result.v2.json, compile-command.v2.json y
+fresh-mode-regression-result.v1.json. Continuar directamente con población de
+los dos originales compatibles y medición mediante los runners/analizador
+existentes. Conservar vidas originales del owner179 y distinguir seleccionados
+de NPCs base; no afirmar que los21actores de familias previas estén probados
+juntos. Las áreas/paths y equipo ausente siguen pendientes. Objetivo completo y
+20tareas vigentes, un principal/sin auxiliar,59ajenos/CI/Zones preservados.

@@ -4,6 +4,7 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("motion_source", Path(__file__).resolve().parents[1] / "BuildAa10ZoneGoStaticMotionSource.py")
 source = importlib.util.module_from_spec(spec)
@@ -276,6 +277,41 @@ class GalleonIndexedPartQualification(unittest.TestCase):
             lambda p:p['records'][2].update(pose_families=3),lambda p:p['records'][0].update(vertex_map_applied=False)):
             data,proof=self.fixture();change(proof)
             with self.assertRaises(ValueError):source.apply_indexed_triangle_enclosures(data,proof)
+
+
+
+class ArchivedQueryBudgetTests(unittest.TestCase):
+    def fixture(self):
+        return dict(schema="aa10-cell015014-route-static-enclosure-admission-v1",source_records=2,
+            records=[dict(record_row=0,parts=[dict(enclosure=[-1,-1,0,1,1,2],interval_bits=[[0,0]])]),dict(record_row=1,parts=[])],
+            model_errors={},conditional_terrain_records=0,unknown_records=0,radius_RNE32_bits=0x3f000000,
+            additional_XY_margin_m=.01,route_source={"SHA256":"earlier"},segments=[{"static_XY_superset_admitted":True}],all_segments_admitted=True)
+
+    def test_radius_budget_preserves_geometry_and_does_not_inherit_clearance(self):
+        original=self.fixture();before=copy.deepcopy(original)
+        result=source.requalify_archived_query_budget(original,source.ARCHIVED_SOURCE_SHA256,1.1)
+        self.assertEqual(original,before);self.assertEqual(result['records'],original['records'])
+        self.assertEqual(result['additional_XY_margin_m'],original['additional_XY_margin_m'])
+        self.assertEqual(result['radius_RNE32_bits'],struct.unpack('<I',struct.pack('<f',1.1))[0])
+        self.assertFalse(result['all_segments_admitted']);self.assertEqual(result['segments'],[])
+        self.assertTrue(result['previous_route_evidence']['all_segments_admitted'])
+        self.assertEqual(result['previous_route_evidence']['radius_RNE32_bits'],0x3f000000)
+        self.assertEqual(result['previous_route_evidence']['segments'],original['segments'])
+
+    def test_unknown_incomplete_or_invalid_budget_is_rejected(self):
+        for radius in [True,0,-1,101,1e40,1e-50,float('nan'),float('inf')]:
+            with self.assertRaises(ValueError):source.requalify_archived_query_budget(self.fixture(),source.ARCHIVED_SOURCE_SHA256,radius)
+        with self.assertRaises(ValueError):source.requalify_archived_query_budget(self.fixture(),'0'*64,1.1)
+        for change in [lambda d:d.update(schema='unknown'),lambda d:d.update(source_records=3),lambda d:d.update(unknown_records=1),lambda d:d.update(conditional_terrain_records=1),lambda d:d.update(model_errors={'unknown':'shape'})]:
+            d=self.fixture();change(d)
+            with self.assertRaises(ValueError):source.requalify_archived_query_budget(d,source.ARCHIVED_SOURCE_SHA256,1.1)
+
+    def test_cli_authenticates_original_bytes_before_replacing_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            p=Path(folder)/'unknown.json';p.write_bytes(b'{}');out=Path(folder)/'keep.json';out.write_bytes(b'keep')
+            args=['compiler','--archived-source',str(p),'--archived-source-sha256',source.ARCHIVED_SOURCE_SHA256,'--radius','1.1','--output',str(out)]
+            with mock.patch('sys.argv',args),self.assertRaises(ValueError):source.main()
+            self.assertEqual(out.read_bytes(),b'keep');self.assertEqual(p.read_bytes(),b'{}')
 
 
 if __name__ == "__main__":

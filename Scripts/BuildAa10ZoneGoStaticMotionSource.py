@@ -242,18 +242,73 @@ def apply_indexed_triangle_enclosures(source, refinement):
     return len(seen)
 
 
+
+# Exact already-qualified cell015014 archive. Changing query budget does not
+# derive, resize, filter or repair any physical enclosure.
+ARCHIVED_SOURCE_SHA256 = "ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b"
+
+
+def requalify_archived_query_budget(document, source_sha256, radius):
+    if source_sha256 != ARCHIVED_SOURCE_SHA256 or document.get("schema") != "aa10-cell015014-route-static-enclosure-admission-v1":
+        raise ValueError("Require the exact previously qualified015014 archive source")
+    if (document.get("source_records") != len(document.get("records", [])) or not document.get("records") or
+        document.get("model_errors") != {} or document.get("conditional_terrain_records") != 0 or document.get("unknown_records") != 0):
+        raise ValueError("Incomplete original archived enclosures")
+    if type(radius) not in (int, float) or not math.isfinite(radius) or not 0 < radius <= 100:
+        raise ValueError("Bounded positive query radius required")
+    radius = struct.unpack("<f", struct.pack("<f", radius))[0]
+    if not math.isfinite(radius) or not 0 < radius <= 100:
+        raise ValueError("Bounded positive query radius required")
+    result = json.loads(json.dumps(document))
+    # Keep earlier route evidence at its ORIGINAL radius, never re-label it.
+    result["previous_route_evidence"] = {"source_SHA256": source_sha256,
+        "radius_RNE32_bits": result["radius_RNE32_bits"],
+        **{key: result.pop(key) for key in ("route_source", "segments", "all_segments_admitted")}}
+    result["radius_RNE32_bits"] = struct.unpack("<I", struct.pack("<f", radius))[0]
+    result["all_segments_admitted"] = False
+    result["segments"] = []
+    result["query_budget_source_SHA256"] = source_sha256
+    result["scope"] = "Same qualified original015014 archived enclosures, all helpers/parts/bounds unchanged. Bounded query radius only; every route and collision query must be revalidated. Prior route claims retain their old radius. No Native World equivalence or clearance granted by this artifact."
+    return result
+
+
+def write_compiled_source(output, result):
+    result["compiler_SHA256"] = digest(Path(__file__).read_bytes())
+    raw = (json.dumps(result, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
+    if len(raw) > 3 << 20:
+        raise ValueError("runtime static source byte budget")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(raw)
+    print(json.dumps({"records": len(result["records"]), "parts": sum(len(r["parts"]) for r in result["records"]),
+        "bytes": len(raw), "SHA256": digest(raw), "entity_mask": "10107" if result.get("query_entity_mask") == 0x10107 else "unfiltered-archive", "runtime_accepted": False}))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("placements", "bounds", "native-qualification"):
-        parser.add_argument("--" + name, type=Path, required=True)
-        parser.add_argument("--" + name + "-sha256", required=True)
+        parser.add_argument("--" + name, type=Path)
+        parser.add_argument("--" + name + "-sha256")
     parser.add_argument("--auxiliary-query-qualification", type=Path)
     parser.add_argument("--auxiliary-query-qualification-sha256")
     parser.add_argument("--indexed-part-enclosures", type=Path)
     parser.add_argument("--indexed-part-enclosures-sha256")
+    parser.add_argument("--archived-source", type=Path)
+    parser.add_argument("--archived-source-sha256")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--radius", type=float, required=True)
     args = parser.parse_args()
+    if args.archived_source is not None:
+        if not args.archived_source_sha256 or any(getattr(args,key) is not None for key in ("placements", "placements_sha256", "bounds", "bounds_sha256", "native_qualification", "native_qualification_sha256", "indexed_part_enclosures", "indexed_part_enclosures_sha256", "auxiliary_query_qualification", "auxiliary_query_qualification_sha256")):
+            parser.error("Archive budget uses only its declared original source, radius and output")
+        if args.output.resolve() == args.archived_source.resolve():
+            raise ValueError("output must preserve original archived source")
+        if args.archived_source_sha256 != ARCHIVED_SOURCE_SHA256:
+            raise ValueError("Unqualified original archive source")
+        document = read_declared(args.archived_source, args.archived_source_sha256)
+        write_compiled_source(args.output, requalify_archived_query_budget(document, args.archived_source_sha256, args.radius))
+        return
+    if args.archived_source_sha256 or any(getattr(args,key) is None for key in ("placements", "placements_sha256", "bounds", "bounds_sha256", "native_qualification", "native_qualification_sha256")):
+        parser.error("Fresh motion source requires declared placements, bounds and native qualification")
     if args.output.resolve() in {args.placements.resolve(), args.bounds.resolve(), args.native_qualification.resolve()}:
         raise ValueError("output must preserve qualified source inputs")
     placements = read_declared(args.placements, args.placements_sha256)
@@ -277,14 +332,7 @@ def main():
         apply_auxiliary_query_profile(result, auxiliary)
         result["auxiliary_query_qualification_SHA256"] = args.auxiliary_query_qualification_sha256
     result["native_qualification_SHA256"] = args.native_qualification_sha256
-    result["compiler_SHA256"] = digest(Path(__file__).read_bytes())
-    raw = (json.dumps(result, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8")
-    if len(raw) > 3 << 20:
-        raise ValueError("runtime static source byte budget")
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_bytes(raw)
-    print(json.dumps({"records": len(result["records"]), "parts": sum(len(r["parts"]) for r in result["records"]),
-                      "bytes": len(raw), "SHA256": digest(raw), "entity_mask": "10107", "runtime_accepted": False}))
+    write_compiled_source(args.output, result)
 
 
 if __name__ == "__main__":
