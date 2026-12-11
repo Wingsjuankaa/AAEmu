@@ -293,6 +293,42 @@ class IndexedPartQualification(unittest.TestCase):
             with self.assertRaises(ValueError):source.apply_indexed_triangle_enclosures(copy.deepcopy(original),bad)
 
 
+    def area4904_fixture(self):
+        data,proof=self.fixture()
+        data['source_cell_SHA256']=proof['cell_SHA256']='fc43db6c0058f3d6010342ebff4ca110887dff4dc037ebae291c132297856d90'
+        base=copy.deepcopy(data['records'][1592]);template=copy.deepcopy(proof['records'][0]);data['records']=[None]*1682;proof['records']=[]
+        targets=[(r,24,26,25,0,2907,168,2,'game/objects/env/05_nature/03_temp/temp_tree_oak02.cgf','deee583a215c941df7b46f6824624e27b6685300fd1827af03e079d844bdb6d0') for r in [1649,1657,1658,1489,1496]]
+        targets.append((1681,34,37,36,0,1437,80,2,'game/objects/env/05_nature/04_subpol/sub_tree_bigfir01.cgf','77c58de6d904e9f7902e57ca3b79bdadaba5e1476a2fd1f1dee3c780c8c20505'))
+        targets.extend((r,32,34,33,0,686,1182,1,'game/objects/env/05_nature/08_cry_source/rocks/jungle_rocks/jungle_rock_a_new.cgf','a46beb302e9a175bc91c330fb6e21f6e44b1b624b01114fd53ac515503799908') for r in [1497,1498])
+        for row_id,pid,nid,mid,slot,nv,nt,kind,key,sha in targets:
+            row=copy.deepcopy(base);row.update(record_row=row_id,kind=kind,key=key)
+            row['parts'][0].update(physical_id=pid,node_id=nid,mesh_id=mid,slot=slot);data['records'][row_id]=row
+            item=copy.deepcopy(template);item.update(record_row=row_id,binding=[row_id,pid,nid,mid,slot],blob_SHA256=sha,source_vertices=nv,source_triangles=nt)
+            item['triangles']=[dict(copy.deepcopy(template['triangles'][0]),face=i) for i in range(nt)];proof['records'].append(item)
+        return data,proof
+
+    def test_area4904_keeps_complete_original_oak_and_rock_faces(self):
+        data,proof=self.area4904_fixture();bounds=copy.deepcopy(data)
+        self.assertEqual(source.apply_indexed_triangle_enclosures(data,proof),8)
+        for record in proof['records']:
+            part=data['records'][record['record_row']]['parts'][0]
+            self.assertEqual(part['indexed_triangles']['count'],record['source_triangles'])
+            self.assertEqual(part['enclosure'],bounds['records'][record['record_row']]['parts'][0]['enclosure'])
+        self.assertEqual(data['records'][1497]['parts'][0]['indexed_triangles']['count'],1182)
+
+    def test_area4904_cannot_drop_rock_faces_change_bindings_or_substitute_geometry(self):
+        for mutate in [lambda p:p['records'].pop(),lambda p:p['records'][-1]['triangles'].pop(),
+                       lambda p:p['records'][-1].update(source_triangles=1181),lambda p:p['records'][-1].update(source_vertices=687),
+                       lambda p:p['records'][-1].update(blob_SHA256='0'*64),lambda p:p['records'][-1].update(binding=[1498,32,34,33,1]),
+                       lambda p:p['records'][-1].update(record_row=1497,binding=[1497,32,34,33,0]),
+                       lambda p:p['records'][-1]['triangles'][0].update(face=1),
+                       lambda p:p['records'][-1].update(pose_families=1),lambda p:p['records'][-1].update(vertex_map_applied=False)]:
+            data,proof=self.area4904_fixture();mutate(proof)
+            with self.assertRaises(ValueError):source.apply_indexed_triangle_enclosures(data,proof)
+        data,proof=self.area4904_fixture();data['records'][1497]['kind']=2
+        with self.assertRaises(ValueError):source.apply_indexed_triangle_enclosures(data,proof)
+
+
 class GalleonIndexedPartQualification(unittest.TestCase):
     def fixture(self):
         cell="13ba1e2736fd39a8b002f747fa44affd902cc1cf54510f13ba95685a6363678b"

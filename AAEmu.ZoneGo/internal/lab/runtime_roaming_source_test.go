@@ -240,7 +240,9 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 	monsterSource := input.Owner == 149 && input.Spawn.TemplateID == 1599 && (input.Spawn.SpawnerID == 36555 || input.Spawn.SpawnerID == 36552) && input.Spawn.SpawnerType == 1575 && input.Origin == [2]float32{11264, 9216} && input.Block == [2]int{50, 45} && input.Cell == [2]int{12, 11}
 	unarmedSource := input.Owner == 133 && input.Spawn.TemplateID == 551 && input.Spawn.SpawnerID == 15386 && input.Spawn.SpawnerType == 530 && input.Origin == [2]float32{10240, 10240} && input.Block == [2]int{42, 48} && input.Cell == [2]int{10, 12}
 	groundPointSource := input.Owner == 179 && input.Spawn == (entity.Spawn{SpawnerID: 26613, SpawnerType: 8503, TemplateID: 7648, X: 919.065, Y: 1579.15, Z: 144.64, Scale: .6}) && input.Origin == [2]float32{14336, 13312} && input.Block == [2]int{59, 58} && input.Cell == [2]int{14, 14} && input.Files["definition"].SHA256 == entity.SharedGroundSoloRoamingSourceSHA256Lab
-	groundAreaSource := input.OriginalSelfAreaBirth && input.Owner == 179 && input.Spawn.SpawnerID == 4905 && input.Spawn.SpawnerType == 3712 && input.Spawn.TemplateID == 7648 && input.Origin == ([2]float32{14336, 13312}) && input.Block == ([2]int{59, 58}) && input.Cell == ([2]int{14, 14}) && input.Files["definition"].SHA256 == entity.SharedGroundSoloRoamingSourceSHA256Lab
+	groundAreaBinding := input.Spawn.SpawnerID == 4905 && input.Block == ([2]int{59, 58}) ||
+		input.Spawn.SpawnerID == 4904 && (input.Block == ([2]int{58, 58}) || input.Block == ([2]int{59, 58}))
+	groundAreaSource := input.OriginalSelfAreaBirth && input.Owner == 179 && groundAreaBinding && input.Spawn.SpawnerType == 3712 && input.Spawn.TemplateID == 7648 && input.Origin == ([2]float32{14336, 13312}) && input.Cell == ([2]int{14, 14}) && input.Files["definition"].SHA256 == entity.SharedGroundSoloRoamingSourceSHA256Lab
 	groundSource := groundPointSource || groundAreaSource
 	if input.OriginalSelfAreaBirth != groundAreaSource {
 		t.Fatal("explicit original self-area scope required")

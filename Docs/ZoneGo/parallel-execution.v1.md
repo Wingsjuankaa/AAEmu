@@ -2096,3 +2096,41 @@ geometría186, sin repetir investigación Native ni inventar rutas. Principal so
 auxiliar puntual únicamente ante bloqueo independiente justificado. Se mantienen
 el objetivo completo, las20tareas, los59cambios ajenos, CI deshabilitado y el control
 del usuario sobre Zones de jugadores. No se despliega este perfil en ellas.
+
+
+## Incremento188 — ampliación4904 y bloqueo real de altura/colisión
+
+Se autenticaron los cinco descriptores originales4904/type3712/template7648
+con el sampler existente. Dos pasaban con186; tras proyectar todas las caras de
+los robles1489/1496 y de las rocas1497/1498, cuatro tienen posición inicial libre
+y rutas positivas en su propia navegación058058/059058. El quinto conserva
+solapamiento XY con las dos rocas aun refinando sus1182caras por instancia.
+No se cambia su posición ni se admite el lote completo. Son calificaciones de
+fuentes: cero actores World adicionales; la aceptación funcional permanece187.
+
+El compilador existente conserva las1757entradas/2858partes y las8instancias
+refinadas completas (3284caras), sin borrar partes, caras superiores, materiales
+ni slots. Pasaron22tests Python del compilador. Los cinco nacimientos4905
+anteriores volvieron a calificar con la nueva geometría; la ejecución focal
+conserva un fallo esperado del candidato4904/ordinal0 y nueve casos positivos.
+No se interpreta ese fallo como una ejecución completa World aceptada.
+
+El corpus nativo reveló una brecha relevante ya separada del sampler fuente:
+Spawn puede sustituirZ mediante la virtual+428 y añade0,4 en la rama NPC solo.
+El auxiliar puntual contrastó el corpus y quedó inactivo. El principal consultó
+únicamente3933b680 y el target candidato30136b60 de la vtableC3DEngine+428:
+el primero extrae bits del modelo; el segundo delega en300d4e00. Se verificaron
+los bytes contra los PE originales, reutilizando los índices Docker existentes.
+Faltan cerrar el writer de los flags, la identidad completa del receptor y la
+consulta de altura antes de modificar posiciones o asumir un collider/pivote.
+La altura/clamp nativa y la colisión3D no quedan aceptadas por este incremento.
+
+Evidencia: detection-consumer-frontier/area-next-cohort-188/{source-geometry-frontier.v1.json,
+native-spawn-floor-contract.v1.json,native-height-followup.v1.json,
+static-motion-area-cohorts.v1.json}. Próxima acción: seguir el consumidor exacto
+300d4e00 y el writer/copia39ac3f10 antes de asignar a actor77 una rama de altura;
+consultar los helpers de posición39347470/39340e40 sólo si el recorrido lo necesita.
+No reinvestigar árboles, abrir otro harness ni arrancar World con el candidato
+incompatible. Imagen funcional y mediciones válidas siguen en187; ZG-008, Native
+comparable y el objetivo completo permanecen pendientes.59cambios ajenos y
+Zones de jugadores conservados, CI deshabilitado, sin despliegue nuevo.

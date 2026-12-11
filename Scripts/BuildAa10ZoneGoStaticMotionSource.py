@@ -236,12 +236,20 @@ def apply_indexed_triangle_enclosures(source, refinement):
     else:
         profile=None if old is None else {(row,*old[1]):old[2:] for row in old[0]}
         if (refinement.get('cell_SHA256')=='fc43db6c0058f3d6010342ebff4ca110887dff4dc037ebae291c132297856d90'
-                and len(refinement.get('records',[])) in (4,5)):
+                and len(refinement.get('records',[])) in (4,5,8)):
             oak=profiles[refinement['cell_SHA256']]
             profile={(row,*oak[1]):oak[2:] for row in (1649,1657,1658)}
             key='game/objects/env/05_nature/04_subpol/sub_tree_bigfir01.cgf'
             profile[(1681,34,37,36,0)]=(key,'77c58de6d904e9f7902e57ca3b79bdadaba5e1476a2fd1f1dee3c780c8c20505',1437,80,2)
             if len(refinement['records'])==5:profile[(1681,35,37,36,1)]=(key,'e1054a668d5e24a55d26fcc7ef6a63654892439c454c510d1b95b5a659fdb176',1469,24,2)
+            if len(refinement['records'])==8:
+                # Original4904 births overlap these broad source boxes. Reuse
+                # the same oak mesh and project both original rock instances;
+                # every mapped face remains required, including rock tops.
+                for row in (1489,1496):profile[(row,*oak[1])]=oak[2:]
+                rock='game/objects/env/05_nature/08_cry_source/rocks/jungle_rocks/jungle_rock_a_new.cgf'
+                for row in (1497,1498):
+                    profile[(row,32,34,33,0)]=(rock,'a46beb302e9a175bc91c330fb6e21f6e44b1b624b01114fd53ac515503799908',686,1182,1)
     if (refinement.get("schema")!="source-indexed-part-triangle-enclosures-v1" or profile is None
             or refinement.get("cell_SHA256")!=source.get("source_cell_SHA256")
             or refinement.get("source_bounds_SHA256")!=source.get("source_enclosures_SHA256")
