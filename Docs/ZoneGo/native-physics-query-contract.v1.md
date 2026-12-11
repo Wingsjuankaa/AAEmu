@@ -380,3 +380,50 @@ build/tests del módulo y vet en Docker. Evidencia:
 detection-consumer-frontier/spawn-actor-cache-199/.
 Última integración World187; nuevos actores0. Falta el productor completo y la
 física de pares antes de ampliar4904; Native comparable/ZG-008 siguen pendientes.
+
+## Incremento200: razón original y sampler en el propietario existente
+
+REA-002 resolvió el tipo del segundo argumento de39347a00: es el payload de
+ZWSpawnNpcPacket+10. Su+4e0 es packet+4f0, npcSpawnReasonType, u32 en memoria
+y u8 en wire. No es una columna de NpcSpawnerParam/SQLite. Update39349f80 pasa
+contextoNULL; Spawn39348af0 escribe0 explícitamente y no copia evento. Con el
+modo dedicado main_world3 y+158false ya cerrados, el nacimiento ambiental de
+4904/3712/7648 exige ocupación. Force/minimum no cambia esa razón.
+SpawnAllOnce con contexto copia24B desdecontext+8; Reason.Type!=0 evita ocupación
+y el gate de área en ValidateSpawn, sin acreditar creación/anuncio posterior.
+Evento1 sólo agenda Update y no le transmite su razón. Se verificaron6055bytes
+de1443instrucciones reutilizadas, sin queries nuevos ni otra importación.
+
+La API optativa BirthSamplingLab de runtimeowner.Owner consume directamente
+PlacementSampler.SampleSoloAdmittedLab antes de reservar RequestBirth. El pool
+existente actualiza su expectativa vacante y el índice por clave, conservando
+placement/template/member/part/scale y la capacidad sin grupos. El caller no
+entrega un recibo fabricado: el owner ejecuta el sampler/admisión, construye el
+WZ2 exacto y correlaciona ambos cuerpos de nacimiento/H4 con ese descriptor.
+La reserva de fuente persiste tras commit hasta RETIRE de esa vida, rechazo
+World o Close/timeout; errores posteriores al muestreo revierten expectativa y
+cuentas, conservando RNG consumido. No hay otro Registry ni bucle de actores.
+
+Los focales de transporte son sintéticos y separan origen de posición ajustada;
+no acreditan física retail. La opción permanece ausente en la composición de
+escena actual hasta disponer de productor calificado. La preparación de área
+seed1 y su procedencia para reintentos aún requieren conexión explícita; no se
+relajó a una comprobación de ID/polígono. El runner de autonomía declara omitida
+la prueba de roca que no monta, sin atribuirle cobertura; su focal de fuente
+separado193–199 permanece vigente con las mismas fuentes.
+
+REA-001/rev4 también se contrastó:5554bytes del cuerpo350874b0 coinciden con PE.
+Hay contacto y dos pruebas de contención: additionalFlag0 sólo evita una rama
+de envolvente, no elimina contención. Siguen abiertos productor/cuerpo inicial
+de7648, dominio completo del banco y kernels dinámicos necesarios. REA-003
+investiga sólo ese productor mientras migración valida el cambio de owner.
+Evidencia: detection-consumer-frontier/owner-sampled-birth-200/.
+
+Regresión privada200 completada: run-20261211T170235329254Z pasó en282.655s.
+La cohorte previa conserva persecución, daño World/Game, retorno, EOF/SQL y
+retirada independiente. Cierre con Births/Live/Pending0, capture Closed/Disposed,
+worker exit0, sin errores y contenedores propios eliminados. El perfil nuevo de
+muestreo no se activó en esa escena; no se acredita otra cohorte por este pase.
+El analizador existente observó Go PSS mediana51.395MiB y CPU1.495%de un núcleo
+en la ventana de cinco NPCs originales, con los otros actores de control activos.
+Es medición Linux de este caso; no equivale al baseline Native ni ahorro ZG-008.

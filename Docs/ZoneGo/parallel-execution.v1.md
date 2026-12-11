@@ -2458,3 +2458,38 @@ La caché no convierte un roster parcial/vacío en Clear ni acepta otra cohorte.
 Evidencia: detection-consumer-frontier/spawn-actor-cache-199/.
 Última integración World187, actores nuevos0,20tareas y Native comparable/ZG-008
 pendientes; CI deshabilitado,59cambios ajenos y Zones de jugadores conservados.
+
+## Incremento200 — sampler y lifecycle en el owner real
+
+Owner.RequestBirth usa el sampler/admisión compartido197 mediante una opción
+explícita y ausente por defecto. Rechazo/Unknown no crean request ni vida; el
+éxito liga el descriptor ajustado al WZ2 y al nacimiento H4. La reserva original
+se libera por rechazo World, RETIRE de la vida exacta o cierre/timeout. El pool
+existente conserva capacidad/template y reindexa la nueva tabla de área, sin
+otro Registry. Los focales prueban rollback, orden de claves, ticket antiguo,
+commit/retirada/readmisión y la ruta fija anterior. No se activa aún4904 en World
+ni se atribuye física original a sus fixtures sintéticos.
+
+REA-002 cerró el gate con corpus existente: el supuesto field4e0 es la razón
+del paquete; Update ambiental escribe0 y exige ocupación. No se inventó una
+columna ni bypass. REA-003 es la única solicitud siguiente: cuerpo físico inicial
+de7648/model219/Actor77, antes de kernels. Un investigador, sin auxiliares extra.
+El runner existente ahora declara la roca sin sus mounts como escenario omitido,
+sin acreditar esa prueba; la validación focal separada permanece vigente.
+
+Build/tests y vet pasaron. La imagen Linux no root tiene548inputs idénticos a
+los de los prerrequisitos actuales, y12secciones ELF asignadas coincidentes
+excluyendo notas de build. Smoke de transporte sintético correcto. Validación
+World y publicación se registran al cerrar esta unidad en su continuidad.
+Evidencia: detection-consumer-frontier/owner-sampled-birth-200/.
+Native comparable/ZG-008 y20tareas siguen pendientes; CI deshabilitado,59cambios
+ajenos y Zones de jugadores conservados.
+
+Regresión privada200 completada: run-20261211T170235329254Z pasó en282.655s.
+La cohorte previa conserva persecución, daño World/Game, retorno, EOF/SQL y
+retirada independiente. Cierre con Births/Live/Pending0, capture Closed/Disposed,
+worker exit0, sin errores y contenedores propios eliminados. El perfil nuevo de
+muestreo no se activó en esa escena; no se acredita otra cohorte por este pase.
+El analizador existente observó Go PSS mediana51.395MiB y CPU1.495%de un núcleo
+en la ventana de cinco NPCs originales, con los otros actores de control activos.
+Es medición Linux de este caso; no equivale al baseline Native ni ahorro ZG-008.

@@ -336,7 +336,11 @@ sha256sum /out/zoneworker
     geometry_scene_tests = "AAEmu.ZoneGo/internal/geometry/static_scene_lab.go" in manifest["source_sha256"]
     if geometry_scene_tests:
         shell = shell.replace("go vet ./...", "go test ./internal/geometry -run '^Test(StaticAuxiliaryQuery|CompiledStaticScene|CompiledStaticMotion|SharedQuery|QueryReuses|IndexedQueue|WorkspaceAllocation|IndependentQueries|StaticMeshProjection|MixedProfile|ExcludedCenterKeepsOverlappingSourceEdgesAsBarriers|RejectUnsupportedTopology|RouteGoesAroundHoleWithoutCrossingItsBoundary)' -count=1 -v\ngo vet ./...")
-    skipped_source_tests = ["TestOriginalGroundRoamingBodyGeometrySourceLab"] # Separate explicit geometry census; source route below remains mandatory when supplied.
+    # Separate explicit source censuses. This runner mounts neither the retail
+    # rock capsule assets nor its source-selection inputs; those are validated
+    # by the dedicated entity focal, never credited to an omitted scenario.
+    skipped_source_tests = ["TestOriginalGroundRoamingBodyGeometrySourceLab",
+                            "TestOriginalSpawnCapsuleRetailRockPairSourceLab"]
     if defined_geometry133 is None:
         skipped_source_tests.extend(("TestOriginalHoldDefinedFist3Geometry133SourceLab","TestOriginalHoldDefinedFist3Admission133Lab"))
     if defined_geometry is None:

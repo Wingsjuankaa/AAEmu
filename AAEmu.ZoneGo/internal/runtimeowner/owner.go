@@ -37,17 +37,18 @@ type Ticket struct {
 	RuntimeWorldID, TransformInstanceID, SpatialZoneID, WorldSpawnRouteInstanceID, NormalSessionID uint32
 }
 type Options struct {
-	Ticket        Ticket
-	Request, Ack  wire.GoActorHello
-	Capacity      int
-	Content       *entity.Content
-	Spawns        []entity.Spawn
-	SpawnContext  entity.SpawnContext
-	WorldFacts    aggro.WorldThreatFactsLimitsLab
-	BirthTimeout  time.Duration
-	ActionTimeout time.Duration
-	MaxHeldBytes  int
-	Diagnostics   bool
+	Ticket           Ticket
+	Request, Ack     wire.GoActorHello
+	Capacity         int
+	Content          *entity.Content
+	Spawns           []entity.Spawn
+	SpawnContext     entity.SpawnContext
+	WorldFacts       aggro.WorldThreatFactsLimitsLab
+	BirthTimeout     time.Duration
+	ActionTimeout    time.Duration
+	MaxHeldBytes     int
+	Diagnostics      bool
+	BirthSamplingLab []BirthSamplingSlotLab
 }
 type Summary struct {
 	Ticket                          Ticket
@@ -55,6 +56,7 @@ type Summary struct {
 	Actors                          entity.GoActorSessionSummary
 	Slots, PendingBirths, HeldBytes int
 	Closed                          bool
+	SamplingCleanupError            bool
 }
 type Outbound struct {
 	Side  Side
@@ -137,6 +139,8 @@ type Owner struct {
 	actionLastValid     bool
 	visitCursor         int           // One scalar per owner; slot order is not life identity.
 	nextExpiry          time.Duration // Cached lower bound; stale completed deadlines are safe.
+	birthSampling       []*birthSamplingSlotLab
+	samplingCleanupErr  error
 }
 
 func New(o Options) (*Owner, error) {
@@ -159,13 +163,18 @@ func New(o Options) (*Owner, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Owner{ticket: t, boot: bootstrap.New(), engine: engine, pool: pool, births: make([]birth, len(o.Spawns)), sceneSlots: sceneSlots(o.Request.Profile, len(o.Spawns)), contexts: make(map[uint32]time.Duration), timeout: o.BirthTimeout, maxHeld: o.MaxHeldBytes, diagnostics: o.Diagnostics, actions: o.Request.Profile.SupportsWorldActions(), actionTimeout: o.ActionTimeout}, nil
+	owner := &Owner{ticket: t, boot: bootstrap.New(), engine: engine, pool: pool, births: make([]birth, len(o.Spawns)), sceneSlots: sceneSlots(o.Request.Profile, len(o.Spawns)), contexts: make(map[uint32]time.Duration), timeout: o.BirthTimeout, maxHeld: o.MaxHeldBytes, diagnostics: o.Diagnostics, actions: o.Request.Profile.SupportsWorldActions(), actionTimeout: o.ActionTimeout}
+	if err := owner.prepareBirthSamplingLab(o.BirthSamplingLab); err != nil {
+		owner.Close()
+		return nil, err
+	}
+	return owner, nil
 }
 func (o *Owner) Summary() Summary {
 	if o == nil {
 		return Summary{Closed: true}
 	}
-	s := Summary{Ticket: o.ticket, Actors: o.engine.Summary(), Slots: len(o.births), HeldBytes: o.held, Closed: o.closed}
+	s := Summary{Ticket: o.ticket, Actors: o.engine.Summary(), Slots: len(o.births), HeldBytes: o.held, Closed: o.closed, SamplingCleanupError: o.samplingCleanupErr != nil}
 	if o.boot != nil {
 		s.Bootstrap = o.boot.Summary()
 	}
@@ -187,6 +196,13 @@ func (o *Owner) Close() {
 		return
 	}
 	o.closed = true
+	for slot := range o.birthSampling {
+		if err := o.releaseBirthSampleLab(slot); err != nil {
+			o.samplingCleanupErr = err
+		}
+	}
+	clear(o.birthSampling)
+	o.birthSampling = nil
 	o.actionPending = pendingAction{}
 	o.aimPending = pendingAimPairLab{}
 	o.levelPending = pendingLevelPairLab{}
@@ -272,7 +288,7 @@ func (o *Owner) rememberExpiry(deadline time.Duration) {
 	}
 }
 func (o *Owner) Expire(t Ticket, now time.Duration) error { return o.check(t, now) }
-func (o *Owner) RequestBirth(t Ticket, slot int, now time.Duration) (wire.Frame, error) {
+func (o *Owner) requestBirth(t Ticket, slot int, now time.Duration) (wire.Frame, error) {
 	if err := o.check(t, now); err != nil {
 		return wire.Frame{}, err
 	}
@@ -335,6 +351,9 @@ func (o *Owner) Handle(t Ticket, side Side, frame wire.Frame, now time.Duration)
 			}
 			if found < 0 || o.births[found].id != 0 {
 				return step, ErrOwner
+			}
+			if err = o.releaseBirthSampleLab(found); err != nil {
+				return step, err
 			}
 			o.release(found)
 			step.RejectedBirthSlot, step.HasRejectedBirth = found, true
@@ -418,9 +437,21 @@ func (o *Owner) Handle(t Ticket, side Side, frame wire.Frame, now time.Duration)
 			}
 		}
 		if c.Operation == wire.GoActorRetire {
+			if step.HasRetiredRef {
+				for slot, sample := range o.birthSampling {
+					if sample != nil && sample.ref == step.RetiredRef {
+						if err = o.releaseBirthSampleLab(slot); err != nil {
+							return step, err
+						}
+					}
+				}
+			}
 			delete(o.contexts, c.ID)
 			for i, b := range o.births {
 				if b.active && b.id == c.ID {
+					if err = o.releaseBirthSampleLab(i); err != nil {
+						return step, err
+					}
 					o.release(i)
 				}
 			}
@@ -522,6 +553,9 @@ func (o *Owner) snapshot(frame wire.Frame, normal bool) (step Step, err error) {
 		return step, ErrOwner
 	}
 	step.BirthRef = current.Ref
+	if len(o.birthSampling) != 0 && o.birthSampling[index] != nil {
+		o.birthSampling[index].ref = current.Ref
+	}
 	step.HasBirth = true
 	o.release(index)
 	step.Kind = "birth_committed"
