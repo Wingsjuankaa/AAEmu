@@ -2440,3 +2440,21 @@ reabre su núcleo ni se duplicó REA-001. El seguimiento directo está autorizad
 Evidencia: detection-consumer-frontier/spawn-occupancy-spatial-198/.
 Última integración187, actores nuevos0;20tareas y Native comparable/ZG-008 siguen
 pendientes. CI deshabilitado,59cambios ajenos y Zones de jugadores conservados.
+
+
+## Incremento199 — consumo del segundo parcial sin duplicar investigación
+
+REA-001/revisión3 desbloqueó el índice de posiciones cacheadas: inserción,
+actualización explícita, orden de consulta y retirada swap-last por vida. Go
+conserva el orden nativo y el conteo previo a filtros;51candidatos se rechazan
+antes de producir parejas. Celdas vacías no tienen vectores y la consulta reutiliza
+scratch del caller sin asignaciones en el focal. No hay un segundo Registry.
+
+Pasaron8focales sin skips, build/tests del módulo y vet. Se verificaron898bytes
+del material entregado, sin consultas nativas nuevas. El investigador conserva
+su solicitud única y presupuesto; no se abre otro encargo para ocuparlo.
+Queda por calificar el productor completo de banco1 y el dispatch de pares.
+La caché no convierte un roster parcial/vacío en Clear ni acepta otra cohorte.
+Evidencia: detection-consumer-frontier/spawn-actor-cache-199/.
+Última integración World187, actores nuevos0,20tareas y Native comparable/ZG-008
+pendientes; CI deshabilitado,59cambios ajenos y Zones de jugadores conservados.

@@ -350,3 +350,33 @@ No se interpreta8592 como iff HP/H4 ni el predicado de un punto como Clear.
 Pasaron5focales, incluido radio2 con catálogo real, build/tests del módulo y vet
 en Docker. Evidencia: detection-consumer-frontier/spawn-occupancy-spatial-198/.
 Última integración World187; población nueva0 y Native comparable/ZG-008 pendientes.
+
+
+## Incremento199: caché espacial ordenada por vida
+
+Se consumió REA-001/revisión3: insert39d2dbc0, move39d2dd60 y erase39d2d8c0,
+con sus898bytes contrastados contra el PE exacto. SpawnActorCacheLab conserva
+append, actualización explícita de XYZ cacheado, cruce de celda por remove/append
+y swap-last con reparación del índice de la entrada movida. Una retirada antigua
+no afecta la vida sustituta. No crea actores ni otro Registry; permanece confinado
+al bucle propietario existente y recibe configuración/membresía explícitas.
+
+Candidates recorre X/Y/vector y cuenta antes de filtros de actor/modelo/cuerpo.
+Retiene hasta50referencias en scratch del caller; con51 devuelve el conteo y
+ninguna pareja utilizable, conforme al rechazo previo del caller39347670.
+La consulta no asigna memoria en el focal; sólo las celdas ocupadas tienen vectores.
+Los límites de entradas/celdas son presupuestos portables explícitos, no límites
+nativos inferidos. Un error de alcance, dato o presupuesto no representa vacío.
+Close libera referencias y mapas; una consulta posterior falla.
+
+El productor debe calificar banco, configuración, eventos de actualización y
+cierre del dominio. Ni recorrer esta caché completa ni tener cero entradas prueba
+que el banco1 nativo esté completo. No se conecta todavía al owner de escena ni
+se aplica8592=HP/H4, visibilidad como membresía o ausencia de collider como null.
+World1e0/maskAny1 y el PWI final siguen siendo fronteras separadas.
+
+Pasaron8focales sin skips, incluidos catálogo/roca reales y regresiones198,
+build/tests del módulo y vet en Docker. Evidencia:
+detection-consumer-frontier/spawn-actor-cache-199/.
+Última integración World187; nuevos actores0. Falta el productor completo y la
+física de pares antes de ampliar4904; Native comparable/ZG-008 siguen pendientes.

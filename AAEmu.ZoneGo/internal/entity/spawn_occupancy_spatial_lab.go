@@ -62,17 +62,7 @@ func (q OriginalSpawnOccupancySpatialQueryLab) CellRange(inverseCellSize float32
 			edge = float32(position - radius)
 		}
 		product := float32(edge * inverseCellSize)
-		if !finiteNumber(product) || float64(product) < -2147483648 || float64(product) >= 2147483648 {
-			return 0, fmt.Errorf("spatial cell conversion outside qualified signed32 domain")
-		}
-		value := int32(product) // CVTTSS2SI: truncation, not floor or round.
-		if value < 0 {
-			return 0, nil
-		}
-		if value >= count {
-			return count - 1, nil
-		}
-		return value, nil
+		return originalSpawnSpatialCellIndexLab(product, count)
 	}
 	var result OriginalSpawnSpatialCellRangeLab
 	var err error
@@ -89,6 +79,20 @@ func (q OriginalSpawnOccupancySpatialQueryLab) CellRange(inverseCellSize float32
 		return OriginalSpawnSpatialCellRangeLab{}, err
 	}
 	return result, nil
+}
+
+func originalSpawnSpatialCellIndexLab(product float32, count int32) (int32, error) {
+	if count <= 0 || !finiteNumber(product) || float64(product) < -2147483648 || float64(product) >= 2147483648 {
+		return 0, fmt.Errorf("spatial cell conversion outside qualified signed32 domain")
+	}
+	value := int32(product) // CVTTSS2SI: truncation, not floor or round.
+	if value < 0 {
+		return 0, nil
+	}
+	if value >= count {
+		return count - 1, nil
+	}
+	return value, nil
 }
 
 // ContainsCachedPosition preserves the strict3D cached-position test inside
