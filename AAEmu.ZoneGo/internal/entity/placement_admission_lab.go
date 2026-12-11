@@ -28,11 +28,18 @@ func (s *PlacementSampler) SampleSoloAdmittedLab(key int, dst []Spawn, nowMS int
 // a canonical nonzero reason bypasses BOTH occupancy and the later area gate.
 // This is not inferred from event.Code, faction/TrailingType or a force flag.
 func (s *PlacementSampler) SampleSoloAdmittedForContextLab(key int, dst []Spawn, nowMS int64, context SpawnContext, admit SpawnCandidateAdmissionLab) (SoloAdmissionSampleLab, error) {
+	return s.SampleSoloPreparedForContextLab(key, dst, nowMS, context, nil, admit)
+}
+
+// SampleSoloPreparedForContextLab executes unconditional source preparation
+// before the reason-gated ValidateSpawn callback. Source/lease retain the raw
+// sampled provenance; neither callback can change the identity or sampler RNG.
+func (s *PlacementSampler) SampleSoloPreparedForContextLab(key int, dst []Spawn, nowMS int64, context SpawnContext, prepare SpawnCandidatePreparationLab, admit SpawnCandidateAdmissionLab) (SoloAdmissionSampleLab, error) {
 	required, err := spawnReasonValidationRequiredLab(&context)
 	if err != nil {
 		return SoloAdmissionSampleLab{}, err
 	}
-	return s.sampleSoloAdmissionPolicyLab(key, dst, nowMS, admit, 0, required)
+	return s.sampleSoloPreparationPolicyLab(key, dst, nowMS, prepare, admit, 0, required)
 }
 
 func spawnReasonValidationRequiredLab(context *SpawnContext) (bool, error) {
@@ -50,6 +57,10 @@ func (s *PlacementSampler) sampleSoloAdmittedLab(key int, dst []Spawn, nowMS int
 }
 
 func (s *PlacementSampler) sampleSoloAdmissionPolicyLab(key int, dst []Spawn, nowMS int64, admit SpawnCandidateAdmissionLab, preferredNPC uint32, required bool) (SoloAdmissionSampleLab, error) {
+	return s.sampleSoloPreparationPolicyLab(key, dst, nowMS, nil, admit, preferredNPC, required)
+}
+
+func (s *PlacementSampler) sampleSoloPreparationPolicyLab(key int, dst []Spawn, nowMS int64, prepare SpawnCandidatePreparationLab, admit SpawnCandidateAdmissionLab, preferredNPC uint32, required bool) (SoloAdmissionSampleLab, error) {
 	if s == nil || required && admit == nil || nowMS < 0 || s.hasGroups || s.MaxChildren() != 1 {
 		return SoloAdmissionSampleLab{}, wire.ErrBody
 	}
@@ -58,12 +69,19 @@ func (s *PlacementSampler) sampleSoloAdmissionPolicyLab(key int, dst []Spawn, no
 		return SoloAdmissionSampleLab{}, err
 	}
 	result := SoloAdmissionSampleLab{Source: batch[0], Lease: lease}
-	position, accepted := [3]float32{result.Source.X, result.Source.Y, result.Source.Z}, true
-	var admissionErr error
-	if required {
-		position, accepted, admissionErr = admit(result.Source, nowMS)
-	}
 	adjusted := result.Source
+	position, accepted := [3]float32{adjusted.X, adjusted.Y, adjusted.Z}, true
+	var admissionErr error
+	if prepare != nil {
+		position, admissionErr = prepare(result.Source, nowMS)
+		if admissionErr == nil {
+			adjusted.X, adjusted.Y, adjusted.Z = position[0], position[1], position[2]
+			admissionErr = s.content.ValidateSpawn(adjusted)
+		}
+	}
+	if admissionErr == nil && required {
+		position, accepted, admissionErr = admit(adjusted, nowMS)
+	}
 	if admissionErr == nil && accepted {
 		adjusted.X, adjusted.Y, adjusted.Z = position[0], position[1], position[2]
 		admissionErr = s.content.ValidateSpawn(adjusted)

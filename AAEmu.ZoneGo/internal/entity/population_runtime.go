@@ -49,6 +49,7 @@ type runtimeUnit struct {
 	owned  bool
 }
 type runtimePlacement struct {
+	preparation          SpawnCandidatePreparationLab
 	admission            SpawnCandidateAdmissionLab
 	sampler              *PlacementSampler
 	controller           *spawn.Controller

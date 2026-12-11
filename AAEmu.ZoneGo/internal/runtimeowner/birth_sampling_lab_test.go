@@ -19,6 +19,11 @@ import (
 // Synthetic transport fixture, explicitly not a retail clearance observation.
 func sampledBirthFixtureLab(t *testing.T, admit entity.SpawnCandidateAdmissionLab, contexts ...entity.SpawnContext) (*Owner, *entity.PlacementSampler, []byte) {
 	t.Helper()
+	return sampledBirthPreparedFixtureLab(t, admit, nil, contexts...)
+}
+
+func sampledBirthPreparedFixtureLab(t *testing.T, admit entity.SpawnCandidateAdmissionLab, prepare entity.SpawnCandidatePreparationLab, contexts ...entity.SpawnContext) (*Owner, *entity.PlacementSampler, []byte) {
+	t.Helper()
 	_, body := fixture(t)
 	fixtureRaw, err := os.ReadFile("../entity/testdata/birth.zgpack")
 	if err != nil {
@@ -60,7 +65,7 @@ func sampledBirthFixtureLab(t *testing.T, admit entity.SpawnCandidateAdmissionLa
 	}
 	options.Spawns[0].SpawnerType = 17
 	options.Spawns[0].TemplateID = 700
-	options.BirthSamplingLab = []BirthSamplingSlotLab{{Slot: 0, Key: 0, Sampler: sampler, Admit: admit}}
+	options.BirthSamplingLab = []BirthSamplingSlotLab{{Slot: 0, Key: 0, Sampler: sampler, Prepare: prepare, Admit: admit}}
 	o, err := New(options)
 	if err != nil {
 		t.Fatal(err)
@@ -279,5 +284,40 @@ func TestRuntimeOwnerSampledBirthBypassNeedsNoPhysicsProducerLab(t *testing.T) {
 	o.Close()
 	if sampler.Occupancy() != 0 || o.Summary().SamplingCleanupError {
 		t.Fatal(o.Summary())
+	}
+}
+
+func TestRuntimeOwnerPreparedBirthDoesNotSkipPreparationWithEventReasonLab(t *testing.T) {
+	for _, reason := range []byte{0, 2} {
+		prepared, admitted := 0, 0
+		var raw entity.Spawn
+		o, sampler, _ := sampledBirthPreparedFixtureLab(t, func(v entity.Spawn, _ int64) ([3]float32, bool, error) {
+			admitted++
+			if v.Z != 100 {
+				t.Fatal("unprepared input reached ValidateSpawn", v)
+			}
+			return [3]float32{v.X, v.Y, v.Z + .25}, true, nil
+		}, func(v entity.Spawn, _ int64) ([3]float32, error) {
+			raw = v
+			prepared++
+			return [3]float32{v.X, v.Y, 100}, nil
+		}, entity.SpawnContext{Reason: entity.SpawnReason{Type: reason}})
+		frame, err := o.RequestBirth(o.ticket, 0, 0)
+		selected, _, _ := o.pool.NPCSlotExpectation(0)
+		want := raw
+		want.Z = 100
+		if reason == 0 {
+			want.Z += .25
+		}
+		if err != nil || len(frame.Body) == 0 || prepared != 1 || admitted != map[byte]int{0: 1, 2: 0}[reason] || selected != want || sampler.Occupancy() != 1 {
+			t.Fatal("source phases or descriptor changed", err, prepared, admitted, selected)
+		}
+		if o.birthSampling[0].lease.Unit.Anchor[2] != raw.Z {
+			t.Fatal("lease anchor replaced by adjusted pose")
+		}
+		if _, err = o.Handle(o.ticket, SideNormal, wire.Frame{Opcode: 3, Body: frame.Body}, time.Millisecond); err != nil || sampler.Occupancy() != 0 {
+			t.Fatal(err)
+		}
+		o.Close()
 	}
 }

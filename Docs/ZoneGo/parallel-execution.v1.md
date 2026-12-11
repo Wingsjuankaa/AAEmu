@@ -2530,3 +2530,41 @@ de la ruta sin este hook: no se reejecutó ni se atribuye su aceptación al nuev
 ELF o a las ramas recién probadas. CI permanece deshabilitado;59cambios ajenos,
 Zones de jugadores, Native comparable/ZG-008 y las20tareas se conservan.
 Evidencia: detection-consumer-frontier/spawn-validation-gates-201/.
+
+## Incremento202 — preparación anterior al gate de admisión
+
+Se conecta una fase optativa de preparación del área solo antes de39347a00,
+independiente de las omisiones por razón o modo persistente. El sampler conserva
+Source/lease crudos; la validación recibe el candidato preparado y sólo el
+resultado final llega al pool/Registry existentes. Un error/no finito libera la
+reserva, conserva el RNG consumido y no genera WZ2, incluso con Reason.Type!=0.
+Instalar sólo preparación no permite admitir una rama que requiera un productor
+ValidateSpawn ausente: falla antes del muestreo. La instalación es única y previa
+a Start, y no extiende grupos ni la preparación de puntos.
+
+OriginalAreaSpawnGroundZLab conserva DOS sumas f32: terrain+.1 en39349110 y
+solo packet+.4 en393495e3, antes de3934965d→39348a40.722instrucciones/3123bytes
+del corpus y ambas constantes se contrastaron con PE sin nuevas consultas.
+El vector hbits3f000e6d da resultado3f800737; sumar+.5 daría3f800736.
+El helper exige una altura fuente calificada; no acredita registro de terreno,
+spacing ni admisión completa. La separación de ambas sumas no inserta un spacing
+ficticio entre ellas: ese consumidor y sus reintentos siguen pendientes.
+
+La prueba original4904 ahora instala preparación con SourceHeightAt de014014 y
+el helper numérico, antes del callback de ocupación/área. Comprueba el primer
+rechazo original,999/1000ms y la nueva muestra contra un sampler independiente;
+el segundo punto conserva Unknown físico y limpieza completa. Ya no depende
+sólo de una altura calculada fuera del runtime para alimentar el callback.
+Owner.RequestBirth consume la misma fase, conserva la expectativa ajustada y la
+reserva original. Los focales de Owner prueban el orden y rechazo World por el
+transporte H4 existente; no atribuyen física retail a sus fixtures sintéticos.
+
+Pasaron25focales sin skips, incluida la roca original, build/tests del módulo,
+vet y smoke Docker no root con550inputs congelados. La integración World200 se
+reutiliza únicamente para la ruta no afectada sin hooks; no se reejecutó ni se
+atribuye al nuevo ELF. El perfil muestreado permanece ausente en la escena real:
+no se activa4904, no hay nuevos actores World ni ahorro Native/ZG-008 aceptado.
+REA-004 investiga sólo el caller/orden del perfil físico inicial con límite total
+estricto de probes.20tareas,59cambios ajenos, CI deshabilitado y control de Zones
+de jugadores se mantienen. Evidencia:
+detection-consumer-frontier/spawn-source-preparation-202/.

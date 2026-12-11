@@ -24,7 +24,7 @@ func (p *PopulationRuntime) announceUnit(index int, a spawn.Attempt, now int64, 
 	var batch []Spawn
 	var lease SampleLease
 	var err error
-	required := r.admission != nil
+	required := r.admission != nil || r.preparation != nil
 	if required {
 		required, err = spawnReasonValidationRequiredLab(context)
 		if err != nil {
@@ -38,13 +38,16 @@ func (p *PopulationRuntime) announceUnit(index int, a spawn.Attempt, now int64, 
 			required = !compatible
 		}
 	}
-	if !required {
+	if required && r.admission == nil {
+		return nil, PopulationNotice{}, fmt.Errorf("%w: original ValidateSpawn producer missing after source preparation installation", ErrSpawnAdmissionUnavailableLab)
+	}
+	if !required && r.preparation == nil {
 		batch, lease, err = r.sampler.sample(a.Key, p.nextGroup, u.spawns, r.persistentNPC)
 		if err != nil {
 			return nil, PopulationNotice{}, err
 		}
 	} else {
-		prepared, admissionErr := r.sampler.sampleSoloAdmittedLab(a.Key, u.spawns, now, r.admission, r.persistentNPC)
+		prepared, admissionErr := r.sampler.sampleSoloPreparationPolicyLab(a.Key, u.spawns, now, r.preparation, r.admission, r.persistentNPC, required)
 		if admissionErr != nil {
 			if !errors.Is(admissionErr, ErrSpawnCandidateRejectedLab) && !errors.Is(admissionErr, ErrSpawnAdmissionUnavailableLab) {
 				return nil, PopulationNotice{}, admissionErr

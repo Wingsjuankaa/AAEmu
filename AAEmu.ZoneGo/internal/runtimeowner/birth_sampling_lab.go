@@ -16,6 +16,7 @@ import (
 type BirthSamplingSlotLab struct {
 	Slot, Key int
 	Sampler   *entity.PlacementSampler
+	Prepare   entity.SpawnCandidatePreparationLab
 	Admit     entity.SpawnCandidateAdmissionLab
 }
 
@@ -39,6 +40,9 @@ func (o *Owner) prepareBirthSamplingLab(config []BirthSamplingSlotLab) error {
 			return ErrOwner
 		}
 		p := c.Sampler.Placement()
+		if c.Prepare != nil && !p.Area {
+			return ErrOwner
+		}
 		d, context, _ := o.pool.NPCSlotExpectation(c.Slot)
 		if context.Reason.Type == 0 && c.Admit == nil {
 			return ErrOwner
@@ -84,7 +88,7 @@ func (o *Owner) RequestBirth(t Ticket, slot int, now time.Duration) (wire.Frame,
 	}
 	var scratch [1]entity.Spawn
 	old, context, _ := o.pool.NPCSlotExpectation(slot)
-	sample, err := s.config.Sampler.SampleSoloAdmittedForContextLab(s.config.Key, scratch[:0], now.Milliseconds(), context, s.config.Admit)
+	sample, err := s.config.Sampler.SampleSoloPreparedForContextLab(s.config.Key, scratch[:0], now.Milliseconds(), context, s.config.Prepare, s.config.Admit)
 	if err != nil {
 		return wire.Frame{}, err
 	}

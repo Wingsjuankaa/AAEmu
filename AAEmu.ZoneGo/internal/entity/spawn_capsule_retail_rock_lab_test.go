@@ -195,7 +195,10 @@ func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	groundZ := float32(float32(height+float32(.1)) + float32(.4))
+	groundZ, err := OriginalAreaSpawnGroundZLab(height)
+	if err != nil {
+		t.Fatal(err)
+	}
 	scene, err := placement.Load(placementsPath, "e6e215a9347ecaa7aefc0e4ffe070d33f4bc21c99a08e12be4ebc1168364a9bf")
 	if err != nil {
 		t.Fatal(err)
@@ -220,6 +223,17 @@ func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
 		if err != nil || reason != "eligible" {
 			t.Fatal(reason, err)
 		}
+		prepareGround := func(s Spawn, _ int64) ([3]float32, error) {
+			h, err := terrain.SourceHeightAt(s.X, s.Y)
+			if err != nil {
+				return [3]float32{}, err
+			}
+			z, err := OriginalAreaSpawnGroundZLab(h)
+			return [3]float32{s.X, s.Y, z}, err
+		}
+		if err := runtime.SetAreaSpawnPreparationLab(4904, prepareGround); err != nil {
+			t.Fatal(err)
+		}
 		var seen []Spawn
 		unqualified := errors.New("second candidate not covered by this exact contact witness")
 		if err := runtime.SetSpawnAdmissionLab(4904, func(s Spawn, _ int64) ([3]float32, bool, error) {
@@ -227,7 +241,7 @@ func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
 			if len(seen) > 1 {
 				return [3]float32{}, false, unqualified
 			}
-			if s.SpawnerID != 4904 || s.TemplateID != 7648 || s.X != spawn.X || s.Y != spawn.Y || s.Z != spawn.Z || s.Scale != spawn.Scale {
+			if s.SpawnerID != 4904 || s.TemplateID != 7648 || s.X != spawn.X || s.Y != spawn.Y || s.Z != groundZ || s.Scale != spawn.Scale {
 				return [3]float32{}, false, errors.New("source sampler does not match original birth0 witness")
 			}
 			position, accepted, err := request.ApplySourceResult(true, float32(retained))
@@ -254,7 +268,10 @@ func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
 		}
 		buffer := make([]Spawn, 0, oracle.MaxChildren())
 		first, lease, err := oracle.Sample(notices[0].Attempt.Key, 1, buffer)
-		if err != nil || first[0] != seen[0] {
+		firstPrepared := first[0]
+		firstPosition, prepErr := prepareGround(firstPrepared, 0)
+		firstPrepared.X, firstPrepared.Y, firstPrepared.Z = firstPosition[0], firstPosition[1], firstPosition[2]
+		if err != nil || prepErr != nil || firstPrepared != seen[0] {
 			t.Fatal("original first sampler candidate", err)
 		}
 		if err := oracle.Release(lease); err != nil {
@@ -273,8 +290,11 @@ func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		nextPrepared := next[0]
+		nextPosition, prepErr := prepareGround(nextPrepared, 1000)
+		nextPrepared.X, nextPrepared.Y, nextPrepared.Z = nextPosition[0], nextPosition[1], nextPosition[2]
 		frames, _, err = runtime.Step(1000)
-		if !errors.Is(err, ErrSpawnAdmissionUnavailableLab) || !errors.Is(err, unqualified) || len(frames) != 0 || len(seen) != 2 || seen[1] != next[0] || r.sampler.pcg != oracle.pcg {
+		if !errors.Is(err, ErrSpawnAdmissionUnavailableLab) || !errors.Is(err, unqualified) || prepErr != nil || len(frames) != 0 || len(seen) != 2 || seen[1] != nextPrepared || r.sampler.pcg != oracle.pcg {
 			t.Fatal("source retry did not resample/fail closed", seen, err)
 		}
 		for i, old := range before {
@@ -464,7 +484,7 @@ func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
 			reports = append(reports, map[string]any{"row": record.Row, "frame": frame, "fresh_part_flags_conditional": projectedFlags, "source_fresh_requireAny3_matches_all_checked_branches": true, "column_lengths_match": pose.ColumnLengthsMatch, "occupancy_increment_conditional": increment, "candidate": candidate, "leaf_hits": leafHits, "selected_updates": selected, "rejected_material_FF": rejectedFF, "closest": closest, "height_rule_if_this_contact_is_eligible": admissible, "proposed_if_eligible": proposed, "no_contact_does_not_prove_World_Clear": true})
 		}
 	}
-	report := map[string]any{"schema": "original4904-rock-numeric-pair-proof-v1", "template": 7648, "actor_model": 77, "capsule": shape, "source_height": height, "ground_candidate_Z": groundZ, "terrain_frame_explicit_logical_cell": [2]int{0, 1}, "Native_terrain_registration_accepted": false, "records": reports, "all4_source_pose_families_equal_Go_frames": true, "geometry_shared_one_CGF_one_blob": true, "source_material_and_cell_joins_verified": true, "fresh_class0_area_mask5_matches": true, "fresh_class0_occupancy_mask8_matches": false, "source_physical_occupancy_consumer_used": true, "source_rejection_existing_1000ms_controller_verified": true, "source_runtime_preannouncement_hook_used": true, "source_runtime_second_unqualified_candidate_fails_closed": true, "fresh_part_projection_matches_requireAny3": true, "current_part_flags_known": false, "entity_selection_known": false, "occupancy_branch_observed": false, "Native_CVar_value_observed": false, "Native_World_query_accepted": false, "World_actors_created": 0}
+	report := map[string]any{"schema": "original4904-rock-numeric-pair-proof-v1", "template": 7648, "actor_model": 77, "capsule": shape, "source_height": height, "ground_candidate_Z": groundZ, "terrain_frame_explicit_logical_cell": [2]int{0, 1}, "Native_terrain_registration_accepted": false, "records": reports, "all4_source_pose_families_equal_Go_frames": true, "geometry_shared_one_CGF_one_blob": true, "source_material_and_cell_joins_verified": true, "fresh_class0_area_mask5_matches": true, "fresh_class0_occupancy_mask8_matches": false, "source_physical_occupancy_consumer_used": true, "source_rejection_existing_1000ms_controller_verified": true, "source_runtime_preannouncement_hook_used": true, "source_unconditional_terrain_preparation_before_validation_used": true, "source_runtime_second_unqualified_candidate_fails_closed": true, "fresh_part_projection_matches_requireAny3": true, "current_part_flags_known": false, "entity_selection_known": false, "occupancy_branch_observed": false, "Native_CVar_value_observed": false, "Native_World_query_accepted": false, "World_actors_created": 0}
 	body, err := json.Marshal(report)
 	if err != nil {
 		t.Fatal(err)
