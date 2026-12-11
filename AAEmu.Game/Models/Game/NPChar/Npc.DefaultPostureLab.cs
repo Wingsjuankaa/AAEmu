@@ -25,7 +25,7 @@ public static class GameNpcDefaultPostureLab
     {
         ArgumentNullException.ThrowIfNull(validateCurrentLife);
         validateCurrentLife();
-        var action = npc.TemplateId switch { 3484 => 75u, 3529 => 69u, 7651 => 70u, 502 => 213u, _ => 0u };
+        var action = npc.TemplateId switch { 3484 => 75u, 3529 => 69u, 7651 => 70u, 502 => 213u, 7669 => 50u, _ => 0u };
         if ((original3484Only && npc.TemplateId != 3484) || action == 0 || npc.Template?.Id != npc.TemplateId ||
             npc.ModelPostureType != ModelPostureType.ActorModelState || npc.AnimActionId != action ||
             npc.IsLooted || npc.GameActorLifeUnavailable)

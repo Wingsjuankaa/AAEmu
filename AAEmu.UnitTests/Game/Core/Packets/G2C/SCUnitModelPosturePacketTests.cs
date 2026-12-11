@@ -19,6 +19,7 @@ public class SCUnitModelPosturePacketTests
     {
         var posture = templateId switch
         {
+            7669 => new NpcPosture { NpcPostureSetId = 5, AnimActionId = 50, TalkAnim = "" },
             502 => new NpcPosture { NpcPostureSetId = 209, AnimActionId = 213, TalkAnim = "fist_pos_priest_resurrection_talk" },
             3484 => new NpcPosture { NpcPostureSetId = 49, AnimActionId = 75, TalkAnim = "fist_pos_sit_crouch_gang_talk" },
             3529 => new NpcPosture { NpcPostureSetId = 63, AnimActionId = 69, TalkAnim = "fist_pos_stn_soldier_archer_talk" },
@@ -89,6 +90,8 @@ public class SCUnitModelPosturePacketTests
     [Arguments(7651u, 70u, false, "56341204004600000000", "04004600000000")]
     [Arguments(502u, 213u, true, "5634120400d500000001", "0400d500000001")]
     [Arguments(502u, 213u, false, "5634120400d500000000", "0400d500000000")]
+    [Arguments(7669u, 50u, true, "56341204003200000001", "04003200000001")]
+    [Arguments(7669u, 50u, false, "56341204003200000000", "04003200000000")]
     public async Task NativeType4GoldenAndFullStateKeepDefaultIdentityAndCurrentActivation(uint templateId, uint action, bool enabled, string changedHex, string nestedHex)
     {
         var npc = OriginalPosture(templateId);
@@ -110,6 +113,7 @@ public class SCUnitModelPosturePacketTests
     [Arguments(3529u)]
     [Arguments(7651u)]
     [Arguments(502u)]
+    [Arguments(7669u)]
     public async Task ReplacedLifeGuardThrowsBeforePostureMutationOrBroadcast(uint templateId)
     {
         var npc = OriginalPosture(templateId);
@@ -124,6 +128,7 @@ public class SCUnitModelPosturePacketTests
     [Arguments(3529u)]
     [Arguments(7651u)]
     [Arguments(502u)]
+    [Arguments(7669u)]
     public async Task KnownDefaultAppliesOriginalNoOpAndRepeatedDisableWithMatchingFullState(uint templateId)
     {
         var npc = OriginalPosture(templateId);
@@ -157,6 +162,7 @@ public class SCUnitModelPosturePacketTests
     [Arguments(3529u)]
     [Arguments(7651u)]
     [Arguments(502u)]
+    [Arguments(7669u)]
     public async Task UnknownOrMismatchedActionIsRejectedWithoutMutationOrBroadcast(uint templateId)
     {
         var npc = OriginalPosture(templateId);

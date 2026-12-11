@@ -80,6 +80,9 @@ func prepareRuntimeHoldPosition3484(c *RuntimeSceneConfig, zones []RuntimeAssign
 // The shared cohort retains exact authored descriptor identities. Definition
 // membership alone cannot select another group, point, scale, cell or template.
 func prepareRuntimeHoldBasic4(c *RuntimeSceneConfig, zones []RuntimeAssignment, content *entity.Content) error {
+	if c.HoldPosition != nil && c.HoldPosition.Definition.SHA256 == entity.SharedHoldCrossarmSourceSHA256Lab {
+		return prepareRuntimeHoldCrossarm(c, zones, content)
+	}
 	priest := c.HoldPosition != nil && c.HoldPosition.Definition.SHA256 == entity.SharedHoldPriestSourceSHA256Lab
 	limit := 3
 	if priest {
@@ -173,4 +176,53 @@ func runtimeHoldPriestAdditionalBlock(id uint32) ([2]int, string, string, bool) 
 		return [2]int{58, 58}, "5fb88c8f6d75302878ce3de4c775061e8fc986ac16769384197d389f3e54e532", "cc6a400079506a30d72bde30d69cc17f5ddcdf8a11e6b2a3f4bc27e0f0d86c5e", true
 	}
 	return [2]int{}, "", "", false
+}
+
+// Source7669 keeps its own142 placement, actor shape, physical certificate and
+// navigation. Sharing the AI15 state machine never aliases the179 descriptors.
+func prepareRuntimeHoldCrossarm(c *RuntimeSceneConfig, zones []RuntimeAssignment, content *entity.Content) error {
+	const placements = "7a0cd4c243fbbec0e7501da525fa0141215c1b4d180a4fbdca77ffa992becd5e"
+	const staticSHA = "1907ebd5f1f4c2f6baf510b22dc0a871c914b2124cab5d7bbc73f4ffc3380b78"
+	if c.HoldPosition == nil || c.HoldPosition.Definition.SHA256 != entity.SharedHoldCrossarmSourceSHA256Lab || c.HoldPosition.Placements.SHA256 != placements ||
+		c.Roaming != nil || c.Navigation == nil || c.DeathRespawn || c.BasicSkillID != 2 || c.BasicMaxRange != 4 || c.FreshStaticPart137 != nil || len(c.MeshProjections) != 0 ||
+		c.StaticSource.SHA256 != staticSHA || c.StaticSpec.SHA256 != staticSHA || c.StaticSpec.Records != 3183 || c.StaticSpec.Parts != 4227 ||
+		c.StaticSpec.QueryEntityMask != geometry.StaticMotionEntityMaskLab || c.StaticSpec.PartSelectionProfile != "" ||
+		c.StaticSpec.WorldMin != (geometry.Vec2{X: 14336, Y: 13312}) || c.StaticSpec.WorldMax != (geometry.Vec2{X: 15360, Y: 14336}) ||
+		c.Navigation.Cell != ([2]int{14, 13}) || c.Navigation.Block != ([2]int{57, 53}) || len(c.Navigation.AdditionalBlocks) != 0 ||
+		c.Navigation.Models.SHA256 != "ad8e9c4483a7817c51452b6e4b5a83a91451aa4a42845cc66de61418b5f61d61" ||
+		c.Navigation.Terrain.SHA256 != "ce3bae96df9e10e132ccef5fcbf9b39e7ce99e0c3bbe94ccd14f5d81a19b3e4f" ||
+		c.Navigation.NetMission.SHA256 != "db006633948cd117d69d75b18c8bf38dd3a45247c53e9714f6027fa83ce2d65d" ||
+		c.Navigation.Vertices.SHA256 != "ad3fdfc146199d2479e2e745994ebe8830a9ffb00685188616e69881345948a7" ||
+		len(zones) != 1 || zones[0].ZoneID != 142 || len(zones[0].Spawns) != 1 {
+		return fmt.Errorf("qualified original7669 source/geometry and singleton descriptors required")
+	}
+	source, err := content.LoadSharedHoldPositionSourceLab(c.HoldPosition.Definition)
+	if err != nil {
+		return err
+	}
+	authored, err := placement.Load(c.HoldPosition.Placements.Path, placements)
+	if err != nil {
+		return err
+	}
+	seen := map[uint32]bool{}
+	for _, s := range zones[0].Spawns {
+		if s.SpawnerID != 32643 || seen[s.SpawnerID] || s.SpawnerType != 8524 || s.TemplateID != 7669 ||
+			s.Member != 0 || s.Part != 0 || s.Table != 0 || math.Float32bits(s.Scale) != math.Float32bits(1) {
+			return fmt.Errorf("original7669 descriptor identity required")
+		}
+		seen[s.SpawnerID] = true
+		p, ok := authored.Find(s.SpawnerID)
+		if !ok || p.SpawnerType != 8524 || p.Area || p.PointCount != 1 || p.TriangleCount != 0 || p.PathCount != 0 || p.HasRoamingArea {
+			return fmt.Errorf("original7669 nongroup singleton required")
+		}
+		point, ok := authored.Point(int(p.PointStart))
+		if !ok || math.Float32bits(s.X) != math.Float32bits(point.Position.X) || math.Float32bits(s.Y) != math.Float32bits(point.Position.Y) ||
+			math.Float32bits(s.Z) != math.Float32bits(point.Position.Z) || math.Float32bits(s.Heading) != math.Float32bits(point.Heading) {
+			return fmt.Errorf("original7669 placement differs from productive reader")
+		}
+		if err = content.ValidateSharedHoldPositionSpawnLab(s, source); err != nil {
+			return err
+		}
+	}
+	return nil
 }

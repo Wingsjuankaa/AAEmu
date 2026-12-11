@@ -59,6 +59,8 @@ def main():
     parser.add_argument("--hold-no-posture-sha256")
     parser.add_argument("--hold-armed-no-posture-inputs", type=Path)
     parser.add_argument("--hold-armed-no-posture-sha256")
+    parser.add_argument("--hold-crossarm-inputs",type=Path)
+    parser.add_argument("--hold-crossarm-sha256")
     parser.add_argument("--hold-priest-inputs",type=Path)
     parser.add_argument("--hold-priest-sha256")
     parser.add_argument("--solo-roaming-inputs", type=Path)
@@ -149,6 +151,22 @@ def main():
             path = Path(record["path"]).resolve()
             assert path.is_relative_to(ROOT) and path.stat().st_size <= 2 << 20 and sha(path) == record["sha256"]
             armed_hold_sources[path] = record["sha256"]
+    crossarm_inputs,crossarm_sources=None,{}
+    assert bool(args.hold_crossarm_inputs)==bool(args.hold_crossarm_sha256)
+    if args.hold_crossarm_inputs:
+        assert armed_hold_inputs,"existing142 sources required"
+        p=args.hold_crossarm_inputs.resolve()
+        assert p.is_relative_to(ROOT/"artifacts/zonego") and p.stat().st_size<=32<<10 and sha(p)==args.hold_crossarm_sha256
+        crossarm_inputs=json.loads(p.read_text(encoding="utf-8"))
+        assert crossarm_inputs["schema"]=="source-qualified-hold-crossarm-inputs-v1"
+        assert set(crossarm_inputs["files"])=={"definition","placements","net","vertices","terrain","static"}
+        assert crossarm_inputs["files"]["definition"]["sha256"]=="eb12d1da029cac283d5b333d5d5d4e864d886d1302ebcf02df8bd9a55c858c49"
+        assert crossarm_inputs["files"]["static"]["sha256"]=="1907ebd5f1f4c2f6baf510b22dc0a871c914b2124cab5d7bbc73f4ffc3380b78"
+        assert crossarm_inputs["spawner_id"]==32643
+        crossarm_sources[p]=args.hold_crossarm_sha256
+        for record in crossarm_inputs["files"].values():
+            q=Path(record["path"]).resolve();assert q.is_relative_to(ROOT) and q.stat().st_size<=2<<20 and sha(q)==record["sha256"]
+            crossarm_sources[q]=record["sha256"]
     priest_inputs,priest_sources=None,{}
     assert bool(args.hold_priest_inputs)==bool(args.hold_priest_sha256)
     if args.hold_priest_inputs:
@@ -345,6 +363,10 @@ sha256sum /out/zoneworker
             "-e","ZONEGO_NO_POSTURE_ARMED_PLACEMENTS=/inputs/no-posture-armed-placements.g",
             "-e","ZONEGO_NO_POSTURE_ARMED_RESULT=/out/hold-no-posture-armed.json"]
         at=command.index("--entrypoint");command[at:at]=mounts
+    if crossarm_inputs:
+        q=Path(crossarm_inputs["files"]["static"]["path"]).resolve();at=command.index("--entrypoint")
+        command[at:at]=["--mount",f"type=bind,source={q},target=/inputs/crossarm-static.json,readonly",
+            "-e","ZONEGO_CROSSARM_STATIC=/inputs/crossarm-static.json","-e","ZONEGO_CROSSARM_SPAWNER=32643","-e","ZONEGO_CROSSARM_RESULT=/out/hold-crossarm.json"]
     if priest_inputs:
         q=Path(priest_inputs["files"]["static"]["path"]).resolve();at=command.index("--entrypoint")
         command[at:at]=["--mount",f"type=bind,source={q},target=/inputs/hold-priest-static.json,readonly",
@@ -372,7 +394,7 @@ sha256sum /out/zoneworker
     stable = (all(sha(REPO / p) == h for p, h in manifest["source_sha256"].items()) and
               all(sha(REPO / p) == h for p, h in overlays.items()) and
               sha(FACT_VECTOR) == FACT_SHA and sha(RNE_VECTOR) == RNE_SHA)
-    stable = stable and all(sha(path) == expected for path, expected in {**second_sources, **roaming_sources, **solo_sources, **no_posture_sources, **armed_hold_sources, **priest_sources}.items())
+    stable = stable and all(sha(path) == expected for path, expected in {**second_sources, **roaming_sources, **solo_sources, **no_posture_sources, **armed_hold_sources, **priest_sources, **crossarm_sources}.items())
     passed = [n.decode() for n in re.findall(rb"^--- PASS: (Test\w+)", log, re.M)]
     skipped = [n.decode() for n in re.findall(rb"^--- SKIP: (\w+)", log, re.M)]
     ok = result.returncode == 0 and stable and not skipped and b"go version go1.27.4 linux/amd64" in log
@@ -473,7 +495,18 @@ sha256sum /out/zoneworker
         assert v["DefinitionSHA"]==priest_inputs["files"]["definition"]["sha256"] and v["StaticSceneSHA"]==priest_inputs["files"]["static"]["sha256"]
         assert not v["ObservedActorsOrWorldEncounter"] and not v["GameplayReady"]
         priest_population_result=dict(file=q.name,SHA256=sha(q),actual_actor_encounter=False)
+    crossarm_result=None
+    if crossarm_inputs and result.returncode==0:
+        q=run/"hold-crossarm.json";v=json.loads(q.read_text(encoding="utf-8"))
+        assert v["schema"]=="source7669-original-hold-ground-routes-v1" and v["OriginalPlacementVerified"]
+        assert v["Spawn"]["template_id"]==7669 and v["Spawn"]["spawner_id"]==32643
+        assert v["DefaultPostureDefined"] is True and v["DefaultAnimActionID"]==50 and v["DefaultPostureSetID"]==5
+        assert v["DefinitionSHA"]==crossarm_inputs["files"]["definition"]["sha256"] and v["StaticSceneSHA"]==crossarm_inputs["files"]["static"]["sha256"]
+        assert v["PlayerReturnPull"]["BidirectionalStaticSeparation"] and len(v["PlayerReturnPull"]["Points"])>=2
+        assert not v["ObservedActorsOrWorldEncounter"] and not v["GameplayReady"]
+        crossarm_result=dict(file=q.name,SHA256=sha(q),actual_actor_encounter=False)
     proof = dict(source137_corridor_result=corridor_result, source142_corridor_result=second_corridor_result,
+        hold_crossarm_result=crossarm_result,hold_crossarm_sources={str(p):h for p,h in crossarm_sources.items()},
         hold_priest_population_result=priest_population_result,hold_priest_result=priest_result,hold_priest_sources={str(p):h for p,h in priest_sources.items()},
         hold_armed_no_posture_result=armed_hold_result,hold_armed_no_posture_sources={str(p):h for p,h in armed_hold_sources.items()},
         hold_no_posture_result=no_posture_result,hold_no_posture_sources={str(p):h for p,h in no_posture_sources.items()},

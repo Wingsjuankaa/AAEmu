@@ -552,6 +552,7 @@ static partial class Probe
     static async Task<int> Main(string[] args)
     {
         if (args.Length is not (3 or 4 or 6)) throw new ArgumentException("production Go ELF, output directory, mode, optional selected DATA roots required");
+        if(args[2]=="hosted-transcript-replay"&&args.Length==4)return HostedWorkerView.ValidateRecordedTranscript(args[3],args[1])?0:1;
         if(args[2]=="preflight")return await ApplicationBootstrap.RunPreflightAsync(args[1],Check)?0:1;
         if (args[2] == "guard-main-world" && Environment.GetEnvironmentVariable("AAEMU_ZONEGO_APPLICATION_BOOTSTRAP_PROBE") == "1")
         {

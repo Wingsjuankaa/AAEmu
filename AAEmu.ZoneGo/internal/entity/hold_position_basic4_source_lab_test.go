@@ -194,3 +194,38 @@ func TestHoldPriestSourceHandlesAreSharedByExactDefinitionLab(t *testing.T) {
 		t.Fatal("source cache trusted unverified alias")
 	}
 }
+
+func TestHoldCrossarmOriginalSourceAndUnchangedLegacyBoundaryLab(t *testing.T) {
+	b, err := os.ReadFile("testdata/hold-position-basic4-crossarm-source.v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := decodeSharedHoldBasic4SourceLab(b)
+	if err != nil || !source.Contains(7669) || len(source.templates) != 4 {
+		t.Fatal("original four-template source", err)
+	}
+	if row := source.templates[7669]; row.Model != 10 || row.Level != 7 || row.Mainhand != 24176 || *row.DefaultAnim != 50 {
+		t.Fatal("original7669 fields changed", row)
+	}
+	for _, mutate := range []func(*holdPositionSourceDocumentLab){
+		func(d *holdPositionSourceDocumentLab) { d.Templates[3].Model = 11 },
+		func(d *holdPositionSourceDocumentLab) { d.Templates[3].Mainhand = 0 },
+		func(d *holdPositionSourceDocumentLab) { v := uint32(97); d.Templates[3].DefaultAnim = &v },
+		func(d *holdPositionSourceDocumentLab) { d.Templates[3].RowSHA = d.Templates[0].RowSHA },
+		func(d *holdPositionSourceDocumentLab) { d.Scope = "aa10-shared-hold-position-basic4-source-v1" },
+		func(d *holdPositionSourceDocumentLab) { d.Templates = d.Templates[:3] },
+	} {
+		d, e := decodeHoldPositionDocumentLab(b)
+		if e != nil {
+			t.Fatal(e)
+		}
+		mutate(&d)
+		bad, e := json.Marshal(d)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if _, e = decodeSharedHoldBasic4SourceLab(bad); e == nil {
+			t.Fatal("unqualified model/source cross-profile accepted")
+		}
+	}
+}

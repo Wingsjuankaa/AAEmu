@@ -247,5 +247,36 @@ class IndexedPartQualification(unittest.TestCase):
         with self.assertRaises(ValueError): source.apply_indexed_triangle_enclosures(data, proof)
 
 
+class GalleonIndexedPartQualification(unittest.TestCase):
+    def fixture(self):
+        cell="13ba1e2736fd39a8b002f747fa44affd902cc1cf54510f13ba95685a6363678b"
+        rows=[None]*182;parts=[];records=[];bits=[[0,0x3f800000]]*3
+        for pid,nid,mid,nv,nt,sha in [
+            (216,218,217,2890,20,"03543031b87852e022ffd439b327110a36d8b91db0f6c811b2d7d57271d4d858"),
+            (226,228,227,6675,20,"27f033eeb0e37043c7b25ce551a705511f931e74f8f26afabe0433f93517f84a"),
+            (236,238,237,12961,68,"7210c7aa8c556d5539aa90a2cc78e30c5f7cacf30424efd6102cc34e7501c91d")]:
+            parts.append(dict(physical_id=pid,node_id=nid,mesh_id=mid,slot=0,enclosure=[0,0,0,10,10,10]))
+            records.append(dict(record_row=181,binding=[181,pid,nid,mid,0],blob_SHA256=sha,source_vertices=nv,source_triangles=nt,
+                vertex_map_applied=True,pose_families=4,triangles=[dict(face=i,enclosure=[0,0,0,1,1,1],interval_bits=copy.deepcopy(bits)) for i in range(nt)]))
+        rows[181]=dict(record_row=181,kind=1,key="game/objects/env/06_unit/01_ship/galleon/galleon_body.cgf",parts=parts)
+        return (dict(source_cell_SHA256=cell,source_enclosures_SHA256="bounds",records=rows),
+            dict(schema="source-indexed-part-triangle-enclosures-v1",cell_SHA256=cell,source_bounds_SHA256="bounds",records=records))
+
+    def test_three_distinct_source_bindings_on_same_placement_keep_all108_faces(self):
+        data,proof=self.fixture();original=copy.deepcopy(data)
+        self.assertEqual(source.apply_indexed_triangle_enclosures(data,proof),3)
+        self.assertEqual([p['indexed_triangles']['count'] for p in data['records'][181]['parts']],[20,20,68])
+        for part in data['records'][181]['parts']:part.pop('indexed_triangles')
+        self.assertEqual(data,original)
+
+    def test_missing_duplicate_or_substituted_ship_part_and_face_loss_rejected(self):
+        for change in (lambda p:p['records'].pop(),lambda p:p['records'].__setitem__(1,copy.deepcopy(p['records'][0])),
+            lambda p:p['records'][1].update(binding=[181,236,238,237,0]),
+            lambda p:p['records'][0].update(blob_SHA256='0'*64),lambda p:p['records'][2]['triangles'].pop(),
+            lambda p:p['records'][2].update(pose_families=3),lambda p:p['records'][0].update(vertex_map_applied=False)):
+            data,proof=self.fixture();change(proof)
+            with self.assertRaises(ValueError):source.apply_indexed_triangle_enclosures(data,proof)
+
+
 if __name__ == "__main__":
     unittest.main()

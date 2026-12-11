@@ -66,6 +66,7 @@ public class GoScenePostureProtocolTests
     {
         var original = templateId switch
         {
+            7669 => (Level: (byte)7, Faction: 115u, Pack: 252u, Item: 24176u, Holdable: 10u, Set: 5u, Action: 50u, Talk: ""),
             502 => (Level: (byte)50, Faction: 1u, Pack: 350u, Item: 26033u, Holdable: 12u, Set: 209u, Action: 213u, Talk: "fist_pos_priest_resurrection_talk"),
             3484 => (Level: (byte)5, Faction: 115u, Pack: 39u, Item: 1830u, Holdable: 9u, Set: 49u, Action: 75u, Talk: "fist_pos_sit_crouch_gang_talk"),
             3529 => (Level: (byte)7, Faction: 101u, Pack: 19u, Item: 2674u, Holdable: 2u, Set: 63u, Action: 69u, Talk: "fist_pos_stn_soldier_archer_talk"),
@@ -271,6 +272,7 @@ public class GoScenePostureProtocolTests
     [Arguments(3529u)]
     [Arguments(7651u)]
     [Arguments(502u)]
+    [Arguments(7669u)]
     public async Task SourceAdmissionRemainsExactForEachOriginalTemplate(uint templateId)
     {
         await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(QualifiedPosture(templateId))).IsTrue();
@@ -318,6 +320,7 @@ public class GoScenePostureProtocolTests
     [Arguments(3529u)]
     [Arguments(7651u)]
     [Arguments(502u)]
+    [Arguments(7669u)]
     public async Task RawDamageBattleFlagDoesNotGrantAttackWithIdlePostureStillActive(uint templateId)
     {
         var npc = new Npc { TemplateId = templateId };

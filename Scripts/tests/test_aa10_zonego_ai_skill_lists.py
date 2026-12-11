@@ -518,5 +518,33 @@ class HoldPriestSourceTests(unittest.TestCase):
             a=self.fixture();change(a)
             with self.assertRaises(ValueError):compiler._hold_priest_document(*a)
 
+class HoldCrossarmSourceTests(unittest.TestCase):
+    def fixture(self):
+        p=SCRIPT.parent.parent/"AAEmu.ZoneGo/internal/entity/testdata/hold-position-basic4-crossarm-source.v1.json"
+        v=json.loads(p.read_text(encoding="utf-8"))["provenance"]
+        return [v["npc_rows"],[],{i:[] for i in (3484,3529,7651,7669)},v["equipment_rows"],v["Basic2"],
+            {r["id"]:r for r in v["posture_sets"]},{i:[r for r in v["postures"] if r["npc_posture_set_id"]==i] for i in (5,49,53,63)}]
+
+    def test_original_crossarm_default50_keeps_separate_quest97_and_shared_legacy_rows(self):
+        d=compiler._hold_crossarm_document(*self.fixture())
+        self.assertEqual([r["template_id"] for r in d["templates"]],[3484,3529,7651,7669])
+        row=d["templates"][-1]
+        self.assertEqual((row["level"],row["faction_id"],row["default_anim_action_id"],row["mainhand_item_id"]),(7,115,50,24176))
+        self.assertEqual(next(r for r in d["provenance"]["posture_sets"] if r['id']==5)['quest_anim_action_id'],97)
+        self.assertEqual(compiler._json(d),compiler._json(compiler._hold_crossarm_document(*self.fixture())))
+
+    def test_unknown_or_changed_fields_skills_weapon_and_default_quest_confusion_rejected(self):
+        for change in (lambda a:a[0][-1].update(model_id=11),lambda a:a[0][-1].update(faction_id=1),
+            lambda a:a[0][-1].update(base_skill_delay=-0.0),lambda a:a[0][-1].update(aggression="t"),
+            lambda a:a[0][-1].update(level=True),lambda a:a[1].append({'id':0}),
+            lambda a:a[2][7669].append({'skill_id':2}),
+            lambda a:next(r for r in a[3] if r['template_id']==7669).update(mainhand_id=0),
+            lambda a:next(r for r in a[3] if r['template_id']==7669).update(max_range=3),
+            lambda a:a[5][5].update(quest_anim_action_id=50),lambda a:a[6][5][0].update(anim_action_id=97),
+            lambda a:a[6][5][0].update(start_tod_time=False),lambda a:a[6][5].clear()):
+            a=self.fixture();change(a)
+            with self.assertRaises(ValueError):compiler._hold_crossarm_document(*a)
+
+
 if __name__ == "__main__":
     unittest.main()

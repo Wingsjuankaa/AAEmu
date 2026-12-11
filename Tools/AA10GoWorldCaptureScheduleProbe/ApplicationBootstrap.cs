@@ -321,6 +321,11 @@ static partial class ApplicationBootstrap
                     : focusScenario == "other-roaming"
                     ? await RunOtherSoloRoamingCharacterAsync(output,game,backend,mainWorld!,workerView,consumer.Token,check,Save).ConfigureAwait(false)
                     : await RunRoaming3497CharacterAsync(output,game,backend,mainWorld!,roamingBirth!.Value,workerView,consumer.Token,check).ConfigureAwait(false);
+                if(focusScenario=="hold-position"&&File.Exists("/hold-crossarm-route.json")){
+                    var crossarm=await RunHoldPositionCharacterAsync(output,game,backend,mainWorld!,workerView,consumer.Token,check,Save,crossarm:true).ConfigureAwait(false);
+                    check(crossarm["passed"] is true,"original7669 own canonical session completes after legacy hold regression");
+                    canonical["crossarm_character"]=crossarm;
+                }
                 check(canonical["passed"] is true,"selected focused canonical scenario completed with EOF/SQL");
                 facts["canonical_character"] = canonical;
                 facts["scenarios_executed"] = new[] { focusScenario };

@@ -12,6 +12,7 @@ import (
 // readable with its own pinned historical compiler provenance.
 const SharedHoldBasic4SourceSHA256Lab = "e656ff92c0f5f4b519dfdac222b2a99ddb02edbf3152721bc6378cf0065f7a07"
 const SharedHoldPriestSourceSHA256Lab = "303965a574db27b4d5027c4aef943aad2e33e5dbb7ae0e1a9836b57394de9012"
+const SharedHoldCrossarmSourceSHA256Lab = "eb12d1da029cac283d5b333d5d5d4e864d886d1302ebcf02df8bd9a55c858c49"
 
 type holdBasic4ExpectedLab struct {
 	level, faction, pack, hand, holdable, posture, anim uint32
@@ -26,6 +27,8 @@ func originalHoldBasic4ExpectedLab(id uint32) (holdBasic4ExpectedLab, bool) {
 		return holdBasic4ExpectedLab{7, 101, 19, 2674, 2, 63, 69, "3eb9e642955a9541115ce14f74b5175a2d7f1534755bd5fd83da406cf26427fb"}, true
 	case 502:
 		return holdBasic4ExpectedLab{50, 1, 350, 26033, 12, 209, 213, "b862cd47ed9f28a900ad8571a92670b31dc5d4a56b771a93707bf8ef8ef6c2d2"}, true
+	case 7669:
+		return holdBasic4ExpectedLab{7, 115, 252, 24176, 10, 5, 50, "c9a32d388e9071b44cfae97c9be9d26a98279c4b42da40db553f13b36aa8271b"}, true
 	case 7651:
 		return holdBasic4ExpectedLab{1, 101, 19, 2674, 2, 53, 70, "49b81c70298c9f7e68c61a67a2a2def18d08d79f623c3d3144b9130be1d5cea9"}, true
 	}
@@ -42,6 +45,8 @@ func decodeSharedHoldBasic4SourceLab(data []byte) (*SharedHoldPositionSourceLab,
 	case "aa10-shared-hold-position-basic4-source-v1":
 	case "aa10-shared-hold-position-basic4-priest-source-v1":
 		ids = append(ids, 502)
+	case "aa10-shared-hold-position-basic4-crossarm-source-v1":
+		ids = append(ids, 7669)
 	default:
 		return nil, fmt.Errorf("unsupported original shared hold source scope")
 	}
@@ -66,7 +71,7 @@ func decodeSharedHoldBasic4SourceLab(data []byte) (*SharedHoldPositionSourceLab,
 }
 
 func (c *Content) loadSharedHoldBasic4SourceLab(input NavigationAsset) (*SharedHoldPositionSourceLab, error) {
-	if c == nil || (input.SHA256 != SharedHoldBasic4SourceSHA256Lab && input.SHA256 != SharedHoldPriestSourceSHA256Lab) {
+	if c == nil || (input.SHA256 != SharedHoldBasic4SourceSHA256Lab && input.SHA256 != SharedHoldPriestSourceSHA256Lab && input.SHA256 != SharedHoldCrossarmSourceSHA256Lab) {
 		return nil, fmt.Errorf("qualified shared hold basic4 source required")
 	}
 	c.motionMu.Lock()

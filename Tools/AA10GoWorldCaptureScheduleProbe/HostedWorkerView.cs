@@ -29,13 +29,38 @@ sealed class HostedWorkerView : IAsyncDisposable
     // capture; production ring/event limits and ownership remain unchanged.
     // AI15's two bounded sequential ordinary cohorts retain their complete
     // lifecycle trace. A failed long combat already reached the32MiB Tool cap.
-    readonly long maxHostedBytes = Environment.GetEnvironmentVariable("AAEMU_ZONEGO_OTHER_SOLO_ROAMING") == "1" ||
-        Environment.GetEnvironmentVariable("AAEMU_ZONEGO_FOCUS_SCENARIO") == "hold-lifecycle"
-        ? 64L * 1024 * 1024
-        : Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REACTIVE_ROAMING3497") == "1" ? 32L * 1024 * 1024 : 16L * 1024 * 1024;
+    internal static long TranscriptByteLimit()=>Environment.GetEnvironmentVariable("AAEMU_ZONEGO_OTHER_SOLO_ROAMING")=="1"||
+        Environment.GetEnvironmentVariable("AAEMU_ZONEGO_FOCUS_SCENARIO")=="hold-lifecycle"||File.Exists("/hold-crossarm-route.json")
+        ?64L*1024*1024:Environment.GetEnvironmentVariable("AAEMU_ZONEGO_REACTIVE_ROAMING3497")=="1"?32L*1024*1024:16L*1024*1024;
+    readonly long maxHostedBytes=TranscriptByteLimit();
     internal HostedWorkerView(string output) => directory = output;
+    private HostedWorkerView(string output,long validationLimit):this(output){maxHostedBytes=validationLimit;}
     internal HostedWorkerView(string binary, string config, string output, int seconds, int maxEvents = 4096)
     { directory = output; legacy = new(binary, config, output, seconds, maxEvents); }
+    // Focal stress of the actual observer on the recorded failed run. Repeating
+    // the trace is synthetic byte-pressure only, never an actor/gameplay replay.
+    internal static bool ValidateRecordedTranscript(string input,string output)
+    {
+        if(!File.Exists(input)||new FileInfo(input).Length>64L*1024*1024||TranscriptByteLimit()!=64L*1024*1024)
+            throw new ArgumentException("bounded original transcript and joint64MiB Tool profile required");
+        var old=new HostedWorkerView(output,32L*1024*1024);
+        var current=new HostedWorkerView(output);
+        var oldRejected=false;long linesRead=0;
+        for(var pass=0;pass<2;pass++)foreach(var line in File.ReadLines(input)){
+            if(string.IsNullOrWhiteSpace(line))continue;
+            using var document=JsonDocument.Parse(line);
+            if(!oldRejected)try{old.Observe(document.RootElement);}catch(IOException error)when(error.Message.StartsWith("hosted Tool transcript budget:")){oldRejected=true;}
+            current.Observe(document.RootElement);linesRead++;
+        }
+        var passed=oldRejected&&current.events.Count==linesRead&&current.bytes>32L*1024*1024&&current.bytes<=current.maxHostedBytes;
+        Directory.CreateDirectory(output);
+        File.WriteAllText(Path.Combine(output,"hosted-transcript-replay.json"),JsonSerializer.Serialize(new{
+            passed,source_input_bytes=new FileInfo(input).Length,synthetic_trace_repetitions=2,old32MiB_rejected=oldRejected,
+            events=current.events.Count,retained_UTF8_bytes=current.bytes,max_events=current.maxHostedEvents,max_bytes=current.maxHostedBytes,
+            World_started=false,MySQL_started=false,actors_simulated=0,gameplay_acceptance=false,full_transcript_copies_written=0}));
+        old.sampleStop.Dispose();current.sampleStop.Dispose();return passed;
+    }
+
     internal void Attach(GoZoneWorkerProcess worker)
     {
         if (ReferenceEquals(hosted, worker)) return;

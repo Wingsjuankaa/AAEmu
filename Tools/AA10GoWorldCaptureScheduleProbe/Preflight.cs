@@ -60,6 +60,9 @@ static partial class ApplicationBootstrap
             facts["Go_runtime_preflight"]=go.Clone();phases["runtime_sources"]=phase.Elapsed.TotalSeconds;phase.Restart();
             var focus=Environment.GetEnvironmentVariable("AAEMU_ZONEGO_FOCUS_SCENARIO");
             var armedNone=File.Exists("/hold-armed-no-posture-route.json");
+            var crossarm=File.Exists("/hold-crossarm-route.json");
+            facts["Tool_transcript_byte_limit"]=HostedWorkerView.TranscriptByteLimit();
+            if(crossarm)check(HostedWorkerView.TranscriptByteLimit()==64L*1024*1024,"joint two-cohort trace has its bounded64MiB observer profile before World startup");
             var combinedHold=armedNone&&File.Exists("/hold-population-route.json")&&File.Exists("/hold-no-posture-route.json");
             if(focus is "hold-position" or "hold-lifecycle")
             {
@@ -80,10 +83,13 @@ static partial class ApplicationBootstrap
                 if(noPosture)check(focus=="hold-position"&&primary.InitialNpcSpawns[noPostureSlot].SpawnerId==4859&&primary.InitialNpcSpawns[noPostureSlot].TemplateId==3597&&
                     Enumerable.Range(0,slots).All(i=>!primary.IsDeathRespawnSlot(i)),"no-posture3597 preserves the exact source slot without unqualified death population");
                 if(armedNone){var other=plans.Single(p=>p.Mapping.SpatialZoneId==142);
-                    check((focus is "hold-position" or "hold-lifecycle")&&((!population&&!noPosture)||(focus=="hold-position"&&population&&noPosture))&&other.InitialNpcSlots==2&&other.InitialNpcSpawns.Count==2&&
+                    check((focus is "hold-position" or "hold-lifecycle")&&((!population&&!noPosture)||(focus=="hold-position"&&population&&noPosture))&&other.InitialNpcSlots==(crossarm?3:2)&&other.InitialNpcSpawns.Count==(crossarm?3:2)&&
                         other.InitialNpcSpawns[1].SpawnerId==66016&&other.InitialNpcSpawns[1].TemplateId==10584&&
-                        Enumerable.Range(0,2).All(i=>other.IsDeathRespawnSlot(i)==(focus=="hold-lifecycle"&&i==1)),"armed None selects its exact original142 slot and source lifecycle control");
+                        Enumerable.Range(0,crossarm?3:2).All(i=>other.IsDeathRespawnSlot(i)==(focus=="hold-lifecycle"&&i==1)),"armed None selects its exact original142 slot and source lifecycle control");
                     check(Enumerable.Range(0,primary.InitialNpcSlots).All(i=>!primary.IsDeathRespawnSlot(i)),"armed None lifecycle does not enable an unrelated179 slot");}
+                if(crossarm){var other=plans.Single(p=>p.Mapping.SpatialZoneId==142);
+                    check(focus=="hold-position"&&combinedHold&&other.InitialNpcSpawns[2].SpawnerId==32643&&other.InitialNpcSpawns[2].TemplateId==7669&&!other.IsDeathRespawnSlot(2),
+                        "original7669 shares142 with its source definition and qualified placement without an unproven lifecycle");}
                 if(focus=="hold-lifecycle"&&!armedNone)check(Enumerable.Range(0,primary.InitialNpcSlots).All(i=>primary.IsDeathRespawnSlot(i)==(i==2)),
                     "AI15 lifecycle enables population only for its exact original3484 slot");
             }
@@ -98,7 +104,7 @@ static partial class ApplicationBootstrap
                 if((focus is "roaming-lifecycle" or "reactive-roaming" or "aggro-two-players") && template!=3497)continue;
                 if(focus=="other-roaming"&&template is not (1599 or 3626 or 551))continue;
                 if((focus is "hold-position" or "hold-lifecycle")&&armedNone&&!combinedHold&&template!=10584)continue;
-                if((focus is "hold-position" or "hold-lifecycle")&&(!armedNone||combinedHold)&&template!=3484){
+                if((focus is "hold-position" or "hold-lifecycle")&&(!armedNone||combinedHold)&&template!=3484&&(!crossarm||template!=7669)){
                     if(File.Exists("/hold-population-route.json")&&template is 3529 or 7651)
                         rows.Add(new{owner,spawner,template,character_session_planned=false,metadata=ReadPreflightMetadata(template,owner,
                             source.GetProperty("basic_skill_id").GetUInt32(),source.GetProperty("basic_max_range").GetSingle(),check)});
@@ -108,7 +114,7 @@ static partial class ApplicationBootstrap
                     continue;
                 }
                 var level=template==551?(byte)27:template==1599?CanonicalCharacterSession.OtherArmedRoamingLevel:
-                    template==3484?(byte)5:template==10584?(byte)7:focus=="roaming-lifecycle"?CanonicalCharacterSession.RoamingLifecycleLevel:CanonicalCharacterSession.BaseProbeLevel;
+                    template==3484?(byte)5:(template is 10584 or 7669)?(byte)7:focus=="roaming-lifecycle"?CanonicalCharacterSession.RoamingLifecycleLevel:CanonicalCharacterSession.BaseProbeLevel;
                 level=CanonicalCharacterSession.ResolveRequestedLevel(level);
                 var acquisition=CanonicalCharacterSession.ReadAcquisitionSource(template,level,check,"/original");
                 var metadata=ReadPreflightMetadata(template,owner,source.GetProperty("basic_skill_id").GetUInt32(),

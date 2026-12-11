@@ -133,7 +133,7 @@ func (c *Content) LoadSharedHoldPositionSourceLab(input NavigationAsset) (*Share
 	if input.SHA256 == SharedHoldNoPostureSourceSHA256Lab || input.SHA256 == SharedHoldNoPostureArmedSourceSHA256Lab {
 		return c.loadSharedHoldNoPostureSourceLab(input)
 	}
-	if input.SHA256 == SharedHoldBasic4SourceSHA256Lab || input.SHA256 == SharedHoldPriestSourceSHA256Lab {
+	if input.SHA256 == SharedHoldBasic4SourceSHA256Lab || input.SHA256 == SharedHoldPriestSourceSHA256Lab || input.SHA256 == SharedHoldCrossarmSourceSHA256Lab {
 		return c.loadSharedHoldBasic4SourceLab(input)
 	}
 	if c == nil || input.SHA256 != SharedHoldPositionSourceSHA256Lab {

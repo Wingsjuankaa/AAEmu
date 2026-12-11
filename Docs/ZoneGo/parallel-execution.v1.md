@@ -969,3 +969,65 @@ con su propio combate/postura/retorno y después su población compatible, usand
 el mismo Tool, geometría y contratos cerrados; sin abrir una celda o harness.
 Evidencia privada: detection-consumer-frontier/ai-skill-lists-166. Continúan
 las20tareas, ZG-008, comparación Native equivalente y objetivo global activo.
+
+## Incremento167 — combate y retorno del7669 con postura50
+
+Se calificó el7669 original de142: modelo10/ActorModel1, nivel7/facción115,
+pack252/mainhand24176/holdable10/rango0..4, AI15/parámetros0, np_skills vacío y
+postureSet5 con una única acción50/TOD0. La acción de quest97 se conserva en la
+procedencia, sin ejecutarse ni sustituir la postura de reposo. La nueva versión
+inmutable de definición mantiene las versiones históricas y sus límites.
+
+Los tres candidatos del057053 tenían malla, pero sus posiciones se solapaban
+con envolventes físicas conservadoras del barco de la fila181. Reutilizando el
+lector y proyector RNE existentes se leyeron sólo324517 bytes de chunks físicos:
+partes216/226/236, con20/20/68 triángulos mapeados y las cuatro familias de pose.
+Se conservan todos los helpers/LOD/piezas, sin filtro de caras, material, normales
+o altura. El compilador existente admite las tres vinculaciones distintas en
+la misma fila y exige cada cara. El source1907ebd5... mantiene3183 registros,
+4227 piezas y sus envolventes; añade únicamente esas tres refinaciones. El32643
+pasa ida/retorno con el canal físico original. Los32642/32640 siguen bloqueados;
+32641 usa otro bloque y continúa fuera. El runtime sólo admite32643, sin mover
+actores ni borrar obstáculos. No se atribuye colisión positiva a la malla sola.
+
+Pasaron440 Go/vet/build,52 C# de postura/identidad/crédito,31 del compilador de
+fuentes,14 del estático,17 del analizador y8 de métricas. La imagen rootless167
+incluye los495 inputs probados; secciones ELF ejecutables iguales y smoke
+correcto. Se conservan los controles negativos de fuentes/bytes/vidas, None y
+las versiones históricas. No se operaron Zones de jugadores ni se ejecutó Native.
+
+El Tool y runner actuales ejecutan en un único World la población anterior de
+nueve, el combate del3484 con Character5 y después el7669 con Character7,
+cuentas/slots distintos y EOF entre sesiones. Dos fallos del Tool se conservaron:
+el primer recorrido rechazó EntryOrder1 porque representa sesiones concurrentes,
+no el ordinal de una sesión ya cerrada; se corrigió0 sin cambiar producción.
+El segundo demostró daño/ataque/persecución del7669, pero agotó32MiB de traza
+antes de acreditar retorno. Se acotó a64MiB sólo el observador del caso conjunto,
+con el mismo getter en preflight y manifiesto; el ring productivo no cambió.
+Antes de repetir World, el mismo Tool reprodujo sintéticamente la traza guardada:
+32MiB rechazó y64MiB conservó28432 eventos/67108508 bytes UTF8, sin World/MySQL
+ni copias de la traza. Ese replay sólo prueba el observador, no gameplay.
+
+La ejecución final run-20261211T015642822432Z pasó directamente en281,17s.
+El7669 recibió daño real, desactivó50 antes de su target/ataque, aplicó Basic de
+World, persiguió4,25m y, tras EOF/ClearTarget, regresó con2,32m de movimiento
+confirmado. Quedó a1,93m del origen, dentro del radio de Stop original, y recuperó
+su dirección y postura50. Estado de reposo antes/después:04003200000001.
+Ambas sesiones cerraron EOF/SQL; retirada exacta del7669, ocho de los extras,
+ambos None sin ACK inventado, owners/World/worker vacíos y limpieza sin errores.
+No se reetiquetaron como positivos los dos recorridos fallidos. No se acepta aún
+muerte/respawn del7669, quests97, grupos, parámetros ni toda la familia AI15.
+
+| AI15 en la ventana de población anterior | Worker PSS mediana (MiB) | CPU (% de un núcleo) | Game/World/Tool PSS mediana (MiB) |
+| --- | ---: | ---: | ---: |
+| 1 inicial | 73.93 | 1.33 | 2085.43 |
+| 9 | 73.96 | 1.56 | 2114.54 |
+| 1 tras retirar extras | 73.96 | 1.40 | 2181.22 |
+
+Ocho/ocho/siete muestras de memoria; CPU ponderada por intervalos. El7669 se
+prueba después de esas ventanas, no como un décimo NPC simultáneo. Las fuentes,
+probes y certificados están configurados antes de medir; la ampliación de traza
+es coste del Tool. No es RAM por NPC, coste de una Zone completa, ahorro Native,
+contraste causal entre ejecuciones ni latencia de población activa. No se fuerza
+GC. Evidencia privada: detection-consumer-frontier/ai-skill-lists-167. Continúan
+las20tareas, ZG-008, baseline Native equivalente y objetivo completo.

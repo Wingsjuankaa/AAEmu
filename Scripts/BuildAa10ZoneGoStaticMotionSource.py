@@ -188,26 +188,36 @@ def apply_indexed_triangle_enclosures(source, refinement):
             ((1649,), [24, 26, 25, 0], "game/objects/env/05_nature/03_temp/temp_tree_oak02.cgf",
              "deee583a215c941df7b46f6824624e27b6685300fd1827af03e079d844bdb6d0", 2907, 168, 2),
     }
-    profile = profiles.get(refinement.get("cell_SHA256"))
-    if (refinement.get("schema") != "source-indexed-part-triangle-enclosures-v1" or profile is None
-            or refinement.get("cell_SHA256") != source.get("source_cell_SHA256")
-            or refinement.get("source_bounds_SHA256") != source.get("source_enclosures_SHA256")
-            or len(refinement.get("records", [])) != len(profile[0])):
+    old = profiles.get(refinement.get("cell_SHA256"))
+    # Independently measured014013 ship parts: keep every part/LOD and all mapped
+    # source triangles, rather than treating unused vertex extrema as a wall.
+    if refinement.get("cell_SHA256")=="13ba1e2736fd39a8b002f747fa44affd902cc1cf54510f13ba95685a6363678b":
+        key="game/objects/env/06_unit/01_ship/galleon/galleon_body.cgf"
+        profile={
+            (181,216,218,217,0):(key,"03543031b87852e022ffd439b327110a36d8b91db0f6c811b2d7d57271d4d858",2890,20,1),
+            (181,226,228,227,0):(key,"27f033eeb0e37043c7b25ce551a705511f931e74f8f26afabe0433f93517f84a",6675,20,1),
+            (181,236,238,237,0):(key,"7210c7aa8c556d5539aa90a2cc78e30c5f7cacf30424efd6102cc34e7501c91d",12961,68,1)}
+    else:
+        profile=None if old is None else {(row,*old[1]):old[2:] for row in old[0]}
+    if (refinement.get("schema")!="source-indexed-part-triangle-enclosures-v1" or profile is None
+            or refinement.get("cell_SHA256")!=source.get("source_cell_SHA256")
+            or refinement.get("source_bounds_SHA256")!=source.get("source_enclosures_SHA256")
+            or len(refinement.get("records",[]))!=len(profile)):
         raise ValueError("indexed source/cell qualification differs")
-    seen = set()
+    seen=set()
     for record in refinement["records"]:
-        row = record["record_row"]
-        if (row not in profile[0] or row in seen
-                or record["binding"] != [row, *profile[1]]
-                or record["blob_SHA256"] != profile[3]
-                or record["source_vertices"] != profile[4] or record["source_triangles"] != profile[5]
-                or record["vertex_map_applied"] is not True or record["pose_families"] != 4
-                or len(record["triangles"]) != profile[5]):
+        row=record["record_row"];binding=tuple(record["binding"])
+        expected=profile.get(binding)
+        if (expected is None or binding in seen or binding[0]!=row
+                or record["blob_SHA256"]!=expected[1]
+                or record["source_vertices"]!=expected[2] or record["source_triangles"]!=expected[3]
+                or record["vertex_map_applied"] is not True or record["pose_families"]!=4
+                or len(record["triangles"])!=expected[3]):
             raise ValueError("complete original indexed part required")
-        seen.add(row)
+        seen.add(binding)
         original = source["records"][row]
-        if (original["record_row"] != row or original["kind"] != profile[6]
-                or original["key"] != profile[2]):
+        if (original["record_row"] != row or original["kind"] != expected[4]
+                or original["key"] != expected[0]):
             raise ValueError("indexed model/placement differs")
         parts = [p for p in original["parts"] if [p["physical_id"], p["node_id"], p["mesh_id"], p["slot"]] == record["binding"][1:]]
         if len(parts) != 1:
@@ -228,7 +238,7 @@ def apply_indexed_triangle_enclosures(source, refinement):
                     raise ValueError("indexed triangle outside original enclosure")
             intervals.append(bits)
         part["indexed_triangles"] = {"profile": "aa10-all-mapped-triangle-enclosures-rne-v1",
-            "blob_SHA256": record["blob_SHA256"], "count": profile[5], "interval_bits": intervals}
+            "blob_SHA256": record["blob_SHA256"], "count": expected[3], "interval_bits": intervals}
     return len(seen)
 
 

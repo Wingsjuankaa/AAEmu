@@ -648,12 +648,16 @@ def main():
     parser.add_argument('--hold-no-posture-sha256')
     parser.add_argument('--hold-armed-no-posture-inputs', type=Path)
     parser.add_argument('--hold-armed-no-posture-sha256')
+    parser.add_argument('--hold-crossarm-inputs',type=Path)
+    parser.add_argument('--hold-crossarm-sha256')
     parser.add_argument('--hold-priest-inputs',type=Path)
     parser.add_argument('--hold-priest-sha256')
     parser.add_argument('--reactive-roaming3497', action='store_true')
     parser.add_argument('--reactive-roaming3497-return-only', action='store_true', help='same canonical scene; reuse prior backoff evidence and stop Player input after NPC displacement exceeds4m')
     parser.add_argument('--roaming-death-respawn', action='store_true', help='same original3497 slot: canonical combat death, original50s respawn, fresh life and corpse cleanup')
     parser.add_argument('--focus-scenario', choices=('roaming-lifecycle', 'reactive-roaming', 'aggro-two-players', 'other-roaming', 'hold-position', 'hold-lifecycle'))
+    parser.add_argument('--preflight-hosted-replay',type=Path)
+    parser.add_argument('--preflight-hosted-replay-sha256')
     parser.add_argument('--preflight-only', action='store_true', help='same runtime/character source validators in the existing Tool; no World/MySQL or gameplay')
     parser.add_argument('--character-level', type=int, help='explicit focused canonical Create level; preflight and actual session share the same resolver')
     parser.add_argument('--second-zone-source', type=Path)
@@ -938,6 +942,32 @@ def main():
             guard_mounts += ['--mount',f'type=bind,source={source},target=/hold-armed-no-posture-{key}{extension},readonly']
         assert armed_hold_inputs['files']['definition']['sha256']=='563dd5466969e4ca38b4cc4b6474a4a6a636a1a7097f615bff3a0ea514cb0b01'
         assert armed_hold_inputs['files']['static']['sha256']=='dd9d394d3ea1a8aaab7d2ac7a613bb0c0bfdc7818dba531195a0f74f59a5c9e2'
+    assert bool(args.preflight_hosted_replay)==bool(args.preflight_hosted_replay_sha256)
+    if args.preflight_hosted_replay:
+        assert args.preflight_only and args.hold_crossarm_inputs
+        source=args.preflight_hosted_replay.resolve()
+        assert source.is_relative_to(ROOT/'artifacts/zonego') and source.stat().st_size<=64<<20 and H(source.read_bytes())==args.preflight_hosted_replay_sha256
+        private_inputs[str(source)]=args.preflight_hosted_replay_sha256
+        guard_mounts+=['--mount',f'type=bind,source={source},target=/preflight-hosted-transcript.jsonl,readonly']
+    crossarm_inputs=None
+    assert bool(args.hold_crossarm_inputs)==bool(args.hold_crossarm_sha256)
+    if args.hold_crossarm_inputs:
+        assert args.focus_scenario=='hold-position' and hold_population and no_posture_inputs and armed_hold_inputs and args.hold_priest_inputs
+        assert args.character_level is None,'joint original3484/7669 control uses each source level5/7, not a global override'
+        source=args.hold_crossarm_inputs.resolve()
+        assert source.is_relative_to(ROOT/'artifacts/zonego') and source.stat().st_size<=32<<10 and H(source.read_bytes())==args.hold_crossarm_sha256
+        crossarm_inputs=read(source)
+        assert crossarm_inputs['schema']=='source-qualified-hold-crossarm-inputs-v1' and crossarm_inputs['spawner_id']==32643
+        assert set(crossarm_inputs['files'])=={'definition','placements','net','vertices','terrain','static'}
+        assert crossarm_inputs['files']['definition']['sha256']=='eb12d1da029cac283d5b333d5d5d4e864d886d1302ebcf02df8bd9a55c858c49'
+        assert crossarm_inputs['files']['static']['sha256']=='1907ebd5f1f4c2f6baf510b22dc0a871c914b2124cab5d7bbc73f4ffc3380b78'
+        private_inputs[str(source)]=args.hold_crossarm_sha256
+        for key,record in crossarm_inputs['files'].items():
+            path=Path(record['path']).resolve();assert path.is_relative_to(ROOT) and path.stat().st_size<=2<<20 and H(path.read_bytes())==record['sha256']
+            private_inputs[str(path)]=record['sha256']
+            suffix={'definition':'definition.json','placements':'placements.g','net':'net.bai','vertices':'vertices.bai','terrain':'terrain.dat','static':'static.json'}[key]
+            guard_mounts+=['--mount',f'type=bind,source={path},target=/hold-crossarm-{suffix},readonly']
+        guard_mounts+=['--mount',f'type=bind,source={source},target=/hold-crossarm-inputs.json,readonly']
     priest_inputs=None
     assert bool(args.hold_priest_inputs)==bool(args.hold_priest_sha256)
     if args.hold_priest_inputs:
@@ -1080,6 +1110,20 @@ def main():
         assert not priest_population_route['ObservedActorsOrWorldEncounter'] and not priest_population_route['GameplayReady']
         private_inputs[str(source)]=record['SHA256']
         guard_mounts += ['--mount',f'type=bind,source={source},target=/hold-priest-population-route.json,readonly']
+    crossarm_route=None
+    if crossarm_inputs:
+        record=worker['hold_crossarm_result'];source=binary_directory/record['file']
+        assert record['file']=='hold-crossarm.json' and not record['actual_actor_encounter'] and H(source.read_bytes())==record['SHA256']
+        assert worker['hold_crossarm_sources'][str(args.hold_crossarm_inputs.resolve())]==args.hold_crossarm_sha256
+        crossarm_route=read(source)
+        assert crossarm_route['schema']=='source7669-original-hold-ground-routes-v1' and crossarm_route['OriginalPlacementVerified']
+        assert crossarm_route['Spawn']['template_id']==7669 and crossarm_route['Spawn']['spawner_id']==32643
+        assert crossarm_route['DefaultPostureDefined'] is True and crossarm_route['DefaultAnimActionID']==50 and crossarm_route['DefaultPostureSetID']==5
+        assert crossarm_route['DefinitionSHA']==crossarm_inputs['files']['definition']['sha256'] and crossarm_route['StaticSceneSHA']==crossarm_inputs['files']['static']['sha256']
+        assert crossarm_route['PlayerReturnPull']['BidirectionalStaticSeparation'] and len(crossarm_route['PlayerReturnPull']['Points'])>=2
+        assert not crossarm_route['ObservedActorsOrWorldEncounter'] and not crossarm_route['GameplayReady']
+        private_inputs[str(source)]=record['SHA256']
+        guard_mounts+=['--mount',f'type=bind,source={source},target=/hold-crossarm-route.json,readonly']
     solo_route = None
     if solo_inputs:
         record = worker['solo_roaming_result']
@@ -1531,6 +1575,18 @@ def main():
                 path_block=[57,53],terrain_cell=[14,13],additional_blocks=[],
                 goals=[dict(spawner_id=p['spawner_id'],X=armed_hold_route['Idle'][0],Y=armed_hold_route['Idle'][1])])
             second_assignment.setdefault('spawn_scenes',[]).append(dict(spawner_id=p['spawner_id'],scene=armed_scene))
+        if crossarm_inputs:
+            assignment=next(z for z in runtime['zones'] if z['owner_zone_id']==142)
+            p=crossarm_route['Spawn'];assignment['capacity']+=1;assignment['expected_npc_spawns'].append(p)
+            scene=json.loads(json.dumps(armed_scene));scene['policy']='world-damage-hold-position-basic4-lab-v1';scene['death_respawn']=False
+            scene['hold_position']=dict(definition=dict(path='/hold-crossarm-definition.json',sha256=crossarm_inputs['files']['definition']['sha256']),
+                placements=dict(path='/hold-crossarm-placements.g',sha256=crossarm_inputs['files']['placements']['sha256']))
+            scene['static_source']=dict(path='/hold-crossarm-static.json',sha256=crossarm_inputs['files']['static']['sha256']);scene['static_spec']['SHA256']=scene['static_source']['sha256']
+            scene['navigation'].update(netmission=dict(path='/hold-crossarm-net.bai',sha256=crossarm_inputs['files']['net']['sha256']),
+                vertices=dict(path='/hold-crossarm-vertices.bai',sha256=crossarm_inputs['files']['vertices']['sha256']),
+                terrain=dict(path='/hold-crossarm-terrain.dat',sha256=crossarm_inputs['files']['terrain']['sha256']),
+                goals=[dict(spawner_id=p['spawner_id'],X=crossarm_route['Idle'][0],Y=crossarm_route['Idle'][1])])
+            assignment['spawn_scenes'].append(dict(spawner_id=p['spawner_id'],scene=scene))
         if solo_inputs:
             # Same process/catalogs, another original owner and its qualified
             # immutable cell; no replacement of the existing179/142 journeys.
@@ -1740,7 +1796,7 @@ def main():
     manifest['declared_dependency_compiled_hashes'] = dependency_compiled
     manifest['declared_dependency_EOL_only_differences'] = dependency_eol_only
     manifest['private_input_sha256'] = private_inputs
-    manifest['scene_transcript_budgets'] = {'frames_per_channel': 16384, 'bytes_per_channel': 4 * 1024 * 1024, 'worker_events': 32768 if args.reactive_roaming3497 else 16384, 'worker_bytes': (64 if args.focus_scenario == 'hold-lifecycle' else 32 if args.reactive_roaming3497 else 16) * 1024 * 1024} if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world') else None
+    manifest['scene_transcript_budgets'] = {'frames_per_channel': 16384, 'bytes_per_channel': 4 * 1024 * 1024, 'worker_events': 32768 if args.reactive_roaming3497 else 16384, 'worker_bytes': (64 if args.focus_scenario == 'hold-lifecycle' or crossarm_inputs else 32 if args.reactive_roaming3497 else 16) * 1024 * 1024} if args.mode in ('guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world') else None
     manifest['reactive3497_return_only'] = args.reactive_roaming3497_return_only
     manifest['mode_group'] = args.mode if args.mode in ('player-scene', 'guard-setup', 'guard-scene', 'guard-routing', 'guard-player-move', 'guard-world-mutations', 'guard-world-teardown', 'guard-world-factory', 'guard-main-world') else ('supplement' if args.supplement else 'producer')
     manifest['additional_csharp_freeze_sha256'] = {str(p): H(b) for p, b in freeze_inputs[1:]}
@@ -1896,6 +1952,8 @@ cat /out/application-bootstrap/run.log
             bootstrap_shell = ('mkdir -p /out/preflight\n' + environment +
                 'dotnet /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll /zoneworker /out/preflight preflight > /out/preflight/run.log 2>&1\n'
                 'cat /out/preflight/run.log\n')
+        if args.preflight_hosted_replay:
+            bootstrap_shell+='AAEMU_ZONEGO_REACTIVE_ROAMING3497=1 dotnet /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll /zoneworker /out/preflight hosted-transcript-replay /preflight-hosted-transcript.jsonl\n'
         if args.application_bootstrap_only:
             shell = shell[:shell.index('test ! -e /src/Data\n')] + bootstrap_shell
         else:
@@ -2377,6 +2435,21 @@ cat /out/application-bootstrap/run.log
                                     if priest_inputs: proof['hold_priest_population_accepted'] = accepted
                                     proof['hold_mixed_population_accepted'] = accepted
                                 focused_accepted = focused_accepted and accepted
+                        if crossarm_inputs:
+                            cross=canonical.get('crossarm_character') or {};cc=cross.get('entry_control') or {};rc=cc.get('reactive_combat') or {}
+                            canonical_sessions.append(cross);expected_sessions+=1
+                            wire_path=run/'application-bootstrap/hold-crossarm/hold-position.json'
+                            wire=read(wire_path) if wire_path.is_file() else {}
+                            idle_states=[wire.get('idle_before_Character') or {},wire.get('idle_after_return') or {}]
+                            wire_ok=all(row.get('AnimActionId')==50 and row.get('ModelPostureType')==4 and row.get('GameDefaultPostureActiveLab') is True and row.get('posture_body_hex')=='04003200000001' for row in idle_states)
+                            disabled=any(row.get('AnimActionId')==50 and row.get('GameDefaultPostureActiveLab') is False for row in rc.get('World_samples') or [])
+                            accepted=bool(cross.get('passed') and cc.get('passed') and cc.get('Player_EOF_joined') and cc.get('retirement_joined') and cc.get('NPC_retired') and
+                                cc.get('hold_position_restored') and cc.get('original_idle_direction_restored') and rc.get('NPC_template_id')==7669 and
+                                all(rc.get(key) for key in ('passed','damage_seen','World_target_seen','original_NPC_Basic_damage_seen','return_completed','translated_return_after_ClearTarget')) and
+                                rc.get('manual_pose_HP_target_aggro_skill_or_level_assignment') is False and wire_ok and disabled)
+                            proof['hold_crossarm_combat_accepted']=accepted;proof['hold_crossarm_posture_wire_state_verified']=wire_ok and disabled
+                            proof['hold_original_templates_exercised']=[3484,7669]
+                            focused_accepted=focused_accepted and accepted
                         if args.focus_scenario == 'aggro-two-players':
                             retarget = reactive.get('two_source_retarget') or {}
                             second_session = retarget.get('second_canonical_session') or {}
