@@ -2840,3 +2840,30 @@ World aceptado, ahorroRAM medido ni readiness. ÚltimoWorld203; sinZones de
 jugadores. Se conservan las20tareas, Linux/Docker, unprincipal+uninvestigador,
 59archivos ajenos yCIapagada. Evidencia:
 detection-consumer-frontier/fresh-rock-sources-213/.
+
+
+## Incremento 214 — cajas del barrido y filtro orientado original
+
+Se portan los numéricos cerrados de REA-033/034/035: matriz relativa y
+productos con orden f32 explícito, caja barrida de CSingleBoxTree, raíz y
+pareja de hijos de COBBTree. Los hijos conservan first/first+1, tag id+1 y
+los órdenes distintos de acumulación de sus centros; se devuelven valores
+independientes del pool mutable nativo. Los registros originales1497/1498
+siguen compartiendo su definición física. Los datos de1498 confirman los
+bits fuente de la raíz en las dos alturas condicionales.
+
+El filtro de cajas orientadas conserva los quince ejes, comparación estricta
+y tolerancias originales. El selector histórico no está observado: se evalúan
+ambas ramas nativas y se admite sólo su acuerdo booleano. Una prueba de borde
+con cajas rotadas demuestra desacuerdo real por una ULP; retorna Unknown,
+sin inventar selección. Esta API no emula las escrituras del contexto escalar.
+Entradas/intermedios no finitos tampoco se convierten en un miss físico.
+
+Son componentes geométricos con entradas explícitas. No certifican todavía
+la caja/frame entregados por la cápsula original, recorrido efectivo hasta411,
+publicación/residencia física, dominio completo, CVar ni mínimo final positivo.
+REA-036 verifica únicamente los productores de A que desbloquean ese recorrido.
+Último World203, sin World nuevo ni Zones de jugadores; no hay nueva capacidad
+NPC ni ahorroRAM aceptado. Se mantienen las20tareas y el objetivo completo,
+Linux/Docker, un principal+un investigador puntual,59archivos ajenos yCIapagada.
+Evidencia: detection-consumer-frontier/swept-box-bv-214/.
