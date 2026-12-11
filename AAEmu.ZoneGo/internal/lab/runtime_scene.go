@@ -114,7 +114,7 @@ func partitionRuntimeSceneAssignments(c *RuntimeConfig) (map[*RuntimeSceneConfig
 		for _, spawn := range z.Spawns {
 			scene := base
 			if override := selected[spawn.SpawnerID]; override != nil {
-				if used[spawn.SpawnerID] {
+				if used[spawn.SpawnerID] && (override.Roaming == nil || override.Roaming.SelfArea == nil) {
 					return nil, nil, nil, fmt.Errorf("ambiguous repeated bound spawner")
 				}
 				used[spawn.SpawnerID] = true
@@ -229,7 +229,7 @@ func prepareRuntimeSceneGroupCached(c *RuntimeConfig, content *entity.Content, c
 		}
 		seen := make(map[uint32]bool, len(z.Spawns))
 		for _, spawn := range z.Spawns {
-			if guard && spawn.TemplateID != 8172 || seen[spawn.SpawnerID] {
+			if guard && spawn.TemplateID != 8172 || seen[spawn.SpawnerID] && selfAreas[spawn.SpawnerID] == nil {
 				return fmt.Errorf("scene requires distinct original guard8172 spawn descriptors")
 			}
 			seen[spawn.SpawnerID] = true
@@ -240,7 +240,11 @@ func prepareRuntimeSceneGroupCached(c *RuntimeConfig, content *entity.Content, c
 		return err
 	}
 	for _, z := range c.Zones {
-		if err := s.Navigation.ValidateSpawns(z.Spawns); err != nil {
+		validate := s.Navigation.ValidateSpawns
+		if len(selfAreas) > 0 {
+			validate = s.Navigation.ValidateSpawnerCohortLab
+		}
+		if err := validate(z.Spawns); err != nil {
 			return err
 		}
 	}

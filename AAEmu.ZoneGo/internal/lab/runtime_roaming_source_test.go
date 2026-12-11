@@ -231,6 +231,7 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 		Files                 map[string]entity.NavigationAsset `json:"files"`
 		PopulationIdleOnly    bool                              `json:"population_idle_only"`
 		OriginalSelfAreaBirth bool                              `json:"original_self_area_birth"`
+		SourceCohort          []entity.Spawn                    `json:"source_cohort"`
 	}
 	if err = json.Unmarshal(data, &input); err != nil {
 		t.Fatal(err)
@@ -248,7 +249,7 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 	if input.Schema != "source-qualified-solo-roaming-scene-v1" || !(protectedSource || monsterSource || unarmedSource || groundSource || groundBoarSource) {
 		t.Fatal("different original source identity")
 	}
-	if input.PopulationIdleOnly && input.Spawn.SpawnerID != 36552 && !groundBoarSource {
+	if input.PopulationIdleOnly && input.Spawn.SpawnerID != 36552 && !groundBoarSource && !groundAreaSource {
 		t.Fatal("separately qualified original population source required")
 	}
 	if source, supplied := input.Files["placements"]; supplied || input.Spawn.SpawnerID == 36552 || groundSource || groundBoarSource {
@@ -293,6 +294,22 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 		sceneConfig.Roaming.SelfArea = &RuntimeSelfRoamingAreaConfig{Placements: input.Files["placements"], ZoneOrigin: input.Origin}
 	}
 	config := &RuntimeConfig{Profile: ZoneSceneProfile, Scene: sceneConfig, Zones: []RuntimeAssignment{{RuntimeMapping: RuntimeMapping{ZoneID: input.Owner, SpatialZoneID: uint32(input.Owner)}, Capacity: 2, Spawns: []entity.Spawn{input.Spawn}}}}
+	if len(input.SourceCohort) > 0 {
+		if !groundAreaSource {
+			t.Fatal("source cohort requires the explicit original self-area profile")
+		}
+		found := false
+		for _, s := range input.SourceCohort {
+			if s == input.Spawn {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatal("qualified birth is absent from its source cohort")
+		}
+		config.Zones[0].Spawns = input.SourceCohort
+		config.Zones[0].Capacity = len(input.SourceCohort) + 1
+	}
 	if err = prepareRuntimeSceneGroup(config, content); err != nil {
 		t.Fatalf("actual shared source preflight: %v", err)
 	}
@@ -396,10 +413,22 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 	if selfArea != nil && positiveAreaRoutes == 0 {
 		t.Fatal("original area has no admitted probe route")
 	}
+	annotateArea := func(witness map[string]any) {
+		if groundAreaSource {
+			witness["SelfArea"] = map[string]any{"Name": selfArea.Name(), "PositiveRoutes": positiveAreaRoutes, "OutsideNegative": outsideAreaWitness, "BorrowedOriginalVertices": true, "NativeRegistrationAccepted": false}
+		}
+		if len(input.SourceCohort) > 0 {
+			witness["SourceCohort"] = input.SourceCohort
+			witness["SourceCohortPrepared"] = true
+			witness["SourceCohortSharedAreaBindings"] = len(config.sceneEnvironment.roamingAreas)
+			witness["SourceCohortActualActors"] = 0
+		}
+	}
 	if input.PopulationIdleOnly {
 		// A population idle-source qualification does not need a Character
 		// destination and MUST NOT be passed off as a translated-return witness.
 		witness := map[string]any{"schema": "shared-solo-original-roaming-ground-routes-v1", "Spawn": input.Spawn, "OwnerZoneID": input.Owner, "Idle": idle, "ZoneOrigin": input.Origin, "PathBlock": input.Block, "TerrainCell": input.Cell, "StaticSceneSHA": input.Files["static"].SHA256, "SourcePolicy": sceneConfig.Policy, "DefinitionSHA": input.Files["definition"].SHA256, "Reports": reports, "PopulationIdleOnly": true, "PlayerReturnPull": nil, "OriginalPlacementVerified": true, "ObservedActorsOrWorldEncounter": false, "NativeRNGReplay": false, "GameplayReady": false}
+		annotateArea(witness)
 		if path := os.Getenv("ZONEGO_SOLO_ROAMING_RESULT"); path != "" {
 			b, e := json.Marshal(witness)
 			if e != nil {
@@ -473,9 +502,7 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 		pullPoints = append(pullPoints, point)
 	}
 	witness := map[string]any{"schema": "shared-solo-original-roaming-ground-routes-v1", "Spawn": input.Spawn, "OwnerZoneID": input.Owner, "Idle": idle, "ZoneOrigin": input.Origin, "PathBlock": input.Block, "TerrainCell": input.Cell, "StaticSceneSHA": input.Files["static"].SHA256, "SourcePolicy": sceneConfig.Policy, "DefinitionSHA": input.Files["definition"].SHA256, "PlayerReturnPull": map[string]any{"Points": pullPoints, "Evidence": pull.Evidence(), "BidirectionalStaticSeparation": true, "Purpose": "canonical Player input only; no NPC pose or native RNG replay", "SourceNativeNodeID": pullSourceNode}, "Reports": reports, "ObservedActorsOrWorldEncounter": false, "NativeRNGReplay": false, "GameplayReady": false}
-	if groundAreaSource {
-		witness["SelfArea"] = map[string]any{"Name": selfArea.Name(), "PositiveRoutes": positiveAreaRoutes, "OutsideNegative": outsideAreaWitness, "BorrowedOriginalVertices": true, "NativeRegistrationAccepted": false}
-	}
+	annotateArea(witness)
 	if path := os.Getenv("ZONEGO_SOLO_ROAMING_RESULT"); path != "" {
 		b, e := json.Marshal(witness)
 		if e != nil {

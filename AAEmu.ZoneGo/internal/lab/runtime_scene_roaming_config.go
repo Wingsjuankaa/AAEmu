@@ -178,12 +178,12 @@ func prepareRuntimeSelfRoamingAreas(c *RuntimeSceneConfig, zones []RuntimeAssign
 		if z.ZoneID != 179 {
 			return nil, fmt.Errorf("self-area source belongs to original owner179")
 		}
-		for _, s := range z.Spawns {
-			b, e := content.PrepareSelfRoamingAreaLab(r.SelfArea.Placements, s, r.SelfArea.ZoneOrigin)
-			if e != nil {
-				return nil, e
-			}
-			areas[s.SpawnerID] = b
+		cohort, e := content.PrepareSelfRoamingAreaCohortLab(r.SelfArea.Placements, z.Spawns, r.SelfArea.ZoneOrigin)
+		if e != nil {
+			return nil, e
+		}
+		for id, b := range cohort {
+			areas[id] = b
 		}
 	}
 	return areas, nil

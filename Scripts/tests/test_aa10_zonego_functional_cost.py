@@ -597,6 +597,39 @@ class GroundPopulationTests(unittest.TestCase):
 
 
 
+class SelfAreaPopulationTests(unittest.TestCase):
+    def fixture(self):
+        p,events,windows=GroundPopulationTests().fixture()
+        p.update(original_self_area_cohort=True,source_placements_SHA256='e6e215a9347ecaa7aefc0e4ffe070d33f4bc21c99a08e12be4ebc1168364a9bf')
+        profile=dict(owner_zone_id=179,spawner_id=4905,template_id=7648,model_id=219,level=3,scale=.6)
+        p['source_descriptors']=[copy.deepcopy(profile),copy.deepcopy(profile)]
+        p['source_cohort']=[dict(spawner_id=4905,spawner_type=3712,template_id=7648,member_index=0,part_index=0,table_index=i,
+                                 group_type=0,group_id=0,group_member_index=0,x=float(i),y=1,z=2,heading=0,scale=.6) for i in [24,21]]
+        p['self_area_events_by_life']=[]
+        for life in [p['primary_life'],p['extra_life']]:
+            ref=dict(ID=life['ObjId'],Epoch=life['Assignment']['Epoch'],WorldToken=life['Token'],ZoneID=179,InstanceID=0,Kind=1,Generation=life['Token'],LocalSession=1)
+            p['self_area_events_by_life'].append(dict(Life=copy.deepcopy(life),events=[dict(NPC=ref,roaming=dict(self_area_name='4905',self_area_destination_decision=2))]))
+        for row in p['samples']:row.update(TemplateId=7648,ModelId=219,Level=3,Scale=.6)
+        return p,events,windows
+
+    def test_two_full_lives_share_source_without_becoming_one_actor(self):
+        p,events,windows=self.fixture()
+        self.assertEqual(list(validate_ground_population(p).values()),[1,2,1])
+        report=population_action_latency(events,p,windows)
+        self.assertEqual(report['observed_worker_NPC_counts_by_window']['metrics-original-population-two-idle'][0]['total_NPCs'],5)
+
+    def test_wrong_source_body_cohort_or_stale_area_life_is_rejected(self):
+        for mutate in [lambda p:p.update(original_self_area_cohort=1),lambda p:p.update(source_placements_SHA256='0'*64),
+                       lambda p:p['source_cohort'].reverse(),lambda p:p['source_cohort'][1].update(table_index=24),
+                       lambda p:p['source_cohort'][1].update(spawner_id=4906),lambda p:p['samples'][-1].update(ModelId=312),
+                       lambda p:p['self_area_events_by_life'][1]['events'][0]['NPC'].update(WorldToken=99),
+                       lambda p:p['self_area_events_by_life'][1]['events'][0]['roaming'].update(self_area_name='4906'),
+                       lambda p:p['self_area_events_by_life'][1]['events'][0]['roaming'].update(self_area_destination_decision=1),
+                       lambda p:p['self_area_events_by_life'].pop()]:
+            p,_,_=self.fixture();mutate(p)
+            with self.assertRaises((AssertionError,KeyError)):validate_ground_population(p)
+
+
 class OriginalGroundPopulationPairTests(unittest.TestCase):
     def fixture(self):
         sha='eb1cb02b7365ca008536241e657a1e6bae42bb1dd67556bb1dae2bea34cd4904'

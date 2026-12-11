@@ -52,6 +52,7 @@ static partial class ApplicationBootstrap
             var config=JsonSerializer.Deserialize<GoZoneBackendHostConfig>(worldConfig.RootElement.GetProperty("GoZones").GetRawText())
                 ?? throw new InvalidDataException("Missing actual Go host configuration");
             var plans=config.ReadPlans(); // Original strict mapping/hash/limits parser, no host constructed.
+            if(SelfAreaSoloPopulationEnabled)facts["self_area_host_plan_controls"]=ValidateHostPlanControls(check);
             var phase=Stopwatch.StartNew();
             using var process=new Process{StartInfo=new ProcessStartInfo(config.WorkerExecutable){
                 RedirectStandardOutput=true,RedirectStandardError=true,UseShellExecute=false,CreateNoWindow=true}};

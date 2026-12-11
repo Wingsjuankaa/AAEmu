@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from RunAa10ZoneGoWorldCaptureProof import validate_solo_self_area_source, validate_solo_self_area_witness
+from RunAa10ZoneGoWorldCaptureProof import validate_solo_population_pair
 
 
 class SelfAreaInputsTests(unittest.TestCase):
@@ -56,6 +57,34 @@ class SelfAreaInputsTests(unittest.TestCase):
             mutate(witness)
             with self.assertRaises(AssertionError):
                 validate_solo_self_area_witness(source, witness)
+
+    def population(self):
+        primary,_=self.fixture()
+        primary.update(schema='source-qualified-solo-roaming-scene-v1',static_spec={'pinned':'scene'})
+        primary['spawn']['table_index']=24
+        extra=copy.deepcopy(primary);extra.update(population_idle_only=True);extra['spawn']['table_index']=21
+        cohort=[copy.deepcopy(primary['spawn']),copy.deepcopy(extra['spawn'])]
+        primary['source_cohort']=copy.deepcopy(cohort);extra['source_cohort']=copy.deepcopy(cohort)
+        return primary,extra
+
+    def test_two_distinct_original_descriptors_can_share_source_spawner(self):
+        self.assertTrue(validate_solo_population_pair(*self.population()))
+
+    def test_missing_or_changed_source_cohort_cannot_borrow_area_permission(self):
+        for mutate in [lambda e:e.pop('source_cohort'),lambda e:e['source_cohort'].reverse(),
+                       lambda e:e['source_cohort'].append(copy.deepcopy(e['spawn'])),
+                       lambda e:e['spawn'].update(table_index=24),lambda e:e['files']['placements'].update(sha256='0'*64),
+                       lambda e:e.update(original_self_area_birth=False),lambda e:e['static_spec'].update(pinned='different')]:
+            primary,extra=self.population();mutate(extra)
+            with self.assertRaises((AssertionError,KeyError)):
+                validate_solo_population_pair(primary,extra)
+
+    def test_witness_must_match_its_actual_prepared_cohort(self):
+        source,witness=self.fixture();source['source_cohort']=[copy.deepcopy(source['spawn'])]
+        witness.update(SourceCohort=copy.deepcopy(source['source_cohort']),SourceCohortPrepared=True,SourceCohortSharedAreaBindings=1,SourceCohortActualActors=0)
+        validate_solo_self_area_witness(source,witness)
+        witness['SourceCohortActualActors']=2
+        with self.assertRaises(AssertionError):validate_solo_self_area_witness(source,witness)
 
 
 if __name__ == '__main__':

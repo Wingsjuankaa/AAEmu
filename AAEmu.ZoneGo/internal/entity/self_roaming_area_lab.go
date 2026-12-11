@@ -76,8 +76,26 @@ func NewSelfRoamingWorldAreaLab(boundary *placement.SelfRoamingBoundaryLab, orig
 // The current portable laboratory frame is only original owner179. Membership
 // in this immutable source grants no NPC/weapon/faction or movement authority.
 func (c *Content) PrepareSelfRoamingAreaLab(input NavigationAsset, s Spawn, origin [2]float32) (*SelfRoamingWorldAreaLab, error) {
-	if c == nil || input.SHA256 != Original179SelfRoamingPlacementsSHA256Lab || origin != ([2]float32{14336, 13312}) || s.GroupType != 0 || s.GroupID != 0 || s.GroupMember != 0 {
+	areas, e := c.PrepareSelfRoamingAreaCohortLab(input, []Spawn{s}, origin)
+	if e != nil {
+		return nil, e
+	}
+	return areas[s.SpawnerID], nil
+}
+
+// PrepareSelfRoamingAreaCohortLab admits a bounded multiset of original births,
+// not a set of unique spawner names. Multiple lives share one boundary. Each
+// requested descriptor consumes one occurrence from the existing seed1 sampler;
+// no sampled position or actor identity is manufactured to evade multiplicity.
+// Candidate counts are preparation scratch and are never retained per life.
+func (c *Content) PrepareSelfRoamingAreaCohortLab(input NavigationAsset, spawns []Spawn, origin [2]float32) (map[uint32]*SelfRoamingWorldAreaLab, error) {
+	if c == nil || input.SHA256 != Original179SelfRoamingPlacementsSHA256Lab || origin != ([2]float32{14336, 13312}) || len(spawns) == 0 || len(spawns) > 127 {
 		return nil, fmt.Errorf("explicit original179 ungrouped self-area source/frame required")
+	}
+	for _, s := range spawns {
+		if s.GroupType != 0 || s.GroupID != 0 || s.GroupMember != 0 {
+			return nil, fmt.Errorf("original self-area cohort cannot introduce groups")
+		}
 	}
 	c.motionMu.Lock()
 	defer c.motionMu.Unlock()
@@ -91,35 +109,49 @@ func (c *Content) PrepareSelfRoamingAreaLab(input NavigationAsset, s Spawn, orig
 		return nil, e
 	}
 	shared := c.selfRoamingAreas
-	p, ok := shared.scene.Find(s.SpawnerID)
-	if !ok || p.SpawnerType != s.SpawnerType {
-		return nil, fmt.Errorf("original self-area spawner missing or changed")
-	}
-	spawns, _, reason, e := c.initialPlacement(shared.scene, p, 1, 1)
-	if e != nil || reason != "eligible" {
-		return nil, fmt.Errorf("original initial self-area birth is not eligible: %s (%v)", reason, e)
-	}
-	found := false
-	for _, candidate := range spawns {
-		if candidate == s {
-			found = true
-			break
+	remaining := make(map[uint32]map[Spawn]int)
+	areas := make(map[uint32]*SelfRoamingWorldAreaLab)
+	for _, s := range spawns {
+		counts := remaining[s.SpawnerID]
+		if counts == nil {
+			p, ok := shared.scene.Find(s.SpawnerID)
+			if !ok || p.SpawnerType != s.SpawnerType {
+				return nil, fmt.Errorf("original self-area spawner missing or changed")
+			}
+			candidates, _, reason, e := c.initialPlacement(shared.scene, p, 1, 1)
+			if e != nil || reason != "eligible" {
+				return nil, fmt.Errorf("original initial self-area birth is not eligible: %s (%v)", reason, e)
+			}
+			counts = make(map[Spawn]int, len(candidates))
+			for _, candidate := range candidates {
+				counts[candidate]++
+			}
+			remaining[s.SpawnerID] = counts
 		}
+		if counts[s] <= 0 {
+			return nil, fmt.Errorf("self-area cohort descriptor or multiplicity differs from original seed1 sampler")
+		}
+		counts[s]--
+		if areas[s.SpawnerID] != nil {
+			continue
+		}
+		if existing := shared.areas[s.SpawnerID]; existing != nil {
+			areas[s.SpawnerID] = existing
+			continue
+		}
+		boundary, e := placement.NewSelfRoamingBoundaryLab(shared.scene, s.SpawnerID)
+		if e != nil {
+			return nil, e
+		}
+		world, e := NewSelfRoamingWorldAreaLab(boundary, origin)
+		if e != nil {
+			return nil, e
+		}
+		areas[s.SpawnerID] = world
 	}
-	if !found {
-		return nil, fmt.Errorf("self-area descriptor differs from original seed1 initial-birth sampler")
+	// Publish only when the entire requested multiset was authenticated.
+	for id, world := range areas {
+		shared.areas[id] = world
 	}
-	if existing := shared.areas[s.SpawnerID]; existing != nil {
-		return existing, nil
-	}
-	boundary, e := placement.NewSelfRoamingBoundaryLab(shared.scene, s.SpawnerID)
-	if e != nil {
-		return nil, e
-	}
-	world, e := NewSelfRoamingWorldAreaLab(boundary, origin)
-	if e != nil {
-		return nil, e
-	}
-	shared.areas[s.SpawnerID] = world
-	return world, nil
+	return areas, nil
 }

@@ -56,6 +56,10 @@ def validate_solo_self_area_witness(inputs, witness):
     assert all(r.get('NoRoute') is True and not r.get('Points') for r in reports if r not in positives)
     negative = area['OutsideNegative']
     assert negative['Decision'] == 1 and negative['NoRoute'] is True and negative['NativeRegistrationAccepted'] is False
+    if inputs.get('source_cohort'):
+        assert witness['SourceCohortPrepared'] is True and witness['SourceCohortSharedAreaBindings'] == 1 and witness['SourceCohortActualActors'] == 0
+        assert len(witness['SourceCohort']) == len(inputs['source_cohort'])
+        assert all(same_spawn_descriptor(a,b) for a,b in zip(witness['SourceCohort'],inputs['source_cohort']))
 
 
 sys.dont_write_bytecode = True
@@ -652,6 +656,15 @@ def validate_solo_population_pair(primary, extra):
     assert extra['zone_origin'] == primary['zone_origin']
     a=(primary['owner_zone_id'],primary['spawn']['template_id'],primary['spawn']['spawner_id'])
     b=(extra['owner_zone_id'],extra['spawn']['template_id'],extra['spawn']['spawner_id'])
+    if primary.get('original_self_area_birth'):
+        assert validate_solo_self_area_source(primary) and validate_solo_self_area_source(extra)
+        assert a == b == (179,7648,4905) and not same_spawn_descriptor(primary['spawn'],extra['spawn'])
+        assert primary['files'] == extra['files'] and primary['static_spec'] == extra['static_spec']
+        assert primary['path_block'] == extra['path_block'] and primary['terrain_cell'] == extra['terrain_cell']
+        for source in (primary,extra):
+            cohort=source['source_cohort'];assert len(cohort)==2
+            assert same_spawn_descriptor(cohort[0],primary['spawn']) and same_spawn_descriptor(cohort[1],extra['spawn'])
+        return True
     if a==(179,7648,26613):
         assert b==(179,3475,134225) and primary['spawn']['spawner_type']==8503 and extra['spawn']['spawner_type']==3372
         assert primary['zone_origin']==[14336,13312] and primary['path_block']==[59,58] and primary['terrain_cell']==[14,14]
@@ -1310,10 +1323,11 @@ def main():
         witness_path = (proof_path.parent if proof_path.parent.name == run_name else proof_path.parent/run_name)/record['file']
         assert H(witness_path.read_bytes()) == record['SHA256']
         witness = read(witness_path)
+        validate_solo_self_area_witness(pop,witness)
         assert witness['PopulationIdleOnly'] and witness['OriginalPlacementVerified'] and witness['PlayerReturnPull'] is None
         assert same_spawn_descriptor(witness['Spawn'], pop['spawn']) and witness['OwnerZoneID'] == pop['owner_zone_id'] and len(witness['Reports']) == 3
         assert witness['StaticSceneSHA'] == pop['files']['static']['sha256'] and not witness['ObservedActorsOrWorldEncounter']
-        solo_population = dict(input=pop, witness=witness,ground=ground_population)
+        solo_population = dict(input=pop, witness=witness,ground=ground_population,area_cohort=bool(solo_inputs.get('source_cohort')))
         if ground_population:
             for key,record in pop['files'].items():
                 path=Path(record['path']).resolve()
@@ -1783,7 +1797,11 @@ def main():
                 other['capacity'] = 3
                 other['expected_npc_spawns'].append(extra)
                 home = solo_population['witness']['Idle']
-                if solo_population.get('ground'):
+                if solo_population.get('area_cohort'):
+                    # Both original slots use this one authenticated source
+                    # spawner, area and planner. Each life retains its own anchor.
+                    assert extra['spawner_id']==solo_inputs['spawn']['spawner_id']
+                elif solo_population.get('ground'):
                     pop=solo_population['input'];extra_scene=json.loads(json.dumps(other_scene))
                     extra_scene['static_source']=dict(path='/solo-population-static',sha256=pop['files']['static']['sha256'])
                     extra_scene['static_spec']=pop['static_spec']

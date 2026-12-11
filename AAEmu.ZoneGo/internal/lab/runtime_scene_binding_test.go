@@ -90,6 +90,70 @@ func TestSceneSpawnSourceBindingRejectsAmbiguousAndUnusedLab(t *testing.T) {
 	}
 }
 
+func TestSceneSelfAreaRepeatedSpawnerPartitionKeepsOriginalSlotsAndRequiresExplicitProfileLab(t *testing.T) {
+	base := &RuntimeSceneConfig{}
+	area := &RuntimeSceneConfig{Roaming: &RuntimeSceneRoamingConfig{SelfArea: &RuntimeSelfRoamingAreaConfig{}}}
+	spawns := []entity.Spawn{{SpawnerID: 100200}, {SpawnerID: 4905, Table: 24}, {SpawnerID: 4905, Table: 25}}
+	c := RuntimeConfig{Scene: base, Zones: []RuntimeAssignment{{Capacity: 4, Spawns: spawns, SpawnScenes: []RuntimeSpawnSceneBinding{{4905, area}}}}}
+	groups, _, bindings, e := partitionRuntimeSceneAssignments(&c)
+	if e != nil || len(groups[area]) != 1 || len(groups[area][0].Spawns) != 2 || groups[area][0].Spawns[0] != spawns[1] || groups[area][0].Spawns[1] != spawns[2] || bindings[0][4905] != area {
+		t.Fatal("same original spawner lost source slots", e)
+	}
+	area.Roaming.SelfArea = nil
+	if _, _, _, e := partitionRuntimeSceneAssignments(&c); e == nil {
+		t.Fatal("point profile gained repeated-spawner permission")
+	}
+	// Partitioning does not grant authority: actual preparation must still
+	// authenticate the complete original descriptor multiset and source geometry.
+}
+
+func TestSceneSharedSpawnerKeepsIndependentFullLifeControllersAndRetirementLab(t *testing.T) {
+	s, obs, actors := sceneControllerFixture(t)
+	id := s.spawns[0].SpawnerID
+	s.spawns[1].SpawnerID = id
+	area := new(entity.SelfRoamingWorldAreaLab)
+	env := &runtimeSceneEnvironment{roamingAreas: map[uint32]*entity.SelfRoamingWorldAreaLab{id: area}}
+	planner := &entity.GroundRoutePlannerLab{}
+	streams := &runtimeRoamingStreams{}
+	s.spawnBindings = map[uint32]*runtimeSceneBinding{id: {environment: env, planner: planner, roaming: streams}}
+	first, e := s.bindObservation(obs[0], actors[0])
+	if e != nil {
+		t.Fatal(e)
+	}
+	second, e := s.bindObservation(obs[1], actors[1])
+	if e != nil {
+		t.Fatal(e)
+	}
+	if first == second || first.npc == second.npc || first.env != env || second.env != env || first.planner != planner || second.planner != planner || first.roaming == second.roaming || first.roaming.streams != streams || second.roaming.streams != streams {
+		t.Fatal("shared source merged full-life controller state")
+	}
+	first.phase = "source_pending"
+	anchor := second.home
+	old := first.npc
+	s.forget(old)
+	if s.states[old] != nil || s.states[second.npc] != second || second.home != anchor || second.phase == "source_pending" || second.env.roamingAreas[id] != area {
+		t.Fatal("one retirement changed another source life")
+	}
+	actors[0].Ref.Generation++
+	actors[0].Ref.WorldToken++
+	obs[0].Ref = actors[0].Ref
+	replacement, e := s.bindObservation(obs[0], actors[0])
+	if e != nil {
+		t.Fatal(e)
+	}
+	if replacement == first || replacement.npc == old || replacement.env != env || s.states[second.npc] != second {
+		t.Fatal("replacement reused an old controller or changed survivor")
+	}
+	s.forget(old)
+	if s.states[replacement.npc] != replacement || s.states[second.npc] != second {
+		t.Fatal("stale retirement removed a current source life")
+	}
+	s.close()
+	if len(s.states) != 0 || len(s.spawnBindings) != 0 || s.environment != nil {
+		t.Fatal("cohort close retained lives/workspace")
+	}
+}
+
 func TestSceneControllerBoundEnvironmentPersistsAcrossLifeLab(t *testing.T) {
 	s, obs, actors := sceneControllerFixture(t)
 	other := &runtimeSceneEnvironment{}

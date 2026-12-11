@@ -25,6 +25,31 @@ func fixtureAsset(t *testing.T, name string) NavigationAsset {
 	sha := sha256.Sum256(b)
 	return NavigationAsset{path, hex.EncodeToString(sha[:])}
 }
+
+func TestNavigationCohortSharesSpawnerBindingWithoutRelaxingLegacyDuplicateGuardLab(t *testing.T) {
+	_, motion := navigationRegistry(t, 1)
+	n := motion.Navigation
+	spawns := []Spawn{{SpawnerID: 100200}, {SpawnerID: 100200, Table: 24}, {SpawnerID: 100200, Table: 25}}
+	if e := n.ValidateSpawnerCohortLab(spawns); e != nil {
+		t.Fatal("shared navigation binding rejected", e)
+	}
+	if e := n.ValidateSpawns(spawns); e == nil {
+		t.Fatal("legacy point duplicate guard relaxed")
+	}
+	for _, input := range [][]Spawn{nil, {{SpawnerID: 999}}, {{SpawnerID: 100200}, {SpawnerID: 999}}} {
+		if e := n.ValidateSpawnerCohortLab(input); e == nil {
+			t.Fatal("unknown navigation cohort admitted")
+		}
+	}
+	_, two := navigationRegistry(t, 2)
+	if e := two.Navigation.ValidateSpawnerCohortLab(spawns); e == nil {
+		t.Fatal("unused second navigation goal admitted")
+	}
+	var missing *NavigationConfig
+	if missing.ValidateSpawnerCohortLab(spawns) == nil || missing.ValidateSpawns(spawns) == nil {
+		t.Fatal("nil navigation admitted")
+	}
+}
 func movementContent(t *testing.T) *Content {
 	t.Helper()
 	ref := fixtureAsset(t, "motion.zgpack")

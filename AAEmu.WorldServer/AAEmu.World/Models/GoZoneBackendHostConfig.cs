@@ -92,10 +92,19 @@ public sealed class GoZoneBackendHostConfig
                 {
                     var id = binding.GetProperty("spawner_id").GetUInt32();
                     var slot = Array.FindIndex(descriptors, d => d.SpawnerId == id);
-                    if (slot < 0 || !seen.Add(id) || descriptors.Count(d => d.SpawnerId == id) != 1)
+                    if (slot < 0 || !seen.Add(id))
                         throw new InvalidOperationException("Bound population requires one exact original source slot");
                     var boundScene = binding.GetProperty("scene");
-                    respawnSlots[slot] = boundScene.TryGetProperty("death_respawn", out var option) && option.GetBoolean();
+                    var boundDeath = boundScene.TryGetProperty("death_respawn", out var option) && option.GetBoolean();
+                    if (descriptors.Count(d => d.SpawnerId == id) > 1 &&
+                        (boundDeath || !HasOriginalSelfAreaBinding(owner, boundScene)))
+                        throw new InvalidOperationException("Repeated bound source slots require the original self-area cohort profile");
+                    // Source spawner identity is shared; each original slot still
+                    // provisions a separate full World/Go life. The strict Go
+                    // preflight authenticates the entire source multiset before
+                    // any transport handshake; this reader grants no birth rights.
+                    for (var i = 0; i < descriptors.Length; i++)
+                        if (descriptors[i].SpawnerId == id) respawnSlots[i] = boundDeath;
                 }
             }
             if (!keys.Add(new(owner, join)) || !spatialScopes.Add(spatial))
@@ -105,6 +114,18 @@ public sealed class GoZoneBackendHostConfig
                     DeathRespawn = respawnSlots.Any(enabled => enabled), DeathRespawnSlots = Array.AsReadOnly(respawnSlots) });
         }
         return plans.AsReadOnly();
+    }
+
+    private static bool HasOriginalSelfAreaBinding(uint owner, JsonElement scene)
+    {
+        if (owner != 179 || scene.GetProperty("policy").GetString() != "world-single-damage-roaming3497-lab-v1" ||
+            !scene.TryGetProperty("roaming", out var roaming) || !roaming.TryGetProperty("self_area", out var area) ||
+            area.ValueKind != JsonValueKind.Object || !roaming.TryGetProperty("idle_source", out var idle) ||
+            !area.TryGetProperty("placements", out var placements) || !area.TryGetProperty("zone_origin", out var origin))
+            return false;
+        return idle.GetProperty("sha256").GetString() == "eb1cb02b7365ca008536241e657a1e6bae42bb1dd67556bb1dae2bea34cd4904" &&
+            placements.GetProperty("sha256").GetString() == "e6e215a9347ecaa7aefc0e4ffe070d33f4bc21c99a08e12be4ebc1168364a9bf" &&
+            origin.ValueKind == JsonValueKind.Array && origin.GetArrayLength() == 2 && origin[0].GetSingle() == 14336 && origin[1].GetSingle() == 13312;
     }
 
     private static byte[] RequireFile(string path, string expected, int maxBytes)

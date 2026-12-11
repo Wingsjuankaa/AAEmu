@@ -357,13 +357,23 @@ def ground_population_owners(population):
 
 
 def validate_ground_population(population):
-    """Exact original bear/boar lives, distinct from the retained root roster."""
+    """Exact original ground lives, distinct from the retained root roster."""
     assert population['schema']=='original-ground-roaming-population-v1'
     assert population['passed'] and population['simultaneous_original_NPCs']==2 and population['extra_retirement_joined']
     assert population['manual_NPC_pose_HP_target_or_skill'] is False and population['extra_combat_or_return_claimed'] is False
     assert population['source_definition_SHA256']=='eb1cb02b7365ca008536241e657a1e6bae42bb1dd67556bb1dae2bea34cd4904'
     profiles=[dict(owner_zone_id=179,spawner_id=26613,template_id=7648,model_id=219,level=3,scale=struct.unpack('<f',struct.pack('<f',.6))[0]),
               dict(owner_zone_id=179,spawner_id=134225,template_id=3475,model_id=312,level=2,scale=1)]
+    area=population.get('original_self_area_cohort',False);assert type(area) is bool
+    if area:
+        assert population['source_placements_SHA256']=='e6e215a9347ecaa7aefc0e4ffe070d33f4bc21c99a08e12be4ebc1168364a9bf'
+        profiles=[dict(profiles[0],spawner_id=4905),dict(profiles[0],spawner_id=4905)]
+        cohort=population['source_cohort'];assert len(cohort)==2 and [s['table_index'] for s in cohort]==[24,21]
+        for s in cohort:
+            assert (s['spawner_id'],s['spawner_type'],s['template_id'])==(4905,3712,7648)
+            assert all(type(s[k]) is int and s[k]==0 for k in ('member_index','part_index','group_type','group_id','group_member_index'))
+            assert all(type(s[k]) in (int,float) and math.isfinite(s[k]) for k in ('x','y','z','heading','scale'))
+            assert struct.pack('<f',s['scale'])==struct.pack('<f',.6)
     descriptors=population['source_descriptors'];assert len(descriptors)==2
     for got,want in zip(descriptors,profiles):
         assert set(got)==set(want)
@@ -376,6 +386,17 @@ def validate_ground_population(population):
     for life in all_lives:
         endpoint=life['Assignment']['Endpoint'];assert endpoint==dict(ZoneId=179,InstanceId=0) and life['Kind']==1 and life['Token']>0
         assert life['Assignment']==lives[0]['Assignment'] and any(life['SnapshotSha256'].values())
+    if area:
+        records=population['self_area_events_by_life'];assert len(records)==2
+        for record,life in zip(records,lives):
+            assert record['Life']==life and record['events']
+            refs=[];decisions=[]
+            for event in record['events']:
+                ref=event['NPC'];roam=event['roaming'];refs.append(ref);decisions.append(roam['self_area_destination_decision'])
+                assert (ref['ID'],ref['Epoch'],ref['WorldToken'],ref['ZoneID'],ref['InstanceID'],ref['Kind'])==(life['ObjId'],life['Assignment']['Epoch'],life['Token'],179,0,1)
+                assert ref['Generation']>0 and ref['LocalSession']>0 and ref==refs[0]
+                assert roam['self_area_name']=='4905' and decisions[-1] in (1,2)
+            assert 2 in decisions
     ground_population_owners(population)
     times={};hp={};positions={}
     for row in population['samples']:
@@ -399,6 +420,7 @@ def summarize_population(path):
     proof = json.loads((path / "proof.json").read_text(encoding="utf-8"))
     app = json.loads((path / "application-bootstrap/application-bootstrap.json").read_text(encoding="utf-8"))
     population = app["canonical_character"]["original_population"]
+    ground=population.get("schema")=="original-ground-roaming-population-v1"
     aggressive=population.get("schema")=="original-aggressive-mixed-population-v1"
     multi_ai=population.get("schema")=="original-multi-ai-population-v1"
     priest=multi_ai or population.get("schema")=="original-hold-priest-population-v1"
@@ -484,12 +506,14 @@ def summarize_population(path):
             **({"measurement_reclassification_reason":"Obsolete population phase requirements; current classifier revalidates original raw records. Original runner report remains failed."} if reclassified else {}),
             "application_reexecuted_by_analyzer":False,
             "population_scope":"Counts name the selected original sample cohort, not every live worker NPC; process costs include all owners and already-active actors.",
-            ("original_mixed_AI_actors_across_owners_by_window" if multi_ai else "original_hold_actors_across_owners_by_window" if multi else "original_hold_actors_in_owner179_by_window" if hold else "original_actors_in_owner149_by_window"):counts,
+            ("original_mixed_AI_actors_across_owners_by_window" if multi_ai else "original_hold_actors_across_owners_by_window" if multi else "original_hold_actors_in_owner179_by_window" if hold else "original_actors_in_owner179_by_window" if ground else "original_actors_in_owner149_by_window"):counts,
+            **({"original_self_area_cohort":population.get("original_self_area_cohort",False),"source_template_ids":sorted({s['template_id'] for s in population['source_descriptors']}),"source_spawner_ids":sorted({s['spawner_id'] for s in population['source_descriptors']})} if ground else {}),
             "windows":values,("Csharp_managed_phase_marker_snapshots" if hold else "Csharp_managed_snapshots"):managed,"measured_environment":environment,
             "Native_functional_equivalence":False,"functional_memory_saving_measured":False,"full_goal_complete":False,
             "limits":[("Original179/142 hold_position plus149 roaming population, no Character during windows;" if multi_ai else "Original179/142 hold_position idle population only; the other two179 actors, original142 guard and shared World/MySQL remain included."
                        if multi else "Original owner179 hold_position idle population only; the other two179 actors, owner142 and shared World/MySQL remain included."
-                       if hold else "Original owner149 idle population only; sibling configured owners and shared World/MySQL remain included."),
+                       if hold else "Original owner179 ground roaming sample; its retained root pair, original owner142 and shared World/MySQL remain included."
+                       if ground else "Original owner149 idle population only; sibling configured owners and shared World/MySQL remain included."),
                       "All measured slots and their shared source data were configured before the first window; this compares activation, not full slot provisioning cost.",
                       ("The extra hold actors prove their original defined/absent posture and exact retirement; their combat/translated return is not claimed." if hold else
                        "The extra actor has source-qualified idle movement and exact retirement; its combat/translated return is not claimed."),

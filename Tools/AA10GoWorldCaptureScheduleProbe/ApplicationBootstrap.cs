@@ -1413,6 +1413,29 @@ static partial class ApplicationBootstrap
                 check(rejected,"invalid second/aggregate plan rejected before any process, registry or hook");controls.Add(name);
             }
         }
+        if(SelfAreaSoloPopulationEnabled)
+        {
+            var cohort=plans.Single(p=>p.Mapping.SpatialZoneId==179);
+            check(cohort.InitialNpcSpawns.Count(s=>s.SpawnerId==4905)==2 &&
+                !cohort.IsDeathRespawnSlot(2)&&!cohort.IsDeathRespawnSlot(3),
+                "one authenticated source binding preserves both original cohort slots without death rights");
+            foreach(var name in new[]{"self_area_absent","self_area_wrong_placements","self_area_wrong_idle_source","self_area_wrong_origin","self_area_respawn","self_area_duplicate_binding"})
+            {
+                var bad=JsonNode.Parse(original)!;
+                var zone=bad["zones"]!.AsArray().Single(z=>z!["owner_zone_id"]!.GetValue<uint>()==179)!;
+                var bindings=zone["spawn_scenes"]!.AsArray();
+                var binding=bindings.Single(b=>b!["spawner_id"]!.GetValue<uint>()==4905)!;
+                var scene=binding["scene"]!;
+                if(name=="self_area_absent")scene["roaming"]!.AsObject().Remove("self_area");
+                if(name=="self_area_wrong_placements")scene["roaming"]!["self_area"]!["placements"]!["sha256"]=new string('0',64);
+                if(name=="self_area_wrong_idle_source")scene["roaming"]!["idle_source"]!["sha256"]=new string('0',64);
+                if(name=="self_area_wrong_origin")scene["roaming"]!["self_area"]!["zone_origin"]![0]=0;
+                if(name=="self_area_respawn")scene["death_respawn"]=true;
+                if(name=="self_area_duplicate_binding")bindings.Add(binding.DeepClone());
+                var rejected=false;try{Read(bad);}catch(InvalidOperationException){rejected=true;}
+                check(rejected,"invalid repeated source binding rejected before World/worker startup: "+name);controls.Add(name);
+            }
+        }
         File.Delete(path);
         return new {passed=true,valid_owner_count=plans.Count,rejected=controls.ToArray(),no_runtime_resources_created=true};
     }

@@ -1,8 +1,12 @@
 package entity
 
 import (
+	"encoding/json"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/catalog"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/placement"
 	"math"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -47,5 +51,90 @@ func TestSelfRoamingWorldAreaBorrowsOriginalFrameWithoutQueryAllocationLab(t *te
 	}
 	if _, e := NewSelfRoamingWorldAreaLab(nil, [2]float32{}); e == nil {
 		t.Fatal("nil source admitted")
+	}
+}
+
+func TestSelfRoamingOriginalCohortAuthenticatesMultiplicityAndSharesOneAreaLab(t *testing.T) {
+	path, catPath := os.Getenv("ZONEGO_SELF_ROAMING_SOURCE"), os.Getenv("ZONEGO_GUARD_CATALOG")
+	if path == "" && os.Getenv("ZONEGO_SOLO_ROAMING_INPUTS") != "" {
+		data, e := os.ReadFile(os.Getenv("ZONEGO_SOLO_ROAMING_INPUTS"))
+		if e != nil {
+			t.Fatal(e)
+		}
+		var input struct {
+			Files map[string]NavigationAsset `json:"files"`
+		}
+		if e := json.Unmarshal(data, &input); e != nil {
+			t.Fatal(e)
+		}
+		if source := input.Files["placements"]; source.SHA256 == Original179SelfRoamingPlacementsSHA256Lab {
+			path = source.Path
+		}
+	}
+	if path == "" || catPath == "" {
+		t.Skip("explicit original179 placements and catalog required")
+	}
+	cat, e := catalog.Load(catPath, "3eec314ea7ada8265fc44b37a0c2d7e662b7ff28cd8857195174305bb00147b7")
+	if e != nil {
+		t.Fatal(e)
+	}
+	c, e := NewContent(cat)
+	if e != nil {
+		t.Fatal(e)
+	}
+	source := NavigationAsset{Path: path, SHA256: Original179SelfRoamingPlacementsSHA256Lab}
+	scene, e := placement.Load(path, source.SHA256)
+	if e != nil {
+		t.Fatal(e)
+	}
+	p, ok := scene.Find(4905)
+	if !ok {
+		t.Fatal("original4905 missing")
+	}
+	births, _, reason, e := c.initialPlacement(scene, p, 1, 1)
+	if e != nil || reason != "eligible" || len(births) != 5 {
+		t.Fatal("original4905 count changed", len(births), reason, e)
+	}
+	origin := [2]float32{14336, 13312}
+	areas, e := c.PrepareSelfRoamingAreaCohortLab(source, births, origin)
+	if e != nil || len(areas) != 1 || areas[4905] == nil || areas[4905].Name() != "4905" {
+		t.Fatal("original cohort rejected", e)
+	}
+	shared := areas[4905]
+	for _, s := range births {
+		area, e := c.PrepareSelfRoamingAreaLab(source, s, origin)
+		if e != nil || area != shared {
+			t.Fatal("area copied per birth", e)
+		}
+	}
+	for _, count := range []int{1, 2, 4, 5} {
+		got, e := c.PrepareSelfRoamingAreaCohortLab(source, births[:count], origin)
+		if e != nil || len(got) != 1 || got[4905] != shared {
+			t.Fatal("genuine subset lost sharing", count, e)
+		}
+	}
+	for _, mutate := range []func([]Spawn) []Spawn{
+		func(s []Spawn) []Spawn { return append(s, s[0]) },
+		func(s []Spawn) []Spawn { s[1] = s[0]; return s },
+		func(s []Spawn) []Spawn { s[1].SpawnerType++; return s },
+		func(s []Spawn) []Spawn { s[1].Table++; return s },
+		func(s []Spawn) []Spawn { s[1].X = math.Nextafter32(s[1].X, float32(math.Inf(1))); return s },
+		func(s []Spawn) []Spawn { s[1].TemplateID++; return s },
+		func(s []Spawn) []Spawn { s[1].Scale = 1; return s },
+		func(s []Spawn) []Spawn { s[1].GroupID = 1; return s },
+		func(s []Spawn) []Spawn { return nil },
+	} {
+		input := mutate(append([]Spawn(nil), births...))
+		got, e := c.PrepareSelfRoamingAreaCohortLab(source, input, origin)
+		if e == nil || got != nil || len(c.selfRoamingAreas.areas) != 1 || c.selfRoamingAreas.areas[4905] != shared {
+			t.Fatal("invalid multiset published or changed source", e)
+		}
+	}
+	bad := filepath.Join(t.TempDir(), "changed.g")
+	if e := os.WriteFile(bad, []byte("changed"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if got, e := c.PrepareSelfRoamingAreaCohortLab(NavigationAsset{Path: bad, SHA256: source.SHA256}, births, origin); e == nil || got != nil {
+		t.Fatal("cached boundary trusted changed mounted source")
 	}
 }

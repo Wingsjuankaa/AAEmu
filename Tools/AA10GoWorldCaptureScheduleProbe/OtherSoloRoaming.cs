@@ -23,6 +23,15 @@ static partial class ApplicationBootstrap
 
     static bool OtherSoloRoamingEnabled => Environment.GetEnvironmentVariable("AAEMU_ZONEGO_OTHER_SOLO_ROAMING") == "1";
 
+    static bool SelfAreaSoloPopulationEnabled {
+        get {
+            if (!SoloPopulationEnabled || !GroundSoloRoamingEnabled) return false;
+            using var input=JsonDocument.Parse(File.ReadAllBytes("/solo-roaming-inputs.json"));
+            return input.RootElement.TryGetProperty("source_cohort",out var cohort) && cohort.GetArrayLength()==2 &&
+                input.RootElement.GetProperty("original_self_area_birth").GetBoolean();
+        }
+    }
+
     // Exact new representative reuses179 instead of registering a duplicate owner.
     static bool GroundSoloRoamingEnabled {
         get {
@@ -357,14 +366,16 @@ static partial class ApplicationBootstrap
             witness.GetProperty("OriginalPlacementVerified").GetBoolean() && witness.GetProperty("PlayerReturnPull").ValueKind == JsonValueKind.Null &&
             !witness.GetProperty("ObservedActorsOrWorldEncounter").GetBoolean(), "extra original source is idle/navigation qualification, not a combat/return claim");
         var ground = GroundSoloRoamingEnabled;
+        var sharedArea = SelfAreaSoloPopulationEnabled;
         var extraSlot = ground?3:1;
         var ownerId = ground?179u:149u;
-        var expectedExtraTemplate = ground?3475u:1599u;
-        var expectedExtraSpawner = ground?134225u:(aggressiveMixed?36555u:36552u);
-        var expectedExtraType = ground?3372u:1575u;
+        var expectedExtraTemplate = sharedArea?7648u:ground?3475u:1599u;
+        var expectedExtraSpawner = sharedArea?4905u:ground?134225u:(aggressiveMixed?36555u:36552u);
+        var expectedExtraType = sharedArea?3712u:ground?3372u:1575u;
         var descriptor = backend.Plan.InitialNpcSpawns[extraSlot];
         check(backend.Plan.Mapping.SpatialZoneId == ownerId && descriptor.SpawnerId == expectedExtraSpawner && descriptor.SpawnerType == expectedExtraType && descriptor.TemplateId == expectedExtraTemplate &&
-            descriptor.Member == 0 && descriptor.Part == 0 && descriptor.Table == 0 && descriptor.GroupType == 0 && descriptor.GroupId == 0 && descriptor.GroupMember == 0 &&
+            descriptor.Member == source.GetProperty("member_index").GetUInt32() && descriptor.Part == source.GetProperty("part_index").GetUInt32() &&
+            descriptor.Table == source.GetProperty("table_index").GetUInt32() && descriptor.GroupType == 0 && descriptor.GroupId == 0 && descriptor.GroupMember == 0 &&
             descriptor.X == source.GetProperty("x").GetSingle() && descriptor.Y == source.GetProperty("y").GetSingle() && descriptor.Z == source.GetProperty("z").GetSingle() &&
             descriptor.Heading == source.GetProperty("heading").GetSingle() && descriptor.Scale == source.GetProperty("scale").GetSingle(), "extra slot retains the actual original singleton descriptor");
         var result = new Dictionary<string, object?> { ["passed"] = false, ["simultaneous_original_NPCs"] = 2,
@@ -372,11 +383,15 @@ static partial class ApplicationBootstrap
         if(ground){result["schema"]="original-ground-roaming-population-v1";
             check(retained is {Count:2},"ground population retains exactly the prior root pair");
             result["retained_original_full_lives"]=retained!.Select(b=>b.Life).ToArray();
-            result["source_descriptors"]=new[]{new{owner_zone_id=179,spawner_id=26613,template_id=7648,model_id=219,level=3,scale=.6f},new{owner_zone_id=179,spawner_id=134225,template_id=3475,model_id=312,level=2,scale=1f}};
+            result["source_descriptors"]=sharedArea
+                ? new[]{new{owner_zone_id=179,spawner_id=4905,template_id=7648,model_id=219,level=3,scale=.6f},new{owner_zone_id=179,spawner_id=4905,template_id=7648,model_id=219,level=3,scale=.6f}}
+                : new[]{new{owner_zone_id=179,spawner_id=26613,template_id=7648,model_id=219,level=3,scale=.6f},new{owner_zone_id=179,spawner_id=134225,template_id=3475,model_id=312,level=2,scale=1f}};
+            if(sharedArea){result["original_self_area_cohort"]=true;result["source_placements_SHA256"]="e6e215a9347ecaa7aefc0e4ffe070d33f4bc21c99a08e12be4ebc1168364a9bf";result["source_cohort"]=input.RootElement.GetProperty("source_cohort").Clone();}
             result["source_definition_SHA256"]="eb1cb02b7365ca008536241e657a1e6bae42bb1dd67556bb1dae2bea34cd4904";
             result["owner_tickets"]=backend.ZoneHosts.Select(h=>h.Owner.Ticket).ToArray();}
         if(aggressiveMixed){result["schema"]="original-aggressive-mixed-population-v1";result["shared_immutable_static"]=witness.GetProperty("SharedImmutableStatic").GetBoolean();}
         var samples = new List<object>(); var positions = new Dictionary<uint, HashSet<Vector3>>();var initialHP = new Dictionary<uint,int>();
+        var phasePositions = new Dictionary<(string Phase,uint Id),HashSet<Vector3>>();
         var clock = Stopwatch.StartNew();
         void Save() { result["samples"] = samples;result["seconds"] = clock.Elapsed.TotalSeconds;
             File.WriteAllText(Path.Combine(output,"original-population.json"),JsonSerializer.Serialize(result,Json)); }
@@ -386,7 +401,7 @@ static partial class ApplicationBootstrap
                 check(samples.Count < 900 && backend.Registry.PlayerSessionCount == 0, "bounded population window has no Character workload");
                 foreach (var birth in births)
                 {
-                    check(backend.Owner.TryGetNpc(birth.ObjId,out var npc,out var life) && life == birth.Life && npc.TemplateId == (ground?(birth==primary?7648u:3475u):aggressiveMixed&&birth==primary?1598u:1599u) && npc.Level == (ground?(birth==primary?3:2):aggressiveMixed&&birth==primary?28:29) &&
+                    check(backend.Owner.TryGetNpc(birth.ObjId,out var npc,out var life) && life == birth.Life && npc.TemplateId == (sharedArea?7648u:ground?(birth==primary?7648u:3475u):aggressiveMixed&&birth==primary?1598u:1599u) && npc.Level == (sharedArea?3:ground?(birth==primary?3:2):aggressiveMixed&&birth==primary?28:29) &&
                         ReferenceEquals(world.GetBaseUnit(birth.ObjId),npc) && ReferenceEquals(npc.ParentWorld,world) && npc.Transform.ZoneId == ownerId &&
                         (aggressiveMixed&&birth==primary?GoSceneAggressiveRoamingTemplateGuard.Matches(npc):GoSceneSoloRoamingTemplateGuard.Matches(npc) &&
                             (ground?GoSceneSoloRoamingTemplateGuard.HasQualifiedEmptyMainhandSource(npc)&&GoSceneSoloRoamingTemplateGuard.TryGetQualifiedBasicRange(npc,out var band)&&band.Min==0&&band.Max==3:GoSceneSoloRoamingTemplateGuard.HasExplicitBasic4Weapon(npc))) &&
@@ -397,6 +412,8 @@ static partial class ApplicationBootstrap
                     var p = npc.Transform.World.Position;var position = new Vector3(p.X,p.Y,p.Z);
                     if (!positions.TryGetValue(birth.ObjId,out var points)) positions[birth.ObjId] = points = [];
                     points.Add(position);
+                    if(!phasePositions.TryGetValue((phase,birth.ObjId),out var phasePoints))phasePositions[(phase,birth.ObjId)]=phasePoints=[];
+                    phasePoints.Add(position);
                     samples.Add(new { phase,utc=DateTime.UtcNow,seconds=clock.Elapsed.TotalSeconds,birth.ObjId,birth.Life,position=new[]{p.X,p.Y,p.Z},npc.Hp,npc.Level,npc.TemplateId,npc.ModelId,npc.Scale });
                 }
             });
@@ -410,8 +427,14 @@ static partial class ApplicationBootstrap
             "second original slot has an idempotent distinct full life");
         result["extra_life"] = extra.Life;Save();
         WorldMutationGate.Run(world, () => {
-            check(backend.Owner.TryGetNpc(primary.ObjId,out var a,out _) && backend.Owner.TryGetNpc(extra.ObjId,out var b,out _) && (ground?!ReferenceEquals(a.Template,b.Template)&&a.ModelId==219&&b.ModelId==312:aggressiveMixed?!ReferenceEquals(a.Template,b.Template)&&a.Template.ModelId==b.Template.ModelId:ReferenceEquals(a.Template,b.Template)),
+            check(backend.Owner.TryGetNpc(primary.ObjId,out var a,out _) && backend.Owner.TryGetNpc(extra.ObjId,out var b,out _) && (sharedArea?ReferenceEquals(a.Template,b.Template)&&a.ModelId==219&&b.ModelId==219:ground?!ReferenceEquals(a.Template,b.Template)&&a.ModelId==219&&b.ModelId==312:aggressiveMixed?!ReferenceEquals(a.Template,b.Template)&&a.Template.ModelId==b.Template.ModelId:ReferenceEquals(a.Template,b.Template)),
                 "original actors retain their source templates and common model");
+            check(backend.Owner.TryGetNpc(extra.ObjId,out var anchoredExtra,out var anchoredLife)&&anchoredLife==extra.Life,
+                "extra source anchor check resolves its exact current life");
+            var idle=witness.GetProperty("Idle");var p=anchoredExtra.Transform.World.Position;
+            var sourceHome=new Vector3(idle[0].GetSingle(),idle[1].GetSingle(),idle[2].GetSingle());
+            check(Vector3.Distance(new(p.X,p.Y,p.Z),sourceHome)<=6,
+                "extra original life starts near its own source anchor, independently of the primary spawner name");
             result["owner_with_two_lives"] = backend.Owner.Summary;
             // Births counts retained birth records, not only pending creates.
             // Live capture may legitimately have queued observation work.
@@ -422,10 +445,23 @@ static partial class ApplicationBootstrap
             Sample("two-original-idle",primary,extra);Save();
             check(together.Elapsed < TimeSpan.FromSeconds(60),"both original lives produce multiple current World positions within the bounded observation window");
             await Task.Delay(200,token).ConfigureAwait(false);
-        } while(together.Elapsed < TimeSpan.FromSeconds(10) || positions[primary.ObjId].Count < 4 || positions[extra.ObjId].Count < 4);
+        } while(together.Elapsed < TimeSpan.FromSeconds(10) || phasePositions[("two-original-idle",primary.ObjId)].Count < 4 || phasePositions[("two-original-idle",extra.ObjId)].Count < 4);
         var moves=view.Events.Skip(eventStart).Where(e=>e.TryGetProperty("action_ack",out var a)&&a.ValueKind==JsonValueKind.Object&&MatchesObservedNpcActionLife(a,extra))
             .Select(e=>e.GetProperty("action_ack").Clone()).Where(a=>a.GetProperty("Kind").GetUInt16()==1&&a.GetProperty("Status").GetUInt16()==1).ToArray();
         check(moves.Length >= 3,"extra population movement is acknowledged for its exact life");result["extra_World_move_ACKs"] = moves;
+        if(sharedArea) {
+            var areaEvents=new List<object>();
+            foreach(var birth in new[]{primary,extra}){
+                var decisions=view.Events.Skip(eventStart).Where(e=>e.TryGetProperty("scene",out var scene)&&
+                    Probe.SameCanonicalGoRef(scene.GetProperty("NPC"),birth.ActorRef)&&scene.TryGetProperty("roaming",out var roaming)&&
+                    roaming.TryGetProperty("self_area_destination_decision",out _)).Select(e=>e.GetProperty("scene").Clone()).ToArray();
+                check(decisions.Length>0&&decisions.All(s=>s.GetProperty("roaming").GetProperty("self_area_name").GetString()=="4905")&&
+                    decisions.Any(s=>s.GetProperty("roaming").GetProperty("self_area_destination_decision").GetByte()==2),
+                    "both distinct full lives query the one original4905 area before current World movement");
+                areaEvents.Add(new{birth.Life,events=decisions});
+            }
+            result["self_area_events_by_life"]=areaEvents;
+        }
         Task? retirement = null;
         WorldMutationGate.Run(world, () => {
             check(backend.Owner.TryGetNpc(extra.ObjId,out var npc,out var life) && life == extra.Life && npc.AggroTable.IsEmpty && npc.CurrentTarget == null,
@@ -447,6 +483,7 @@ static partial class ApplicationBootstrap
         while(after.Elapsed<TimeSpan.FromSeconds(10)){Sample("one-after-extra-retirement",primary);await Task.Delay(200,token).ConfigureAwait(false);}
         mark?.Invoke("other-roaming-after-population-idle");
         result["distinct_World_positions"]=positions.ToDictionary(x=>x.Key,x=>x.Value.Count);result["passed"]=true;Save();
+        result["distinct_World_positions_by_phase"]=phasePositions.GroupBy(x=>x.Key.Phase).ToDictionary(g=>g.Key,g=>g.ToDictionary(x=>x.Key.Id,x=>x.Value.Count));Save();
         return result;
     }
 

@@ -214,13 +214,29 @@ func (m *LabMotion) PrepareNavigation(content *Content) error {
 	return nil
 }
 func (n *NavigationConfig) ValidateSpawns(spawns []Spawn) error {
-	if n.environment == nil || len(n.environment.goals) != len(spawns) {
+	if n == nil || n.environment == nil || len(n.environment.goals) != len(spawns) {
 		return fmt.Errorf("prepared navigation must match the session spawns")
 	}
+	return n.ValidateSpawnerCohortLab(spawns)
+}
+
+// ValidateSpawnerCohortLab checks navigation bindings by source spawner. It grants
+// no actor or source multiplicity permission; the self-area caller authenticates
+// that multiset first. Actual life anchors come from current World observations,
+// not from this single per-spawner fallback goal.
+func (n *NavigationConfig) ValidateSpawnerCohortLab(spawns []Spawn) error {
+	if n == nil || n.environment == nil || len(spawns) == 0 || len(spawns) > 512 {
+		return fmt.Errorf("prepared bounded navigation cohort required")
+	}
+	seen := make(map[uint32]bool)
 	for _, s := range spawns {
 		if _, ok := n.environment.goals[s.SpawnerID]; !ok {
 			return fmt.Errorf("no navigation goal for spawner %d", s.SpawnerID)
 		}
+		seen[s.SpawnerID] = true
+	}
+	if len(seen) != len(n.environment.goals) {
+		return fmt.Errorf("navigation cohort has unused spawner goals")
 	}
 	return nil
 }

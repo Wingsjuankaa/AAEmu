@@ -1934,3 +1934,67 @@ ni los102nacimientos compatibles del catálogo. Se mantiene sin aceptar registro
 retail, rama acelerada, replay RNG, equivalencia Native y ahorro global/ZG-008.
 Sigue ampliar nacimientos originales compatibles en estas mismas celdas y medir
 con el runner/analizador existentes. Objetivo completo y20tareas siguen activos.
+
+### Incremento185: vidas originales independientes con un área compartida
+
+Se elimina la restricción de laboratorio de un actor por SpawnerID únicamente
+para el perfil de área original autenticado. El lote solicitado consume la
+multiplicidad del sampler seed1 existente; rechaza descriptores alterados,
+repeticiones en exceso, grupos y entradas ajenas. Los contadores son temporales
+de preparación. La escena, frontera, navegación y workspace se comparten; el
+ancla observada, controlador, token y retirada pertenecen a cada vida completa.
+Los perfiles anteriores conservan su rechazo de duplicados. El lector C# asigna
+la política de cada binding a todos sus slots originales; Go sigue autenticando
+el lote antes de los transportes. Se añadieron seis negativos al verificador
+existente del host y se ejecutan también en el preflight de este perfil.
+
+El sampler original4905 produce cinco nacimientos. Los cinco pasan preparación
+y multiplicidad; sólo las rutas de los ordinales0/4 pasan la física configurada.
+Los ordinales1/2/3 fallan el primer draw[.5,.5] con estáticos, aunque la navegación
+sin filtro encuentra ruta. No se cambian posiciones ni semillas para obtener
+éxitos. El primer11825 también falló física; los primeros4904/4816/11823 requieren
+otros bloques. No se aceptan cinco actores por estos resultados.
+
+World probó dos osos7648 originales del mismo4905, tablas24/21, con referencias
+de vida distintas y una sola área. Hubo226muestras en ventanas1→2→1: posiciones
+distintas por vida26;4/17;6. Ambos consultaron el área en sus eventos actuales.
+La retirada del segundo preservó al primero y a los dos root originales; luego
+el primero completó Damage/target/Basic originales, retorno38pasos/3.284m y
+EOF/SQL. El focal pasó en265.190s. Worker exit0, owners Live/Pending0, listeners
+cerrados, World dispuesto y desindexado; su campo units conserva12entradas del
+objeto dispuesto. SDK/MySQL propios fueron eliminados. No se operaron jugadores.
+
+Go pasó467tests por cada uno de los dos perfiles, sin omisiones; también se
+ejecutó la suite/build de imagen. Python43pasaron. Preflight pasó66.688s con
+diez negativos del host. Se conserva un primer rechazo del lector C# antes de
+World/MySQL. Una primera aplicación pasó2000controles y RAM/CPU, pero el principal
+no se movió en la ventana central: el observador usaba posiciones acumuladas.
+Se corrigió para exigir posiciones distintas de cada vida dentro de esa ventana
+y se repitió sólo el focal. Un error CS0165 del observador se corrigió antes de
+esa repetición final; no se alteraron mecánicas ni las evidencias fallidas.
+
+Medianas PSS Go de53.441/53.449/53.484MiB y CPU ponderada de1.566/1.313/1.408%
+de un núcleo. El proceso contiene ambos owners y actores retenidos; los conteos
+seleccionados1/2/1 no son el total del worker. Los ACK muestran4, normalmente5
+y4NPCs; una lectura central observa4en el borde, conservada en el informe.
+PSS de aplicación2076.998/2094.850/2116.717MiB y MySQL~205.93MiB. Todos los slots
+y datos estaban configurados antes: no son coste marginal por actor ni ahorro
+Native. En la ventana de dos, latencia request→ACK validado mediana/p99 de
+0.170/0.306ms para el principal (6ACKs) y0.182/0.321ms para el segundo (31ACKs).
+Las ventanas son seriales y no atómicas, sin GC forzado ni promesa de SLA.
+El analizador corrige además la etiqueta de owner149a179para este perfil.
+
+Imagen rootless65532 increment185, sha256:051d169dc94ccc9dc5067c810731022a6980323aecdd23b94f65863157142059.
+518entradas coinciden con ambos proofs y sus CLI; ELF asignado coincide salvo
+dos notas de build, sin intérprete dinámico y smoke correcto. Publicación sólo
+de laboratorio. Se conservan59cambios ajenos, CI deshabilitado y objetivo completo.
+
+Evidencia: detection-consumer-frontier/area-population-185/{functional-acceptance.v1.json,
+functional-cost.v2.json,source-cohort-frontier.v1.json,physical-blocker-frontier.v1.json,
+image-validation.v1.json}; World run-20261211T115302856199Z/proof.json.
+Sigue resolver la física de los otros tres nacimientos: candidatos concretos
+1657/1658(temp_tree_oak02) y1681(sub_tree_bigfir01). Reutilizar el derivador158:
+ya existe la misma malla de roble24/26/25/0 para la instancia1649,168triángulos;
+verificar las transformaciones de las nuevas instancias. El abeto requiere su
+clausura concreta de piezas/flags o geometría. No abrir otro harness ni volver
+al registro Native de áreas. ZG-008, equivalencia Native y las20tareas continúan.
