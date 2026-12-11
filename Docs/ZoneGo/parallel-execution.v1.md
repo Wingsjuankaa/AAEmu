@@ -2212,3 +2212,46 @@ el corpus y las consultas existentes, sin elegir un punto más fácil ni tratar
 un AABB2D como contacto3D. El lote4904, ZG-008, baseline Native comparable,
 ahorro y objetivo completo permanecen pendientes. Sin operación de Zones
 de jugadores;59cambios ajenos y CI deshabilitado conservados.
+
+## Incremento191 — condición de navegación del nacimiento
+
+CreateAISystem3109fe8c llama al constructor3107fd08, que instala311dda00:
+slot258=3104aa48 y slot368=310515f8. El primer target es un thunk sin entrada
+en el índice Ghidra: se inspeccionó su ventana exacta de40B y el salto3117e990,
+sin crear otro índice. El segundo cuerpo se leyó dentro de sus límites .pdata.
+Las lecturas y exports se verificaron contra el PE AI r575 de SHA a740d58c...
+aadfe921. El primer intento conjunto falló por la ausencia del thunk en el
+índice; no se repitió esa preparación sin corregir el método de inspección.
+
+Para máscara1fe, la prioridad fuente es MissionType0→WaypointHuman4,
+4→Waypoint3DSurface8 (exige además311b4514),1→Volume32,2→Flight16,
+5→Free2D256 y, sin coincidencia, Triangular2. Sólo compara los32bits inferiores
+del enum archivado.
+Si devuelve2, la llamada258 con true elige la colección ForbiddenArea+48,
+no DesignerForbiddenArea+ c8.3117e990 prueba sus polígonos mediante3117c328.
+La rama sin bins ya estaba implementada para roaming: se reutilizó su kernel.
+
+La nueva consulta fuente usa el buffer AreaBlock y el adaptador de offsets
+existentes, sin duplicar puntos ni asignar memoria por consulta. Waypoint3D
+sin su consulta complementaria sigue rechazado como desconocido. No resuelve
+IDs runtime, bins acelerados, registro de áreas ni permiso físico de spawn.
+
+Se leyeron sólo72.867B de áreas originales058_058/059_058, más el footer de
+procedencia; índices nativo/cliente y MD5 coinciden. Se reutilizó zoneareas:
+43/0/43/0 y79/1/79/0 registros de las cuatro secciones respectivamente.
+En el marco fuente explícito de cada bloque, los cinco nacimientos4904 son
+tipo2 y exteriores a ForbiddenArea. Esto descarta ese gate en la proyección
+fuente; no acredita la colección global registrada de una Zone nativa.
+
+Pasaron las dos pruebas focales con la cohorte original autenticada, las pruebas
+y el build del módulo y vet de geometría en Docker Linux.
+Evidencia: detection-consumer-frontier/area-spawn-admission-191/
+{native-area-gate-contract.v1.json,area-source-assets.v1.json,
+area-gates-real-cohort.v1.json,component-acceptance.v1.json}.
+El contacto físico continúa abierto: las entradas3520a010/3520a128 del dispatch
+Physics llevan a351767c0/351769e0, que combinan351716d0 y35175490. Los cuerpos
+se conservaron verificados, sin habilitar una cápsula ni declarar un contacto.
+Siguiente acción: cerrar esa consulta vertical y su vínculo a las piezas ya
+calificadas; no reinterpretar una cajaXY como hit3D ni resamplear arbitrariamente.
+Actores nuevos0; integración y mediciones válidas siguen en187. Se conservan
+el plan de eficiencia, las20tareas, el objetivo completo y todos sus pendientes.
