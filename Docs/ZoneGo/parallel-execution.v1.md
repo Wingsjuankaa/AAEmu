@@ -2702,3 +2702,34 @@ lista de piezas/dominio/8592 y gates restantes siguen pendientes. REA queda
 disponible; no se encadena trabajo para ocuparlo.Objetivo completo/20tareas,
 CI apagada,59archivos ajenos y control de Zones se conservan. Evidencia:
 detection-consumer-frontier/capsule-containment-206/.
+
+## Incremento207 — candidatos estáticos de cápsulas paralelas
+
+REA-014 separa pretest3520a3e0(return1 sin contacto) y tabla real35209d50,
+entrada6/6 en35209f00. REA-015 resuelve esa entrada a35161550. Se porta su perfil
+canónico +Z: radios/semilongitudes independientes, centros en frame ya
+materializado, orden A−/A+/B−/B+, clamp por abs/f32, SQRTSS/RNE y normal final
+del último candidato. La tangencia exacta no añade puntos, no se deduplican
+extremos y el primer punto se duplica en la salida. El perfil Go rechaza otros
+ejes/no finitos; la rama general cruzada sigue pendiente y no es un miss.
+
+El resultado es un buffer INTERMEDIO, no distancia double ni contactoWorld88.
+11vectores de instrucciones coinciden en palabras, incluidos tamaños distintos,
+traslaciónZ, semilongitud0, tangencia/ULP, fallback y ceros con signo. El caso1.7
+genera4candidatos con ambos centros fuera; normal/primerX conserva3f7fffff.
+Owner/sampler consume ese caso con cuerpos/frames sintéticos explícitos y falla
+por postprocesamiento todavía no calificado: ni WZ2, ni continuación, ni lease
+retenida. No se promueve leafEAX1 a rechazo/admisión World completos.
+
+28focales sin skips, build/tests del módulo, vet y smoke no root pasan;
+561inputs de fuente coinciden con la imagen probada.1819B de código,8B de tabla
+y92B únicos de constantes se contrastaron independientemente con el PE, sin
+nuevas consultas nativas. No hay aplicación World nueva ni instancia7648/4904
+aceptada. La integración203 conserva su alcance, sin atribuirse al nuevo ELF.
+Corrección de corpus:35141920 ya estaba enview-9478107c79; la búsqueda013 fue
+acotada, no prueba de ausencia global. Árbol/callbacks y35142240 no se reducen
+a copiar32B. REA-016 examina sólo el camino postcontacto/unprojection tomado
+por6/6 estático desde el wrapper ya retenido; cuerpo/frame/broadphase/dominio
+y objetivo completo/20tareas siguen vigentes. CI apagada,59archivos ajenos y
+control de Zones se conservan. Evidencia:
+detection-consumer-frontier/capsule-contact-207/.

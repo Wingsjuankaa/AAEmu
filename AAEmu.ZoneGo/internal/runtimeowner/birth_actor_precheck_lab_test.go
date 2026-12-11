@@ -112,3 +112,64 @@ func TestRuntimeOwnerSampledBirthConsumesOriginalActorPrecheckBeforeWZ2Lab(t *te
 		t.Fatal("precheck closure not clean", o.Summary())
 	}
 }
+
+// This adapter deliberately cannot complete virtual50. Candidate presence must
+// not become a World pair answer while postprocessing/unprojection is unknown.
+type sampledContactCandidateSourceLab struct {
+	sampledPrecheckSourceLab
+	candidates   int
+	unprojection error
+}
+
+func (s *sampledContactCandidateSourceLab) QuerySpawnActorPairLab(r entity.GoActorRef, q entity.OriginalSpawnActorPairQueryLab) (entity.SpawnActorPairReturnLab, error) {
+	query := geometry.CapsuleGeometryPrimitiveIEEELab{Center: geometry.Vec3{X: q.Center[0], Y: q.Center[1], Z: q.Center[2]}, Axis: geometry.Vec3{Z: 1}, Radius: q.Capsule.Radius, HalfHeight: q.Capsule.HalfHeight}
+	body := geometry.CapsuleGeometryPrimitiveIEEELab{Center: geometry.Vec3{X: float32(q.Center[0] + 1.7), Y: q.Center[1], Z: q.Center[2]}, Axis: geometry.Vec3{Z: 1}, Radius: 1, HalfHeight: .2}
+	for _, pair := range [2][2]geometry.CapsuleGeometryPrimitiveIEEELab{{query, body}, {body, query}} {
+		inside, err := pair[0].PointInsideStatus(pair[1].ReferencePoint())
+		if err != nil || inside != 0 {
+			s.t.Fatal("fixture must require contact, not containment", inside, err)
+		}
+	}
+	result, err := geometry.ParallelCapsuleCandidatesIEEELab(query, body)
+	if err != nil {
+		return entity.SpawnActorPairReturnLab{}, err
+	}
+	s.candidates = result.CandidateCount
+	if s.candidates == 0 {
+		s.t.Fatal("controlled capsules no longer overlap")
+	}
+	return entity.SpawnActorPairReturnLab{}, s.unprojection
+}
+
+func TestRuntimeOwnerSampledBirthCandidateBufferCannotBecomeWorldHitLab(t *testing.T) {
+	scope := [32]byte{207}
+	cache, err := entity.NewSpawnActorCacheLab(scope, entity.SpawnActorCacheConfigLab{InverseCellSize: 1.0 / 64, NX: 512, NY: 512, Banks: 2, MaxEntries: 1, MaxQueryCells: 16})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cache.Close()
+	ref := entity.GoActorRef{ID: 1, Kind: wire.GoActorNPC, ZoneID: 179, Epoch: 1, WorldToken: 1, Generation: 1, LocalSession: 1}
+	origin := [2]float32{14336, 13312}
+	missing := errors.New("virtual50 postprocessing/unprojection not qualified")
+	source := &sampledContactCandidateSourceLab{sampledPrecheckSourceLab: sampledPrecheckSourceLab{t: t}, unprojection: missing}
+	shape := entity.OriginalSpawnCapsuleLab{TemplateID: 700, Primitive: 6, Axis: [3]float32{0, 0, 1}, Radius: 1.5, HalfHeight: .1, CenterOffsetZ: 2.8}
+	nextCalls := 0
+	admit, err := cache.OriginalActorPrecheckAdmissionLab(scope, origin, shape, source, func(entity.Spawn, int64) ([3]float32, bool, error) { nextCalls++; return [3]float32{}, true, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepare := func(s entity.Spawn, _ int64) ([3]float32, error) {
+		position := [3]float32{float32(float32(s.X+origin[0]) + 1.7), float32(s.Y + origin[1]), s.Z}
+		_, err := cache.Insert(scope, ref, 1, position)
+		return [3]float32{s.X, s.Y, s.Z}, err
+	}
+	o, sampler, _ := sampledBirthPreparedFixtureLab(t, admit, prepare)
+	frame, err := o.RequestBirth(o.ticket, 0, 0)
+	if !errors.Is(err, entity.ErrSpawnAdmissionUnavailableLab) || !errors.Is(err, missing) || source.candidates != 4 || len(frame.Body) != 0 || nextCalls != 0 || sampler.Occupancy() != 0 || o.Summary().PendingBirths != 0 {
+		t.Fatal("candidate EAX became final World result", err, source.candidates, nextCalls, o.Summary())
+	}
+	o.Close()
+	if o.Summary().Actors.NPCs != 0 || o.Summary().SamplingCleanupError {
+		t.Fatal(o.Summary())
+	}
+}

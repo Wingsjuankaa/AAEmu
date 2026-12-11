@@ -1,0 +1,589 @@
+{
+  "authority": "Derived offline from retained instruction sequence, NOT native execution or measured DLL outputs",
+  "profile": "Both axes bit-exact(+0,+0,+1), finite shown centers/radii/halfHeights including unequal values. RNE scalar operations; cross sign-gates zero for these vectors.",
+  "limitations": "No materialization, full wrapper, hit-distance or World acceptance; no nonparallel vectors.",
+  "source_SHA256": "16f7883c1b6fa61f4fb0a4795a97a4bc5a250009005ff61716596a8120e8907d",
+  "cases": [
+    {
+      "name": "overlap_centers_not_contained",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "B": {
+        "c": [
+          1.7000000476837158,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "EAX": 1,
+      "count": 4,
+      "points_bits": [
+        [
+          "0x3f7fffff",
+          "0x0",
+          "0xbf800000"
+        ],
+        [
+          "0x3f7fffff",
+          "0x0",
+          "0x3f800000"
+        ],
+        [
+          "0x3f333335",
+          "0x0",
+          "0xbf800000"
+        ],
+        [
+          "0x3f333335",
+          "0x0",
+          "0x3f800000"
+        ]
+      ],
+      "first_point_bits": [
+        "0x3f7fffff",
+        "0x0",
+        "0xbf800000"
+      ],
+      "last_normal_bits": [
+        "0x3f7fffff",
+        "0x80000000",
+        "0x80000000"
+      ],
+      "feature_dword": "0x40404040"
+    },
+    {
+      "name": "tangent",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "B": {
+        "c": [
+          2.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "EAX": 0,
+      "count": 0,
+      "points_bits": [],
+      "first_point_bits": null,
+      "last_normal_bits": null,
+      "feature_dword": null
+    },
+    {
+      "name": "separated",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "B": {
+        "c": [
+          2.0999999046325684,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "EAX": 0,
+      "count": 0,
+      "points_bits": [],
+      "first_point_bits": null,
+      "last_normal_bits": null,
+      "feature_dword": null
+    },
+    {
+      "name": "just_inside_tangent",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "B": {
+        "c": [
+          1.9999998807907104,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "EAX": 1,
+      "count": 4,
+      "points_bits": [
+        [
+          "0x3f800000",
+          "0x0",
+          "0xbf800000"
+        ],
+        [
+          "0x3f800000",
+          "0x0",
+          "0x3f800000"
+        ],
+        [
+          "0x3f7ffffe",
+          "0x0",
+          "0xbf800000"
+        ],
+        [
+          "0x3f7ffffe",
+          "0x0",
+          "0x3f800000"
+        ]
+      ],
+      "first_point_bits": [
+        "0x3f800000",
+        "0x0",
+        "0xbf800000"
+      ],
+      "last_normal_bits": [
+        "0x3f800000",
+        "0x80000000",
+        "0x80000000"
+      ],
+      "feature_dword": "0x40404040"
+    },
+    {
+      "name": "just_outside_tangent",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "B": {
+        "c": [
+          2.000000238418579,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "EAX": 0,
+      "count": 0,
+      "points_bits": [],
+      "first_point_bits": null,
+      "last_normal_bits": null,
+      "feature_dword": null
+    },
+    {
+      "name": "coincident_normal_fallback",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "B": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "EAX": 1,
+      "count": 4,
+      "points_bits": [
+        [
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        [
+          "0x0",
+          "0x0",
+          "0x40000000"
+        ],
+        [
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        [
+          "0x0",
+          "0x0",
+          "0x40000000"
+        ]
+      ],
+      "first_point_bits": [
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "last_normal_bits": [
+        "0x80000000",
+        "0x80000000",
+        "0xbf800000"
+      ],
+      "feature_dword": "0x40404040"
+    },
+    {
+      "name": "unequal_query1p5_0p1_body0p4_0p2_overlap",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          1.7000000476837158,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 0.4000000059604645,
+        "h": 0.20000000298023224
+      },
+      "EAX": 1,
+      "count": 4,
+      "points_bits": [
+        [
+          "0x3fbfffff",
+          "0x0",
+          "0xbdccccce"
+        ],
+        [
+          "0x3fbfffff",
+          "0x0",
+          "0x3dccccce"
+        ],
+        [
+          "0x3fa67d05",
+          "0x0",
+          "0xbe34bf5a"
+        ],
+        [
+          "0x3fa67d05",
+          "0x0",
+          "0x3e34bf5a"
+        ]
+      ],
+      "first_point_bits": [
+        "0x3fbfffff",
+        "0x0",
+        "0xbdccccce"
+      ],
+      "last_normal_bits": [
+        "0x3f7f8ee8",
+        "0x80000000",
+        "0x3d70867f"
+      ],
+      "feature_dword": "0x40404040"
+    },
+    {
+      "name": "unequal_query1p5_0p1_body0p4_0p2_tangent",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          1.899999976158142,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 0.4000000059604645,
+        "h": 0.20000000298023224
+      },
+      "EAX": 0,
+      "count": 0,
+      "points_bits": [],
+      "first_point_bits": null,
+      "last_normal_bits": null,
+      "feature_dword": null
+    },
+    {
+      "name": "unequal_query1p5_0p1_body0p4_0p2_separated",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          2.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 0.4000000059604645,
+        "h": 0.20000000298023224
+      },
+      "EAX": 0,
+      "count": 0,
+      "points_bits": [],
+      "first_point_bits": null,
+      "last_normal_bits": null,
+      "feature_dword": null
+    },
+    {
+      "name": "unequal_query1p5_0p1_body0p8_0p4_shifted_Z",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          2.0999999046325684,
+          0.0,
+          0.5
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 0.800000011920929,
+        "h": 0.4000000059604645
+      },
+      "EAX": 1,
+      "count": 4,
+      "points_bits": [
+        [
+          "0x3fbf2299",
+          "0x0",
+          "0x3d2ce842"
+        ],
+        [
+          "0x3fc00000",
+          "0x0",
+          "0x3dcccccd"
+        ],
+        [
+          "0x3fa66666",
+          "0x0",
+          "0x3dcccccc"
+        ],
+        [
+          "0x3fad1bc2",
+          "0x0",
+          "0x3f1d7dfd"
+        ]
+      ],
+      "first_point_bits": [
+        "0x3fbf2299",
+        "0x0",
+        "0x3d2ce842"
+      ],
+      "last_normal_bits": [
+        "0x3f6f3a98",
+        "0x80000000",
+        "0x3eb64506"
+      ],
+      "feature_dword": "0x40404040"
+    },
+    {
+      "name": "unequal_zero_halfheight_duplicates",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.0
+      },
+      "B": {
+        "c": [
+          1.7000000476837158,
+          0.0,
+          0.0
+        ],
+        "axis": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 0.4000000059604645,
+        "h": 0.20000000298023224
+      },
+      "EAX": 1,
+      "count": 4,
+      "points_bits": [
+        [
+          "0x3fbfffff",
+          "0x0",
+          "0x0"
+        ],
+        [
+          "0x3fbfffff",
+          "0x0",
+          "0x0"
+        ],
+        [
+          "0x3fa6c02e",
+          "0x0",
+          "0xbe1cf11c"
+        ],
+        [
+          "0x3fa6c02e",
+          "0x0",
+          "0x3e1cf11c"
+        ]
+      ],
+      "first_point_bits": [
+        "0x3fbfffff",
+        "0x0",
+        "0x0"
+      ],
+      "last_normal_bits": [
+        "0x3f7e3f1e",
+        "0x80000000",
+        "0x3def4a77"
+      ],
+      "feature_dword": "0x40404040"
+    }
+  ]
+}
