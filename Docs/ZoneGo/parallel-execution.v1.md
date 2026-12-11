@@ -2985,3 +2985,36 @@ Siguen publicación/dominio/CVar/selección/pruning/callbacks World y cuerpo7648
 Se conservan objetivo completo,20tareas,Linux/Docker,unprincipal+uninvestigador,
 59archivos ajenos yCIapagada. Evidencia:
 detection-consumer-frontier/area-world-contact-state-218/.
+
+
+## Incremento 219 — orden original y poda por punto entre entidades
+
+043 cierra el quicksort de3507c1e0 y la poda35094210: conservar pivote central,
+comparación estricta y permutación de empates, no un sort estable porZ. El roster
+es estado mutable de consulta/caché, separado de definiciones compartidas.
+ABC de igual altura pasa aBAC, y un nuevo sort sobre ese mismo buffer vuelve a
+ABC. El productor debe calificar si se reusa caché o se reenumera; esta API no lo
+inventa. Se copia H completo de la última entidad ordenada para sembrar el punto.
+
+La prueba compone ese orden con el mínimo+punto218: un empate de viaje conserva
+el primer punto y puede cambiar qué entidad posterior se poda. La prueba de poda
+conserva diagonal² en ambos lados, operación por operación; igualdad no poda,
+D=0 y subdesborde no se simplifican, y un skip es continue, no break. No finitos
+de entrada/intermedios siguen Unknown. Los bounds son R+08/+14 de ENTIDADWorld,
+no una caja de pieza, render, BV o intervalo estático.044 reconstruye únicamente
+el productor v258 clase0/modo3/−1 de una pieza para alimentar esos inputs.
+
+La revisión de los datos existentes186 identifica1496/24/26/25/0, un árbol
+original temp_tree_oak02, junto a1497/1498 en la huellaXY del punto4904. Se deja
+triage verificable sin reinterpretar motionmask10107 como certificado de área5.
+La geometría local del mismo modelo ya tiene evidencia158 para1649: reutilizar
+esos datos, recalificar frame1496 y no trasladar intervalos World por intuición.
+Sin nuevas celdas, plantillas o harness por esta revisión.
+
+042 permite omitir bitmap/listas no consumidos en el barrido original cuando Go
+mantiene valores separados; no añadir deduplicación ni clonar el asignador.
+No se acredita aún censo/publicación/pruning World completo, callbacks/CVar ni
+cuerpo7648 actual. ÚltimoWorld203, sinZones de jugadores ni ahorroRAM/baseline
+Native equivalentes aceptados. Se conservan objetivo completo,20tareas,
+Linux/Docker,unprincipal+uninvestigador puntual,59archivos ajenos yCIapagada.
+Evidencia: detection-consumer-frontier/area-world-entity-order-219/.
