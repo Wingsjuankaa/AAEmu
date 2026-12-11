@@ -431,7 +431,29 @@ func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
 			retained := float64(1e10)
 			leafHits, selected, rejectedFF := 0, 0, 0
 			var closest map[string]any
-			for triangle := 0; triangle < int(header.TriangleCount); triangle++ {
+			// Candidate projection on the original swept COBB route, not an
+			// exhaustive triangle loop. Leaf effects/World eligibility remain
+			// conditional; the roster alone is never a World Clear.
+			sweptA, frameA, err := geometry.PrepareOriginalAreaCapsuleBVIEEELab(geometry.Vec3{X: request.Center[0], Y: request.Center[1], Z: request.Center[2]}, shape.Radius, shape.HalfHeight)
+			if err != nil {
+				t.Fatal(err)
+			}
+			relative, err := geometry.RelativeSweptMeshFrameIEEELab(frameA, frame)
+			if err != nil {
+				t.Fatal(err)
+			}
+			candidates, err := geometry.EnumerateCOBBSweptCandidatesIEEELab(blob, sweptA, relative)
+			if err != nil {
+				t.Fatal(record.Row, increment, err)
+			}
+			var candidateTriangles []int
+			for _, leaf := range candidates.Leaves {
+				for j := int32(0); j < leaf.Count; j++ {
+					candidateTriangles = append(candidateTriangles, int(leaf.First+j))
+				}
+			}
+			t.Logf("row=%d increment=%g BV visits=%d candidate triangles=%d/%d", record.Row, increment, candidates.VisitedNodes, len(candidateTriangles), header.TriangleCount)
+			for _, triangle := range candidateTriangles {
 				material, present, err := blob.Material(triangle)
 				if err != nil {
 					t.Fatal(err)
@@ -504,7 +526,7 @@ func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
 			} else if closest != nil || leafHits != 0 {
 				t.Fatal("original lower rock unexpectedly contacts the elevated sweep", closest, leafHits)
 			}
-			reports = append(reports, map[string]any{"row": record.Row, "frame": frame, "fresh_part_flags_conditional": projectedFlags, "source_fresh_requireAny3_matches_all_checked_branches": true, "Go_fresh_source_scope_checked": true, "Go_current_fresh_part_flags": current.InitialFlags, "column_lengths_match": pose.ColumnLengthsMatch, "occupancy_increment_conditional": increment, "candidate": candidate, "leaf_hits": leafHits, "selected_updates": selected, "rejected_material_FF": rejectedFF, "closest": closest, "height_rule_if_this_contact_is_eligible": admissible, "proposed_if_eligible": proposed, "no_contact_does_not_prove_World_Clear": true})
+			reports = append(reports, map[string]any{"row": record.Row, "frame": frame, "BV_candidate_projection": candidates, "candidate_triangle_count": len(candidateTriangles), "all_triangles_enumerated": false, "leaf_callback_effects_replayed": false, "effective_Native_leaf_delivery_known": false, "fresh_part_flags_conditional": projectedFlags, "source_fresh_requireAny3_matches_all_checked_branches": true, "Go_fresh_source_scope_checked": true, "Go_current_fresh_part_flags": current.InitialFlags, "column_lengths_match": pose.ColumnLengthsMatch, "occupancy_increment_conditional": increment, "candidate": candidate, "leaf_hits": leafHits, "selected_updates": selected, "rejected_material_FF": rejectedFF, "closest": closest, "height_rule_if_this_contact_is_eligible": admissible, "proposed_if_eligible": proposed, "no_contact_does_not_prove_World_Clear": true})
 		}
 	}
 	report := map[string]any{"schema": "original4904-rock-numeric-pair-proof-v1", "template": 7648, "actor_model": 77, "capsule": shape, "source_height": height, "ground_candidate_Z": groundZ, "terrain_frame_explicit_logical_cell": [2]int{0, 1}, "Native_terrain_registration_accepted": false, "records": reports, "all4_source_pose_families_equal_Go_frames": true, "geometry_shared_one_CGF_one_blob": true, "source_material_and_cell_joins_verified": true, "fresh_class0_area_mask5_matches": true, "fresh_class0_occupancy_mask8_matches": false, "source_physical_occupancy_consumer_used": true, "source_rejection_existing_1000ms_controller_verified": true, "source_runtime_preannouncement_hook_used": true, "source_unconditional_terrain_preparation_before_validation_used": true, "source_runtime_second_unqualified_candidate_fails_closed": true, "fresh_part_projection_matches_requireAny3": true, "current_part_flags_known": false, "entity_selection_known": false, "occupancy_branch_observed": false, "Native_CVar_value_observed": false, "Native_World_query_accepted": false, "World_actors_created": 0}

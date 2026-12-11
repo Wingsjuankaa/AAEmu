@@ -2867,3 +2867,30 @@ REA-036 verifica únicamente los productores de A que desbloquean ese recorrido.
 NPC ni ahorroRAM aceptado. Se mantienen las20tareas y el objetivo completo,
 Linux/Docker, un principal+un investigador puntual,59archivos ajenos yCIapagada.
 Evidencia: detection-consumer-frontier/swept-box-bv-214/.
+
+
+## Incremento 215 — candidatos del árbol original conectados al contacto
+
+La proyección geométrica recorre ahora el COBB real en orden first/first+1,
+con la caja barrida A y los BV transformados de214. REA-036 fija el origen
+real en candidateZ+500, frameA identidad, primitiva local centrada en0 y
+caja fuente orientada; se conservan sus ceros con signo. El lector usa una pila
+acotada y los nodos prestados de la definición física compartida, sin duplicar
+malla ni vértices. Cualquier error o desacuerdo del selector descarta el roster
+parcial. La restricción de profundidad es del laboratorio, no del formato.
+
+Sobre1498, la hoja522/rango410..413 pasa los filtros numéricos en ambas
+alturas. La prueba de contacto existente consume los159/121triángulos candidatos
+en lugar de enumerar1182, conserva411 y el mismo rechazo condicionado.
+1497 conserva el contacto1118 en la altura base y ningún contacto en la elevada.
+Estos resultados demuestran composición de candidatos y hoja numérica; no se
+atribuyen al despacho Native completo. La proyección no ejecuta efectos de
+callbacks/contactos previos, capacidad ni escrituras del contexto escalar.
+
+REA-037 revisa únicamente las tres indirectas de preservación de la semilla A
+y, si cabe, estado tras hojas previas. Siguen pendientes entrega Native efectiva,
+publicación física, dominio completo/CVar/reducción World y cuerpo actual7648.
+Sin nueva ejecución World (última203), Zones de jugadores ni ahorroRAM aceptado.
+Se conservan objetivo completo,20tareas,Linux/Docker,unprincipal+uninvestigador,
+59archivos ajenos yCIapagada. Evidencia:
+detection-consumer-frontier/cobb-swept-candidates-215/.
