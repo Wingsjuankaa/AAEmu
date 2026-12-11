@@ -2424,3 +2424,19 @@ contrato nuevo. Investigación y preparación Go avanzan separadas sin duplicar
 consultas nativas. Evidencia: detection-consumer-frontier/sampler-admission-shared-197/.
 Última integración World187; actores nuevos0, Native comparable/ZG-008 y20tareas
 pendientes. CI deshabilitado,59cambios ajenos y Zones de jugadores conservados.
+
+## Incremento198 — primer parcial REA aplicado sin repetir investigación
+
+Se consumió REA-001/rev2 y se validaron instrucciones/constantes del PE, sin
+queries nativos nuevos. Go conserva el radio, rangos de celda configurables y
+esfera3D estricta cacheada.5focales, build/tests y vet pasaron;7648 conserva2m.
+Los negativos IEEE prueban por qué no reemplazar la fórmula por min/max/double.
+Se mantuvo abierto el dominio completo de banco1 y la física por pareja; no se
+acepta un actor-list vacío a partir de visibilidad ni una nueva cohorte World.
+
+REA continúa dentro de su presupuesto y entregó además la aclaración del init
+condicional de celda64, ya compatible con los parámetros explícitos Go. No se
+reabre su núcleo ni se duplicó REA-001. El seguimiento directo está autorizado.
+Evidencia: detection-consumer-frontier/spawn-occupancy-spatial-198/.
+Última integración187, actores nuevos0;20tareas y Native comparable/ZG-008 siguen
+pendientes. CI deshabilitado,59cambios ajenos y Zones de jugadores conservados.

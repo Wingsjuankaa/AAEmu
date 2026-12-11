@@ -366,6 +366,10 @@ func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
 			if err != nil || occupancy.Center[2] != float32(groundZ+shape.CenterOffsetZ) || occupancy.EntityMask != 8 {
 				t.Fatal("original occupancy preparation", occupancy, err)
 			}
+			spatial, err := NewOriginalSpawnOccupancySpatialQueryLab(groundCandidate, shape)
+			if err != nil || spatial.Radius() != 2 || spatial.Candidate() != groundCandidate || spatial.Bank() != 1 {
+				t.Fatal("original7648 spatial request must use candidate rather than collider center", spatial, err)
+			}
 			// Both explicit physical-result branches, not an observed World answer.
 			candidate, err := occupancy.ApplyPhysicalResult(true, increment)
 			if err != nil || candidate[2] != float32(groundZ+increment) {

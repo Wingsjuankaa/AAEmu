@@ -318,3 +318,35 @@ No se sustituyen los prechecks de actores cercanos por una lista vacía ni se
 acredita admisión completa. El próximo contrato necesario es39347670/39325250
 y su consulta de pares, delegado mediante el protocolo REA vigente. Las pruebas
 focales, módulo y vet pasaron en Docker. Última integración World187.
+
+## Incremento198: primer contrato REA consumido en Go
+
+REA-001/revisión2 se contrastó contra las instrucciones de39347670/39325250 y
+las cuatro constantes del PE exacto. Se portaron el radio literal, los límites
+inclusivos XY y el predicado estrictoXYZ sobre posiciones cacheadas. No se abrió
+otra consulta nativa ni se implementó un índice paralelo.
+
+El radio parte de h+offset+r con operaciones f32 separadas y abs mediante
+conversión f64/máscara de signo/retorno f32. Para7648 da2m; la consulta usa el
+candidato original, no el centro elevado de la cápsula. No simplificar a min/max:
+casos finitos de cancelación dan radios0.1/4/1 donde esa sustitución daría2.
+La distancia conserva resta/cuadrado/suma f32; igualdad con r² queda fuera.
+Un vector cuya distancia double es menor que r² pero redondea a igualdad f32
+comprueba que un cálculo double tampoco sirve de reemplazo.
+
+CellRange recibe invCellSize/nx/ny explícitos; conserva truncación signed32,
+clamp y límites inclusivos, sin añadir un origen. Desborde/no finitos quedan
+fuera del perfil soportado, con error. No se fija64 como configuración nativa:
+la aclaración REA/revisión3 señala que el init de64/bancos2 es condicional a
+un byte runtime, frente al constructor provisional512/bancos10.
+
+Este componente no recoge actores ni certifica un dominio completo de banco1.
+El caller original cuenta antes de filtrar8592/modelo/cuerpo y rechaza>50;
+esa regla no permite declarar vacío desde un roster visible/parcial. La física
+por pareja y sus flags son otra consulta: el seguimiento REA identifica
+World1e0/maskAny1, distinto del requireAny3 final, y aún investiga su dispatch.
+No se interpreta8592 como iff HP/H4 ni el predicado de un punto como Clear.
+
+Pasaron5focales, incluido radio2 con catálogo real, build/tests del módulo y vet
+en Docker. Evidencia: detection-consumer-frontier/spawn-occupancy-spatial-198/.
+Última integración World187; población nueva0 y Native comparable/ZG-008 pendientes.
