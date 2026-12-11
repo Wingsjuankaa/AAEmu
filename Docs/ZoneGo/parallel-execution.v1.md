@@ -2804,3 +2804,39 @@ el dominio de candidatos de35084680 para el proveedor de ajuste mientras el
 principal verifica/publica este incremento. Se conservan las20tareas, objetivo
 completo, Linux/Docker, un principal y un investigador puntual, CI apagada y
 59archivos ajenos. Evidencia: detection-consumer-frontier/living-body-source-212/.
+
+
+## Incremento 213 — fuentes físicas frescas compartidas de las rocas originales
+
+El loader existente de parte estática se amplía mediante un perfil fijo para
+los registros1497/1498 de014014. Se autentican celda, nombres, CGF, blob físico,
+material y superficies; la jerarquía/proxy y marcos se reconstruyen con lectores
+y aritmética existentes. Ambas instancias comparten una sola definición de
+CGF/material/blob. Cada lease conserva su marco, scope y flags propios; cerrar
+una no invalida la otra. Un archivo no admitido no publica una pareja parcial.
+Son inicializaciones frescas propiedad deGo, sin observar flags retenidos de
+una instancia Native ni afirmar publicación en su grid.
+
+Los dos marcos coinciden en palabras con las cuatro familias fuente. Las partes
+llegan al consumidor de rayos existente con material original y presupuesto
+completo. La prueba retail de cápsula usa ahora sus leases actuales para obtener
+marco y flags; conserva ambos resultados condicionales y retry/limpieza, pero
+sigue enumerando triángulos y no acredita una consulta World. La hoja522 y la
+ruta estructural hasta411 se verifican contra los800nodos originales; pertenecer
+a esa hoja no implica que el barrido la seleccione.
+
+REA-032 descarta adelantar el rechazo del punto0. Se conserva el contador del
+spawner, las dos lecturas de configuración, carga/consultas y orden originales.
+Un mínimo igual a0 puede ser admitido por el consumidor de área: un contacto
+positivo aislado no demuestra rechazo global. El orden202 también se conserva:
+terrain+.1 y packet+.4 son dos sumas f32 y ambas preceden aValidateSpawn; la
+sospecha de mover+.4 detrás del validador fue descartada al revisar el caller.
+
+REA-033 cierra la pertenencia estructural y contratos de los dosBV, manteniendo
+pendiente selección efectiva411. REA-034 sigue sólo matriz relativa/productos y
+parejaBV0/0. CVar vigente, publicación/residencia, dominio completo, filtros,
+salida final positiva y cuerpo actual siguen pendientes. No hay nuevo actor o
+World aceptado, ahorroRAM medido ni readiness. ÚltimoWorld203; sinZones de
+jugadores. Se conservan las20tareas, Linux/Docker, unprincipal+uninvestigador,
+59archivos ajenos yCIapagada. Evidencia:
+detection-consumer-frontier/fresh-rock-sources-213/.

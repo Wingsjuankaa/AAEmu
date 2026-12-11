@@ -310,6 +310,15 @@ func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
 		checkPopulation(t, runtime)
 	}
 	var reports []map[string]any
+	freshSources, err := geometry.LoadFreshRockMeshParts1497And1498Lab(geometry.FreshStaticMeshPartFilesLab{
+		Cell:     cellPath,
+		CGF:      filepath.Join(root, "source/game/objects/env/05_nature/08_cry_source/rocks/jungle_rocks/jungle_rock_a_new.cgf"),
+		Material: filepath.Join(root, "source/game/objects/env/05_nature/08_cry_source/rocks/jungle_rocks/jungle_rock_a_new.mtl"),
+		Surfaces: filepath.Join(root, "source/game/libs/materialeffects/surfacetypes.xml"),
+	})
+	if err != nil {
+		t.Fatal("Go-owned fresh source initialization", err)
+	}
 	seenRows := make(map[int]bool)
 	for _, record := range witness.Records {
 		if record.Binding != ([5]uint32{uint32(record.Row), 32, 34, 33, 0}) || (record.Row != 1497 && record.Row != 1498) || len(record.Families) != 4 {
@@ -362,6 +371,20 @@ func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
 			t.Fatal(err)
 		}
 		frame := composed.Frame
+		// Read the source through its existing current-state lease, with a scope
+		// and independent instance flags. This initializes actual Go-owned fresh
+		// state, not a Native entity or a World selection/completeness proof.
+		scope := [32]byte{213, byte(record.Row)}
+		lease, err := geometry.NewFreshStaticMeshPartLeaseLab(freshSources[record.Row-1497], scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer lease.Close()
+		current, ok := lease.Current(scope)
+		if !ok || current.RecordRow != uint32(record.Row) || current.Frame != frame || current.InitialFlags&3 == 0 {
+			t.Fatal("fresh source instance differs from original witness", current, ok)
+		}
+		frame = current.Frame
 		for _, family := range record.Families {
 			if !family.Collapsed {
 				t.Fatal("unresolved pose interval", record.Row)
@@ -481,7 +504,7 @@ func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
 			} else if closest != nil || leafHits != 0 {
 				t.Fatal("original lower rock unexpectedly contacts the elevated sweep", closest, leafHits)
 			}
-			reports = append(reports, map[string]any{"row": record.Row, "frame": frame, "fresh_part_flags_conditional": projectedFlags, "source_fresh_requireAny3_matches_all_checked_branches": true, "column_lengths_match": pose.ColumnLengthsMatch, "occupancy_increment_conditional": increment, "candidate": candidate, "leaf_hits": leafHits, "selected_updates": selected, "rejected_material_FF": rejectedFF, "closest": closest, "height_rule_if_this_contact_is_eligible": admissible, "proposed_if_eligible": proposed, "no_contact_does_not_prove_World_Clear": true})
+			reports = append(reports, map[string]any{"row": record.Row, "frame": frame, "fresh_part_flags_conditional": projectedFlags, "source_fresh_requireAny3_matches_all_checked_branches": true, "Go_fresh_source_scope_checked": true, "Go_current_fresh_part_flags": current.InitialFlags, "column_lengths_match": pose.ColumnLengthsMatch, "occupancy_increment_conditional": increment, "candidate": candidate, "leaf_hits": leafHits, "selected_updates": selected, "rejected_material_FF": rejectedFF, "closest": closest, "height_rule_if_this_contact_is_eligible": admissible, "proposed_if_eligible": proposed, "no_contact_does_not_prove_World_Clear": true})
 		}
 	}
 	report := map[string]any{"schema": "original4904-rock-numeric-pair-proof-v1", "template": 7648, "actor_model": 77, "capsule": shape, "source_height": height, "ground_candidate_Z": groundZ, "terrain_frame_explicit_logical_cell": [2]int{0, 1}, "Native_terrain_registration_accepted": false, "records": reports, "all4_source_pose_families_equal_Go_frames": true, "geometry_shared_one_CGF_one_blob": true, "source_material_and_cell_joins_verified": true, "fresh_class0_area_mask5_matches": true, "fresh_class0_occupancy_mask8_matches": false, "source_physical_occupancy_consumer_used": true, "source_rejection_existing_1000ms_controller_verified": true, "source_runtime_preannouncement_hook_used": true, "source_unconditional_terrain_preparation_before_validation_used": true, "source_runtime_second_unqualified_candidate_fails_closed": true, "fresh_part_projection_matches_requireAny3": true, "current_part_flags_known": false, "entity_selection_known": false, "occupancy_branch_observed": false, "Native_CVar_value_observed": false, "Native_World_query_accepted": false, "World_actors_created": 0}
