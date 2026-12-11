@@ -2134,3 +2134,38 @@ No reinvestigar árboles, abrir otro harness ni arrancar World con el candidato
 incompatible. Imagen funcional y mediciones válidas siguen en187; ZG-008, Native
 comparable y el objetivo completo permanecen pendientes.59cambios ajenos y
 Zones de jugadores conservados, CI deshabilitado, sin despliegue nuevo.
+
+
+## Incremento189 — altura fuente original y ocupación pendiente
+
+Se implementó en la primitiva existente de terreno la altura continua fuente
+300d4e00/300d4670: quad del mismo nodo, orden float32 original, dos triángulos,
+ramas cero/clamp y lectura LOD sin expandir rejillas. El parser acepta árboles
+coherentemente trasladados como014014, conservando su AABB archivado y el frame
+lógico explícito por separado. El inspector Docker sin privilegios y runner
+actual admiten la consulta nueva; `--scene-inputs` es opcional.
+
+Pasaron build/pruebas del módulo y ambos recorridos default/con escena:
+6400muestras y6400orígenes de quad por recorrido, cuatro tests nuevos de altura,
+fuzzing ampliado, seis consultas CLI anteriores, dos consultas de altura y seis
+negativos. La celda real014014 devolvió144,41234/143,64452/151,00294/139,70993/
+145,91365 para los cinco puntos4904, dentro del frame fuente declarado. No se
+aplicaron esas alturas a los actores ni se aceptó registro Native de ese frame.
+
+El writer39ad8ad0 y copy39ac3f10 cierran los bits actor+160/+161 que lee3933b680
+(fly_mode/underwater_creature; ambos falsos para actor77). La altura se sustituye
+por la consulta con argumento de objetos cero y suma0,1; la rama NPC solo añade
+0,4. Sin embargo39347a00 llama39347670, que prepara una primitiva mediante
+3933f260, selecciona máscara8/13 según DAT3a607d38 virtual+10 y puede sumar1m
+cuando PrimitiveWorldIntersection devuelve positivo. No se permite compensar
+la posición con esas constantes fijas. Los dos helpers previos consultan
+separación respecto a otras vidas; el de ocupación sí confirma mutaciónZ.
+
+Evidencia y bytes PE verificados: detection-consumer-frontier/area-height-contract-189/
+{native-height-contract.v1.json,component-acceptance.v1.json,height-proof-executions.v3.json}.
+Siguiente bloqueo exacto:3933f260 (argumentos de salida/volumen/escala) y selector
+de modo DAT3a607d38+10; determinar la consulta de ocupación antes de conectar el
+nacimiento o reinterpretar solapamientoXY como colisión física. No reiniciar
+terreno/árboles ni crear otro harness. El lote4904 completo permanece pendiente;
+actores World nuevos0, última imagen/medición funcional187. Objetivo completo,
+20tareas,59cambios ajenos, CI deshabilitado y Zones de jugadores conservados.

@@ -109,6 +109,7 @@ func parseNativeTerrainOwned(b []byte, cellX, cellY int) (*NativeTerrainCellSamp
 	t := &NativeTerrainCellSamplesV1{data: b, inputSHA: sha256.Sum256(b), cellX: uint8(cellX), cellY: uint8(cellY)}
 	cursor := uint64(160)
 	row := 0
+	var archiveX, archiveY float32
 	var walk func(int, int, int) error
 	walk = func(x, y, width int) error {
 		if row >= NativeTerrainNodeCount || cursor > uint64(len(b)) || uint64(len(b))-cursor < 45 {
@@ -141,7 +142,16 @@ func parseNativeTerrainOwned(b []byte, cellX, cellY int) (*NativeTerrainCellSamp
 				return nativeTerrainBad("inverted archived bounds")
 			}
 		}
-		if nativeTerrainFloat(b, at+4) != float32(x) || nativeTerrainFloat(b, at+8) != float32(y) || nativeTerrainFloat(b, at+16) != float32(x+width) || nativeTerrainFloat(b, at+20) != float32(y+width) {
+		if row == 0 {
+			archiveX, archiveY = nativeTerrainFloat(b, at+4), nativeTerrainFloat(b, at+8)
+			if archiveX < 0 || archiveY < 0 || archiveX > 7168 || archiveY > 7168 ||
+				math.Mod(float64(archiveX), 1024) != 0 || math.Mod(float64(archiveY), 1024) != 0 {
+				return nativeTerrainUnsupported("archived source tile origin")
+			}
+		}
+		// The archive's AABB frame is retained, independently of the caller's
+		// explicit logical cell. Height quad lookup uses grid indices, not AABBs.
+		if nativeTerrainFloat(b, at+4) != archiveX+float32(x) || nativeTerrainFloat(b, at+8) != archiveY+float32(y) || nativeTerrainFloat(b, at+16) != archiveX+float32(x+width) || nativeTerrainFloat(b, at+20) != archiveY+float32(y+width) {
 			return nativeTerrainUnsupported("archived local node geometry")
 		}
 		offset, scale := nativeTerrainFloat(b, at+29), nativeTerrainFloat(b, at+33)

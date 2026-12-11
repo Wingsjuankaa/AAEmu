@@ -26,6 +26,8 @@ func run() error {
 	cellY := flag.Int("cell-y", 0, "required logical cell Y, 0..7")
 	qx := flag.Int("q-x", 0, "optional source sample coordinate X inside cell, 0..511")
 	qy := flag.Int("q-y", 0, "optional source sample coordinate Y inside cell, 0..511")
+	hx := flag.Float64("height-x", 0, "optional float32 height-query X in the logical frame")
+	hy := flag.Float64("height-y", 0, "optional float32 height-query Y in the logical frame")
 	flag.Parse()
 	seen := make(map[string]bool)
 	flag.Visit(func(f *flag.Flag) { seen[f.Name] = true })
@@ -34,6 +36,9 @@ func run() error {
 	}
 	if seen["q-x"] != seen["q-y"] {
 		return fmt.Errorf("pass both --q-x and --q-y")
+	}
+	if seen["height-x"] != seen["height-y"] {
+		return fmt.Errorf("pass both --height-x and --height-y")
 	}
 	p, err := geometry.LoadNativeTerrainCellSamplesV1(*path, *sha, *cellX, *cellY)
 	if err != nil {
@@ -52,6 +57,16 @@ func run() error {
 			q["type_low5"] = ty
 		}
 		out["query"] = q
+	}
+	if seen["height-x"] {
+		x, y := float32(*hx), float32(*hy)
+		value, err := p.SourceHeightAt(x, y)
+		if err != nil {
+			return err
+		}
+		out["height_query"] = map[string]any{"logical_XY_f32": [2]float32{x, y},
+			"source_height": value, "source_height_f32_bits": fmt.Sprintf("%08x", math.Float32bits(value)),
+			"source_only": true, "object_queries": false, "spawn_position_adjusted": false}
 	}
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")

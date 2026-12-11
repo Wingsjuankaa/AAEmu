@@ -299,6 +299,10 @@ func FuzzNativeTerrain(f *testing.F) {
 			if _, e := p.Sample(q[0], q[1]); e != nil {
 				t.Fatal(e)
 			}
+			v, e := p.SourceHeightAt(float32(q[0]*2)+.25, float32(q[1]*2)+.75)
+			if e == nil && (!nativeTerrainFinite(v) || v < 0) || e != nil && !errors.Is(e, ErrNativeTerrainProfile) {
+				t.Fatal("invalid source height result", v, e)
+			}
 		}
 	})
 }
@@ -401,6 +405,11 @@ func TestNativeTerrainOriginalDerivedVectors(t *testing.T) {
 		ty, present := got.TypeLow5()
 		if e != nil || !got.HasSamples || !present || got.NodeIndex != want.Node || bits(got.SourceHeight) != want.HeightBits || ty != want.Type || got.Hole != want.Hole {
 			t.Fatal("query", want, got, e)
+		}
+		node, _ := p.Node(int(got.NodeIndex))
+		quad := p.sourceHeightQuad(int(node.RecordOffset), want.Q[0], want.Q[1], node.Side)
+		if bits(quad[0]) != want.HeightBits {
+			t.Fatal("height quad lost original independently derived sample", want, quad)
 		}
 		binary.LittleEndian.PutUint32(record[:], uint32(want.Q[0]))
 		binary.LittleEndian.PutUint32(record[4:], uint32(want.Q[1]))

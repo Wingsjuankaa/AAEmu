@@ -33,7 +33,7 @@ Estos gates son del perfil portable acotado, aunque el consumer runtime ignore l
 | Contexto archivado |4096/2/64/128 en los cuatro enteros |
 | Runtime demostrado |8192 metros, unidad2, sector64, grid128, celdas8×8 de1024 |
 | Árbol |341 nodos v5, preorder00/10/01/11,256 hojas64 |
-| XY archivado | coincide con la geometría local0..1024 del árbol aceptado; el origen lógico se entrega aparte |
+| XY archivado | árbol coherente de1024m; raíz alineada a1024 dentro de0..8192, sin inferir de ella el origen lógico explícito |
 | Grids observados | side0,2,5,9,17,33; shift/inverse derivados por la fórmula nativa |
 | Numéricos usados | bounds ordenados y finitos; offset/range finitos, range no negativo y proyección máxima finita |
 | Stream | node45+grid u16+LOD20+extras+trailer36, EOF exacto |
@@ -78,3 +78,31 @@ Comandos/start/end/exit están en command-timings.tsv; `source-before.json` y `s
 El estado MXCSR original (incluidos FTZ/DAZ) no se observó ni se fijó. Los parámetros subnormales admitidos se evalúan con float32 Go; el cotejo de las6400 derivaciones no se extiende a una promesa de paridad runtime nativa universal.
 
 Quedan fuera: constructor global completo, productores externos de ocean/Z floats, caches del callback, modificaciones de costuras y otros postprocesos, mapping/materiales, transformación física y consultas de colisión. Los consumidores deben elegir explícitamente esta fuente acotada; ningún caller de mundo o navegación fue sustituido.
+
+
+## Extensión189: altura continua fuente, sin registrar física
+
+`SourceHeightAt(x,y)` consulta en el marco lógico explícito de la celda. Sigue
+el consumer300d4e00 y el quad300d4670 contrastados con el PE r575: cuantización
+unit2, máscaraffe0, cuatro muestras del mismo nodo base, reconstrucción LOD con
+sus órdenes SSE y dos triángulos, no interpolación bilineal de la superficie
+experimental. Conserva la rama de cualquier esquina cero, el cero del buffer
+fuente ausente y el clamp inferior. No consulta objetos ni aplica ajustes de
+nacimiento, collider, cachés o costuras runtime. Entradas fuera de dominio o no
+finitas se rechazan; los ceros documentados proceden de las ramas originales.
+
+El frame AABB archivado se conserva por valor. Se valida la traslación coherente
+de los341nodos sin convertirla en el frame lógico del caller. Esto permite leer
+014014 (raízXY3072/2048) además del fixture000000 anterior. Una raíz desalineada,
+un hijo incoherente o un marco de consulta incorrecto siguen rechazados.
+
+El inspector admite `--height-x/--height-y` juntos y conserva `--q-x/--q-y`.
+`RunAa10ZoneGoNativeTerrainProof.py --scene-inputs <source-input.json>` añade
+consultas fuente del lote; sin esa opción conserva el recorrido base. Sus
+registros separan el contexto lógico proporcionado, el archivo SHA, la altura
+fuente y la ausencia de ajuste de posiciones/registro Native. Pasaron build del
+módulo, cuatro tests de altura,6400vectores anteriores y6400orígenes del nuevo
+quad, fuzzing ampliado, CLI y negativos. El perfil real014014 devuelve alturas
+para los cinco puntos4904. Esto no acepta el nacimiento completo: ValidateSpawn
+puede cambiarZ mediante una consulta física posterior cuyo volumen/máscara
+siguen pendientes. Evidencia: detection-consumer-frontier/area-height-contract-189.
