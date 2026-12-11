@@ -21,6 +21,25 @@ public static class GameNpcDefaultPostureLab
     public static bool ApplyKnownHoldPosition(Npc npc, bool enabled, Action validateCurrentLife)
         => Apply(npc, enabled, validateCurrentLife, original3484Only: false);
 
+    // The caller owns source membership and life authority. The Game helper
+    // consumes the already-qualified positive original action, never a None
+    // fallback or a new template switch. Recheck source/life at both boundaries.
+    public static bool ApplyQualifiedDefaultPosture(Npc npc, uint action, bool enabled, Action validateSourceAndLife)
+    {
+        ArgumentNullException.ThrowIfNull(validateSourceAndLife);
+        validateSourceAndLife();
+        if (action == 0 || npc.Template?.Id != npc.TemplateId || npc.Template.NpcPostureSets is not { Count: 1 } ||
+            npc.Template.NpcPostureSets[0].AnimActionId != action || npc.Template.NpcPostureSets[0].StartTodTime != 0 ||
+            npc.ModelPostureType != ModelPostureType.ActorModelState || npc.AnimActionId != action ||
+            npc.IsLooted || npc.GameActorLifeUnavailable)
+            throw new InvalidOperationException("Unqualified or ending original default posture");
+        if (enabled && npc.GameDefaultPostureActiveLab) return false;
+        npc.GameDefaultPostureActiveLab = enabled;
+        npc.BroadcastPacket(new SCUnitModelPostureChangedPacket(npc, action, enabled), true);
+        validateSourceAndLife();
+        return true;
+    }
+
     private static bool Apply(Npc npc, bool enabled, Action validateCurrentLife, bool original3484Only)
     {
         ArgumentNullException.ThrowIfNull(validateCurrentLife);

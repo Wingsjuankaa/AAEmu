@@ -15,16 +15,17 @@ public static class GoSceneHoldPositionTemplateGuard
     public static bool AttackPostureReady(Npc npc) => npc.TemplateId is 3597 or 10584
         ? npc.Template is { NpcPostureSetId: 0, NpcPostureSets.Count: 0 } t && t.Id == npc.TemplateId &&
           npc.AnimActionId == 0 && npc.ModelPostureType == ModelPostureType.None
-        : npc.TemplateId is not (3484 or 3529 or 7651 or 502 or 7669) || !npc.GameDefaultPostureActiveLab;
+        : (npc.TemplateId is not (3484 or 3529 or 7651 or 502 or 7669) && !GoSceneHoldDefinedFistSource.Contains(npc.TemplateId)) || !npc.GameDefaultPostureActiveLab;
 
     // An absent source posture is not permission to send animation0, nor an
     // Applied/NoChange result. This gate precedes the Game mutation helper.
     public static bool DefaultPostureActionSource(Npc? npc) =>
-        npc?.TemplateId is 3484 or 3529 or 7651 or 502 or 7669 && Matches(npc);
+        npc != null && (npc.TemplateId is 3484 or 3529 or 7651 or 502 or 7669 || GoSceneHoldDefinedFistSource.Contains(npc.TemplateId)) && Matches(npc);
 
     public static bool Matches(Npc? npc)
     {
         if (npc?.Template is not { } t) return false;
+        if (GoSceneHoldDefinedFistSource.Contains(npc.TemplateId)) return GoSceneHoldDefinedFistSource.Matches(npc);
         var expected = npc.TemplateId switch
         {
             7669 => (Level: 7, Faction: 115u, Pack: 252u, Mainhand: 24176u, Holdable: 10u, PostureSet: 5u, Action: 50u, Talk: ""),

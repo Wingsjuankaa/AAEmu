@@ -1,0 +1,116 @@
+{
+  "Version": 1,
+  "Scope": "aa10-original179-hold-defined-fist3-placement-qualification-v1",
+  "DefinitionSHA": "c390083e34743fcdc4b92bce7cb4a100321351745d178b0c15053bb522984267",
+  "PlacementsSHA": "e6e215a9347ecaa7aefc0e4ffe070d33f4bc21c99a08e12be4ebc1168364a9bf",
+  "Groups": [
+    {
+      "StaticSpec": {
+        "SHA256": "8b74db58865477f87ef7259ed6b2267b85e319c1af61f99de1616f82bcc46940",
+        "Records": 1757,
+        "Parts": 2858,
+        "WorldMin": {
+          "X": 14336,
+          "Y": 14336
+        },
+        "WorldMax": {
+          "X": 15360,
+          "Y": 15360
+        },
+        "QueryEntityMask": 65799,
+        "PartSelectionProfile": "aa10-fresh-treefir-aux1-ray2-pwi3-v1"
+      },
+      "Cell": [
+        14,
+        14
+      ],
+      "Block": [
+        58,
+        56
+      ],
+      "NetSHA": "6a202f5a39704f684ba39f1420781677686f56716b95516664c96201816babd3",
+      "VerticesSHA": "b794e722ef58a0a0a0823f62dd68deb7cb1e8fc63b7f6e7513c18940bcc57aa5",
+      "TerrainSHA": "9f5e5041a37ae877f8d2aa59a9967eb860530f0b34307b3ec524d407bf8348e0",
+      "ModelsSHA": "ad8e9c4483a7817c51452b6e4b5a83a91451aa4a42845cc66de61418b5f61d61",
+      "Spawns": [
+        {
+          "spawner_id": 4754,
+          "spawner_type": 6058,
+          "member_index": 0,
+          "part_index": 0,
+          "table_index": 0,
+          "template_id": 5329,
+          "group_type": 0,
+          "group_id": 0,
+          "group_member_index": 0,
+          "x": 650.406,
+          "y": 1234.65,
+          "z": 122.76,
+          "heading": -0.0698132,
+          "scale": 1
+        },
+        {
+          "spawner_id": 4891,
+          "spawner_type": 3421,
+          "member_index": 0,
+          "part_index": 0,
+          "table_index": 0,
+          "template_id": 3524,
+          "group_type": 0,
+          "group_id": 0,
+          "group_member_index": 0,
+          "x": 634.138,
+          "y": 1219.19,
+          "z": 121.233,
+          "heading": -0.820308,
+          "scale": 1
+        }
+      ]
+    },
+    {
+      "StaticSpec": {
+        "SHA256": "ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b",
+        "Records": 580,
+        "Parts": 1024,
+        "WorldMin": {
+          "X": 15360,
+          "Y": 14336
+        },
+        "WorldMax": {
+          "X": 16384,
+          "Y": 15360
+        }
+      },
+      "Cell": [
+        15,
+        14
+      ],
+      "Block": [
+        60,
+        58
+      ],
+      "NetSHA": "3d96b098c8cfb072cb1f9edf8590cfcd175a3c62c7ac8e81da72150a0580b8c8",
+      "VerticesSHA": "9241f45e471989b5f65056a41787b00ccb3dd5c16adfc2a04847f3b97ca36ceb",
+      "TerrainSHA": "a84ba94deddb4d742af000139c6684879b62d7b071aa9171d986eedf5e27cec5",
+      "ModelsSHA": "ad8e9c4483a7817c51452b6e4b5a83a91451aa4a42845cc66de61418b5f61d61",
+      "Spawns": [
+        {
+          "spawner_id": 26538,
+          "spawner_type": 8509,
+          "member_index": 0,
+          "part_index": 0,
+          "table_index": 0,
+          "template_id": 7654,
+          "group_type": 0,
+          "group_id": 0,
+          "group_member_index": 0,
+          "x": 1061.14,
+          "y": 1588.65,
+          "z": 142.675,
+          "heading": -1.25663,
+          "scale": 1
+        }
+      ]
+    }
+  ]
+}

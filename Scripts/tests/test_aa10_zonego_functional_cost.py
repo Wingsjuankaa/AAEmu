@@ -419,6 +419,52 @@ class MultiAiPopulationEvidenceTests(unittest.TestCase):
             with self.assertRaises((AssertionError,KeyError)):validate_hold_population(p)
 
 
+class DefinedFistPopulationEvidenceTests(unittest.TestCase):
+    # Synthetic verifier cases only; actual acceptance requires the World runner.
+    def fixture(self):
+        import json
+        repo=Path(__file__).resolve().parents[2]
+        cert=json.loads((repo/"AAEmu.ZoneGo/internal/lab/testdata/hold-defined-fist3-qualification.v1.json").read_text(encoding="utf-8"))
+        definitions={r["template_id"]:r for r in json.loads((repo/"AAEmu.ZoneGo/internal/entity/testdata/hold-position-defined-fist3-source.v1.json").read_text(encoding="utf-8"))["templates"]}
+        p=MultiAiPopulationEvidenceTests().fixture()
+        p.update(simultaneous_original_NPCs=17,hold_original_NPCs=15,defined_fist3_descriptors=[])
+        for row in p["samples"]:
+            if row["phase"]=="fourteen-original-idle":row["phase"]="17-original-idle"
+        spawns=[s for group in cert["Groups"] for s in group["Spawns"]]
+        for i,spawn in enumerate(spawns):
+            row=definitions[spawn["template_id"]]
+            life=copy.deepcopy(p["primary_life"]);life.update(ObjId=400+i,Token=30+i)
+            p["extra_lives"].insert(11+i,life)
+            descriptor=dict(owner_zone_id=179,slot=10+i,spawner_id=spawn["spawner_id"],template_id=spawn["template_id"])
+            p["defined_fist3_descriptors"].append(descriptor);p["source_descriptors"].insert(11+i,descriptor)
+            receipt=copy.deepcopy(p["extra_RETIRE_ACKs"][0]);receipt.update(owner_zone_id=179,actor_epoch=life["Assignment"]["Epoch"])
+            receipt["actor"]["Receipt"].update(ID=life["ObjId"],Token=life["Token"],SnapshotSHA256=list(struct.pack("<4Q",*(life["SnapshotSha256"][k] for k in "ABCD"))))
+            p["extra_RETIRE_ACKs"].insert(11+i,receipt)
+            for tick in range(2):
+                p["samples"].append(dict(phase="17-original-idle",utc=(dt.datetime(2026,12,10,tzinfo=dt.timezone.utc)+dt.timedelta(seconds=tick+1)).isoformat(),
+                    ObjId=life["ObjId"],Life=life,TemplateId=spawn["template_id"],Level=row["level"],Hp=100,AnimActionId=row["default_anim_action_id"],ModelPostureType=4,
+                    GameDefaultPostureActiveLab=True,ai_family="hold_position",position=[spawn["x"],spawn["y"],spawn["z"]],rotation=[0,0,spawn["heading"]],
+                    posture_body_hex=(b"\x04\x00"+struct.pack("<I",row["default_anim_action_id"])+b"\x01").hex(),full_state_hex="0203"))
+        return p
+
+    def test_seventeen_observed_lives_preserve_original_defined_postures(self):
+        self.assertEqual(list(validate_hold_population(self.fixture()).values()),[1,17,1])
+
+    def test_new_actors_cannot_borrow_count_pose_role_or_retirement(self):
+        for change in (
+            lambda p:p.pop("defined_fist3_descriptors"),
+            lambda p:p["defined_fist3_descriptors"][0].update(slot=3),
+            lambda p:p["samples"][-1].update(posture_body_hex="0000"),
+            lambda p:p["samples"][-1].update(AnimActionId=75),
+            lambda p:p["samples"][-1].update(Level=50),
+            lambda p:p["samples"][-1].update(GameDefaultPostureActiveLab=False),
+            lambda p:p["extra_RETIRE_ACKs"][12]["actor"]["Receipt"].update(Token=1),
+            lambda p:p["extra_lives"][12]["Assignment"]["Endpoint"].update(ZoneId=142),
+        ):
+            p=self.fixture();change(p)
+            with self.assertRaises((AssertionError,KeyError)):validate_hold_population(p)
+
+
 class MultiAiPopulationLatencyTests(unittest.TestCase):
     def fixture(self):
         population=MultiAiPopulationEvidenceTests().fixture()

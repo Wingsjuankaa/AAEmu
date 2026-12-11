@@ -45,6 +45,42 @@ def save(path, value):
     path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def load_hold_defined_fist3_inputs(path, expected):
+    """Shared input validation for this proof and the existing World runner."""
+    path = path.resolve()
+    assert path.is_relative_to(ROOT / "artifacts/zonego") and path.stat().st_size <= 32 << 10 and sha(path) == expected
+    document = json.loads(path.read_text(encoding="utf-8"))
+    assert document["schema"] == "source-qualified-hold-defined-fist3-population-v1"
+    assert set(document) == {"schema", "files"} and 1 <= len(document["files"]) <= 32
+    sources = {path: expected}
+    by_sha = {}
+    for record in document["files"].values():
+        p = Path(record["path"]).resolve()
+        limit = 5039255 if record["sha256"] == "ad8e9c4483a7817c51452b6e4b5a83a91451aa4a42845cc66de61418b5f61d61" else 2 << 20
+        assert p.is_relative_to(ROOT) and p.stat().st_size <= limit and sha(p) == record["sha256"]
+        sources[p] = record["sha256"]
+        by_sha[record["sha256"]] = dict(path=str(p), sha256=record["sha256"])
+    assert document["files"]["definition"]["sha256"] == "c390083e34743fcdc4b92bce7cb4a100321351745d178b0c15053bb522984267"
+    assert document["files"]["qualification"]["sha256"] == "f4a045cde39d36190033e59c420abe5d8a10fc1ee0aabbf6ec1a4cac24465c27"
+    certificate = json.loads(Path(document["files"]["qualification"]["path"]).read_text(encoding="utf-8"))
+    assert certificate["DefinitionSHA"] == document["files"]["definition"]["sha256"]
+    geometry = json.loads(Path(document["files"]["geometry_inputs"]["path"]).read_text(encoding="utf-8"))
+    catalog_sha = "3eec314ea7ada8265fc44b37a0c2d7e662b7ff28cd8857195174305bb00147b7"
+    def mapped(value):
+        if isinstance(value, dict):
+            if set(value) == {"path", "sha256"}:
+                digest = value["sha256"]
+                if digest == catalog_sha:
+                    return dict(path="/inputs/guard-catalog.zgpack", sha256=digest)
+                assert digest in by_sha
+                return dict(path="/hold-defined-fist3/" + digest, sha256=digest)
+            return {k: mapped(v) for k, v in value.items()}
+        if isinstance(value, list): return [mapped(v) for v in value]
+        return value
+    geometry = mapped(geometry)
+    return document, certificate, sources, by_sha, geometry
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-freeze", required=True, type=Path)
@@ -63,6 +99,8 @@ def main():
     parser.add_argument("--hold-crossarm-sha256")
     parser.add_argument("--hold-priest-inputs",type=Path)
     parser.add_argument("--hold-priest-sha256")
+    parser.add_argument("--hold-defined-fist3-inputs", type=Path)
+    parser.add_argument("--hold-defined-fist3-sha256")
     parser.add_argument("--solo-roaming-inputs", type=Path)
     parser.add_argument("--solo-roaming-sha256")
     parser.add_argument("--second-zone-assets", type=Path)
@@ -79,6 +117,10 @@ def main():
     assert len(base) == 40 and all(c in "0123456789abcdef" for c in base)
     assert freeze["base_head"] == base and sha(FACT_VECTOR) == FACT_SHA and sha(RNE_VECTOR) == RNE_SHA
     overlays = freeze["source_hashes"]
+    defined_sources, defined_geometry, defined_by_sha = {}, None, {}
+    assert bool(args.hold_defined_fist3_inputs) == bool(args.hold_defined_fist3_sha256)
+    if args.hold_defined_fist3_inputs:
+        _, _, defined_sources, defined_by_sha, defined_geometry = load_hold_defined_fist3_inputs(args.hold_defined_fist3_inputs, args.hold_defined_fist3_sha256)
     second_sources = {}
     assert bool(args.second_zone_assets) == bool(args.second_zone_static) == bool(args.second_zone_static_sha256)
     assert args.second_zone_part_selection_profile in ("", "aa10-fresh-treefir-aux1-ray2-pwi3-v1")
@@ -278,6 +320,8 @@ sha256sum /out/zoneworker
     if geometry_scene_tests:
         shell = shell.replace("go vet ./...", "go test ./internal/geometry -run '^Test(StaticAuxiliaryQuery|CompiledStaticScene|CompiledStaticMotion|SharedQuery|QueryReuses|IndexedQueue|WorkspaceAllocation|IndependentQueries|StaticMeshProjection|MixedProfile|RejectUnsupportedTopology|RouteGoesAroundHoleWithoutCrossingItsBoundary)' -count=1 -v\ngo vet ./...")
     skipped_source_tests = []
+    if defined_geometry is None:
+        skipped_source_tests.extend(("TestOriginalHoldDefinedFist3GeometrySourceLab", "TestOriginalHoldDefinedFist3AdmissionLab"))
     if not (armed_hold_inputs and armed_hold_inputs.get("additional_placements")):
         skipped_source_tests.append("TestRuntimeOriginalArmedNonePopulationGeometryLab")
     if not (crossarm_inputs and crossarm_inputs.get("additional_placements")):
@@ -410,6 +454,15 @@ sha256sum /out/zoneworker
         for name, record in solo_inputs["files"].items():
             mounts += ["--mount", f"type=bind,source={Path(record['path']).resolve()},target=/inputs/solo-{name},readonly"]
         command[at:at] = mounts
+    if defined_geometry is not None:
+        save(run / "hold-defined-fist3-inputs.json", defined_geometry)
+        at = command.index("--entrypoint")
+        mounts = ["--mount", f"type=bind,source={run}/hold-defined-fist3-inputs.json,target=/inputs/hold-defined-fist3-inputs.json,readonly",
+            "-e", "ZONEGO_HOLD_DEFINED_FIST3_INPUTS=/inputs/hold-defined-fist3-inputs.json",
+            "-e", "ZONEGO_HOLD_DEFINED_FIST3_RESULT=/out/hold-defined-fist3.json"]
+        for digest, record in defined_by_sha.items():
+            mounts += ["--mount", f"type=bind,source={record['path']},target=/hold-defined-fist3/{digest},readonly"]
+        command[at:at] = mounts
     started = dt.datetime.now(dt.timezone.utc).isoformat()
     with (run / "execution.log").open("wb") as log:
         result = subprocess.run(command, input=payload, stdout=log, stderr=subprocess.STDOUT, timeout=240)
@@ -417,7 +470,7 @@ sha256sum /out/zoneworker
     stable = (all(sha(REPO / p) == h for p, h in manifest["source_sha256"].items()) and
               all(sha(REPO / p) == h for p, h in overlays.items()) and
               sha(FACT_VECTOR) == FACT_SHA and sha(RNE_VECTOR) == RNE_SHA)
-    stable = stable and all(sha(path) == expected for path, expected in {**second_sources, **roaming_sources, **solo_sources, **no_posture_sources, **armed_hold_sources, **priest_sources, **crossarm_sources}.items())
+    stable = stable and all(sha(path) == expected for path, expected in {**second_sources, **roaming_sources, **solo_sources, **no_posture_sources, **armed_hold_sources, **priest_sources, **crossarm_sources, **defined_sources}.items())
     passed = [n.decode() for n in re.findall(rb"^--- PASS: (Test\w+)", log, re.M)]
     skipped = [n.decode() for n in re.findall(rb"^--- SKIP: (\w+)", log, re.M)]
     ok = result.returncode == 0 and stable and not skipped and b"go version go1.27.4 linux/amd64" in log
@@ -553,6 +606,8 @@ sha256sum /out/zoneworker
         crossarm_population_result=dict(file=q.name,SHA256=sha(q),actual_actor_encounter=False)
     assert isinstance(base,str) and base==manifest["source_commit"]==freeze["base_head"], "proof base must remain the exact compiled commit"
     proof = dict(source137_corridor_result=corridor_result, source142_corridor_result=second_corridor_result,
+        hold_defined_fist3_sources={str(p):h for p,h in defined_sources.items()},
+        hold_defined_fist3_result=dict(file="hold-defined-fist3.json",SHA256=sha(run/"hold-defined-fist3.json"),actual_actor_encounter=False) if defined_geometry is not None and result.returncode==0 else None,
         hold_crossarm_population_result=crossarm_population_result,hold_crossarm_result=crossarm_result,hold_crossarm_sources={str(p):h for p,h in crossarm_sources.items()},
         hold_priest_population_result=priest_population_result,hold_priest_result=priest_result,hold_priest_sources={str(p):h for p,h in priest_sources.items()},
         hold_armed_no_posture_population_result=armed_population_result,hold_armed_no_posture_result=armed_hold_result,hold_armed_no_posture_sources={str(p):h for p,h in armed_hold_sources.items()},

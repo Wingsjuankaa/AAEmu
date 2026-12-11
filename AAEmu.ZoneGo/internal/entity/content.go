@@ -17,6 +17,8 @@ type Content struct {
 	motionMu                sync.Mutex
 	holdPosition            *SharedHoldPositionSourceLab
 	holdPositionAssets      map[NavigationAsset]bool
+	holdDefinedFist3        *SharedHoldPositionSourceLab
+	holdDefinedFist3Assets  map[NavigationAsset]bool
 	holdBasic4BySHA         map[string]*SharedHoldPositionSourceLab
 	holdBasic4Assets        map[NavigationAsset]bool
 	holdNoPostureBySHA      map[string]*SharedHoldPositionSourceLab

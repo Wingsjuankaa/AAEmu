@@ -18,6 +18,57 @@ namespace AAEmu.UnitTests.World.Core.Relay;
 [NotInParallel]
 public class GoScenePostureProtocolTests
 {
+    private static Npc QualifiedDefinedFist(uint id)
+    {
+        var d = GoSceneHoldDefinedFistSource.Find(id)!;
+        return new Npc { TemplateId=id, ModelId=d.Model, Template=new NpcTemplate {
+            Id=id, ModelId=d.Model, Level=d.Level, FactionId=(FactionsEnum)d.Faction,
+            AiFileId=15, AiFileName="hold_position", NativeRoamingSourceFieldsKnown=true,
+            NpcAiClientParamId=0, BaseSkillId=2, BaseSkillStrafe=true,
+            EquipWeaponsId=d.Pack, NativeRoamingSourceWeaponPackId=d.Pack, NativeRoamingSourceMainhandId=0,
+            NpcPostureSetId=(int)d.Set, NpcPostureSets=[new NpcPosture {
+                NpcPostureSetId=d.Set, AnimActionId=d.Action, TalkAnim=d.Talk }]
+        }};
+    }
+
+    [Test]
+    [Arguments(5329u,133u)] [Arguments(7657u,157u)] [Arguments(5338u,100u)] [Arguments(3509u,98u)]
+    [Arguments(3524u,54u)] [Arguments(5340u,106u)] [Arguments(5339u,73u)] [Arguments(7654u,82u)]
+    public async Task OriginalDefinedFistPostureRetainsSourceAndCurrentEquipment(uint id,uint action)
+    {
+        var original=QualifiedDefinedFist(id);
+        await Assert.That(original.AnimActionId).IsEqualTo(action);
+        await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(original)).IsTrue();
+        await Assert.That(GoSceneHoldPositionTemplateGuard.DefaultPostureActionSource(original)).IsTrue();
+        await Assert.That(GoSceneHoldPositionTemplateGuard.AttackPostureReady(original)).IsFalse();
+        original.GameDefaultPostureActiveLab=false;
+        await Assert.That(GoSceneHoldPositionTemplateGuard.AttackPostureReady(original)).IsTrue();
+        await Assert.That(GoSceneSoloRoamingTemplateGuard.TryGetQualifiedBasicRange(original,out var band)).IsTrue();
+        await Assert.That(band.Max).IsEqualTo(3f);
+        Action<Npc>[] changes=[
+            n=>n.Template.Id++, n=>n.ModelId=n.ModelId==10?11u:10u,
+            n=>n.Template.NativeRoamingSourceFieldsKnown=false,
+            n=>n.Template.NativeRoamingSourceWeaponPackId=null, n=>n.Template.NativeRoamingSourceMainhandId=null,
+            n=>n.Template.NativeRoamingSourceMainhandId=1830, n=>n.Template.Items.Mainhand=1830,
+            n=>n.Equipment.Items.Add(new Weapon {Slot=15,TemplateId=1830,Template=new WeaponTemplate {Id=1830}}),
+            n=>n.Template.NpcAiParamId=1, n=>n.Template.NpcAiClientParamId=null,
+            n=>n.Template.AiFileId=13, n=>n.Template.Aggression=true, n=>n.Template.BaseSkillStrafe=false,
+            n=>n.Template.BaseSkillDelay=BitConverter.UInt32BitsToSingle(0x80000000), n=>n.Template.ActivateAiAlways=true,
+            n=>n.Template.Level++, n=>n.Template.FactionId=(FactionsEnum)115, n=>n.Template.EquipWeaponsId++,
+            n=>n.Template.NpcPostureSetId=0, n=>n.Template.NpcPostureSets.Clear(),
+            n=>n.Template.NpcPostureSets[0].AnimActionId++, n=>n.Template.NpcPostureSets[0].TalkAnim="changed",
+            n=>n.Template.NpcPostureSets[0].StartTodTime=1, n=>n.Template.NpcPostureSets.Add(n.Template.NpcPostureSets[0]),
+            n=>n.Template.Skills.Add(default,[new NpcSkill()])
+        ];
+        foreach(var change in changes) {
+            var n=QualifiedDefinedFist(id);change(n);
+            await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(n)).IsFalse();
+            await Assert.That(GoSceneHoldPositionTemplateGuard.DefaultPostureActionSource(n)).IsFalse();
+        }
+        SkillRowsLoaded.SetValue(NpcGameData.Instance,false);
+        await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(QualifiedDefinedFist(id))).IsFalse();
+    }
+
     [Test]
     public async Task AggressiveOriginalSourceCannotAliasPassiveOrChangedTemplate()
     {

@@ -9,6 +9,30 @@ namespace AAEmu.UnitTests.Game.Core.Packets.G2C;
 
 public class SCUnitModelPosturePacketTests
 {
+    [Test]
+    public async Task QualifiedSourceActionRechecksLifeAndKeepsOriginalWireWithoutTemplateSwitch()
+    {
+        var npc=new RecordingNpc { ObjId=0x123456,TemplateId=5329,Template=new NpcTemplate {
+            Id=5329,NpcPostureSetId=99,NpcPostureSets=[new NpcPosture {
+                NpcPostureSetId=99,AnimActionId=133,TalkAnim="fist_pos_stn_readbook_talk" }] }};
+        var checks=0;
+        await Assert.That(()=>GameNpcDefaultPostureLab.ApplyQualifiedDefaultPosture(npc,133,false,
+            ()=>throw new InvalidOperationException("replaced source/life"))).Throws<InvalidOperationException>();
+        await Assert.That(npc.Packets.Count).IsEqualTo(0);
+        await Assert.That(()=>GameNpcDefaultPostureLab.ApplyQualifiedDefaultPosture(npc,0,false,()=>checks++)).Throws<InvalidOperationException>();
+        await Assert.That(()=>GameNpcDefaultPostureLab.ApplyQualifiedDefaultPosture(npc,75,false,()=>checks++)).Throws<InvalidOperationException>();
+        await Assert.That(npc.GameDefaultPostureActiveLab).IsTrue();
+        await Assert.That(GameNpcDefaultPostureLab.ApplyQualifiedDefaultPosture(npc,133,true,()=>checks++)).IsFalse();
+        await Assert.That(npc.Packets.Count).IsEqualTo(0);
+        foreach(var enabled in new[]{false,false,true}){
+            var before=checks;
+            await Assert.That(GameNpcDefaultPostureLab.ApplyQualifiedDefaultPosture(npc,133,enabled,()=>checks++)).IsTrue();
+            await Assert.That(checks).IsEqualTo(before+2);
+            var packet=new PacketStream();npc.Packets[^1].Write(packet);
+            await Assert.That(Convert.ToHexStringLower(packet.GetBytes())).IsEqualTo("563412040085000000"+(enabled?"01":"00"));
+        }
+        await Assert.That(npc.AnimActionId).IsEqualTo(133u);
+    }
     private sealed class RecordingNpc : Npc
     {
         public List<GamePacket> Packets { get; } = [];

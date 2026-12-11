@@ -63,6 +63,7 @@ type holdPositionTemplateLab struct {
 	Holdable               uint32  `json:"holdable_id"`
 	PostureSet             *uint32 `json:"posture_set_id"`
 	DefaultAnim            *uint32 `json:"default_anim_action_id"`
+	TalkAnim               *string `json:"talk_anim,omitempty"`
 	SoState                *string `json:"so_state"`
 }
 
@@ -130,6 +131,9 @@ func decodeSharedHoldPositionSourceLab(data []byte) (*SharedHoldPositionSourceLa
 }
 
 func (c *Content) LoadSharedHoldPositionSourceLab(input NavigationAsset) (*SharedHoldPositionSourceLab, error) {
+	if input.SHA256 == SharedHoldDefinedFist3SourceSHA256Lab {
+		return c.loadSharedHoldDefinedFist3SourceLab(input)
+	}
 	if input.SHA256 == SharedHoldNoPostureSourceSHA256Lab || input.SHA256 == SharedHoldNoPostureArmedSourceSHA256Lab {
 		return c.loadSharedHoldNoPostureSourceLab(input)
 	}

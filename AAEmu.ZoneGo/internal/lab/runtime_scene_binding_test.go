@@ -7,7 +7,7 @@ import (
 )
 
 func TestOnlyRngFreeHoldBindingsShareIdenticalEnvironmentWithinOwnerLab(t *testing.T) {
-	for _, policy := range []string{runtimeHoldPositionBasic4Policy, runtimeReactiveRoaming3497Policy} {
+	for _, policy := range []string{runtimeHoldPositionBasic4Policy, runtimeHoldDefinedFist3Policy, runtimeReactiveRoaming3497Policy} {
 		base := &RuntimeSceneConfig{Policy: "world-basic2-front-guard8172-lab-v1"}
 		var scenes []*RuntimeSceneConfig
 		for i := 0; i < 3; i++ {
@@ -30,7 +30,7 @@ func TestOnlyRngFreeHoldBindingsShareIdenticalEnvironmentWithinOwnerLab(t *testi
 		if e != nil {
 			t.Fatal(e)
 		}
-		if policy == runtimeHoldPositionBasic4Policy {
+		if policy == runtimeHoldPositionBasic4Policy || policy == runtimeHoldDefinedFist3Policy {
 			if len(order) != 2 || len(groups[bindings[0][4795]]) != 1 || len(groups[bindings[0][4795]][0].Spawns) != 3 ||
 				bindings[0][4795] != bindings[0][15755] || bindings[0][4795] != bindings[0][15821] {
 				t.Fatal("identical hold data copied per spawn")

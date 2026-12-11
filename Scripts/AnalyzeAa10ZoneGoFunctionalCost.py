@@ -222,6 +222,20 @@ def summarize_profile(path):
 def validate_hold_population(population):
     """Require every observed full life and exact withdrawal, not a source catalog count."""
     multi_ai=population["schema"]=="original-multi-ai-population-v1"
+    defined_profiles=[];defined_descriptors=[]
+    if population.get("defined_fist3_descriptors") is not None:
+        repo=Path(__file__).resolve().parents[1]
+        source=repo/"AAEmu.ZoneGo/internal/entity/testdata/hold-position-defined-fist3-source.v1.json"
+        cert=repo/"AAEmu.ZoneGo/internal/lab/testdata/hold-defined-fist3-qualification.v1.json"
+        assert H(source)=="c390083e34743fcdc4b92bce7cb4a100321351745d178b0c15053bb522984267" and H(cert)=="f4a045cde39d36190033e59c420abe5d8a10fc1ee0aabbf6ec1a4cac24465c27"
+        definitions={r["template_id"]:r for r in json.loads(source.read_text(encoding="utf-8"))["templates"]}
+        for group in json.loads(cert.read_text(encoding="utf-8"))["Groups"]:
+            for spawn in group["Spawns"]:
+                row=definitions[spawn["template_id"]]
+                defined_descriptors.append(dict(owner_zone_id=179,slot=10+len(defined_descriptors),spawner_id=spawn["spawner_id"],template_id=spawn["template_id"]))
+                defined_profiles.append((row["template_id"],row["level"],row["default_anim_action_id"]))
+        assert multi_ai and population["defined_fist3_descriptors"]==defined_descriptors
+    additional_defined=len(defined_profiles)
     priest=multi_ai or population["schema"]=="original-hold-priest-population-v1"
     multi = priest or population["schema"] == "original-hold-multi-owner-population-v1"
     def key(life):
@@ -236,8 +250,8 @@ def validate_hold_population(population):
     mixed = multi or population["schema"] == "original-hold-mixed-population-v1"
     no_posture = mixed or population["schema"] == "original-hold-no-posture-population-v1"
     assert population["schema"] in ("original-hold-population-v1","original-hold-no-posture-population-v1","original-hold-mixed-population-v1","original-hold-multi-owner-population-v1","original-hold-priest-population-v1","original-multi-ai-population-v1") and population["passed"]
-    count = 14 if multi_ai else (population["simultaneous_original_NPCs"] if population.get("simultaneous_original_NPCs") in (9,10,12) else 6) if priest else 5 if multi else 4 if mixed else 2 if no_posture else 3
-    middle = {2:"two",3:"three",4:"four",5:"five",6:"six",9:"nine",10:"ten",12:"twelve",14:"fourteen"}[count]
+    count = 14+additional_defined if multi_ai else (population["simultaneous_original_NPCs"] if population.get("simultaneous_original_NPCs") in (9,10,12) else 6) if priest else 5 if multi else 4 if mixed else 2 if no_posture else 3
+    middle = {2:"two",3:"three",4:"four",5:"five",6:"six",9:"nine",10:"ten",12:"twelve",14:"fourteen"}.get(count,str(count))
     assert population["simultaneous_original_NPCs"] == count and population["extra_retirement_joined"]
     if no_posture:
         assert population["absent_default_posture_verified"] and population["extra_posture_action_ACKs"] == []
@@ -252,25 +266,27 @@ def validate_hold_population(population):
     if mixed: profiles.append((3597,50,0))
     elif no_posture: profiles = [(3484,5,75),(3597,50,0)]
     if multi:
-        if priest:profiles.extend([(502,50,213)]*(4 if count in (9,10,12,14) else 1))
+        if priest:profiles.extend([(502,50,213)]*(4 if count in (9,10,12,14,17) else 1))
         profiles.append((10584,7,0))
-        if count in (10,12,14):profiles.append((7669,7,50))
-        if count in (12,14):profiles.extend([(10584,7,0)]*2)
+        if count in (10,12,14,17):profiles.append((7669,7,50))
+        if count in (12,14,17):profiles.extend([(10584,7,0)]*2)
         assert population["owner_zone_ids"] == ([179,142,149] if multi_ai else [179,142])
-        assert [identity[0] for identity in identities] == [179]*(8 if count in (10,12,14) else count-1)+([142]*4 if count in (12,14) else [142]*2 if count==10 else [142])+([149]*2 if multi_ai else [])
-        assert {key(life) for life in population["absent_default_posture_lives"]} == ({identities[3],identities[8],identities[10],identities[11]} if count in (12,14) else {identities[3],identities[8] if count==10 else identities[-1]})
-    if count in (9,10,12,14):
+        assert [identity[0] for identity in identities] == [179]*(8 if count in (10,12,14,17) else count-1)+([142]*4 if count in (12,14,17) else [142]*2 if count==10 else [142])+([179]*additional_defined)+([149]*2 if multi_ai else [])
+        assert {key(life) for life in population["absent_default_posture_lives"]} == ({identities[3],identities[8],identities[10],identities[11]} if count in (12,14,17) else {identities[3],identities[8] if count==10 else identities[-1]})
+    if count in (9,10,12,14,17):
         descriptors=[
             dict(owner_zone_id=179,slot=3,spawner_id=15755,template_id=3529),
             dict(owner_zone_id=179,slot=4,spawner_id=15821,template_id=7651),
             dict(owner_zone_id=179,slot=5,spawner_id=4859,template_id=3597),
             *[dict(owner_zone_id=179,slot=6+i,spawner_id=spawner,template_id=502) for i,spawner in enumerate((4846,41199,41198,167879))],
-            dict(owner_zone_id=142,slot=1,spawner_id=66016,template_id=10584)]+([dict(owner_zone_id=142,slot=3,spawner_id=32641,template_id=7669)] if count in (10,12,14) else [])+([dict(owner_zone_id=142,slot=4,spawner_id=66020,template_id=10584),dict(owner_zone_id=142,slot=5,spawner_id=66018,template_id=10584)] if count in (12,14) else [])
+            dict(owner_zone_id=142,slot=1,spawner_id=66016,template_id=10584)]+([dict(owner_zone_id=142,slot=3,spawner_id=32641,template_id=7669)] if count in (10,12,14,17) else [])+([dict(owner_zone_id=142,slot=4,spawner_id=66020,template_id=10584),dict(owner_zone_id=142,slot=5,spawner_id=66018,template_id=10584)] if count in (12,14,17) else [])
+        descriptors += defined_descriptors
         if multi_ai:
             descriptors += [dict(owner_zone_id=149,slot=0,spawner_id=36554,template_id=1598),dict(owner_zone_id=149,slot=1,spawner_id=36555,template_id=1599)]
         assert population["source_descriptors"]==descriptors
+    profiles.extend(defined_profiles)
     if multi_ai:
-        assert population["hold_original_NPCs"]==12 and population["roaming_original_NPCs"]==2
+        assert population["hold_original_NPCs"]==12+additional_defined and population["roaming_original_NPCs"]==2
         assert [key(life) for life in population["roaming_lives"]]==identities[-2:]
         assert population["roaming_posture_action_ACKs"]==[]
         profiles.extend([(1598,28,0),(1599,29,0)])
@@ -283,6 +299,8 @@ def validate_hold_population(population):
         assert row["Hp"] > 0
         if row["TemplateId"]==502:assert row["ModelPostureType"]==4 and row["posture_body_hex"]=="0400d500000001"
         if row["TemplateId"]==7669:assert row["ModelPostureType"]==4 and row["posture_body_hex"]=="04003200000001"
+        if row["TemplateId"] in {p[0] for p in defined_profiles}:
+            assert row["ModelPostureType"]==4 and bytes.fromhex(row["posture_body_hex"])==b"\x04\x00"+struct.pack("<I",row["AnimActionId"])+b"\x01"
         roaming = multi_ai and row["TemplateId"] in (1598,1599)
         if multi_ai:assert row["ai_family"] == ("roaming" if roaming else "hold_position")
         if no_posture and row["TemplateId"] in (3597,10584) or roaming:
@@ -380,6 +398,7 @@ def summarize_population(path):
                 "metrics-original-population-ten-idle":"ten-original-idle",
                 "metrics-original-population-twelve-idle":"twelve-original-idle",
                 "metrics-original-population-fourteen-idle":"fourteen-original-idle",
+                "metrics-original-population-17-idle":"17-original-idle",
                 "metrics-original-population-two-idle":"two-original-idle",
                 "metrics-original-population-one-after-extra":"one-after-extra-retirement"}[phase]
             per_life = {}
@@ -432,7 +451,9 @@ def population_action_latency(events, population, phase_windows):
     sample_phases = {"metrics-original-population-one-idle": ("one-original-idle", ["primary"]),
                      "metrics-original-population-two-idle": ("two-original-idle", ["primary", "extra"]),
                      "metrics-original-population-one-after-extra": ("one-after-extra-retirement", ["primary"])}
-    if multi_ai:sample_phases={"metrics-original-population-fourteen-idle":("fourteen-original-idle",list(lives))}
+    if multi_ai:
+        middle="17" if population.get("defined_fist3_descriptors") is not None else "fourteen"
+        sample_phases={"metrics-original-population-"+middle+"-idle":(middle+"-original-idle",list(lives))}
     windows = {}; output = {}
     for phase, (sample_phase, roles) in sample_phases.items():
         samples = [row for row in population["samples"] if row["phase"] == sample_phase and (not multi_ai or world_key(row["Life"]) in identities)]

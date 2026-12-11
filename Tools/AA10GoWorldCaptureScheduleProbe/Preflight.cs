@@ -12,7 +12,16 @@ using AAEmu.World.Models;
 
 static partial class ApplicationBootstrap
 {
-    private static int OriginalHoldInitialSlots() => 3+(File.Exists("/hold-population-route.json")?2:0)+(File.Exists("/hold-no-posture-route.json")?1:0)+OriginalHoldPriestSpawners().Length;
+    private static int OriginalHoldInitialSlots() => 3+(File.Exists("/hold-population-route.json")?2:0)+(File.Exists("/hold-no-posture-route.json")?1:0)+OriginalHoldPriestSpawners().Length+OriginalHoldDefinedFistSpawns().Length;
+
+    private static (uint Spawner,uint Template)[] OriginalHoldDefinedFistSpawns()
+    {
+        const string path="/hold-defined-fist3-qualification.json";
+        if(!File.Exists(path))return [];
+        using var document=JsonDocument.Parse(File.ReadAllBytes(path));
+        return document.RootElement.GetProperty("Groups").EnumerateArray().SelectMany(g=>g.GetProperty("Spawns").EnumerateArray())
+            .Select(s=>(s.GetProperty("spawner_id").GetUInt32(),s.GetProperty("template_id").GetUInt32())).ToArray();
+    }
 
     private static uint[] OriginalHoldPriestSpawners()
     {
@@ -76,6 +85,12 @@ static partial class ApplicationBootstrap
                 var noPosture=File.Exists("/hold-no-posture-route.json");
                 var priest=File.Exists("/hold-priest-route.json");
                 var slots=OriginalHoldInitialSlots();
+                var definedFist=OriginalHoldDefinedFistSpawns();
+                for(var i=0;i<definedFist.Length;i++){
+                    var descriptor=primary.InitialNpcSpawns[slots-definedFist.Length+i];
+                    check(descriptor.SpawnerId==definedFist[i].Spawner&&descriptor.TemplateId==definedFist[i].Template,
+                        "defined-posture fist population retains each qualified original descriptor");
+                }
                 if(priest)check(populationSources&&population&&noPosture&&armedNone&&primary.InitialNpcSpawns[6].SpawnerId==4846&&primary.InitialNpcSpawns[6].TemplateId==502,
                     "priest population retains original502/4846 with all prior source controls");
                 check(primary.InitialNpcSlots==slots&&primary.InitialNpcSpawns.Count==slots&&
@@ -104,9 +119,9 @@ static partial class ApplicationBootstrap
                     "AI15 lifecycle enables population only for its exact original3484 slot");
             }
             if(focus=="hold-position"&&File.Exists("/solo-roaming-inputs.json")){
-                check(plans.Single(p=>p.Mapping.SpatialZoneId==179).InitialNpcSlots==10&&plans.Single(p=>p.Mapping.SpatialZoneId==142).InitialNpcSlots==6&&
+                check(plans.Single(p=>p.Mapping.SpatialZoneId==179).InitialNpcSlots==10+OriginalHoldDefinedFistSpawns().Length&&plans.Single(p=>p.Mapping.SpatialZoneId==142).InitialNpcSlots==6&&
                     plans.Single(p=>p.Mapping.SpatialZoneId==149).InitialNpcSlots==2,
-                    "combined14 source population retains the exact18 configured slots across179/142/149; no live actors claimed");
+                    "combined population retains its exact configured slots across179/142/149; no live actors claimed");
             }
             var rows=new List<object>();
             foreach(var source in go.GetProperty("sources").EnumerateArray())
@@ -114,6 +129,9 @@ static partial class ApplicationBootstrap
                 var template=source.GetProperty("template_id").GetUInt32();
                 var owner=source.GetProperty("owner_zone_id").GetUInt32();
                 var spawner=source.GetProperty("spawner_id").GetUInt32();
+                if(OriginalHoldDefinedFistSpawns().Any(s=>s.Spawner==spawner&&s.Template==template))
+                    rows.Add(new{owner,spawner,template,character_session_planned=false,metadata=ReadPreflightMetadata(template,owner,
+                        source.GetProperty("basic_skill_id").GetUInt32(),source.GetProperty("basic_max_range").GetSingle(),check)});
                 check(plans.Any(p=>p.Mapping.SpatialZoneId==owner&&p.InitialNpcSpawns.Any(s=>s.SpawnerId==spawner&&s.TemplateId==template)),
                     "Go-prepared source identifies an exact original host descriptor");
                 if((focus is "roaming-lifecycle" or "reactive-roaming" or "aggro-two-players") && template!=3497)continue;
@@ -197,8 +215,9 @@ static partial class ApplicationBootstrap
                 var mainhand=Convert.ToUInt32(row["mainhand_id"]);
                 if(basic!=0 && mainhand==0)
                 {
-                    check(template is 551 or 3597 && profileRange==3 && row.IsDBNull(4) && row.IsDBNull(5),
-                        "only qualified original551/3597 explicit empty mainhand uses the Basic3 source band");
+                    check((template is 551 or 3597 || OriginalHoldDefinedFistSpawns().Any(s=>s.Template==template)) &&
+                        profileRange==3 && row.IsDBNull(4) && row.IsDBNull(5),
+                        "only source-qualified original explicit empty mainhand uses the Basic3 source band");
                     emptyMainhand=true;
                 }
                 else if(basic!=0)

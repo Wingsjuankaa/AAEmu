@@ -1426,3 +1426,57 @@ catálogo332 es reproducible y sigue privado hasta integrarlo. Se mantienen20
 tareas, objetivo completo y ZG-008/Native equivalente pendientes;59 cambios ajenos,
 CI solicitado deshabilitado y control de Zones de jugadores preservados. Un
 principal, ningún auxiliar, sin copia completa de SQLite/cliente/repositorio.
+
+
+## Incremento 176: tres posturas/puño originales dentro de la población integrada
+
+Se integró el catálogo332 del incremento175 en Go y en el guard de World,
+compartiendo el mismo JSON autenticado. Conserva acción/talk, modelo, nivel,
+facción, equipo original positivamente vacío, parámetros y skills ausentes.
+La admisión de posiciones se separa de la pertenencia al catálogo: un certificado
+fijo conserva descriptores y fuentes físicas/navegación por grupo, sin añadir
+otro switch de ocho IDs. El helper Game aplica la acción positiva validada por
+World y comprueba fuente/vida antes y después; None sigue sin emitir acciones.
+
+El lector existente extrajo sólo984560bytes de cuatro BAI057055/058056,
+sin modificar game_pak; se materializó también el par060058 ya utilizado por
+el recorrido. Los lectores/planner productivos admiten5329/4754,3524/4891 y
+7654/26538.7657/26544,5338/4814,3509/4839,5340/4776 y5339/4877 conservan rechazo
+por colisión/cobertura. No se retiró un collider, inventó una recta, reubicó un
+NPC ni abrió otra celda. Son negativos de las fuentes configuradas, no una
+prueba de que Native no pueda navegar por esos lugares.
+
+El recorrido existente run-20261211T065044824908Z pasó en301.714s:17 NPCs originales
+seleccionados de12plantillas,15hold_position y2roaming, en179/142/149. Los tres
+nuevos conservan facción101 protegida y prueban reposo, postura, HP/home/dirección
+estables y retirada, sin atribuir combate o respawn. Se verificaron16 RETIRE_ACK
+por vida completa;4vidas None conservaron0000 y0acciones falsas. Los controles
+anteriores3484/7669 conservaron combate World/Game, regreso, postura, dos EOF/SQL
+y retirada. World0, worker0, tres owners cerrados y cleanup[].
+
+Pasaron453Go,71CSharp y43Python, build del módulo e imagen rootless65532:65532.
+La imagen56032d53246031c3b8419bd77fb552e509a7ff5c8bb78fafc9a9ba71f3a7e112 usa
+los507 inputs Go probados; se compararon secciones ELF asignadas excluyendo sólo
+los dos identificadores de build. La comprobación previa pasó21posiciones sin
+World/MySQL/actores. Dos intentos anteriores detectaron límites antiguos del Tool
+(cantidad fija y miembros de puño); se corrigieron antes de ejecutar World. El
+runner default conserva su modo anterior y el analizador distingue17seleccionados
+de los5/20/4 NPCs efectivos del worker durante las ventanas1/17/1.
+
+PSS mediana Go94.29/96.48/96.49MiB; CPU1.70/2.18/1.45%de un núcleo. CSharp
+2131.78/2165.43/2126.23MiB; MySQL171.39MiB. Los dos roamers tuvieron71/47 ACKs
+aplicados: mediana0.303/0.161ms, p993.116/0.773ms. No es coste por NPC, prueba
+de fuga, replay Native ni ahorro ZG-008. No se forzó GC ni se descontó el Tool.
+La build/smoke de imagen terminó antes de las ventanas de población.
+
+El aumento frente a174 deja un bloqueo medido para177: hay aliases distintos
+para el mismo SHA de movimiento y escenas físicas; las cachés actuales incluyen
+la ruta. Primero comprobar y compartir los objetos inmutables ya verificados en
+la MISMA escena17, preservando comprobación de aliases corruptos, refinamientos
+y estados por vida. No atribuir todavía los MiB al alias ni abrir otra variante.
+
+Evidencia privada: ai-skill-lists-176/functional-acceptance.v1.json,
+population-cost.v1.json, original-eight-geometry-result.v1.json,
+unsupported-five-placements.v1.json e image-validation.v1.json. El objetivo global,
+las20tareas y la comparación Native equivalente siguen pendientes. Un principal,
+sin auxiliar;59 cambios ajenos, CI y control de Zones de jugadores conservados.

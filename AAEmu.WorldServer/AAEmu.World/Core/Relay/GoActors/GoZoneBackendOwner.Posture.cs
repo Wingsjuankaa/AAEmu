@@ -15,7 +15,15 @@ public sealed partial class GoZoneBackendOwner
             (value.Flags & GoActorObservationFlags.Dead) != 0) return rejected;
         if (request.DefaultPostureEnabled && (npc.IsInBattle || npc.CurrentTarget != null || npc.CurrentAggroTarget != null ||
             npc.AggroTable.Count != 0 || (value.Flags & GoActorObservationFlags.Returning) != 0)) return rejected;
-        var emitted = GameNpcDefaultPostureLab.ApplyKnownHoldPosition(npc, request.DefaultPostureEnabled, () => ValidateActionUnit(birth, npc));
+        void ValidateSourceAndLife()
+        {
+            ValidateActionUnit(birth, npc);
+            if (!GoSceneHoldPositionTemplateGuard.DefaultPostureActionSource(npc))
+                throw new InvalidOperationException("Original default posture source changed during action");
+        }
+        var emitted = GoSceneHoldDefinedFistSource.Contains(npc.TemplateId)
+            ? GameNpcDefaultPostureLab.ApplyQualifiedDefaultPosture(npc, npc.AnimActionId, request.DefaultPostureEnabled, ValidateSourceAndLife)
+            : GameNpcDefaultPostureLab.ApplyKnownHoldPosition(npc, request.DefaultPostureEnabled, () => ValidateActionUnit(birth, npc));
         return ActionAck(request, hash, emitted ? GoZoneActionStatus.Applied : GoZoneActionStatus.NoChange);
     }
 }

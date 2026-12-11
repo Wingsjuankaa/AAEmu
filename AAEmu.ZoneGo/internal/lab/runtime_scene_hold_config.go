@@ -16,8 +16,9 @@ const runtimeHoldBasic4StaticSHA = "380f8f59d27e4d1b927a1ed43b20d68f6f12798bce2b
 const runtimeHoldPriestStaticSHA = "8b74db58865477f87ef7259ed6b2267b85e319c1af61f99de1616f82bcc46940"
 
 type RuntimeSceneHoldPositionConfig struct {
-	Definition entity.NavigationAsset `json:"definition"`
-	Placements entity.NavigationAsset `json:"placements"`
+	Definition    entity.NavigationAsset  `json:"definition"`
+	Placements    entity.NavigationAsset  `json:"placements"`
+	Qualification *entity.NavigationAsset `json:"qualification,omitempty"`
 }
 
 func holdPosition3484(c *RuntimeSceneConfig) bool {
@@ -25,12 +26,15 @@ func holdPosition3484(c *RuntimeSceneConfig) bool {
 }
 
 func holdPositionScene(c *RuntimeSceneConfig) bool {
-	return holdPosition3484(c) || c != nil && c.Policy == runtimeHoldPositionBasic4Policy || holdNoPostureScene(c)
+	return holdPosition3484(c) || c != nil && (c.Policy == runtimeHoldPositionBasic4Policy || c.Policy == runtimeHoldDefinedFist3Policy) || holdNoPostureScene(c)
 }
 
 // The original sitting representative uses already qualified014014/059058.
 // This does not widen to other AI15 templates, groups, parameters or cells.
 func prepareRuntimeHoldPosition3484(c *RuntimeSceneConfig, zones []RuntimeAssignment, content *entity.Content) error {
+	if c != nil && c.Policy == runtimeHoldDefinedFist3Policy {
+		return prepareRuntimeHoldDefinedFist3(c, zones, content)
+	}
 	if holdNoPostureScene(c) {
 		return prepareRuntimeHoldNoPostureScene(c, zones, content)
 	}

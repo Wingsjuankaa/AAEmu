@@ -17,6 +17,7 @@ import sys
 import tarfile
 import time
 import threading
+from RunAa10ZoneGoAutonomyProof import load_hold_defined_fist3_inputs
 
 def same_spawn_descriptor(actual, expected):
     # These descriptor fields are float32 on both producer and wire. Compare
@@ -477,7 +478,7 @@ def summarize_runtime_metrics(run, rows, summary, app, artifact_prefix="runtime-
         # Character-start becomes a transition into the explicit population
         # windows. Require every real idle window AND the later canonical case.
         hold = population.get('schema') in ('original-hold-population-v1','original-hold-no-posture-population-v1','original-hold-mixed-population-v1','original-hold-multi-owner-population-v1','original-hold-priest-population-v1','original-multi-ai-population-v1')
-        middle = {2:'two',3:'three',4:'four',5:'five',6:'six',9:'nine',10:'ten',12:'twelve',14:'fourteen'}[population['simultaneous_original_NPCs']] if hold else 'two'
+        middle = {2:'two',3:'three',4:'four',5:'five',6:'six',9:'nine',10:'ten',12:'twelve',14:'fourteen'}.get(population['simultaneous_original_NPCs'],str(population['simultaneous_original_NPCs'])) if hold else 'two'
         required_phases = ('before-World.Program.Main', 'metrics-idle-before-Character',
             'metrics-original-population-one-idle', 'metrics-original-population-'+middle+'-idle',
             'metrics-original-population-one-after-extra', 'hold-position-after-population-idle' if hold else 'other-roaming-after-population-idle',
@@ -655,6 +656,8 @@ def main():
     parser.add_argument('--hold-crossarm-sha256')
     parser.add_argument('--hold-priest-inputs',type=Path)
     parser.add_argument('--hold-priest-sha256')
+    parser.add_argument('--hold-defined-fist3-inputs', type=Path)
+    parser.add_argument('--hold-defined-fist3-sha256')
     parser.add_argument('--reactive-roaming3497', action='store_true')
     parser.add_argument('--reactive-roaming3497-return-only', action='store_true', help='same canonical scene; reuse prior backoff evidence and stop Player input after NPC displacement exceeds4m')
     parser.add_argument('--roaming-death-respawn', action='store_true', help='same original3497 slot: canonical combat death, original50s respawn, fresh life and corpse cleanup')
@@ -687,6 +690,8 @@ def main():
     parser.add_argument('--go-runtime-diagnostics', action='store_true', help='opt-in file-only worker heap/CPU diagnostics; profiling changes measured overhead')
     args = parser.parse_args()
     multi_ai_population = args.aggressive_roaming_neighbor and args.focus_scenario=='hold-position'
+    assert bool(args.hold_defined_fist3_inputs) == bool(args.hold_defined_fist3_sha256)
+    assert not args.hold_defined_fist3_inputs or multi_ai_population
     hold_population_sources = args.focus_scenario=='hold-position' or (args.focus_scenario=='hold-lifecycle' and bool(args.hold_crossarm_inputs))
     assert bool(args.roaming3497_inputs) == bool(args.roaming3497_sha256)
     assert bool(args.solo_roaming_inputs) == bool(args.solo_roaming_sha256)
@@ -1167,6 +1172,25 @@ def main():
         guard_mounts+=['--mount',f'type=bind,source={source},target=/hold-armed-no-posture-population-route.json,readonly']
     if multi_ai_population:
         assert hold_population and armed_population_route and priest_population_route and crossarm_population_route, 'combined population requires the full accepted12 hold source roster'
+    defined_hold = None
+    if args.hold_defined_fist3_inputs:
+        defined_hold, defined_certificate, defined_sources, defined_assets, _ = load_hold_defined_fist3_inputs(args.hold_defined_fist3_inputs, args.hold_defined_fist3_sha256)
+        assert worker['hold_defined_fist3_sources'] == {str(p):h for p,h in defined_sources.items()}
+        record = worker['hold_defined_fist3_result']
+        witness_path = binary_directory / record['file']
+        assert record['file'] == 'hold-defined-fist3.json' and not record['actual_actor_encounter'] and H(witness_path.read_bytes()) == record['SHA256']
+        witness = read(witness_path)
+        qualified_ids = {s['spawner_id'] for g in defined_certificate['Groups'] for s in g['Spawns']}
+        assert qualified_ids == {row['SpawnerID'] for row in witness['Candidates'] if row['HomeSeparated'] and any(p['Passed'] for p in row['Routes'])}
+        assert witness['ActorsSimulated'] == 0 and not witness['WorldEncounter'] and not witness['GameplayReady']
+        private_inputs.update({str(p):h for p,h in defined_sources.items()})
+        private_inputs[str(witness_path)] = record['SHA256']
+        helper = REPO/'Scripts/RunAa10ZoneGoAutonomyProof.py'
+        private_inputs[str(helper)] = H(helper.read_bytes())
+        for digest, source in defined_assets.items():
+            guard_mounts += ['--mount', f"type=bind,source={source['path']},target=/hold-defined-fist3/{digest},readonly"]
+        qualification_path = Path(defined_hold['files']['qualification']['path']).resolve()
+        guard_mounts += ['--mount', f'type=bind,source={qualification_path},target=/hold-defined-fist3-qualification.json,readonly']
     solo_route = None
     if solo_inputs:
         record = worker['solo_roaming_result']
@@ -1296,7 +1320,7 @@ def main():
     for _, raw in freeze_inputs:
         entry = json.loads(raw.decode('utf-8-sig'))
         for path, digest in entry['source_hashes'].items():
-            if path.endswith('.cs'):
+            if path.endswith('.cs') or path in ('AAEmu.WorldServer/AAEmu.World/AAEmu.World.csproj', 'AAEmu.ZoneGo/internal/entity/testdata/hold-position-defined-fist3-source.v1.json'):
                 assert path not in overlays or overlays[path] == digest
                 overlays[path] = digest
         for path, digest in entry.get('dependency_source_hashes', {}).items():
@@ -1305,7 +1329,7 @@ def main():
     assert 1 <= len(overlays) <= 32 and FOREIGN_HANDLER not in overlays
     assert all(p.startswith(('AAEmu.Game/', 'AAEmu.WorldServer/', 'Tools/AA10GoWorldCaptureScheduleProbe/')) or
         (args.mode == 'guard-world-mutations' and p == WORLD_GATE_LINK) or
-        (args.mode == 'guard-main-world' and args.application_bootstrap and p == 'AAEmu.Commons/Utils/AAPak/AAPak.cs')
+        (args.mode == 'guard-main-world' and args.application_bootstrap and p in ('AAEmu.Commons/Utils/AAPak/AAPak.cs','AAEmu.ZoneGo/internal/entity/testdata/hold-position-defined-fist3-source.v1.json'))
         for p in overlays)
     assert all(H(repo_path(p).read_bytes()) == h for p, h in overlays.items())
     assert all(H(repo_path(p).read_bytes()) == h for p, h in declared_dependencies.items())
@@ -1706,6 +1730,25 @@ def main():
                 other['spawn_scenes'] = [dict(spawner_id=extra['spawner_id'],scene=neighbor_scene)]
             other['scene'] = other_scene
             runtime['zones'].append(other)
+        if defined_hold:
+            assignment = runtime['zones'][0]
+            def defined_ref(digest):
+                assert digest in defined_assets
+                return dict(path='/hold-defined-fist3/'+digest,sha256=digest)
+            f32 = lambda x: struct.unpack('<f',struct.pack('<f',x))[0]
+            for group in defined_certificate['Groups']:
+                scene = dict(policy='world-hold-defined-fist3-lab-v1',basic_skill_id=2,basic_max_range=3,max_route_distance=100,
+                    static_source=defined_ref(group['StaticSpec']['SHA256']),static_spec=group['StaticSpec'],
+                    hold_position=dict(definition=defined_ref(defined_certificate['DefinitionSHA']),placements=defined_ref(defined_certificate['PlacementsSHA']),
+                        qualification=defined_ref(defined_hold['files']['qualification']['sha256'])),
+                    navigation=dict(netmission=defined_ref(group['NetSHA']),vertices=defined_ref(group['VerticesSHA']),
+                        terrain=defined_ref(group['TerrainSHA']),models=defined_ref(group['ModelsSHA']),
+                        path_block=group['Block'],terrain_cell=group['Cell'],
+                        goals=[dict(spawner_id=s['spawner_id'],X=f32(14336+f32(s['x'])),Y=f32(13312+f32(s['y']))) for s in group['Spawns']]))
+                assignment['expected_npc_spawns'].extend(group['Spawns'])
+                assignment['spawn_scenes'].extend(dict(spawner_id=s['spawner_id'],scene=scene) for s in group['Spawns'])
+                assignment['capacity'] += len(group['Spawns'])
+            runtime['world_threat_facts_limits']['max_owners'] = max(32,runtime['world_threat_facts_limits']['max_owners'])
         boot_inputs = run / 'application-inputs'
         boot_inputs.mkdir()
         if solo_inputs:
@@ -2528,7 +2571,8 @@ cat /out/application-bootstrap/run.log
                                 mixed = bool(hold_population and no_posture_inputs)
                                 combined = bool(mixed and armed_hold_inputs)
                                 expected_schema = 'original-multi-ai-population-v1' if multi_ai_population else 'original-hold-priest-population-v1' if priest_inputs else 'original-hold-multi-owner-population-v1' if combined else 'original-hold-mixed-population-v1' if mixed else 'original-hold-population-v1' if hold_population else 'original-hold-no-posture-population-v1'
-                                expected_count = 14 if multi_ai_population else (12 if armed_population_route else 10 if crossarm_population_route else 9 if priest_population_route else 6) if priest_inputs else 5 if combined else 4 if mixed else 3 if hold_population else 2
+                                additional_defined = sum(len(g['Spawns']) for g in defined_certificate['Groups']) if defined_hold else 0
+                                expected_count = 14+additional_defined if multi_ai_population else (12 if armed_population_route else 10 if crossarm_population_route else 9 if priest_population_route else 6) if priest_inputs else 5 if combined else 4 if mixed else 3 if hold_population else 2
                                 accepted = bool(population.get('passed') and population.get('schema') == expected_schema and
                                     population.get('simultaneous_original_NPCs') == expected_count and population.get('extra_retirement_joined') and
                                     len(population.get('extra_lives') or []) == expected_count-1 and len(population.get('extra_RETIRE_ACKs') or []) == expected_count-1 and
@@ -2545,10 +2589,15 @@ cat /out/application-bootstrap/run.log
                                     if priest_inputs: proof['hold_priest_population_accepted'] = accepted
                                     proof['hold_mixed_population_accepted'] = accepted
                                 if multi_ai_population:
-                                    accepted=bool(accepted and population.get('hold_original_NPCs')==12 and population.get('roaming_original_NPCs')==2 and
+                                    accepted=bool(accepted and population.get('hold_original_NPCs')==12+additional_defined and population.get('roaming_original_NPCs')==2 and
                                         len(population.get('roaming_lives') or [])==2 and population.get('roaming_posture_action_ACKs')==[] and
                                         min((population.get('distinct_roaming_World_positions') or {'missing':0}).values())>=4)
                                     proof['multi_ai_population_accepted']=accepted
+                                    if defined_hold:
+                                        expected_descriptors = [dict(owner_zone_id=179,slot=10+i,spawner_id=s['spawner_id'],template_id=s['template_id'])
+                                            for i,s in enumerate([s for g in defined_certificate['Groups'] for s in g['Spawns']])]
+                                        accepted = bool(accepted and population.get('defined_fist3_descriptors')==expected_descriptors)
+                                        proof['hold_defined_fist3_population_accepted']=accepted
                                 focused_accepted = focused_accepted and accepted
                         if crossarm_inputs:
                             cross=canonical.get('crossarm_character') or {};cc=cross.get('entry_control') or {};rc=cc.get('reactive_combat') or {}

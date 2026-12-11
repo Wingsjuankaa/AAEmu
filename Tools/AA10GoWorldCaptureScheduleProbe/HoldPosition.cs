@@ -189,6 +189,7 @@ static partial class ApplicationBootstrap
         var priest=File.Exists("/hold-priest-route.json");
         var priestSpawners=OriginalHoldPriestSpawners();
         var rootHoldCount=OriginalHoldInitialSlots()-2;
+        var definedFist=OriginalHoldDefinedFistSpawns();
         var crossarmExtra=File.Exists("/hold-crossarm-population-route.json");
         var armedPopulation=File.Exists("/hold-armed-no-posture-population-route.json");
         var holdCount=rootHoldCount+(armedExtra?1:0)+(crossarmExtra?1:0)+(armedPopulation?2:0);
@@ -196,7 +197,7 @@ static partial class ApplicationBootstrap
         if(mixedAi){
             using var inputs=JsonDocument.Parse(File.ReadAllBytes("/solo-roaming-inputs.json"));
             using var proof=JsonDocument.Parse(File.ReadAllBytes("/solo-roaming-route.json"));
-            check(holdCount==12&&inputs.RootElement.GetProperty("schema").GetString()=="source-qualified-aggressive-solo-roaming-scene-v1"&&
+            check(holdCount==12+definedFist.Length&&inputs.RootElement.GetProperty("schema").GetString()=="source-qualified-aggressive-solo-roaming-scene-v1"&&
                 proof.RootElement.GetProperty("MixedNeighbor").GetProperty("SharedImmutableStatic").GetBoolean()&&backend.ForZone(149).Plan.InitialNpcSlots==2,
                 "combined population reuses exactly the accepted12 hold and original149pair sources");
         }
@@ -257,6 +258,9 @@ static partial class ApplicationBootstrap
         if(armedExtra)descriptors.Add((142u,1,66016u,10584u));
         if(crossarmExtra)descriptors.Add((142u,3,32641u,7669u));
         if(armedPopulation)descriptors.AddRange([(142u,4,66020u,10584u),(142u,5,66018u,10584u)]);
+        var definedDescriptors=definedFist.Select((s,i)=>(Owner:179u,Slot:OriginalHoldInitialSlots()-definedFist.Length+i,Spawner:s.Spawner,Template:s.Template)).ToArray();
+        descriptors.AddRange(definedDescriptors);
+        if(definedDescriptors.Length>0)result["defined_fist3_descriptors"]=definedDescriptors.Select(x=>new{owner_zone_id=x.Owner,slot=x.Slot,spawner_id=x.Spawner,template_id=x.Template}).ToArray();
         if(mixedAi)descriptors.AddRange([(149u,0,36554u,1598u),(149u,1,36555u,1599u)]);
         foreach(var expected in descriptors){
             var owner=backend.ForZone(expected.Owner);
@@ -269,7 +273,7 @@ static partial class ApplicationBootstrap
         }
         result["extra_lives"]=extras.Select(b=>b.Life).ToArray();Save();
         result["source_descriptors"]=descriptors.Select(x=>new{owner_zone_id=x.Owner,slot=x.Slot,spawner_id=x.Spawner,template_id=x.Template}).ToArray();
-        var middle=totalCount==14?"fourteen":holdCount==12?"twelve":holdCount==10?"ten":holdCount==9?"nine":holdCount==6?"six":holdCount==5?"five":holdCount==4?"four":holdCount==3?"three":"two";
+        var middle=definedFist.Length>0?totalCount.ToString(System.Globalization.CultureInfo.InvariantCulture):totalCount==14?"fourteen":holdCount==12?"twelve":holdCount==10?"ten":holdCount==9?"nine":holdCount==6?"six":holdCount==5?"five":holdCount==4?"four":holdCount==3?"three":"two";
         await Window(middle+"-original-idle","metrics-original-population-"+middle+"-idle",new[]{primary}.Concat(extras).ToArray()).ConfigureAwait(false);
         if(mixedAi){
             check(roamingLives.Count==2&&roamingPositions.Count==2&&roamingPositions.Values.All(p=>p.Count>=4),"both roaming originals change actual World poses inside the combined population");

@@ -5,6 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="..\..\AAEmu.ZoneGo\internal\entity\testdata\hold-position-defined-fist3-source.v1.json" LogicalName="AAEmu.World.HoldDefinedFist3Source.v1.json" />
     <ProjectReference Include="..\..\AAEmu.Commons\AAEmu.Commons.csproj" />
     <ProjectReference Include="..\..\AAEmu.Game\AAEmu.Game.csproj" />
     <InternalsVisibleTo Include="AAEmu.UnitTests" />
