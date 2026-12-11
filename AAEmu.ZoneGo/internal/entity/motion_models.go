@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 
+	verifiedasset "github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/asset"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/catalog"
 )
 
@@ -185,6 +187,14 @@ func (c *Content) loadMotionModels(asset NavigationAsset) (*MotionModels, error)
 	if m := c.motionCatalogs[asset]; m != nil {
 		return m, nil
 	}
+	key := strings.ToLower(asset.SHA256)
+	if m := c.motionCatalogsBySHA[key]; m != nil {
+		if err := verifiedasset.Verify(asset.Path, asset.SHA256, catalog.MaxBytes); err != nil {
+			return nil, fmt.Errorf("%w: %w", catalog.ErrCatalog, err)
+		}
+		c.motionCatalogs[asset] = m
+		return m, nil
+	}
 	source, err := catalog.Load(asset.Path, asset.SHA256)
 	if err != nil {
 		return nil, err
@@ -197,5 +207,9 @@ func (c *Content) loadMotionModels(asset NavigationAsset) (*MotionModels, error)
 		c.motionCatalogs = make(map[NavigationAsset]*MotionModels)
 	}
 	c.motionCatalogs[asset] = m
+	if c.motionCatalogsBySHA == nil {
+		c.motionCatalogsBySHA = make(map[string]*MotionModels)
+	}
+	c.motionCatalogsBySHA[key] = m
 	return m, nil
 }

@@ -324,3 +324,42 @@ func TestSeparateZoneNavigationSharesMotionSourceWithoutSharingMutableGoals(t *t
 		t.Fatal("invalid source reused or partially entered shared cache")
 	}
 }
+
+func TestNavigationAliasesShareVerifiedMotionBytesAndKeepIndependentGoals(t *testing.T) {
+	r, m := navigationRegistry(t, 1)
+	first := m.Navigation
+	raw, err := os.ReadFile(first.Models.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alias := NavigationAsset{Path: filepath.Join(t.TempDir(), "alias.zgpack"), SHA256: first.Models.SHA256}
+	if err = os.WriteFile(alias.Path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	second := *first
+	second.environment = nil
+	second.Models = alias
+	second.Goals = []NavigationGoal{{SpawnerID: 100200, X: 3, Y: 7}}
+	if err = (&LabMotion{Navigation: &second}).PrepareNavigation(r.content); err != nil {
+		t.Fatal(err)
+	}
+	if first.environment == second.environment || first.environment.models != second.environment.models ||
+		first.environment.goals[100200] == second.environment.goals[100200] || len(r.content.motionCatalogs) != 2 || len(r.content.motionCatalogsBySHA) != 1 {
+		t.Fatal("immutable source duplicated or mutable environment aliased")
+	}
+	bad := second
+	bad.environment = nil
+	bad.Models.Path = filepath.Join(t.TempDir(), "corrupt.zgpack")
+	if err = os.WriteFile(bad.Models.Path, []byte("corrupt"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = (&LabMotion{Navigation: &bad}).PrepareNavigation(r.content); err == nil || bad.environment != nil || len(r.content.motionCatalogs) != 2 || len(r.content.motionCatalogsBySHA) != 1 {
+		t.Fatal("same declared digest trusted an unverified alias")
+	}
+	if err = os.WriteFile(bad.Models.Path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = (&LabMotion{Navigation: &bad}).PrepareNavigation(r.content); err != nil || bad.environment.models != first.environment.models || len(r.content.motionCatalogs) != 3 || len(r.content.motionCatalogsBySHA) != 1 {
+		t.Fatal("failed alias polluted or replaced immutable source", err)
+	}
+}

@@ -29,6 +29,7 @@ type Content struct {
 	soloRoaming             *SharedSoloRoamingSourceLab       // One immutable definition per shared catalog.
 	soloRoamingAssets       map[NavigationAsset]bool          // Preflight identities, never per-actor state.
 	motionCatalogs          map[NavigationAsset]*MotionModels // Preflight-only shared immutable sources, not actor state.
+	motionCatalogsBySHA     map[string]*MotionModels          // One decoded payload across verified path aliases.
 	catalog                 *catalog.Catalog
 	npcs, spawners, members *catalog.Table
 	index                   []memberRef

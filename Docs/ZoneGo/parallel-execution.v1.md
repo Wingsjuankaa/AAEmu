@@ -1480,3 +1480,58 @@ population-cost.v1.json, original-eight-geometry-result.v1.json,
 unsupported-five-placements.v1.json e image-validation.v1.json. El objetivo global,
 las20tareas y la comparación Native equivalente siguen pendientes. Un principal,
 sin auxiliar;59 cambios ajenos, CI y control de Zones de jugadores conservados.
+
+
+## Incremento 177: compartir fuentes verificadas en la misma escena17
+
+Se corrigió la duplicación comprobada de catálogos por aliases de ruta.
+Content conserva una única decodificación de movimiento porSHA; cada alias
+nuevo se autentica antes de incorporarse a la caché. asset.Verify usa streaming
+con buffer32KiB y los mismos límites/hash/EOF, sin asignar otra copia completa.
+Las escenas físicas sin proyecciones se comparten porSHA y especificación
+completa, verificando la ruta nueva antes de reutilizar; perfiles de consulta,
+bounds, fuentes137 y proyecciones conservan sus fronteras. Los entornos, goals,
+controladores, RNG y vidas siguen separados. Aliases corruptos o inexistentes
+no reciben un puntero ni permiso físico y no contaminan una entrada válida.
+
+456 pruebas Go y build del módulo/imagen pasaron, incluyendo aliases,
+negativos geométricos, protocolo e identidad. Se reutilizan71 CSharp y43Python
+sin cambios en sus fuentes pertinentes; el validador Python compartido conserva
+el mismo AST. La nueva imagen40e76b71da6d599cd76a34388cc633f4fd52c06bab0ce05e979407c96b5966b2
+usa509 inputs probados, rootless65532:65532 y ELF funcional idéntico al CLI
+aceptado. La comprobación previa pasó21posiciones/3owners sin World/MySQL.
+
+run-20261211T071309125324Z pasó completo en292.383s con el mismo JSON runtime,
+los mismos inputs CSharp compilados y14witnesses geométricos idénticos a176.
+Conserva17 NPCs seleccionados,16retiradas por vida, cuatro None sin acciones,
+combate/regreso/postura de3484/7669, dos EOF/SQL y cierre World0/worker0/owners0,
+cleanup[]. Los conteos efectivos del worker siguen5/20/4 en las ventanas1/17/1.
+No cambió población, equipo, facciones ni datos originales para mejorar el coste.
+
+PSS mediana Go antes/después:94.29→80.27,96.48→87.45 y96.49→90.62MiB. Con
+la población activa se observaron9.04MiB menos,9.37%; CPU2.18→2.06%de un núcleo.
+Es una ejecución por revisión con la misma carga configurada, sin forzar GC.
+Las medianas de ACK de los roamers fueron0.299/0.159ms; p995.876/0.811ms, por
+lo que no se afirma una mejora de latencia. CSharp conserva≈2.1GiB y su memoria
+posterior varía: no se atribuye el ahorro Go a todo el servidor ni a Native,
+ZG-008 ni a la escala del mundo completo. Tampoco se interpreta la ventana
+corta posterior a retirada como diagnóstico de fuga.
+
+La verificación de contexto descubrió que Git había normalizado los saltos de
+línea del certificado de posiciones de176, rompiendo su SHA al hacer checkout.
+Se fija ese archivo concreto como bytes inmutables (-text), igual que otros
+vectores autenticados; conserva f4a045cde39d36190033e59c420abe5d8a10fc1ee0aabbf6ec1a4cac24465c27.
+El filtro Git conserva ahora los bytes probados; comprobar también el blob
+publicado. No se cambia el contenido semántico ni se relaja una firma. Dos
+rechazos de preparación de177 corrigieron únicamente el freeze de entrada
+(certificado normalizado y .gitattributes fuera del mapa de compilador); ningún
+World/MySQL se lanzó en esos intentos. No se reintentó una aplicación fallida.
+
+Evidencia: ai-skill-lists-177/functional-acceptance.v1.json,
+same-workload-memory-comparison.v1.json,equivalent-workload-inputs.v1.json y
+population-cost.v1.json. Continuar la migración completa: reutilizar esta escena
+y cachés; buscar el siguiente representante original compatible en las celdas
+ya calificadas, con un bloqueo y prueba concretos. Los cinco negativos de176
+siguen rechazados. No abrir celda/harness ni otra optimización sin necesidad
+medida. Se mantienen20tareas, Native equivalente pendiente,59ajenos y Zones
+bajo control del usuario; principal continuo, ningún auxiliar.

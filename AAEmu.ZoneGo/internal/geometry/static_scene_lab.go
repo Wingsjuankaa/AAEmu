@@ -9,6 +9,8 @@ import (
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/asset"
 )
 
+const MaxCompiledStaticSceneSourceBytesLab = 3 << 20
+
 // StaticSceneSpecLab explicitly names the immutable configured source set and
 // WORLD rectangle. It does not declare neighbouring cells/dynamic objects absent
 // in a retail World. Bounds in the source are already WORLD, never Zone-local.
@@ -164,7 +166,7 @@ func LoadCompiledStaticSceneWithProjectionsLab(path string, spec StaticSceneSpec
 		spec.WorldMin.X >= spec.WorldMax.X || spec.WorldMin.Y >= spec.WorldMax.Y {
 		return nil, fmt.Errorf("invalid explicit static source scope")
 	}
-	body, err := asset.Read(path, spec.SHA256, 3<<20)
+	body, err := asset.Read(path, spec.SHA256, MaxCompiledStaticSceneSourceBytesLab)
 	if err != nil {
 		return nil, err
 	}

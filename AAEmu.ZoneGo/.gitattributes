@@ -3,3 +3,5 @@
 # The H5 independent corpus is pinned by its raw byte SHA in Go and C#.
 internal/wire/testdata/zone-actions-vectors.json -text
 internal/entity/testdata/original-move-facing-vectors.json -text
+# Placement qualifications are authenticated by their exact original bytes.
+internal/lab/testdata/hold-defined-fist3-qualification.v1.json -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

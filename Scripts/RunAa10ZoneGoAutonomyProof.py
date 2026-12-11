@@ -311,7 +311,7 @@ def main():
 tar -xf - -C /src
 cd /src
 go version
-go test ./internal/wire ./internal/entity ./internal/aggro ./internal/actorpeer ./internal/runtimeowner ./internal/lab ./cmd/zoneworker -count=1 -v
+go test ./internal/asset ./internal/wire ./internal/entity ./internal/aggro ./internal/actorpeer ./internal/runtimeowner ./internal/lab ./cmd/zoneworker -count=1 -v
 go vet ./...
 go build -trimpath -o /out/zoneworker ./cmd/zoneworker
 sha256sum /out/zoneworker
@@ -332,6 +332,7 @@ sha256sum /out/zoneworker
         skipped_source_tests.extend(("TestRuntimeOriginalHoldPriestAdditionalPlacementsLab", "TestRuntimeOriginalHold502GeometrySourceLab"))
     if not hold_source:
         skipped_source_tests.append("TestRuntimeOriginalHoldPosition3484SourceLab")
+        skipped_source_tests.append("TestOriginalSceneStaticAliasesVerifyBytesBeforeReusingPhysicsLab")
     if not hold_population_static:
         skipped_source_tests.append("TestRuntimeOriginalHoldBasic4PopulationSourceLab")
     if not no_posture_inputs:

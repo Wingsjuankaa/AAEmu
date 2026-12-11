@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/aggro"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/asset"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/geometry"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/runtimeowner"
@@ -179,8 +180,8 @@ func prepareRuntimeScene(c *RuntimeConfig, content *entity.Content) error {
 }
 
 type runtimeSceneStaticCacheKey struct {
-	Source entity.NavigationAsset
-	Spec   geometry.StaticSceneSpecLab
+	SourceSHA string
+	Spec      geometry.StaticSceneSpecLab
 }
 
 func prepareRuntimeSceneGroup(c *RuntimeConfig, content *entity.Content) error {
@@ -239,10 +240,17 @@ func prepareRuntimeSceneGroupCached(c *RuntimeConfig, content *entity.Content, c
 	}
 	var static *geometry.CompiledStaticSceneLab
 	var staticRaySource *geometry.FreshStaticMeshPartSourceLab
-	key := runtimeSceneStaticCacheKey{Source: s.StaticSource, Spec: s.StaticSpec}
+	key := runtimeSceneStaticCacheKey{SourceSHA: s.StaticSource.SHA256, Spec: s.StaticSpec}
 	share := len(s.MeshProjections) == 0 && s.FreshStaticPart137 == nil
 	if share {
 		static = cache[key]
+		if static != nil {
+			// Same bytes/spec may have a different mounted path. Authenticate that
+			// path before sharing the immutable scene; projections stay separate.
+			if err := asset.Verify(s.StaticSource.Path, s.StaticSource.SHA256, geometry.MaxCompiledStaticSceneSourceBytesLab); err != nil {
+				return err
+			}
+		}
 	}
 	if static == nil {
 		var err error
