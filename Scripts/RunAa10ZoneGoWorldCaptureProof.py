@@ -477,7 +477,7 @@ def summarize_runtime_metrics(run, rows, summary, app, artifact_prefix="runtime-
         # Character-start becomes a transition into the explicit population
         # windows. Require every real idle window AND the later canonical case.
         hold = population.get('schema') in ('original-hold-population-v1','original-hold-no-posture-population-v1','original-hold-mixed-population-v1','original-hold-multi-owner-population-v1','original-hold-priest-population-v1')
-        middle = {2:'two',3:'three',4:'four',5:'five',6:'six',9:'nine'}[population['simultaneous_original_NPCs']] if hold else 'two'
+        middle = {2:'two',3:'three',4:'four',5:'five',6:'six',9:'nine',10:'ten'}[population['simultaneous_original_NPCs']] if hold else 'two'
         required_phases = ('before-World.Program.Main', 'metrics-idle-before-Character',
             'metrics-original-population-one-idle', 'metrics-original-population-'+middle+'-idle',
             'metrics-original-population-one-after-extra', 'hold-position-after-population-idle' if hold else 'other-roaming-after-population-idle',
@@ -958,14 +958,14 @@ def main():
         assert source.is_relative_to(ROOT/'artifacts/zonego') and source.stat().st_size<=32<<10 and H(source.read_bytes())==args.hold_crossarm_sha256
         crossarm_inputs=read(source)
         assert crossarm_inputs['schema']=='source-qualified-hold-crossarm-inputs-v1' and crossarm_inputs['spawner_id']==32643
-        assert set(crossarm_inputs['files'])=={'definition','placements','net','vertices','terrain','static'}
+        assert set(crossarm_inputs['files'])==({'definition','placements','net','vertices','terrain','static'}|({'net_057052','vertices_057052'} if crossarm_inputs.get('additional_placements') is True else set()))
         assert crossarm_inputs['files']['definition']['sha256']=='eb12d1da029cac283d5b333d5d5d4e864d886d1302ebcf02df8bd9a55c858c49'
         assert crossarm_inputs['files']['static']['sha256']=='1907ebd5f1f4c2f6baf510b22dc0a871c914b2124cab5d7bbc73f4ffc3380b78'
         private_inputs[str(source)]=args.hold_crossarm_sha256
         for key,record in crossarm_inputs['files'].items():
             path=Path(record['path']).resolve();assert path.is_relative_to(ROOT) and path.stat().st_size<=2<<20 and H(path.read_bytes())==record['sha256']
             private_inputs[str(path)]=record['sha256']
-            suffix={'definition':'definition.json','placements':'placements.g','net':'net.bai','vertices':'vertices.bai','terrain':'terrain.dat','static':'static.json'}[key]
+            suffix={'definition':'definition.json','placements':'placements.g','net':'net.bai','vertices':'vertices.bai','terrain':'terrain.dat','static':'static.json','net_057052':'net-057052.bai','vertices_057052':'vertices-057052.bai'}[key]
             guard_mounts+=['--mount',f'type=bind,source={path},target=/hold-crossarm-{suffix},readonly']
         guard_mounts+=['--mount',f'type=bind,source={source},target=/hold-crossarm-inputs.json,readonly']
     priest_inputs=None
@@ -1124,6 +1124,17 @@ def main():
         assert not crossarm_route['ObservedActorsOrWorldEncounter'] and not crossarm_route['GameplayReady']
         private_inputs[str(source)]=record['SHA256']
         guard_mounts+=['--mount',f'type=bind,source={source},target=/hold-crossarm-route.json,readonly']
+    crossarm_population_route=None
+    if crossarm_inputs and crossarm_inputs.get('additional_placements'):
+        record=worker['hold_crossarm_population_result'];source=binary_directory/record['file']
+        assert record['file']=='hold-crossarm-population.json' and not record['actual_actor_encounter'] and H(source.read_bytes())==record['SHA256']
+        crossarm_population_route=read(source)
+        assert crossarm_population_route['schema']=='source7669-original-population-geometry-v1' and crossarm_population_route['OriginalPlacementVerified'] and crossarm_population_route['SharedEnvironmentVerified']
+        assert [row['Spawn']['spawner_id'] for row in crossarm_population_route['qualified']]==[32643,32641] and crossarm_population_route['rejected']==[]
+        assert crossarm_population_route['DefinitionSHA']==crossarm_inputs['files']['definition']['sha256'] and crossarm_population_route['StaticSceneSHA']==crossarm_inputs['files']['static']['sha256']
+        assert not crossarm_population_route['ObservedActorsOrWorldEncounter'] and not crossarm_population_route['GameplayReady']
+        private_inputs[str(source)]=record['SHA256']
+        guard_mounts+=['--mount',f'type=bind,source={source},target=/hold-crossarm-population-route.json,readonly']
     solo_route = None
     if solo_inputs:
         record = worker['solo_roaming_result']
@@ -1586,6 +1597,14 @@ def main():
                 vertices=dict(path='/hold-crossarm-vertices.bai',sha256=crossarm_inputs['files']['vertices']['sha256']),
                 terrain=dict(path='/hold-crossarm-terrain.dat',sha256=crossarm_inputs['files']['terrain']['sha256']),
                 goals=[dict(spawner_id=p['spawner_id'],X=crossarm_route['Idle'][0],Y=crossarm_route['Idle'][1])])
+            if crossarm_population_route:
+                row=crossarm_population_route['qualified'][1];extra=row['Spawn']
+                assignment['capacity']+=1;assignment['expected_npc_spawns'].append(extra)
+                scene['navigation']['goals'].append(dict(spawner_id=extra['spawner_id'],X=row['Home'][0],Y=row['Home'][1]))
+                scene['navigation']['additional_blocks']=[dict(path_block=[57,52],
+                    netmission=dict(path='/hold-crossarm-net-057052.bai',sha256=crossarm_inputs['files']['net_057052']['sha256']),
+                    vertices=dict(path='/hold-crossarm-vertices-057052.bai',sha256=crossarm_inputs['files']['vertices_057052']['sha256']),spawner_ids=[32641])]
+                assignment['spawn_scenes'].append(dict(spawner_id=extra['spawner_id'],scene=scene))
             assignment['spawn_scenes'].append(dict(spawner_id=p['spawner_id'],scene=scene))
         if solo_inputs:
             # Same process/catalogs, another original owner and its qualified
@@ -2418,7 +2437,7 @@ cat /out/application-bootstrap/run.log
                                 mixed = bool(hold_population and no_posture_inputs)
                                 combined = bool(mixed and armed_hold_inputs)
                                 expected_schema = 'original-hold-priest-population-v1' if priest_inputs else 'original-hold-multi-owner-population-v1' if combined else 'original-hold-mixed-population-v1' if mixed else 'original-hold-population-v1' if hold_population else 'original-hold-no-posture-population-v1'
-                                expected_count = (9 if priest_population_route else 6) if priest_inputs else 5 if combined else 4 if mixed else 3 if hold_population else 2
+                                expected_count = (10 if crossarm_population_route else 9 if priest_population_route else 6) if priest_inputs else 5 if combined else 4 if mixed else 3 if hold_population else 2
                                 accepted = bool(population.get('passed') and population.get('schema') == expected_schema and
                                     population.get('simultaneous_original_NPCs') == expected_count and population.get('extra_retirement_joined') and
                                     len(population.get('extra_lives') or []) == expected_count-1 and len(population.get('extra_RETIRE_ACKs') or []) == expected_count-1 and

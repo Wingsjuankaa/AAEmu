@@ -1031,3 +1031,55 @@ es coste del Tool. No es RAM por NPC, coste de una Zone completa, ahorro Native,
 contraste causal entre ejecuciones ni latencia de población activa. No se fuerza
 GC. Evidencia privada: detection-consumer-frontier/ai-skill-lists-167. Continúan
 las20tareas, ZG-008, baseline Native equivalente y objetivo completo.
+
+
+### Incremento168: diez NPC originales, entorno compartido y retirada
+
+Se amplió la población con el7669/32641 original de142, en la misma celda014013,
+sin modificar definición, terreno ni static1907ebd5. Sólo se leyeron los dos BAI
+originales057052 (219900 bytes de payload). El test del runtime confirma origen,
+identidad y rutas de ida/vuelta con todas las piezas físicas, y que32641/32643
+comparten el mismo entorno inmutable. Los32642/32640 siguen sin calificarse;
+no se desplazaron spawns ni se omitieron obstáculos. El gate mantiene hashes,
+miembros, puntos, escala y vinculación exacta de navegación; no habilita respawn.
+
+El preflight run-20261211T021309538803Z pasó en68,38s, sin World/MySQL/actores.
+El recorrido run-20261211T021434359722Z pasó directamente en283,92s: diez NPC
+originales simultáneos, nueve retiradas exactas y ambos None sin ACK de postura.
+El nuevo32641 conserva postura50/vida propia/origen/HP y se acepta en reposo y
+retirada; su combate no se atribuye por compartir plantilla. En la misma ejecución
+pasaron el combate/retorno del3484 y el7669/32643 con personajes ordinarios5 y7,
+respectivamente. Este último recibió21 y aplicó147 de daño original, persiguió
+4,25m y confirmó2,32m de retorno tras EOF/ClearTarget; acabó a1,93m del origen,
+dentro de Stop, restaurando dirección a precisión wire y04003200000001.
+Ambas sesiones cerraron EOF/SQL, owners sin Live/Pending/Births, World/worker0,
+hooks restaurados y cleanup vacío. No se acepta muerte/respawn7669 ni quest97.
+
+| NPC en la ventana | Worker PSS mediana (MiB) | CPU (% de un núcleo) | Game/World/Tool PSS mediana (MiB) |
+| --- | ---: | ---: | ---: |
+| 1 inicial | 71.88 | 1.56 | 2102.98 |
+| 10 | 71.89 | 1.57 | 2153.84 |
+| 1 tras retirar extras | 71.91 | 1.69 | 2192.75 |
+
+Ocho/ocho/siete muestras; CPU ponderada. Misma limitación: fuentes/escenas ya
+cargadas antes de las ventanas, sin GC forzado, causalidad por NPC, extrapolación
+al mundo completo, latencia activa ni ahorro Native equivalente. El analizador
+rechaza correctamente pedir latencia continua de movimiento para población idle;
+se extrajo el coste sin esa opción, sin repetir World ni reclasificar métricas.
+Pasaron441 Go/vet/build y28 pruebas de analizador/métricas, incluida la ampliación
+a diez y negativos de identidad/pose/retirada. La evidencia anterior de nueve se volvió
+a analizar sin reejecutarla. Las52 pruebas C# de postura/identidad/crédito se
+reutilizan con todos sus inputs relevantes idénticos (verificación registrada).
+Imagen rootless168:496 inputs idénticos a la prueba, ELF sin intérprete dinámico,
+secciones asignadas no metadata iguales y smoke sintético correcto.
+
+Evidencia privada: detection-consumer-frontier/ai-skill-lists-168. Se mantiene
+rama_10/fork Wingsjuankaa, padre AAEmu:client_version/zone-10.0.2_r575,59 cambios
+ajenos, CI solicitado deshabilitado y ninguna operación sobre Zones de jugadores.
+Un principal, como máximo un auxiliar puntual sólo ante bloqueo independiente;
+esta ampliación no necesitó auxiliar. Continúan20 tareas y el objetivo completo;
+ZG-008/baseline Native equivalente permanecen pendientes. Siguiente bloqueo
+concreto: lifecycle del7669 ya integrado, con contrato original del spawner8524
+(plazo56s fijo, población máxima1), conservando cadáver, identidad nueva,
+postura/home y limpieza; reutilizar los consumers/lifecycle aceptados, sin celda,
+plantilla, infraestructura ni harness nuevos.

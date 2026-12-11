@@ -188,13 +188,21 @@ func prepareRuntimeHoldCrossarm(c *RuntimeSceneConfig, zones []RuntimeAssignment
 		c.StaticSource.SHA256 != staticSHA || c.StaticSpec.SHA256 != staticSHA || c.StaticSpec.Records != 3183 || c.StaticSpec.Parts != 4227 ||
 		c.StaticSpec.QueryEntityMask != geometry.StaticMotionEntityMaskLab || c.StaticSpec.PartSelectionProfile != "" ||
 		c.StaticSpec.WorldMin != (geometry.Vec2{X: 14336, Y: 13312}) || c.StaticSpec.WorldMax != (geometry.Vec2{X: 15360, Y: 14336}) ||
-		c.Navigation.Cell != ([2]int{14, 13}) || c.Navigation.Block != ([2]int{57, 53}) || len(c.Navigation.AdditionalBlocks) != 0 ||
+		c.Navigation.Cell != ([2]int{14, 13}) || c.Navigation.Block != ([2]int{57, 53}) || len(c.Navigation.AdditionalBlocks) > 1 ||
 		c.Navigation.Models.SHA256 != "ad8e9c4483a7817c51452b6e4b5a83a91451aa4a42845cc66de61418b5f61d61" ||
 		c.Navigation.Terrain.SHA256 != "ce3bae96df9e10e132ccef5fcbf9b39e7ce99e0c3bbe94ccd14f5d81a19b3e4f" ||
 		c.Navigation.NetMission.SHA256 != "db006633948cd117d69d75b18c8bf38dd3a45247c53e9714f6027fa83ce2d65d" ||
 		c.Navigation.Vertices.SHA256 != "ad3fdfc146199d2479e2e745994ebe8830a9ffb00685188616e69881345948a7" ||
-		len(zones) != 1 || zones[0].ZoneID != 142 || len(zones[0].Spawns) != 1 {
+		len(zones) != 1 || zones[0].ZoneID != 142 || (len(zones[0].Spawns) < 1 || len(zones[0].Spawns) > 2) {
 		return fmt.Errorf("qualified original7669 source/geometry and singleton descriptors required")
+	}
+	hasAdditional := len(c.Navigation.AdditionalBlocks) == 1
+	if hasAdditional {
+		block := c.Navigation.AdditionalBlocks[0]
+		if block.Block != ([2]int{57, 52}) || block.NetMission.SHA256 != "eca4c88db66f00c318ffefbdbac453997d903b1714401758b5128fa17ea08cd7" ||
+			block.Vertices.SHA256 != "4f831cf94bb041a72e3019b45cd3dce340b10b33c03dc885c53ba99dc2710411" || len(block.SpawnerIDs) != 1 || block.SpawnerIDs[0] != 32641 {
+			return fmt.Errorf("original32641 requires its exact057052 source navigation binding")
+		}
 	}
 	source, err := content.LoadSharedHoldPositionSourceLab(c.HoldPosition.Definition)
 	if err != nil {
@@ -206,9 +214,12 @@ func prepareRuntimeHoldCrossarm(c *RuntimeSceneConfig, zones []RuntimeAssignment
 	}
 	seen := map[uint32]bool{}
 	for _, s := range zones[0].Spawns {
-		if s.SpawnerID != 32643 || seen[s.SpawnerID] || s.SpawnerType != 8524 || s.TemplateID != 7669 ||
+		if (s.SpawnerID != 32643 && s.SpawnerID != 32641) || seen[s.SpawnerID] || s.SpawnerType != 8524 || s.TemplateID != 7669 ||
 			s.Member != 0 || s.Part != 0 || s.Table != 0 || math.Float32bits(s.Scale) != math.Float32bits(1) {
 			return fmt.Errorf("original7669 descriptor identity required")
+		}
+		if s.SpawnerID == 32641 && !hasAdditional {
+			return fmt.Errorf("original32641 additional source navigation required")
 		}
 		seen[s.SpawnerID] = true
 		p, ok := authored.Find(s.SpawnerID)

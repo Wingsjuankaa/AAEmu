@@ -159,7 +159,7 @@ def main():
         assert p.is_relative_to(ROOT/"artifacts/zonego") and p.stat().st_size<=32<<10 and sha(p)==args.hold_crossarm_sha256
         crossarm_inputs=json.loads(p.read_text(encoding="utf-8"))
         assert crossarm_inputs["schema"]=="source-qualified-hold-crossarm-inputs-v1"
-        assert set(crossarm_inputs["files"])=={"definition","placements","net","vertices","terrain","static"}
+        assert set(crossarm_inputs["files"])==({"definition","placements","net","vertices","terrain","static"}|({"net_057052","vertices_057052"} if crossarm_inputs.get("additional_placements") is True else set()))
         assert crossarm_inputs["files"]["definition"]["sha256"]=="eb12d1da029cac283d5b333d5d5d4e864d886d1302ebcf02df8bd9a55c858c49"
         assert crossarm_inputs["files"]["static"]["sha256"]=="1907ebd5f1f4c2f6baf510b22dc0a871c914b2124cab5d7bbc73f4ffc3380b78"
         assert crossarm_inputs["spawner_id"]==32643
@@ -367,6 +367,12 @@ sha256sum /out/zoneworker
         q=Path(crossarm_inputs["files"]["static"]["path"]).resolve();at=command.index("--entrypoint")
         command[at:at]=["--mount",f"type=bind,source={q},target=/inputs/crossarm-static.json,readonly",
             "-e","ZONEGO_CROSSARM_STATIC=/inputs/crossarm-static.json","-e","ZONEGO_CROSSARM_SPAWNER=32643","-e","ZONEGO_CROSSARM_RESULT=/out/hold-crossarm.json"]
+        if crossarm_inputs.get("additional_placements"):
+            at=command.index("--entrypoint")
+            for key,name in (("net_057052","netmission0.bai"),("vertices_057052","vertsmission0.bai")):
+                q=Path(crossarm_inputs["files"][key]["path"]).resolve()
+                command[at:at]=["--mount",f"type=bind,source={q},target=/inputs/crossarm-population-nav/{name},readonly"]
+            command[at:at]=["-e","ZONEGO_CROSSARM_POPULATION_NAV=/inputs/crossarm-population-nav","-e","ZONEGO_CROSSARM_POPULATION_RESULT=/out/hold-crossarm-population.json"]
     if priest_inputs:
         q=Path(priest_inputs["files"]["static"]["path"]).resolve();at=command.index("--entrypoint")
         command[at:at]=["--mount",f"type=bind,source={q},target=/inputs/hold-priest-static.json,readonly",
@@ -505,8 +511,16 @@ sha256sum /out/zoneworker
         assert v["PlayerReturnPull"]["BidirectionalStaticSeparation"] and len(v["PlayerReturnPull"]["Points"])>=2
         assert not v["ObservedActorsOrWorldEncounter"] and not v["GameplayReady"]
         crossarm_result=dict(file=q.name,SHA256=sha(q),actual_actor_encounter=False)
+    crossarm_population_result=None
+    if crossarm_inputs and crossarm_inputs.get("additional_placements") and result.returncode==0:
+        q=run/"hold-crossarm-population.json";v=json.loads(q.read_text(encoding="utf-8"))
+        assert v["schema"]=="source7669-original-population-geometry-v1" and v["OriginalPlacementVerified"] and v["SharedEnvironmentVerified"]
+        assert [row["Spawn"]["spawner_id"] for row in v["qualified"]]==[32643,32641] and v["rejected"]==[]
+        assert v["DefinitionSHA"]==crossarm_inputs["files"]["definition"]["sha256"] and v["StaticSceneSHA"]==crossarm_inputs["files"]["static"]["sha256"]
+        assert not v["ObservedActorsOrWorldEncounter"] and not v["GameplayReady"]
+        crossarm_population_result=dict(file=q.name,SHA256=sha(q),actual_actor_encounter=False)
     proof = dict(source137_corridor_result=corridor_result, source142_corridor_result=second_corridor_result,
-        hold_crossarm_result=crossarm_result,hold_crossarm_sources={str(p):h for p,h in crossarm_sources.items()},
+        hold_crossarm_population_result=crossarm_population_result,hold_crossarm_result=crossarm_result,hold_crossarm_sources={str(p):h for p,h in crossarm_sources.items()},
         hold_priest_population_result=priest_population_result,hold_priest_result=priest_result,hold_priest_sources={str(p):h for p,h in priest_sources.items()},
         hold_armed_no_posture_result=armed_hold_result,hold_armed_no_posture_sources={str(p):h for p,h in armed_hold_sources.items()},
         hold_no_posture_result=no_posture_result,hold_no_posture_sources={str(p):h for p,h in no_posture_sources.items()},
