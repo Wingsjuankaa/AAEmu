@@ -184,7 +184,7 @@ func prepareRuntimeHoldCrossarm(c *RuntimeSceneConfig, zones []RuntimeAssignment
 	const placements = "7a0cd4c243fbbec0e7501da525fa0141215c1b4d180a4fbdca77ffa992becd5e"
 	const staticSHA = "1907ebd5f1f4c2f6baf510b22dc0a871c914b2124cab5d7bbc73f4ffc3380b78"
 	if c.HoldPosition == nil || c.HoldPosition.Definition.SHA256 != entity.SharedHoldCrossarmSourceSHA256Lab || c.HoldPosition.Placements.SHA256 != placements ||
-		c.Roaming != nil || c.Navigation == nil || c.DeathRespawn || c.BasicSkillID != 2 || c.BasicMaxRange != 4 || c.FreshStaticPart137 != nil || len(c.MeshProjections) != 0 ||
+		c.Roaming != nil || c.Navigation == nil || c.BasicSkillID != 2 || c.BasicMaxRange != 4 || c.FreshStaticPart137 != nil || len(c.MeshProjections) != 0 ||
 		c.StaticSource.SHA256 != staticSHA || c.StaticSpec.SHA256 != staticSHA || c.StaticSpec.Records != 3183 || c.StaticSpec.Parts != 4227 ||
 		c.StaticSpec.QueryEntityMask != geometry.StaticMotionEntityMaskLab || c.StaticSpec.PartSelectionProfile != "" ||
 		c.StaticSpec.WorldMin != (geometry.Vec2{X: 14336, Y: 13312}) || c.StaticSpec.WorldMax != (geometry.Vec2{X: 15360, Y: 14336}) ||
@@ -195,6 +195,9 @@ func prepareRuntimeHoldCrossarm(c *RuntimeSceneConfig, zones []RuntimeAssignment
 		c.Navigation.Vertices.SHA256 != "ad3fdfc146199d2479e2e745994ebe8830a9ffb00685188616e69881345948a7" ||
 		len(zones) != 1 || zones[0].ZoneID != 142 || (len(zones[0].Spawns) < 1 || len(zones[0].Spawns) > 2) {
 		return fmt.Errorf("qualified original7669 source/geometry and singleton descriptors required")
+	}
+	if c.DeathRespawn && (len(zones[0].Spawns) != 1 || zones[0].Spawns[0].SpawnerID != 32643 || len(c.Navigation.AdditionalBlocks) != 0) {
+		return fmt.Errorf("original7669 death population is qualified only for32643 alone")
 	}
 	hasAdditional := len(c.Navigation.AdditionalBlocks) == 1
 	if hasAdditional {

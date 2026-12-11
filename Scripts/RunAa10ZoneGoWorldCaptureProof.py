@@ -562,7 +562,7 @@ def level_read_controls_accepted(application, two_zones):
 
 def hold_lifecycle_defeats_accepted(canonical, template_id=3484):
     """Verify only the bounded sequential Player outcomes; no gameplay authority."""
-    if type(template_id) is not int or template_id not in (3484,10584):
+    if type(template_id) is not int or template_id not in (3484,10584,7669):
         return False
     zone, level = (179,5) if template_id == 3484 else (142,7)
     def complete_life(life, kind):
@@ -582,7 +582,7 @@ def hold_lifecycle_defeats_accepted(canonical, template_id=3484):
     control = canonical.get('entry_control') or {}
     if not isinstance(control, dict):
         return False
-    if template_id == 10584 and control.get('NPC_template_id') != template_id:
+    if template_id in (10584,7669) and control.get('NPC_template_id') != template_id:
         return False
     birth, player = control.get('NPC_A') or {}, control.get('Player_life')
     if not isinstance(birth, dict):
@@ -603,6 +603,8 @@ def hold_lifecycle_defeats_accepted(canonical, template_id=3484):
             return False
         loss = prior.get('entry_control') or {}
         if not isinstance(loss, dict):
+            return False
+        if template_id in (10584,7669) and loss.get('NPC_template_id') != template_id:
             return False
         if not (prior.get('passed') and prior.get('original_Character_Create_requested_level') == level and loss.get('passed') and
                 loss.get('Player_defeated') and loss.get('defeated_Player_HP') == 0 and loss.get('NPC_survived_Player') and
@@ -683,13 +685,14 @@ def main():
     parser.add_argument('--application-bootstrap-only', action='store_true')
     parser.add_argument('--go-runtime-diagnostics', action='store_true', help='opt-in file-only worker heap/CPU diagnostics; profiling changes measured overhead')
     args = parser.parse_args()
+    hold_population_sources = args.focus_scenario=='hold-position' or (args.focus_scenario=='hold-lifecycle' and bool(args.hold_crossarm_inputs))
     assert bool(args.roaming3497_inputs) == bool(args.roaming3497_sha256)
     assert bool(args.solo_roaming_inputs) == bool(args.solo_roaming_sha256)
     assert bool(args.hold_position_inputs) == bool(args.hold_position_sha256)
     assert not args.hold_position_inputs or (args.focus_scenario in ('hold-position', 'hold-lifecycle') and args.roaming3497_inputs and args.two_zones and args.application_bootstrap_only and not args.solo_roaming_inputs)
     assert args.focus_scenario not in ('hold-position', 'hold-lifecycle') or args.hold_position_inputs
     assert bool(args.hold_no_posture_inputs) == bool(args.hold_no_posture_sha256)
-    assert not args.hold_no_posture_inputs or (args.focus_scenario == 'hold-position' and args.hold_position_inputs)
+    assert not args.hold_no_posture_inputs or (hold_population_sources and args.hold_position_inputs)
     assert bool(args.hold_armed_no_posture_inputs) == bool(args.hold_armed_no_posture_sha256)
     assert not args.hold_armed_no_posture_inputs or (args.focus_scenario in ('hold-position','hold-lifecycle') and args.hold_position_inputs and
         args.reactive_roaming3497_return_only)
@@ -873,7 +876,7 @@ def main():
         hold_inputs = read(hp)
         hold_population = hold_inputs.get('population')
         if hold_population:
-            assert args.focus_scenario == 'hold-position'
+            assert hold_population_sources
             assert set(hold_population) == {'spawns', 'files'}
             assert set(hold_population['files']) == {'static', 'route'}
             for key, record in hold_population['files'].items():
@@ -926,7 +929,7 @@ def main():
         assert no_posture_inputs['files']['static']['sha256'] == 'ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b'
     armed_hold_inputs = None
     if args.hold_armed_no_posture_inputs:
-        assert (hold_population and no_posture_inputs and args.focus_scenario=='hold-position') or (not hold_population and not no_posture_inputs), 'combined None population requires both original179 controls; other armed cases retain their distinct current life'
+        assert (hold_population and no_posture_inputs and hold_population_sources) or (not hold_population and not no_posture_inputs), 'combined None population requires both original179 controls; other armed cases retain their distinct current life'
         p=args.hold_armed_no_posture_inputs.resolve()
         assert p.is_relative_to(ROOT/'artifacts/zonego') and p.stat().st_size <= 32 << 10 and H(p.read_bytes())==args.hold_armed_no_posture_sha256
         armed_hold_inputs=read(p)
@@ -952,12 +955,13 @@ def main():
     crossarm_inputs=None
     assert bool(args.hold_crossarm_inputs)==bool(args.hold_crossarm_sha256)
     if args.hold_crossarm_inputs:
-        assert args.focus_scenario=='hold-position' and hold_population and no_posture_inputs and armed_hold_inputs and args.hold_priest_inputs
+        assert args.focus_scenario in ('hold-position','hold-lifecycle') and hold_population and no_posture_inputs and armed_hold_inputs and args.hold_priest_inputs
         assert args.character_level is None,'joint original3484/7669 control uses each source level5/7, not a global override'
         source=args.hold_crossarm_inputs.resolve()
         assert source.is_relative_to(ROOT/'artifacts/zonego') and source.stat().st_size<=32<<10 and H(source.read_bytes())==args.hold_crossarm_sha256
         crossarm_inputs=read(source)
         assert crossarm_inputs['schema']=='source-qualified-hold-crossarm-inputs-v1' and crossarm_inputs['spawner_id']==32643
+        assert args.focus_scenario!='hold-lifecycle' or not crossarm_inputs.get('additional_placements'), 'lifecycle selects original32643 only;32641 remains idle-qualified'
         assert set(crossarm_inputs['files'])==({'definition','placements','net','vertices','terrain','static'}|({'net_057052','vertices_057052'} if crossarm_inputs.get('additional_placements') is True else set()))
         assert crossarm_inputs['files']['definition']['sha256']=='eb12d1da029cac283d5b333d5d5d4e864d886d1302ebcf02df8bd9a55c858c49'
         assert crossarm_inputs['files']['static']['sha256']=='1907ebd5f1f4c2f6baf510b22dc0a871c914b2124cab5d7bbc73f4ffc3380b78'
@@ -971,7 +975,7 @@ def main():
     priest_inputs=None
     assert bool(args.hold_priest_inputs)==bool(args.hold_priest_sha256)
     if args.hold_priest_inputs:
-        assert args.focus_scenario=='hold-position' and hold_population and no_posture_inputs and armed_hold_inputs
+        assert hold_population_sources and hold_population and no_posture_inputs and armed_hold_inputs
         source=args.hold_priest_inputs.resolve()
         assert source.is_relative_to(ROOT/'artifacts/zonego') and source.stat().st_size<=32<<10 and H(source.read_bytes())==args.hold_priest_sha256
         priest_inputs=read(source)
@@ -1571,9 +1575,9 @@ def main():
             second_assignment['capacity']+=1
             second_assignment['expected_npc_spawns'].append(p)
             armed_scene=json.loads(json.dumps(second_assignment['scene']))
-            if args.focus_scenario == 'hold-lifecycle':
+            if args.focus_scenario == 'hold-lifecycle' and not crossarm_inputs:
                 assert armed_hold_route['OriginalRespawnDelaySeconds']==54
-            armed_scene.update(policy='world-hold-no-default-posture10584-lab-v1',basic_skill_id=2,basic_max_range=4,death_respawn=args.focus_scenario=='hold-lifecycle',
+            armed_scene.update(policy='world-hold-no-default-posture10584-lab-v1',basic_skill_id=2,basic_max_range=4,death_respawn=args.focus_scenario=='hold-lifecycle' and not crossarm_inputs,
                 hold_position=dict(definition=dict(path='/hold-armed-no-posture-definition.json',sha256=armed_hold_inputs['files']['definition']['sha256']),
                     placements=dict(path='/hold-armed-no-posture-placements.g',sha256=armed_hold_inputs['files']['placements']['sha256'])),
                 static_source=dict(path='/hold-armed-no-posture-static.json',sha256=armed_hold_inputs['files']['static']['sha256']),
@@ -1589,7 +1593,8 @@ def main():
         if crossarm_inputs:
             assignment=next(z for z in runtime['zones'] if z['owner_zone_id']==142)
             p=crossarm_route['Spawn'];assignment['capacity']+=1;assignment['expected_npc_spawns'].append(p)
-            scene=json.loads(json.dumps(armed_scene));scene['policy']='world-damage-hold-position-basic4-lab-v1';scene['death_respawn']=False
+            scene=json.loads(json.dumps(armed_scene));scene['policy']='world-damage-hold-position-basic4-lab-v1';scene['death_respawn']=args.focus_scenario=='hold-lifecycle'
+            if scene['death_respawn']:assert crossarm_route['OriginalRespawnDelaySeconds']==56
             scene['hold_position']=dict(definition=dict(path='/hold-crossarm-definition.json',sha256=crossarm_inputs['files']['definition']['sha256']),
                 placements=dict(path='/hold-crossarm-placements.g',sha256=crossarm_inputs['files']['placements']['sha256']))
             scene['static_source']=dict(path='/hold-crossarm-static.json',sha256=crossarm_inputs['files']['static']['sha256']);scene['static_spec']['SHA256']=scene['static_source']['sha256']
@@ -2400,10 +2405,10 @@ cat /out/application-bootstrap/run.log
                         proof['roaming_death_respawn_accepted'] = focused_accepted
                     elif args.focus_scenario == 'hold-lifecycle':
                         defeats = canonical.get('preceding_defeated_Player_sessions') or []
-                        defeats_valid = hold_lifecycle_defeats_accepted(canonical,10584 if armed_hold_inputs else 3484)
+                        defeats_valid = hold_lifecycle_defeats_accepted(canonical,7669 if crossarm_inputs else 10584 if armed_hold_inputs else 3484)
                         canonical_sessions.extend(defeats if isinstance(defeats, list) else [])
                         expected_sessions = 1 + len(defeats) if isinstance(defeats, list) else -1
-                        deadline_key='original54s_deadline_verified' if armed_hold_inputs else 'original45s_deadline_verified'
+                        deadline_key='original56s_deadline_verified' if crossarm_inputs else 'original54s_deadline_verified' if armed_hold_inputs else 'original45s_deadline_verified'
                         focused_accepted = bool(control.get('passed') and control.get(deadline_key) and
                             control.get('natural_corpse_expiry') and control.get('fresh_hold_state') and
                             control.get('exact_B_retirement_joined') and control.get('Player_EOF_joined') and
@@ -2411,7 +2416,14 @@ cat /out/application-bootstrap/run.log
                             control.get('manual_NPC_pose_HP_target_or_DoDie') is False and defeats_valid)
                         proof['preceding_defeated_Players_accepted'] = defeats_valid
                         proof['hold_death_respawn_accepted'] = focused_accepted
-                        if armed_hold_inputs:
+                        if crossarm_inputs:
+                            posture=control.get('fresh_original_posture') or {}
+                            focused_accepted=bool(focused_accepted and control.get('NPC_template_id')==7669 and
+                                posture.get('AnimActionId')==50 and posture.get('GameDefaultPostureActiveLab') is True and
+                                posture.get('body_hex')=='04003200000001' and (control.get('original_corpse_posture') or {}).get('forced_None') is False)
+                            proof['hold_crossarm_death_respawn_accepted']=focused_accepted
+                            proof['hold_death_respawn_accepted']=focused_accepted
+                        elif armed_hold_inputs:
                             focused_accepted=bool(focused_accepted and control.get('NPC_template_id')==10584 and
                                 control.get('fresh_None_posture') and control.get('posture_action_ACKs')==[] and
                                 control.get('Game_private_posture_marker_not_assigned_or_compared_to_Go') is True and

@@ -22,10 +22,11 @@ static partial class ApplicationBootstrap
         GoZoneBackendHost backend,WorldInstance world,GoZoneBackendHostBirth original,HostedWorkerView view,
         CancellationToken token,Action<bool,string> check)
     {
-        var armedNone=File.Exists("/hold-armed-no-posture-route.json");
-        uint template=armedNone?10584u:3484u;
-        var deadlineKey=armedNone?"original54s_deadline_verified":"original45s_deadline_verified";
-        if(armedNone){backend=backend.ForZone(142);original=await backend.RequestInitialNpcAsync(1,token).ConfigureAwait(false);}
+        var crossarm=File.Exists("/hold-crossarm-route.json");
+        var armedNone=!crossarm&&File.Exists("/hold-armed-no-posture-route.json");
+        uint template=crossarm?7669u:armedNone?10584u:3484u;
+        var deadlineKey=crossarm?"original56s_deadline_verified":armedNone?"original54s_deadline_verified":"original45s_deadline_verified";
+        if(crossarm||armedNone){backend=backend.ForZone(142);original=await backend.RequestInitialNpcAsync(crossarm?2:1,token).ConfigureAwait(false);}
         var folder=Path.Combine(output,"hold-death-respawn");Directory.CreateDirectory(folder);
         Vector3 home=default,direction=default;
         WorldMutationGate.Run(world,()=>{

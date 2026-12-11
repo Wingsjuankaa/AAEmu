@@ -24,14 +24,15 @@ static partial class ApplicationBootstrap
         GoZoneBackendHost backend, WorldInstance world, GoZoneBackendHostBirth original, HostedWorkerView view,
         CancellationToken token, Action<bool,string> check,uint templateId,HoldLifecycleAttempt? holdAttempt=null)
     {
-        check(templateId is 3497 or 3484 or 10584,"only source-qualified original singleton lifecycle representatives");
+        check(templateId is 3497 or 3484 or 10584 or 7669,"only source-qualified original singleton lifecycle representatives");
         var armedNone=templateId==10584;
-        var hold=templateId is 3484 or 10584;var slot=templateId==3484?2:1;var delayMs=armedNone?54000L:hold?45000L:50000L;
-        var requestedLevel=armedNone?(byte)7:hold?(byte)5:CanonicalCharacterSession.RoamingLifecycleLevel;
+        var crossarm=templateId==7669;
+        var hold=templateId is 3484 or 10584 or 7669;var slot=templateId is 3484 or 7669?2:1;var delayMs=crossarm?56000L:armedNone?54000L:hold?45000L:50000L;
+        var requestedLevel=armedNone||crossarm?(byte)7:hold?(byte)5:CanonicalCharacterSession.RoamingLifecycleLevel;
         var deadlineKey=$"original{delayMs/1000}s_deadline_verified";
         check(hold==(holdAttempt!=null)&&(!hold||holdAttempt!.Number is 0 or 1),
             "AI15 lifecycle has at most two explicit ordinary Player attempts; roaming remains its original single cohort");
-        var routePath=armedNone?"/hold-armed-no-posture-route.json":hold?"/hold-position-route.json":"/roaming-route3497.json";
+        var routePath=crossarm?"/hold-crossarm-route.json":armedNone?"/hold-armed-no-posture-route.json":hold?"/hold-position-route.json":"/roaming-route3497.json";
         using var witness=JsonDocument.Parse(File.ReadAllBytes(routePath));
         if(hold)check(witness.RootElement.GetProperty("OriginalRespawnDelaySeconds").GetSingle()==delayMs/1000,
             "selected original spawner witness retains its fixed source interval");
@@ -164,6 +165,8 @@ static partial class ApplicationBootstrap
                         Vector3.Distance(new(p.X,p.Y,p.Z),initialPosition)<.01f&&
                         Math.Abs(Math.IEEERemainder(r.Z-initialRotation.Z,2*Math.PI))<Math.PI/64+.001;
                 }),"AI15 fresh life restores its own source home/direction and active posture without old combat state");
+                if(crossarm)Read(()=>{var posture=new PacketStream();Unit.ModelPosture(posture,fresh,fresh.AnimActionId,fresh.GameDefaultPostureActiveLab);
+                    facts["fresh_original_posture"]=new{fresh.AnimActionId,fresh.ModelPostureType,fresh.GameDefaultPostureActiveLab,body_hex=Convert.ToHexString(posture.GetBytes()).ToLowerInvariant()};return true;});
                 await eof().ConfigureAwait(false);
                 replacementNpc=fresh; replacementBirth=replacement; corpseDeadline=deadline;
                 facts[hold?"fresh_hold_state":"fresh_roaming_cycle"]=true;facts["Player_EOF_joined"]=true;

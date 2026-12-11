@@ -79,6 +79,16 @@ func qualifiedHoldNoPosturePopulationRules(r spawn.Rules, clock entity.SpawnerTi
 	return nil
 }
 
+// The already integrated crossarm representative retains its own source delay.
+// Other compatible idle placements do not inherit lifecycle acceptance.
+func qualifiedHoldCrossarmPopulationRules(r spawn.Rules, clock entity.SpawnerTime, descriptors []entity.Spawn) error {
+	if qualifiedSoloScenePopulationRules(r, clock, 8524, descriptors) != nil || len(descriptors) != 1 ||
+		r.DelayMin != 56 || r.DelayMax != 56 || descriptors[0].SpawnerID != 32643 || descriptors[0].TemplateID != 7669 {
+		return fmt.Errorf("death_respawn requires exact original7669/32643/8524 active singleton source56s")
+	}
+	return nil
+}
+
 // Read each source type once; no new lookup or scheduling on the default path.
 func prepareScenePopulationRules(c *RuntimeConfig, content *entity.Content) (map[uint32]*spawn.Rules, error) {
 	if c.Scene == nil || !c.Scene.DeathRespawn {
@@ -86,6 +96,10 @@ func prepareScenePopulationRules(c *RuntimeConfig, content *entity.Content) (map
 	}
 	solo := reactiveOriginalScene(c.Scene)
 	noPosture := holdNoPostureScene(c.Scene)
+	crossarm := c.Scene.HoldPosition != nil && c.Scene.HoldPosition.Definition.SHA256 == entity.SharedHoldCrossarmSourceSHA256Lab
+	if crossarm && (c.Scene.Policy != runtimeHoldPositionBasic4Policy || len(c.Zones) != 1 || c.Zones[0].ZoneID != 142 || len(c.Zones[0].Spawns) != 1) {
+		return nil, fmt.Errorf("only the original142/32643 crossarm slot admits death population")
+	}
 	if noPosture && (!holdNoPosture10584(c.Scene) || len(c.Zones) != 1 || c.Zones[0].ZoneID != 142 || len(c.Zones[0].Spawns) != 1) {
 		return nil, fmt.Errorf("only the original142/10584 None slot admits death population")
 	}
@@ -114,7 +128,9 @@ func prepareScenePopulationRules(c *RuntimeConfig, content *entity.Content) (map
 				clocks[d.SpawnerType] = clock
 			}
 			var err error
-			if noPosture {
+			if crossarm {
+				err = qualifiedHoldCrossarmPopulationRules(*r, clocks[d.SpawnerType], []entity.Spawn{d})
+			} else if noPosture {
 				err = qualifiedHoldNoPosturePopulationRules(*r, clocks[d.SpawnerType], []entity.Spawn{d})
 			} else if solo {
 				err = qualifiedSoloScenePopulationRules(*r, clocks[d.SpawnerType], d.SpawnerType, []entity.Spawn{d})

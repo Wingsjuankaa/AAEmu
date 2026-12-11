@@ -146,6 +146,53 @@ func TestScenePopulationHoldNoPostureExactSourceQualification(t *testing.T) {
 	}
 }
 
+func TestScenePopulationHoldCrossarmExactSourceQualification(t *testing.T) {
+	r := spawn.Rules{Min: 0, Max: 1, DelayMin: 56, DelayMax: 56}
+	clock := entity.SpawnerTime{InitiallyActive: true}
+	d := entity.Spawn{SpawnerID: 32643, SpawnerType: 8524, TemplateID: 7669}
+	if err := qualifiedHoldCrossarmPopulationRules(r, clock, []entity.Spawn{d}); err != nil {
+		t.Fatal(err)
+	}
+	for _, mutate := range []func(*spawn.Rules, *entity.SpawnerTime, *entity.Spawn){
+		func(r *spawn.Rules, _ *entity.SpawnerTime, _ *entity.Spawn) { r.DelayMin = 50; r.DelayMax = 50 },
+		func(r *spawn.Rules, _ *entity.SpawnerTime, _ *entity.Spawn) { r.DelayMax++ },
+		func(r *spawn.Rules, _ *entity.SpawnerTime, _ *entity.Spawn) { r.Min = 1 },
+		func(r *spawn.Rules, _ *entity.SpawnerTime, _ *entity.Spawn) { r.Max = 2 },
+		func(_ *spawn.Rules, c *entity.SpawnerTime, _ *entity.Spawn) { c.InitiallyActive = false },
+		func(_ *spawn.Rules, c *entity.SpawnerTime, _ *entity.Spawn) { c.Start = 1 },
+		func(_ *spawn.Rules, c *entity.SpawnerTime, _ *entity.Spawn) { c.End = 1 },
+		func(_ *spawn.Rules, c *entity.SpawnerTime, _ *entity.Spawn) { c.Destroy = 1 },
+		func(_ *spawn.Rules, _ *entity.SpawnerTime, d *entity.Spawn) { d.SpawnerID = 32641 },
+		func(_ *spawn.Rules, _ *entity.SpawnerTime, d *entity.Spawn) { d.SpawnerType = 3494 },
+		func(_ *spawn.Rules, _ *entity.SpawnerTime, d *entity.Spawn) { d.TemplateID = 3597 },
+		func(_ *spawn.Rules, _ *entity.SpawnerTime, d *entity.Spawn) { d.GroupID = 1 },
+		func(_ *spawn.Rules, _ *entity.SpawnerTime, d *entity.Spawn) { d.Member = 1 },
+	} {
+		badRules, badClock, badDescriptor := r, clock, d
+		mutate(&badRules, &badClock, &badDescriptor)
+		if qualifiedHoldCrossarmPopulationRules(badRules, badClock, []entity.Spawn{badDescriptor}) == nil {
+			t.Fatal("unqualified crossarm lifecycle source accepted")
+		}
+	}
+	for _, descriptors := range [][]entity.Spawn{nil, {d, d}} {
+		if qualifiedHoldCrossarmPopulationRules(r, clock, descriptors) == nil {
+			t.Fatal("non-singleton crossarm lifecycle accepted")
+		}
+	}
+	for _, config := range []*RuntimeConfig{
+		{Scene: &RuntimeSceneConfig{Policy: runtimeHoldNoPosture3597Policy, HoldPosition: &RuntimeSceneHoldPositionConfig{Definition: entity.NavigationAsset{SHA256: entity.SharedHoldCrossarmSourceSHA256Lab}}, DeathRespawn: true}},
+		{Scene: &RuntimeSceneConfig{Policy: runtimeHoldPositionBasic4Policy, HoldPosition: &RuntimeSceneHoldPositionConfig{Definition: entity.NavigationAsset{SHA256: entity.SharedHoldCrossarmSourceSHA256Lab}}, DeathRespawn: true}, Zones: []RuntimeAssignment{{RuntimeMapping: RuntimeMapping{ZoneID: 179}, Spawns: []entity.Spawn{d}}}},
+	} {
+		if _, err := prepareScenePopulationRules(config, nil); err == nil {
+			t.Fatal("wrong-policy or wrong-owner crossarm lifecycle reached source population lookup")
+		}
+	}
+}
+
+func TestScenePopulationHoldCrossarmFreshLifeAtOriginalFiftySixSeconds(t *testing.T) {
+	checkScenePopulationFreshLifeAtFixedDelay(t, 56)
+}
+
 // Synthetic queue/semantic owner control; original3381 qualification is checked
 // separately against the actual source catalog, not asserted by this fixture.
 func checkScenePopulationFreshLifeAtFixedDelay(t *testing.T, delay float32) {

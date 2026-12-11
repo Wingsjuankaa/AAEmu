@@ -1083,3 +1083,49 @@ concreto: lifecycle del7669 ya integrado, con contrato original del spawner8524
 (plazo56s fijo, población máxima1), conservando cadáver, identidad nueva,
 postura/home y limpieza; reutilizar los consumers/lifecycle aceptados, sin celda,
 plantilla, infraestructura ni harness nuevos.
+
+
+### Incremento169: muerte, cadáver y reaparición original del7669
+
+El7669/32643/8524 de142 reutiliza la cola y el ticker con su fuente original:
+activo todo el día, min0/max1,56s fijos. Sólo ese placement/escena activa lifecycle;
+32641 sigue aceptado únicamente en reposo/retirada. Sin timers, celdas, plantillas
+ni harnesses nuevos. El mismo Tool/runner hold-lifecycle conserva metadatos de
+los otros perfiles, habilitando reaparición sólo en32643. Preflight
+run-20261211T022746474345Z:65,85s, sin World/MySQL, combate planificado sólo7669.
+Un rechazo previo de selección de metadatos ocurrió antes de build/arranque.
+
+run-20261211T022901727924Z pasó directamente en592,80s. El primer Character7
+perdió dejando748HP en la misma vida del NPC; el segundo la derrotó sin setters,
+GM, curación ni recreación. El tagger desconectado no recibió XP/nivel por ID
+reutilizado. Muerte85905ms, vencimiento141905ms, solicitud141950ms:56s más45ms
+del paso. A/B: ObjId272/275, tokens2/5, generaciones2/5; LocalSession2 conserva
+el mismo owner, no identifica una vida. Cadáver fuente50 desactivada:
+04003200000000; nueva vida50 activa:04003200000001, origen/dirección y estado
+limpio. Expiración natural del cadáver a02:38:46,3900768Z sin reescribir plazo.
+Retirada exacta deB, ambos EOF/SQL, owners vacíos, World/worker0, cleanup vacío.
+La espera del plazo original forma parte del recorrido, no de una pausa del PC.
+
+Regresión run-20261211T023912355641Z:284,12s, diez originales, nueve retiradas,
+ambos None sin ACK inventado, combates/retornos3484 y7669/32643 y cierre limpio.
+El analizador aceptó las métricas directamente, sin reclasificación.
+
+| NPC en reposo | Worker PSS mediana (MiB) | CPU (% de un núcleo) | Game/World/Tool PSS mediana (MiB) |
+| --- | ---: | ---: | ---: |
+| 1 inicial | 71.96 | 1.42 | 2159.99 |
+| 10 | 72.00 | 1.41 | 2188.72 |
+| 1 tras retirar extras | 72.00 | 1.46 | 2197.61 |
+
+Siete/siete/ocho muestras; CPU ponderada. Se conservan las limitaciones de168:
+fuentes precargadas, costes separados, sin RAM causal por NPC, latencia activa,
+extrapolación ni ahorro Native equivalente. Pasaron443 Go/vet/build con población
+y442 con focal sin32641, compilando el mismo worker. El primer reporte focal
+quedó falso por el SKIP del test opcional32641; se corrigió la selección en el
+runner, sin acreditar casos omitidos ni convertir aquel reporte en aceptación.
+Pasaron17 controles Python lifecycle/identidad/métricas;52 C# se reutilizan con
+inputs relevantes idénticos. Imagen rootless169:496 inputs probados, secciones
+ELF asignadas no metadata iguales, sin intérprete y smoke sintético correcto.
+Game/World productivos no cambiaron. Evidencia privada: ai-skill-lists-169.
+Permanecen20 tareas, objetivo completo y ZG-008/Native equivalente pendientes;
+no se acepta todaAI15, quest97, grupos ni parámetros.59 cambios ajenos y Zones
+de jugadores preservados, CI solicitado deshabilitado; no se necesitó auxiliar.

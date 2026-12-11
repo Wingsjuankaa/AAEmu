@@ -79,7 +79,17 @@ func checkRuntimeOriginalHoldArmedSourceLab(t *testing.T, crossarm bool) {
 		t.Fatal("original10584 source admission", err)
 	}
 	var originalDelay int
-	if !crossarm {
+	if crossarm {
+		s.DeathRespawn = true
+		if err := prepareRuntimeHoldCrossarm(s, c.Zones, content); err != nil {
+			t.Fatal(err)
+		}
+		rules, err := prepareScenePopulationRules(c, content)
+		if err != nil || len(rules) != 1 || rules[8524] == nil || rules[8524].DelayMin != 56 || rules[8524].DelayMax != 56 {
+			t.Fatal("original7669 all-day singleton population source", rules, err)
+		}
+		originalDelay = int(rules[8524].DelayMin)
+	} else {
 		// Existing10584 lifecycle proof retains its exact54s source deadline.
 		s.DeathRespawn = true
 		if err := prepareRuntimeHoldNoPostureScene(s, c.Zones, content); err != nil {
@@ -175,7 +185,6 @@ func checkRuntimeOriginalHoldArmedSourceLab(t *testing.T, crossarm bool) {
 		witness["DefinitionSHA"] = entity.SharedHoldCrossarmSourceSHA256Lab
 		witness["DefaultPostureDefined"], witness["DefaultAnimActionID"], witness["DefaultPostureSetID"] = true, 50, 5
 		delete(witness, "DefaultPostureChangesExpected")
-		delete(witness, "OriginalRespawnDelaySeconds")
 		output = os.Getenv("ZONEGO_CROSSARM_RESULT")
 	}
 	if output != "" {

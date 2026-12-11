@@ -62,6 +62,8 @@ static partial class ApplicationBootstrap
             var armedNone=File.Exists("/hold-armed-no-posture-route.json");
             var crossarm=File.Exists("/hold-crossarm-route.json");
             var crossarmPopulation=File.Exists("/hold-crossarm-population-route.json");
+            var crossarmLifecycle=crossarm&&focus=="hold-lifecycle";
+            var populationSources=focus=="hold-position"||crossarmLifecycle;
             var otherInitialSlots=crossarmPopulation?4:crossarm?3:2;
             facts["Tool_transcript_byte_limit"]=HostedWorkerView.TranscriptByteLimit();
             if(crossarm)check(HostedWorkerView.TranscriptByteLimit()==64L*1024*1024,"joint two-cohort trace has its bounded64MiB observer profile before World startup");
@@ -73,25 +75,25 @@ static partial class ApplicationBootstrap
                 var noPosture=File.Exists("/hold-no-posture-route.json");
                 var priest=File.Exists("/hold-priest-route.json");
                 var slots=OriginalHoldInitialSlots();
-                if(priest)check(focus=="hold-position"&&population&&noPosture&&armedNone&&primary.InitialNpcSpawns[6].SpawnerId==4846&&primary.InitialNpcSpawns[6].TemplateId==502,
+                if(priest)check(populationSources&&population&&noPosture&&armedNone&&primary.InitialNpcSpawns[6].SpawnerId==4846&&primary.InitialNpcSpawns[6].TemplateId==502,
                     "priest population retains original502/4846 with all prior source controls");
                 check(primary.InitialNpcSlots==slots&&primary.InitialNpcSpawns.Count==slots&&
                     primary.InitialNpcSpawns.Count(s=>s.SpawnerId==4795&&s.TemplateId==3484)==1,
                     "hold-position producer/consumer agree on distinct original initial179 slots");
-                if(population)check(focus=="hold-position"&&primary.InitialNpcSpawns[3].SpawnerId==15755&&primary.InitialNpcSpawns[3].TemplateId==3529&&
+                if(population)check(populationSources&&primary.InitialNpcSpawns[3].SpawnerId==15755&&primary.InitialNpcSpawns[3].TemplateId==3529&&
                     primary.InitialNpcSpawns[4].SpawnerId==15821&&primary.InitialNpcSpawns[4].TemplateId==7651&&
                     Enumerable.Range(0,slots).All(i=>!primary.IsDeathRespawnSlot(i)),"extra hold slots retain original identities and no unqualified death population");
                 var noPostureSlot=population?5:3;
-                if(noPosture)check(focus=="hold-position"&&primary.InitialNpcSpawns[noPostureSlot].SpawnerId==4859&&primary.InitialNpcSpawns[noPostureSlot].TemplateId==3597&&
+                if(noPosture)check(populationSources&&primary.InitialNpcSpawns[noPostureSlot].SpawnerId==4859&&primary.InitialNpcSpawns[noPostureSlot].TemplateId==3597&&
                     Enumerable.Range(0,slots).All(i=>!primary.IsDeathRespawnSlot(i)),"no-posture3597 preserves the exact source slot without unqualified death population");
                 if(armedNone){var other=plans.Single(p=>p.Mapping.SpatialZoneId==142);
-                    check((focus is "hold-position" or "hold-lifecycle")&&((!population&&!noPosture)||(focus=="hold-position"&&population&&noPosture))&&other.InitialNpcSlots==otherInitialSlots&&other.InitialNpcSpawns.Count==otherInitialSlots&&
+                    check((focus is "hold-position" or "hold-lifecycle")&&((!population&&!noPosture)||(populationSources&&population&&noPosture))&&other.InitialNpcSlots==otherInitialSlots&&other.InitialNpcSpawns.Count==otherInitialSlots&&
                         other.InitialNpcSpawns[1].SpawnerId==66016&&other.InitialNpcSpawns[1].TemplateId==10584&&
-                        Enumerable.Range(0,otherInitialSlots).All(i=>other.IsDeathRespawnSlot(i)==(focus=="hold-lifecycle"&&i==1)),"armed None selects its exact original142 slot and source lifecycle control");
+                        Enumerable.Range(0,otherInitialSlots).All(i=>other.IsDeathRespawnSlot(i)==(focus=="hold-lifecycle"&&i==(crossarm?2:1))),"armed None selects its exact original142 slot and source lifecycle control");
                     check(Enumerable.Range(0,primary.InitialNpcSlots).All(i=>!primary.IsDeathRespawnSlot(i)),"armed None lifecycle does not enable an unrelated179 slot");}
                 if(crossarm){var other=plans.Single(p=>p.Mapping.SpatialZoneId==142);
-                    check(focus=="hold-position"&&combinedHold&&other.InitialNpcSpawns[2].SpawnerId==32643&&other.InitialNpcSpawns[2].TemplateId==7669&&!other.IsDeathRespawnSlot(2),
-                        "original7669 shares142 with its source definition and qualified placement without an unproven lifecycle");}
+                    check(populationSources&&combinedHold&&other.InitialNpcSpawns[2].SpawnerId==32643&&other.InitialNpcSpawns[2].TemplateId==7669&&other.IsDeathRespawnSlot(2)==crossarmLifecycle,
+                        "original7669 shares142 and only its exact32643 slot selects the original lifecycle");}
                 if(crossarmPopulation){var other=plans.Single(p=>p.Mapping.SpatialZoneId==142);
                     check(crossarm&&other.InitialNpcSlots==4&&other.InitialNpcSpawns[3].SpawnerId==32641&&other.InitialNpcSpawns[3].TemplateId==7669&&!other.IsDeathRespawnSlot(3),"additional original7669 keeps a distinct exact slot without unproven lifecycle");}
                 if(focus=="hold-lifecycle"&&!armedNone)check(Enumerable.Range(0,primary.InitialNpcSlots).All(i=>primary.IsDeathRespawnSlot(i)==(i==2)),
@@ -107,6 +109,9 @@ static partial class ApplicationBootstrap
                     "Go-prepared source identifies an exact original host descriptor");
                 if((focus is "roaming-lifecycle" or "reactive-roaming" or "aggro-two-players") && template!=3497)continue;
                 if(focus=="other-roaming"&&template is not (1599 or 3626 or 551))continue;
+                if(crossarmLifecycle&&template!=7669){
+                    rows.Add(new{owner,spawner,template,character_session_planned=false,metadata=ReadPreflightMetadata(template,owner,
+                        source.GetProperty("basic_skill_id").GetUInt32(),source.GetProperty("basic_max_range").GetSingle(),check)});continue;}
                 if((focus is "hold-position" or "hold-lifecycle")&&armedNone&&!combinedHold&&template!=10584)continue;
                 if((focus is "hold-position" or "hold-lifecycle")&&(!armedNone||combinedHold)&&template!=3484&&(!crossarm||template!=7669)){
                     if(File.Exists("/hold-population-route.json")&&template is 3529 or 7651)

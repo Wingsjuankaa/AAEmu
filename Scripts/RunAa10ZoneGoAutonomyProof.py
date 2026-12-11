@@ -276,6 +276,8 @@ sha256sum /out/zoneworker
     if geometry_scene_tests:
         shell = shell.replace("go vet ./...", "go test ./internal/geometry -run '^Test(StaticAuxiliaryQuery|CompiledStaticScene|CompiledStaticMotion|SharedQuery|QueryReuses|IndexedQueue|WorkspaceAllocation|IndependentQueries|StaticMeshProjection|MixedProfile|RejectUnsupportedTopology|RouteGoesAroundHoleWithoutCrossingItsBoundary)' -count=1 -v\ngo vet ./...")
     skipped_source_tests = []
+    if not (crossarm_inputs and crossarm_inputs.get("additional_placements")):
+        skipped_source_tests.append("TestRuntimeOriginalHoldCrossarmPopulationGeometryLab")
     if not hold_source:
         skipped_source_tests.append("TestRuntimeOriginalHoldPosition3484SourceLab")
     if not hold_population_static:
@@ -508,6 +510,7 @@ sha256sum /out/zoneworker
         assert v["Spawn"]["template_id"]==7669 and v["Spawn"]["spawner_id"]==32643
         assert v["DefaultPostureDefined"] is True and v["DefaultAnimActionID"]==50 and v["DefaultPostureSetID"]==5
         assert v["DefinitionSHA"]==crossarm_inputs["files"]["definition"]["sha256"] and v["StaticSceneSHA"]==crossarm_inputs["files"]["static"]["sha256"]
+        assert v["OriginalRespawnDelaySeconds"]==56
         assert v["PlayerReturnPull"]["BidirectionalStaticSeparation"] and len(v["PlayerReturnPull"]["Points"])>=2
         assert not v["ObservedActorsOrWorldEncounter"] and not v["GameplayReady"]
         crossarm_result=dict(file=q.name,SHA256=sha(q),actual_actor_encounter=False)
