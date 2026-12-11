@@ -17,7 +17,7 @@ import (
 )
 
 // Synthetic transport fixture, explicitly not a retail clearance observation.
-func sampledBirthFixtureLab(t *testing.T, admit entity.SpawnCandidateAdmissionLab) (*Owner, *entity.PlacementSampler, []byte) {
+func sampledBirthFixtureLab(t *testing.T, admit entity.SpawnCandidateAdmissionLab, contexts ...entity.SpawnContext) (*Owner, *entity.PlacementSampler, []byte) {
 	t.Helper()
 	_, body := fixture(t)
 	fixtureRaw, err := os.ReadFile("../entity/testdata/birth.zgpack")
@@ -55,6 +55,9 @@ func sampledBirthFixtureLab(t *testing.T, admit entity.SpawnCandidateAdmissionLa
 		t.Fatal(reason, err)
 	}
 	options := opts(c, 1)
+	if len(contexts) > 0 {
+		options.SpawnContext = contexts[0]
+	}
 	options.Spawns[0].SpawnerType = 17
 	options.Spawns[0].TemplateID = 700
 	options.BirthSamplingLab = []BirthSamplingSlotLab{{Slot: 0, Key: 0, Sampler: sampler, Admit: admit}}
@@ -238,5 +241,43 @@ func TestRuntimeOwnerSampledBirthInvalidSetupAndRollbackBeforeAnnouncement(t *te
 	now, _, _ := o.pool.NPCSlotExpectation(0)
 	if err == nil || len(frame.Body) != 0 || sampler.Occupancy() != 0 || old != now || selectedCalls != 1 {
 		t.Fatal("post-sample failure retained descriptor/lease", err, o.Summary())
+	}
+}
+
+func TestRuntimeOwnerSampledBirthUsesReasonNotTrailingTypeForAdmissionLab(t *testing.T) {
+	for _, reason := range []byte{0, 2} {
+		context := entity.SpawnContext{Reason: entity.SpawnReason{Type: reason}, TrailingType: 7}
+		calls := 0
+		o, sampler, _ := sampledBirthFixtureLab(t, func(entity.Spawn, int64) ([3]float32, bool, error) {
+			calls++
+			return [3]float32{}, false, errors.New("physics intentionally unavailable")
+		}, context)
+		frame, err := o.RequestBirth(o.ticket, 0, 0)
+		if reason == 0 {
+			if !errors.Is(err, entity.ErrSpawnAdmissionUnavailableLab) || calls != 1 || len(frame.Body) != 0 || sampler.Occupancy() != 0 {
+				t.Fatal("faction/force guessed a reason bypass", err, calls)
+			}
+		} else {
+			selected, returned, ok := o.pool.NPCSlotExpectation(0)
+			want, e := selected.FrameWithContext(context)
+			if err != nil || e != nil || !ok || returned != context || calls != 0 || sampler.Occupancy() != 1 || string(want.Body) != string(frame.Body) {
+				t.Fatal("nonzero canonical reason did not bypass", err, calls, returned)
+			}
+			if _, err = o.Handle(o.ticket, SideNormal, wire.Frame{Opcode: 3, Body: frame.Body}, time.Millisecond); err != nil || sampler.Occupancy() != 0 {
+				t.Fatal("bypassed source lease leaked", err)
+			}
+		}
+		o.Close()
+	}
+}
+
+func TestRuntimeOwnerSampledBirthBypassNeedsNoPhysicsProducerLab(t *testing.T) {
+	o, sampler, _ := sampledBirthFixtureLab(t, nil, entity.SpawnContext{Reason: entity.SpawnReason{Type: 2}})
+	if frame, err := o.RequestBirth(o.ticket, 0, 0); err != nil || len(frame.Body) == 0 || sampler.Occupancy() != 1 {
+		t.Fatal("canonical bypass required unused physics", err)
+	}
+	o.Close()
+	if sampler.Occupancy() != 0 || o.Summary().SamplingCleanupError {
+		t.Fatal(o.Summary())
 	}
 }

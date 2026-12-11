@@ -9,6 +9,7 @@ import (
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/placement"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/spawn"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/worlddef"
 )
 
 type RuntimeUnitRef struct {
@@ -87,6 +88,7 @@ type PopulationRuntime struct {
 	hour                   float32
 	temporal               []int
 	controlPlan            *control.Plan
+	worldMode              worlddef.Mode // Qualified only by an accepted source world definition.
 }
 
 func NewPopulationRuntime(c *Content, scene *placement.Scene, seed uint64) (*PopulationRuntime, error) {

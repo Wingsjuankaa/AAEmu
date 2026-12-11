@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/spawn"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/worlddef"
 	"math"
 )
 
@@ -23,7 +24,21 @@ func (p *PopulationRuntime) announceUnit(index int, a spawn.Attempt, now int64, 
 	var batch []Spawn
 	var lease SampleLease
 	var err error
-	if r.admission == nil {
+	required := r.admission != nil
+	if required {
+		required, err = spawnReasonValidationRequiredLab(context)
+		if err != nil {
+			return nil, PopulationNotice{}, err
+		}
+		if required && p.worldMode == worlddef.DedicatedLocal {
+			compatible, e := p.registry.content.persistentCompatible(r.sampler.placement.SpawnerType)
+			if e != nil {
+				return nil, PopulationNotice{}, e
+			}
+			required = !compatible
+		}
+	}
+	if !required {
 		batch, lease, err = r.sampler.sample(a.Key, p.nextGroup, u.spawns, r.persistentNPC)
 		if err != nil {
 			return nil, PopulationNotice{}, err

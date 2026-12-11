@@ -135,6 +135,9 @@ func (p *PopulationRuntime) RestorePersistent(definition *worlddef.Definition, z
 		targets = append(targets, target{index, row, gated})
 	}
 	p.bootstrapOpen = false
+	// Init's mode2/CanSave predicate also applies to compatible placements with
+	// no saved row. Bind the actual accepted definition, never the saved NPC ID.
+	p.worldMode = definition.Mode(true)
 	var frames []wire.Frame
 	var notices []PopulationNotice
 	for _, target := range targets {

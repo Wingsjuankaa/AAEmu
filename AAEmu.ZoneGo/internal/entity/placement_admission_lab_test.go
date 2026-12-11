@@ -57,6 +57,40 @@ func TestSoloAdmissionSampleNeedsNoRegistryAndRetainsSourceLeaseLab(t *testing.T
 	}
 }
 
+func TestSoloAdmissionCanonicalContextGatePrecedesSamplingLab(t *testing.T) {
+	s, oracle := soloAdmissionSamplerLab(t), soloAdmissionSamplerLab(t)
+	before := s.pcg
+	callback := func(Spawn, int64) ([3]float32, bool, error) {
+		t.Fatal("nonzero reason queried geometry")
+		return [3]float32{}, false, nil
+	}
+	invalid := SpawnContext{Reason: SpawnReason{Type: 0, Scalar32: 1}}
+	if _, err := s.SampleSoloAdmittedForContextLab(0, make([]Spawn, 0, 1), 0, invalid, callback); err == nil || s.pcg != before || s.Occupancy() != 0 {
+		t.Fatal("malformed context consumed source")
+	}
+	for _, kind := range []byte{1, 2, 4, 9} {
+		context := SpawnContext{Reason: SpawnReason{Type: kind}, TrailingType: 99}
+		result, err := s.SampleSoloAdmittedForContextLab(0, make([]Spawn, 0, 1), 1, context, callback)
+		batch, lease, e := oracle.Sample(0, 0, make([]Spawn, 0, 1))
+		if err != nil || e != nil || result.Source != batch[0] || result.Spawn != batch[0] || result.Lease != lease || s.pcg != oracle.pcg {
+			t.Fatal("bypass changed source RNG/pose", kind, err, e)
+		}
+		if err = s.Release(result.Lease); err != nil {
+			t.Fatal(err)
+		}
+		if err = oracle.Release(lease); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := s.SampleSoloAdmittedForContextLab(0, make([]Spawn, 0, 1), 2, SpawnContext{Reason: SpawnReason{Type: 2}}, nil)
+	if err != nil || result.Source != result.Spawn || s.Occupancy() != 1 {
+		t.Fatal("bypassed reason still required a geometry producer", err)
+	}
+	if err = s.Release(result.Lease); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSoloAdmissionSampleUnknownInvalidAndUnpreparedFailClosedLab(t *testing.T) {
 	for _, invalid := range []bool{false, true} {
 		s := soloAdmissionSamplerLab(t)

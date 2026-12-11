@@ -189,7 +189,7 @@ func TestPopulationAdmissionInstallIsFreshSoloAndImmutableLab(t *testing.T) {
 func TestPopulationAdmissionImmediateKeepsBoundedRetriesAndUnknownIsFatalLab(t *testing.T) {
 	for _, unknown := range []bool{false, true} {
 		c := birthContent(t)
-		p, err := NewControlledPopulationRuntime(c, populationScene(t, birthArea(30, 2)), controlBindings(t, c), 179)
+		p, err := NewControlledPopulationRuntime(c, populationScene(t, birthArea(30, 17)), controlBindings(t, c), 179)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -203,8 +203,9 @@ func TestPopulationAdmissionImmediateKeepsBoundedRetriesAndUnknownIsFatalLab(t *
 		})
 		p.Start(0)
 		p.ApplyHour(12, 0)
-		// Template2 is schedule-controlled; its original gate requires reason2.
-		f, notices, signal, err := p.ApplySpawnerSignal(queueSignal(30, 7, 2), 1)
+		// Original ordinary template17 permits reason0; nonzero reasons bypass
+		// ValidateSpawn and must not be used to exercise geometry retries.
+		f, notices, signal, err := p.ApplySpawnerSignal(queueSignal(30, 7, 0), 1)
 		if unknown {
 			if !errors.Is(err, ErrSpawnAdmissionUnavailableLab) || calls != 1 {
 				t.Fatal("unknown physics retried as an ordinary rejection", calls, err)
@@ -222,22 +223,136 @@ func TestPopulationAdmissionImmediateKeepsBoundedRetriesAndUnknownIsFatalLab(t *
 	}
 }
 
-func TestPopulationAdmissionPersistentFailureKeepsExistingFatalBootstrapPolicyLab(t *testing.T) {
+func TestPopulationAdmissionPersistentModeAndCanSaveBypassPhysicsLab(t *testing.T) {
 	c := birthContent(t)
 	p, err := NewControlledPopulationRuntime(c, populationScene(t, birthGroupPoint(30, 16)), controlBindings(t, c), 179)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := p.SetSpawnAdmissionLab(30, func(_ Spawn, _ int64) ([3]float32, bool, error) { return [3]float32{}, false, nil }); err != nil {
+	calls := 0
+	if err = p.SetSpawnAdmissionLab(30, func(Spawn, int64) ([3]float32, bool, error) {
+		calls++
+		return [3]float32{}, false, errors.New("must not query persistent source")
+	}); err != nil {
 		t.Fatal(err)
 	}
-	p.Start(0)
-	f, n, _, err := p.RestorePersistent(persistentDefinition(t, "instance_hadir_farm"), 241, []bootstrap.Spawner{{ID: 30, Type: 701, State: 1}})
-	if !errors.Is(err, ErrSpawnCandidateRejectedLab) || len(f)+len(n) != 0 || p.registry.Summary().Requested != 0 || p.placements[0].controller.State().InFlight {
-		t.Fatal("persistent preparation failure escaped bootstrap", err)
+	if err = p.Start(0); err != nil {
+		t.Fatal(err)
 	}
+	f, n, summary, err := p.RestorePersistent(persistentDefinition(t, "instance_hadir_farm"), 241, []bootstrap.Spawner{{ID: 30, Type: 701, State: 1}})
+	if err != nil || len(f) != 1 || len(n) != 1 || summary.Announced != 1 || calls != 0 || p.registry.Summary().Requested != 1 || n[0].Spawns[0].TemplateID != 701 {
+		t.Fatal("mode2/CanSave did not bypass or lost selected member", err, summary, calls)
+	}
+	resolveImmediate(t, p, n, SpawnContext{}, 1000, 0)
 	checkPopulation(t, p)
-	if _, _, err := p.Stop(1); err != nil || !p.Clean() {
+	if _, _, err = p.Stop(1); err != nil || !p.Clean() {
+		t.Fatal(err)
+	}
+}
+
+func TestPopulationAdmissionNonzeroEventReasonSkipsBothQueriesLab(t *testing.T) {
+	c := birthContent(t)
+	p, err := NewControlledPopulationRuntime(c, populationScene(t, birthArea(30, 2)), controlBindings(t, c), 179)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	if err = p.SetSpawnAdmissionLab(30, func(Spawn, int64) ([3]float32, bool, error) {
+		calls++
+		return [3]float32{}, false, errors.New("reason bypass must not consult physics")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err = p.Start(0); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err = p.ApplyHour(12, 0); err != nil {
+		t.Fatal(err)
+	}
+	context := SpawnContext{Reason: SpawnReason{Type: 2, Scalar32: 23}, TrailingType: 0}
+	f, n, signal, err := p.ApplySpawnerSignal(immediateSignal(t, 30, 7, context), 1)
+	if err != nil || len(f) != p.placements[0].rules.Max || calls != 0 || signal.SynchronousAttempts != len(f) {
+		t.Fatal("reason2 hit occupancy/area callback", err, calls, signal)
+	}
+	for _, notice := range n {
+		if notice.Context == nil || *notice.Context != context {
+			t.Fatal("reason context changed", notice)
+		}
+	}
+	resolveImmediate(t, p, n, context, 2000, 1)
+	checkPopulation(t, p)
+	if _, _, err = p.Stop(2); err != nil || !p.Clean() {
+		t.Fatal(err)
+	}
+}
+
+func TestPopulationAdmissionMode2WithoutSavedRowsStillQualifiesCanSaveLab(t *testing.T) {
+	for _, sourceType := range []int{16, 17} {
+		c := birthContent(t)
+		p, err := NewControlledPopulationRuntime(c, populationScene(t, birthGroupPoint(30, sourceType)), controlBindings(t, c), 179)
+		if err != nil {
+			t.Fatal(err)
+		}
+		calls := 0
+		if err = p.SetSpawnAdmissionLab(30, func(Spawn, int64) ([3]float32, bool, error) { calls++; return [3]float32{}, false, nil }); err != nil {
+			t.Fatal(err)
+		}
+		if err = p.Start(0); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, _, err = p.RestorePersistent(persistentDefinition(t, "instance_hadir_farm"), 241, nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, _, err = p.ApplyHour(12, 0); err != nil {
+			t.Fatal(err)
+		}
+		f, n, err := p.Step(0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sourceType == 16 {
+			if calls != 0 || len(f) != 1 {
+				t.Fatal("compatible mode2 missing-row bypass", calls, len(f))
+			}
+			for i := range n {
+				n[i].Immediate = true
+			}
+			resolveImmediate(t, p, n, SpawnContext{}, 3000, 0)
+		} else if calls != 1 || len(f) != 0 {
+			t.Fatal("save_indun=false got mode-only bypass", calls, len(f))
+		}
+		checkPopulation(t, p)
+		if _, _, err = p.Stop(1); err != nil || !p.Clean() {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestPopulationAdmissionQueuedActivationDoesNotInheritReasonBypassLab(t *testing.T) {
+	c := birthContent(t)
+	p, err := NewControlledPopulationRuntime(c, populationScene(t, birthGroupPoint(30, 17)), controlBindings(t, c), 179)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	if err = p.SetSpawnAdmissionLab(30, func(Spawn, int64) ([3]float32, bool, error) { calls++; return [3]float32{}, false, nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err = p.Start(0); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err = p.ApplyHour(12, 0); err != nil {
+		t.Fatal(err)
+	}
+	f, _, signal, err := p.ApplySpawnerSignal(queueSignal(30, 1, 2), 1)
+	if err != nil || len(f) != 0 || signal.Plan.Disposition != "accepted" {
+		t.Fatal(signal, err)
+	}
+	f, _, err = p.Step(1)
+	if err != nil || len(f) != 0 || calls != 1 || p.registry.Summary().Requested != 0 {
+		t.Fatal("activation reason leaked into future Update", err, calls)
+	}
+	if _, _, err = p.Stop(2); err != nil || !p.Clean() {
 		t.Fatal(err)
 	}
 }

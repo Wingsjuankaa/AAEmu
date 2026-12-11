@@ -11,6 +11,7 @@ import (
 // BirthSamplingSlotLab transfers exclusive use of one sampler key to this
 // owner's semantic loop. Several keys can share one source sampler. The callback
 // must qualify its inputs; this option does not supply native physics authority.
+// It may be absent only when the canonical configured reason bypasses validation.
 // Absence preserves the existing fixed-descriptor request path.
 type BirthSamplingSlotLab struct {
 	Slot, Key int
@@ -34,11 +35,14 @@ func (o *Owner) prepareBirthSamplingLab(config []BirthSamplingSlotLab) error {
 	}
 	o.birthSampling = make([]*birthSamplingSlotLab, len(o.births))
 	for _, c := range config {
-		if c.Slot < 0 || c.Slot >= len(o.births) || o.birthSampling[c.Slot] != nil || c.Sampler == nil || c.Admit == nil || c.Key < 0 || c.Key >= c.Sampler.Capacity() || c.Sampler.MaxChildren() != 1 {
+		if c.Slot < 0 || c.Slot >= len(o.births) || o.birthSampling[c.Slot] != nil || c.Sampler == nil || c.Key < 0 || c.Key >= c.Sampler.Capacity() || c.Sampler.MaxChildren() != 1 {
 			return ErrOwner
 		}
 		p := c.Sampler.Placement()
-		d, _, _ := o.pool.NPCSlotExpectation(c.Slot)
+		d, context, _ := o.pool.NPCSlotExpectation(c.Slot)
+		if context.Reason.Type == 0 && c.Admit == nil {
+			return ErrOwner
+		}
 		if d.SpawnerID != p.ID || d.SpawnerType != p.SpawnerType || d.GroupType != 0 || d.GroupID != 0 || d.GroupMember != 0 {
 			return ErrOwner
 		}
@@ -79,12 +83,12 @@ func (o *Owner) RequestBirth(t Ticket, slot int, now time.Duration) (wire.Frame,
 		return wire.Frame{}, ErrOwner
 	}
 	var scratch [1]entity.Spawn
-	sample, err := s.config.Sampler.SampleSoloAdmittedLab(s.config.Key, scratch[:0], now.Milliseconds(), s.config.Admit)
+	old, context, _ := o.pool.NPCSlotExpectation(slot)
+	sample, err := s.config.Sampler.SampleSoloAdmittedForContextLab(s.config.Key, scratch[:0], now.Milliseconds(), context, s.config.Admit)
 	if err != nil {
 		return wire.Frame{}, err
 	}
 	s.lease, s.hasLease = sample.Lease, true
-	old, _, _ := o.pool.NPCSlotExpectation(slot)
 	if err = o.pool.RebindVacantNPCSlotLab(slot, sample.Spawn); err == nil {
 		var frame wire.Frame
 		frame, err = o.requestBirth(t, slot, now)

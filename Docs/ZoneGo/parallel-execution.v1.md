@@ -2493,3 +2493,40 @@ muestreo no se activó en esa escena; no se acredita otra cohorte por este pase.
 El analizador existente observó Go PSS mediana51.395MiB y CPU1.495%de un núcleo
 en la ventana de cinco NPCs originales, con los otros actores de control activos.
 Es medición Linux de este caso; no equivale al baseline Native ni ahorro ZG-008.
+
+## Incremento201 — selección original de la validación de spawn
+
+El hook optativo195/200 era incondicional: podía rechazar una aparición de evento
+con razón no nula o una restauración persistente aunque39347a00 omite sus consultas
+en esas ramas. REA-002 y el cierre previo de CanSave permiten corregir ambos
+consumidores sin inventar valores. Se reprodujeron tres fallos contra producción
+HEAD200 en un contexto fuente RAM que sólo sustituyó los tests, sin otro checkout.
+
+PopulationRuntime y el sampler de runtimeowner distinguen la razón canónica de
+SpawnContext, conservada por los codecs originales. Reason.Type0 y contextoNULL
+siguen requiriendo admisión; una razón no nula omite el callback de ocupación/área,
+conservando descriptor, RNG, reserva y contexto de transporte. TrailingType/facción,
+event.Code y fuerza no conceden ese bypass. El perfil Owner no exige un productor
+físico que esa razón no consultará. Un contexto mal formado se rechaza antes de
+consumir el sampler. La activación encolada no hereda razón: su Update posterior
+vuelve a contextoNULL y necesita la comprobación.
+
+La ruta persistente sólo liga modo2 desde la definición World aceptada por
+RestorePersistent. La omisión adicional exige CanSave del catálogo original:
+save_indun, máximo1 y sin grupos. Se aplica también a placements compatibles sin
+fila guardada, como el Init original. Un modo por sí solo, un override de NPC o
+save_indun=false no omiten consultas. No se deduce el modo a partir del Join Go.
+
+El callback corresponde al gate ValidateSpawn; no debe contener preparación de
+altura incondicional anterior a ese gate. La preparación completa de posición y
+el productor físico del perfil4904 continúan pendientes; estas omisiones no son
+un Clear global ni aceptación World. Se conserva la autenticación de seed1 y no
+se activa el nuevo muestreo en la escena integrada.
+
+Pasaron32focales sin skips (incluidos Source/persistencia/Owner/transporte), la
+regresión de roca original193–200, build/tests del módulo, vet y smoke Docker no
+root con548inputs congelados. La escena World200 se reutiliza sólo como evidencia
+de la ruta sin este hook: no se reejecutó ni se atribuye su aceptación al nuevo
+ELF o a las ramas recién probadas. CI permanece deshabilitado;59cambios ajenos,
+Zones de jugadores, Native comparable/ZG-008 y las20tareas se conservan.
+Evidencia: detection-consumer-frontier/spawn-validation-gates-201/.

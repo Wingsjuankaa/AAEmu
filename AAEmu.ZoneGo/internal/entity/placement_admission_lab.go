@@ -24,8 +24,33 @@ func (s *PlacementSampler) SampleSoloAdmittedLab(key int, dst []Spawn, nowMS int
 	return s.sampleSoloAdmittedLab(key, dst, nowMS, admit, 0)
 }
 
+// SampleSoloAdmittedForContextLab preserves39347a00's reason discriminator:
+// a canonical nonzero reason bypasses BOTH occupancy and the later area gate.
+// This is not inferred from event.Code, faction/TrailingType or a force flag.
+func (s *PlacementSampler) SampleSoloAdmittedForContextLab(key int, dst []Spawn, nowMS int64, context SpawnContext, admit SpawnCandidateAdmissionLab) (SoloAdmissionSampleLab, error) {
+	required, err := spawnReasonValidationRequiredLab(&context)
+	if err != nil {
+		return SoloAdmissionSampleLab{}, err
+	}
+	return s.sampleSoloAdmissionPolicyLab(key, dst, nowMS, admit, 0, required)
+}
+
+func spawnReasonValidationRequiredLab(context *SpawnContext) (bool, error) {
+	if context == nil {
+		return true, nil // Native Update passes NULL; Spawn writes reason0.
+	}
+	if err := context.validate(); err != nil {
+		return false, err
+	}
+	return context.Reason.Type == 0, nil
+}
+
 func (s *PlacementSampler) sampleSoloAdmittedLab(key int, dst []Spawn, nowMS int64, admit SpawnCandidateAdmissionLab, preferredNPC uint32) (SoloAdmissionSampleLab, error) {
-	if s == nil || admit == nil || nowMS < 0 || s.hasGroups || s.MaxChildren() != 1 {
+	return s.sampleSoloAdmissionPolicyLab(key, dst, nowMS, admit, preferredNPC, true)
+}
+
+func (s *PlacementSampler) sampleSoloAdmissionPolicyLab(key int, dst []Spawn, nowMS int64, admit SpawnCandidateAdmissionLab, preferredNPC uint32, required bool) (SoloAdmissionSampleLab, error) {
+	if s == nil || required && admit == nil || nowMS < 0 || s.hasGroups || s.MaxChildren() != 1 {
 		return SoloAdmissionSampleLab{}, wire.ErrBody
 	}
 	batch, lease, err := s.sample(key, 0, dst, preferredNPC)
@@ -33,7 +58,11 @@ func (s *PlacementSampler) sampleSoloAdmittedLab(key int, dst []Spawn, nowMS int
 		return SoloAdmissionSampleLab{}, err
 	}
 	result := SoloAdmissionSampleLab{Source: batch[0], Lease: lease}
-	position, accepted, admissionErr := admit(result.Source, nowMS)
+	position, accepted := [3]float32{result.Source.X, result.Source.Y, result.Source.Z}, true
+	var admissionErr error
+	if required {
+		position, accepted, admissionErr = admit(result.Source, nowMS)
+	}
 	adjusted := result.Source
 	if admissionErr == nil && accepted {
 		adjusted.X, adjusted.Y, adjusted.Z = position[0], position[1], position[2]
