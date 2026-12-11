@@ -36,6 +36,26 @@ with tempfile.TemporaryDirectory() as temp:
         db.execute("INSERT INTO game_stances VALUES(999,9,2,1.8,3.0)")
         db.commit()
     result = catalog.compile_catalog(source, out / "motion.zgpack", ("npcs", "npc_spawners", "npc_spawner_npcs", "models", "actor_models", "game_stances"))
+    # Separate small fixture: preserve every existing locomotion byte/hash.
+    # Original spawn selection skips an uncapsulated stance2 rather than using
+    # the AI helper's different selection. NPC/model scale is not consumed.
+    with closing(sqlite3.connect(source)) as db:
+        db.executescript("""
+            ALTER TABLE game_stances ADD COLUMN height_collider REAL;
+            ALTER TABLE game_stances ADD COLUMN size_x REAL;
+            ALTER TABLE game_stances ADD COLUMN size_y REAL;
+            ALTER TABLE game_stances ADD COLUMN size_z REAL;
+            ALTER TABLE game_stances ADD COLUMN use_capsule TEXT;
+            UPDATE game_stances SET height_collider=1.2,size_x=.4,size_y=99,size_z=.35,use_capsule='t';
+            UPDATE game_stances SET use_capsule='f' WHERE id IN(101,109);
+            INSERT INTO game_stances VALUES(1000,1,2,1.8,3.0,1.7,.7,99,.2,'t');
+            UPDATE npcs SET scale=.5 WHERE id=1;
+            UPDATE game_stances SET use_capsule='x' WHERE actor_model_id=14;
+            UPDATE game_stances SET size_x=NULL WHERE actor_model_id=15;
+            UPDATE game_stances SET size_z=-1 WHERE actor_model_id=16;
+        """)
+        db.commit()
+    catalog.compile_catalog(source,out/"spawn-capsule-motion.zgpack",("npcs","npc_spawners","npc_spawner_npcs","models","actor_models","game_stances"))
 
 points = [(0, 0), (10, 0), (10, 10), (0, 10)]
 vertices = bytearray(struct.pack("<ii", 2, 4))

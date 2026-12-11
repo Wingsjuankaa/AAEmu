@@ -67,6 +67,13 @@ requiere pesos y corte de evidencia declarados.
 
 ## Política de ejecución y antecedentes
 
+Reanudación del mandato de eficiencia, 2026-12-11: continuar desde189 y el
+componente190 en curso, conservando los avances posteriores a148/149. El runner
+actual ya tiene preflight y escenarios focales; reutilizarlos y sus validadores,
+sin reimplementarlos por esta reiteración. El bloqueo vigente es la admisión
+física del primer nacimiento original4904, no una nueva ronda de planificación.
+Un principal, sin auxiliar activo. Mantener las20tareas y el alcance completo.
+
 **Pauta vigente del usuario, 2026-12-08:** un agente principal continuo y, como
 máximo, un auxiliar puntual cuando un bloqueo concreto e independiente permita
 una aceleración clara. Reducir el consumo de créditos; no mantener tres
@@ -2169,3 +2176,39 @@ nacimiento o reinterpretar solapamientoXY como colisión física. No reiniciar
 terreno/árboles ni crear otro harness. El lote4904 completo permanece pendiente;
 actores World nuevos0, última imagen/medición funcional187. Objetivo completo,
 20tareas,59cambios ajenos, CI deshabilitado y Zones de jugadores conservados.
+
+## Incremento190 — cápsula fuente y barrido de admisión del área
+
+Se cerró3933f260 mediante el binario r575 y los catálogos compartidos existentes:
+primera stance2 con use_capsule, size_x como radio, size_z como semialtura y
+height_collider como offset devuelto; sin multiplicación por escala del NPC.
+Para7648/model219/actor77, fila1626: radio1,5, semialtura0,1 y offset2,8.
+Esta preparación difiere de Ground y del selector de propiedades de IA.
+
+El consumidor3933f340 sustituye ese offset por500, barre verticalmente−500
+con primitiva6, máscara5 y flags3. La nueva API de laboratorio prepara la
+consulta y consume su resultado explícito con el orden float32 original:
+distancia positiva y ascenso>=1 rechaza; ascenso<1 ajustaZ; resultado no positivo
+conservaZ. Un resultado desconocido se rechaza, nunca se interpreta como Clear.
+No se ha implementado el productor físico ni mutado posiciones World.
+
+Corrección a la etiqueta provisional de189: DAT3a607d38 contiene la CVar
+`npc_area_spawner_collision_ckeck`, no un modo World/Zone. Descriptor nativo
+3a518460 y nombre39fdc998; el valor efectivo en ejecución no está observado.
+No inferirlo del campo entero1 del descriptor sin cerrar el registrador.
+ValidateSpawn39347a00 y la consulta de ocupación39347670 conservan sus ramas.
+
+Pasaron las tres pruebas focales, incluida la lectura del catálogo original,
+el build y las pruebas del módulo en Linux/Docker. La imagen190 es fuente de
+laboratorio; no acredita nuevos actores ni sustituye la última integración187.
+La fixture separada conserva los cuatro archivos anteriores byte por byte.
+Evidencia: detection-consumer-frontier/area-occupancy-contract-190/
+{native-spawn-capsule-contract.v1.json,component-acceptance.v1.json,
+source-bear-capsule.v1.json,image/image-manifest.json}.
+
+Siguiente acción: resolver la condición CAISystem+368/+258 que precede al
+barrido y su productor físico verificado para la celda ya admitida. Reutilizar
+el corpus y las consultas existentes, sin elegir un punto más fácil ni tratar
+un AABB2D como contacto3D. El lote4904, ZG-008, baseline Native comparable,
+ahorro y objetivo completo permanecen pendientes. Sin operación de Zones
+de jugadores;59cambios ajenos y CI deshabilitado conservados.
