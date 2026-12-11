@@ -14,7 +14,11 @@ Adoptar el protocolo vigente en
 `E:\AAEmu\rama_10\artifacts\rea-migration-coordination\PROTOCOL.md` y sus
 identidades en peers.json. Migración decide prioridades, implementa y valida;
 el chat investigador existente investiga sólo contratos concretos en su espacio.
-Terminar195 sin reiniciarlo. Una solicitud activa y como máximo otra siguiente,
+El usuario autorizó directamente y de forma continua send_message_to_thread
+hacia01a26581-294f-70c0-a169-341958160bc6, hostlocal, para solicitudes,
+aclaraciones y seguimiento de Zone→Go; no pedir confirmación por cada envío.
+REA-001 ya fue entregada y acusada: no duplicarla. Terminar la unidad vigente
+sin reiniciarla. Una solicitud activa y como máximo otra siguiente,
 un investigador REA y sin auxiliares adicionales. Revisar entregas antes de
 preguntar, no repetir el núcleo delegado y devolver huecos concretos. Mantener
 objetivo completo,20tareas, prioridad funcional y guardas de autoridad/física.
@@ -2396,4 +2400,27 @@ se reutilizan537inputs idénticos y la imagen195, sin build o aplicación World.
 REA-001 sigue preparada para los prechecks nativos; no se duplicó investigación.
 Evidencia: detection-consumer-frontier/spawn-admission-transport-196/.
 Última integración World187, actores nuevos0; comparación Native/ZG-008 y20tareas
+pendientes. CI deshabilitado,59cambios ajenos y Zones de jugadores conservados.
+
+## Incremento197 — preparación compartida sin duplicar autoridad de actores
+
+La revisión del consumidor confirmó que la escena integrada usa runtimeowner.Owner
+con GoActorPool, mientras el laboratorio anterior de población usa entity.Registry.
+Se extrajo la preparación/admisión solo a PlacementSampler.SampleSoloAdmittedLab;
+PopulationRuntime ya llama esa misma implementación. La API no crea Registry,
+GoActorPool, transporte, controlador ni otro bucle de simulación. Conserva el
+Spawn de origen separado del ajustado; el owner recibe el lease sólo al admitir.
+Rechazo/error liberan la ocupación temporal sin restaurar el RNG.
+
+Pasaron dos focales directos del sampler y las11regresiones afectadas195/196,
+incluido el spawner/roca originales, cleanup, transporte y fuente desconocida.
+Build/tests del módulo y vet pasaron en Docker con540inputs congelados.
+No se debilitó la autenticación de la cohorte inicial ni se añadió una API de
+recibos sin consumidor. Falta conectar el productor completo a runtimeowner;
+no se presenta este desacople como una nueva cohorte aceptada en World.
+
+REA-001 figura running/revisión1; su handoff inicial sólo acusa recepción, sin
+contrato nuevo. Investigación y preparación Go avanzan separadas sin duplicar
+consultas nativas. Evidencia: detection-consumer-frontier/sampler-admission-shared-197/.
+Última integración World187; actores nuevos0, Native comparable/ZG-008 y20tareas
 pendientes. CI deshabilitado,59cambios ajenos y Zones de jugadores conservados.
