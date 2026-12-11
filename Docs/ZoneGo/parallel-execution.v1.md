@@ -2894,3 +2894,32 @@ Sin nueva ejecución World (última203), Zones de jugadores ni ahorroRAM aceptad
 Se conservan objetivo completo,20tareas,Linux/Docker,unprincipal+uninvestigador,
 59archivos ajenos yCIapagada. Evidencia:
 detection-consumer-frontier/cobb-swept-candidates-215/.
+
+
+## Incremento 216 — filtro orientado caja/triángulo antes del contacto
+
+REA-038 cierra el gate351c4204: usa caja barrida A y triángulo temporal
+R*V*s+T, normal R*N, antes de reescribir el registro final. Se portan las
+13pruebas con órdenes f32 distintos de SIMD/escalar, comparación estricta y
+coeficiente .25 original. Se conserva consenso booleano con selector incierto;
+un desacuerdo o intermedio no admitido sigue siendo Unknown. No hay efectos
+externos del kernel aparte de la caché nativa del selector, que no se emula.
+
+La prueba integrada aplica ahora ese filtro al roster215 antes del contacto.
+El411 conserva sus coordenadas temporales/normales en palabras fuente y pasa
+ambas ramas/alturas. Se verifican tangencia, unaULP fuera, separación de arista
+con AABB/plano solapados y entradas no finitas; no se normalizan entradas ni
+se reemplaza el algoritmo original por SAT genérico. El mismo contacto y
+resultado condicionado de193/215 se conservan; no es una consulta World.
+
+Se reutiliza037: las tres indirectas conservan la caja fuente; no cortar hits
+al64 porque el barrido reemplaza un único contacto retenido.038 confirma
+identidadG_A y guardia de cara omitida en este perfil tras recentrar el
+sentinel original; no se generaliza ese valor a otras consultas.
+REA-039 contrasta sólo registro final351c27a0, listas y orden con el consumidor
+Go ya existente. Siguen pendientes capacidad/estado final calificados,
+publicación física/dominio/CVar/World y cuerpo actual7648. ÚltimoWorld203,
+sinZones de jugadores, baseline equivalente ni ahorroRAM aceptado. Se conservan
+objetivo completo,20tareas,Linux/Docker,unprincipal+uninvestigador puntual,
+59archivos ajenos yCIapagada. Evidencia:
+detection-consumer-frontier/box-triangle-bv-216/.
