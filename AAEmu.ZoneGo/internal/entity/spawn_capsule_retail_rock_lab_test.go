@@ -428,7 +428,7 @@ func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
 			if !geometry.PrimitiveSpatialClassBitMatchesLab(request.EntityMask, 0) || geometry.PrimitiveSpatialClassBitMatchesLab(occupancy.EntityMask, 0) {
 				t.Fatal("fresh brush must enter area mask5 and be absent from occupancy mask8")
 			}
-			retained := float64(1e10)
+			retained := float64(500) // source039 pair seed; World minimum is separate
 			leafHits, selected, rejectedFF, rejectedBoxTriangle := 0, 0, 0, 0
 			var closest map[string]any
 			// Candidate projection on the original swept COBB route, not an

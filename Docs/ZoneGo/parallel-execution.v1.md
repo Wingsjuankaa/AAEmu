@@ -2923,3 +2923,31 @@ sinZones de jugadores, baseline equivalente ni ahorroRAM aceptado. Se conservan
 objetivo completo,20tareas,Linux/Docker,unprincipal+uninvestigador puntual,
 59archivos ajenos yCIapagada. Evidencia:
 detection-consumer-frontier/box-triangle-bv-216/.
+
+
+## Incremento 217 — mínimo inicial propio de la pareja y listas originales
+
+REA-039 corrige la confusión entre el mínimo exterior World1e10 y el contacto
+inicial de una pareja:35151897 siembra double(L),500 en este barrido, count0.
+Se corrigen todos los consumidores del reductor de cápsula barrida. Su perfil
+rechaza recibir un mínimo mayor queL como precondición del laboratorio; no se
+atribuye esa validación a una instrucción Native. El mismo mínimo persiste entre
+hojas. T=0 empata el500 inicial y no crea contacto; empates posteriores conservan
+el ganador. T=500 sigue pudiendo seleccionar viaje0. No cambia el mínimo de
+497/498 de la roca1498 ni el ajuste condicional de1497.
+
+La prueba fuente contrasta las palabras finales de vértices/normales411 y los
+dos centros de cápsula con039, además de las temporales038. El trailer original
+reserva5registros por hoja; el máximo de TODO el árbol es5 y el de las hojas
+candidatas del barrido es4. No extender el dato4 de los candidatos al árbol
+completo. La primera prueba detectó precisamente esa confusión de alcance en
+su expectativa; se corrigió la expectativa, sin alterar datos o algoritmo.
+
+Se reutilizan DFS/compactación estable, material y guardia de cara037/038.
+REA-040 investiga sólo distancia/count tras el posproceso35151419 y el retorno
+al reductor World, sin construir campos completos que ese consumidor no lea.
+Siguen pendientes publicación/dominio/CVar y postproceso/estado no calificados;
+últimoWorld203, sinZones de jugadores ni baseline Native/RAM aceptado. Se
+conservan objetivo completo,20tareas,Linux/Docker,unprincipal+uninvestigador,
+59archivos ajenos yCIapagada. Evidencia:
+detection-consumer-frontier/pair-contact-state-217/.

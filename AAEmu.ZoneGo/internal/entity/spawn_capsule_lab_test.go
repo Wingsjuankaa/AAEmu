@@ -215,7 +215,7 @@ func TestOriginalAreaSweepPreparedGeometryRoundTripLab(t *testing.T) {
 		if err != nil || hit != tc.contact {
 			t.Fatal(tc, leaf, hit, err)
 		}
-		retained := float64(1e10)
+		retained := float64(pair.CastLength)
 		if hit {
 			var selected bool
 			retained, selected, err = geometry.ReduceCapsuleSweepContactIEEELab(leaf, pair.CastDirection, pair.CastLength, retained)
@@ -224,7 +224,7 @@ func TestOriginalAreaSweepPreparedGeometryRoundTripLab(t *testing.T) {
 			}
 		}
 		distance := float32(0)
-		if retained < 1e10 {
+		if retained < float64(pair.CastLength) {
 			distance = float32(retained)
 		}
 		position, admit, err := q.ApplySourceResult(true, distance)

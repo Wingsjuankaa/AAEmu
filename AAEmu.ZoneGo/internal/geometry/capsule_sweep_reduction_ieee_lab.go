@@ -4,8 +4,10 @@ import "math"
 
 // ReduceCapsuleSweepContactIEEELab ports3514e580's scalar selection after the
 // unprojection leaf. Direction is the original normalized CAST direction;
-// length is the f32 cast length. The retained travel is double, initially the
-// original query's explicit sentinel, then reduced across actual contacts.
+// length is the f32 cast length. REA-039: retained is double(length) at the
+// START OF A GEOMETRY PAIR (35151897), then persists across all its leaves.
+// The outer World minimum 1e10 belongs to a separate reduction. A T=0 hit
+// initially ties length and cannot create a pair contact/count.
 // 35093100 converts the FINAL retained double to f32 before its caller computes
 // 500-result; comparing unprojection directly to the caller's1m limit is wrong.
 // A false selection does NOT prove Clear: another pair may be unprocessed or
@@ -14,7 +16,7 @@ func ReduceCapsuleSweepContactIEEELab(contact CapsuleTriangleParallelIEEEResult,
 	if !finiteVector(contact.Normal) || !finiteVector(direction) || !finite(length) || math.IsNaN(contact.T) || math.IsInf(contact.T, 0) || math.IsNaN(retained) || math.IsInf(retained, 0) {
 		return 0, false, ErrSphereTriangleIEEENonfinite
 	}
-	if length <= 0 || retained < 0 || contact.T < 0 || direction.X != 0 || direction.Y != 0 || (direction.Z != 1 && direction.Z != -1) {
+	if length <= 0 || retained < 0 || retained > float64(length) || contact.T < 0 || direction.X != 0 || direction.Y != 0 || (direction.Z != 1 && direction.Z != -1) {
 		return 0, false, ErrSphereTriangleIEEEProfile
 	}
 	o := rayTriangleIEEEOps{}
