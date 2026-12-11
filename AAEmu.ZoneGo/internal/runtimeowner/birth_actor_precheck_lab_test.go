@@ -124,6 +124,7 @@ type sampledContactCandidateSourceLab struct {
 	motionSquared  float32
 	resolveContact bool
 	bodyDelta      [3]float32
+	proveAdmission bool
 }
 
 func (s *sampledContactCandidateSourceLab) QuerySpawnActorPairLab(r entity.GoActorRef, q entity.OriginalSpawnActorPairQueryLab) (entity.SpawnActorPairReturnLab, error) {
@@ -148,6 +149,10 @@ func (s *sampledContactCandidateSourceLab) QuerySpawnActorPairLab(r entity.GoAct
 		return entity.SpawnActorPairReturnLab{}, err
 	}
 	if s.resolveContact {
+		if s.proveAdmission {
+			proof, err := geometry.ProveOriginalSpawnCapsuleRejectionIEEELab(query, body, s.motionFrames[0], s.motionFrames[1], true) // One complete synthetic eligible capsule piece.
+			return entity.SpawnActorPairReturnLab{Ref: r, Result: proof.EAX}, err
+		}
 		contact, hit, err := geometry.StaticLateralCapsuleContactIEEELab(query, body, s.motionFrames[0], s.motionFrames[1])
 		if err != nil {
 			return entity.SpawnActorPairReturnLab{}, err
@@ -168,6 +173,7 @@ func TestRuntimeOwnerSampledBirthCandidateBufferCannotBecomeWorldHitLab(t *testi
 		moving, resolve bool
 		delta           [3]float32
 		coreUnknown     bool
+		proveAdmission  bool
 	}{
 		{name: "unqualified_zero_motion", delta: [3]float32{1.7, 0, 0}},
 		{name: "zero_query_with_moving_body", moving: true, delta: [3]float32{1.7, 0, 0}},
@@ -175,6 +181,8 @@ func TestRuntimeOwnerSampledBirthCandidateBufferCannotBecomeWorldHitLab(t *testi
 		{name: "qualified_producer_rejects_moving_profile", moving: true, resolve: true, delta: [3]float32{1.7, 0, 0}},
 		{name: "qualified_independent_XYZ_contact", resolve: true, delta: [3]float32{1.5, .7, .15}},
 		{name: "surviving_core_band_stays_unknown", resolve: true, delta: [3]float32{.1, 1.87, .15}, coreUnknown: true},
+		{name: "surviving_core_scalar_rejection", resolve: true, delta: [3]float32{.02, 1.89, .05}, proveAdmission: true},
+		{name: "scalar_projection_rejects_moving_profile", moving: true, resolve: true, delta: [3]float32{.02, 1.89, .05}, proveAdmission: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			scope := [32]byte{207}
@@ -188,6 +196,7 @@ func TestRuntimeOwnerSampledBirthCandidateBufferCannotBecomeWorldHitLab(t *testi
 			missing := errors.New("virtual50 postprocessing/unprojection not qualified")
 			source := &sampledContactCandidateSourceLab{sampledPrecheckSourceLab: sampledPrecheckSourceLab{t: t}, unprojection: missing}
 			source.resolveContact = tc.resolve
+			source.proveAdmission = tc.proveAdmission
 			source.bodyDelta = tc.delta
 			if tc.moving {
 				source.motionFrames[0].Linear34.X = 1

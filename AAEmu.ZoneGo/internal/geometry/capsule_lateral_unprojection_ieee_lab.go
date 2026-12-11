@@ -17,6 +17,15 @@ type CapsuleLateralUnprojectionResultLab struct {
 	Features                 [2]uint32
 }
 
+// A core candidate may have a known scalar projection and unknown Aux normal.
+// Keep that state explicit and separate from the complete-contact API.
+type capsuleUnprojectionStateLab struct {
+	distance     float64
+	direction    Vec3
+	contact      CapsuleLateralUnprojectionResultLab
+	contactKnown bool
+}
+
 // UnprojectLateralCapsulesIEEELab ports REA017's closed direction0 subfamily:
 // canonical+Z axes, independent centers, lateral rho>both radii, rho>=1e-8
 // and an explicit core0 proof (no selected candidate or source ratio reject).
@@ -26,21 +35,34 @@ type CapsuleLateralUnprojectionResultLab struct {
 // This is unprojection alone: the candidate gate MUST precede its use as a
 // contact, and neither result grants body/frame/World qualification.
 func UnprojectLateralCapsulesIEEELab(a, b CapsuleGeometryPrimitiveIEEELab) (CapsuleLateralUnprojectionResultLab, bool, error) {
+	r, hit, err := unprojectLateralCapsulesIEEELab(a, b, false)
+	if err != nil || !hit {
+		return CapsuleLateralUnprojectionResultLab{}, false, err
+	}
+	if !r.contactKnown {
+		return CapsuleLateralUnprojectionResultLab{}, false, ErrCapsuleLateralUnprojectionProfileLab
+	}
+	return r.contact, true, nil
+}
+
+// admissionOnly accepts ONLY019's surviving-core scalar projection. Its
+// initial contact fields remain unknown; selection never reads them.
+func unprojectLateralCapsulesIEEELab(a, b CapsuleGeometryPrimitiveIEEELab, admissionOnly bool) (capsuleUnprojectionStateLab, bool, error) {
 	o := rayTriangleIEEEOps{}
 	abs32 := rayTriangleIEEEAbs
 	neg := func(v float32) float32 { return math.Float32frombits(math.Float32bits(v) ^ 0x80000000) }
 	for _, p := range [2]CapsuleGeometryPrimitiveIEEELab{a, b} {
 		if !finiteVector(p.Center) || !finiteVector(p.Axis) || !finite(p.Radius) || !finite(p.HalfHeight) {
-			return CapsuleLateralUnprojectionResultLab{}, false, ErrCapsuleLateralUnprojectionNonfiniteLab
+			return capsuleUnprojectionStateLab{}, false, ErrCapsuleLateralUnprojectionNonfiniteLab
 		}
 		if math.Float32bits(p.Axis.X) != 0 || math.Float32bits(p.Axis.Y) != 0 || math.Float32bits(p.Axis.Z) != 0x3f800000 || p.Radius <= 0 || p.HalfHeight < 0 {
-			return CapsuleLateralUnprojectionResultLab{}, false, ErrCapsuleLateralUnprojectionProfileLab
+			return capsuleUnprojectionStateLab{}, false, ErrCapsuleLateralUnprojectionProfileLab
 		}
 	}
 	delta := [3]float32{o.sub(b.Center.X, a.Center.X), o.sub(b.Center.Y, a.Center.Y), o.sub(b.Center.Z, a.Center.Z)}
 	rho := math.Sqrt(o.doubleAdd(o.doubleMul(float64(delta[0]), float64(delta[0])), o.doubleMul(float64(delta[1]), float64(delta[1]))))
 	if rho < 1e-8 || rho <= float64(a.Radius) || rho <= float64(b.Radius) {
-		return CapsuleLateralUnprojectionResultLab{}, false, ErrCapsuleLateralUnprojectionProfileLab
+		return capsuleUnprojectionStateLab{}, false, ErrCapsuleLateralUnprojectionProfileLab
 	}
 	//3518b931..3518d878: certify the retained core returns0 for THIS input.
 	basis := [3]float64{0, 1, math.Copysign(0, -1)}
@@ -64,10 +86,11 @@ func UnprojectLateralCapsulesIEEELab(a, b CapsuleGeometryPrimitiveIEEELab) (Caps
 	cut := o.mul(o.mul(o.sub(rs, abs32(o.sub(b.Radius, a.Radius))), .5), math.Float32frombits(0x3dcccccd))
 	selected := (math.Float32bits(o.fromDouble(-n1)) >> 31) & (math.Float32bits(o.fromDouble(o.doubleSub(n1, o.doubleMul(den, float64(math.Float32frombits(0x51ba43b7)))))) >> 31)
 	if o.bad {
-		return CapsuleLateralUnprojectionResultLab{}, false, ErrCapsuleLateralUnprojectionNonfiniteLab
+		return capsuleUnprojectionStateLab{}, false, ErrCapsuleLateralUnprojectionNonfiniteLab
 	}
-	if n0 >= 0 || den != 1 || (selected != 0 && o.doubleSub(n1, o.doubleMul(float64(cut), den)) <= 0) {
-		return CapsuleLateralUnprojectionResultLab{}, false, ErrCapsuleLateralUnprojectionProfileLab
+	coreSurvives := selected != 0 && o.doubleSub(n1, o.doubleMul(float64(cut), den)) <= 0
+	if n0 >= 0 || den != 1 || coreSurvives != admissionOnly {
+		return capsuleUnprojectionStateLab{}, false, ErrCapsuleLateralUnprojectionProfileLab
 	}
 	vec := func(v Vec3) [3]float32 { return [3]float32{v.X, v.Y, v.Z} }
 	from := func(v [3]float32) Vec3 { return Vec3{X: v[0], Y: v[1], Z: v[2]} }
@@ -169,8 +192,15 @@ func UnprojectLateralCapsulesIEEELab(a, b CapsuleGeometryPrimitiveIEEELab) (Caps
 		}
 		return CapsuleLateralUnprojectionResultLab{Distance: o.doubleSub(float64(o.add(r0, r1)), length), Point: from(point), Normal: from(normal), Direction: from(dir), Features: [2]uint32{0x40, 0x40}}
 	}
-	var best CapsuleLateralUnprojectionResultLab
+	var best capsuleUnprojectionStateLab
 	hit := false
+	if coreSurvives {
+		best.distance = float64(n1 / den)
+		// The qualified auxiliary direction has exact norm1; source
+		// normalization preserves these values, including signedzero.
+		best.direction = Vec3{X: o.fromDouble(aux[0]), Y: o.fromDouble(aux[1]), Z: o.fromDouble(aux[2])}
+		hit = true
+	}
 	retain := func(r CapsuleLateralUnprojectionResultLab, i int) {
 		if i == 0 {
 			p, n, dir := vec(r.Point), vec(r.Normal), vec(r.Direction)
@@ -181,7 +211,8 @@ func UnprojectLateralCapsulesIEEELab(a, b CapsuleGeometryPrimitiveIEEELab) (Caps
 			}
 			r.Point, r.Normal, r.Direction = from(p), from(n), from(dir)
 		}
-		best, hit = r, true
+		best.distance, best.direction = r.Distance, r.Direction
+		best.contact, best.contactKnown, hit = r, true, true
 	}
 	caps := [2]CapsuleGeometryPrimitiveIEEELab{a, b}
 	for i := 0; i < 2; i++ {
@@ -196,16 +227,16 @@ func UnprojectLateralCapsulesIEEELab(a, b CapsuleGeometryPrimitiveIEEELab) (Caps
 			}
 			r, err := capsuleSphere(g, from(sd), d.Radius)
 			if err != nil {
-				return CapsuleLateralUnprojectionResultLab{}, false, err
+				return capsuleUnprojectionStateLab{}, false, err
 			}
-			if r.Distance > best.Distance {
+			if r.Distance > best.distance {
 				retain(r, i)
 			}
 			r = sphereSphere(from(sg), from(sd), g.Radius, d.Radius)
 			n := vec(r.Normal)
 			dot := o.add(o.add(o.mul(da[1], n[1]), o.mul(da[0], n[0])), o.mul(da[2], n[2]))
 			signedDot := o.doubleMul(float64(dot), float64(1-2*j))
-			gap := o.doubleSub(r.Distance, best.Distance)
+			gap := o.doubleSub(r.Distance, best.distance)
 			mix := o.doubleMul(o.doubleSub(o.doubleAdd(gap, signedDot), math.Abs(o.doubleSub(gap, signedDot))), .5)
 			if mix > 0 {
 				retain(r, i)
@@ -213,7 +244,7 @@ func UnprojectLateralCapsulesIEEELab(a, b CapsuleGeometryPrimitiveIEEELab) (Caps
 		}
 	}
 	if o.bad {
-		return CapsuleLateralUnprojectionResultLab{}, false, ErrCapsuleLateralUnprojectionNonfiniteLab
+		return capsuleUnprojectionStateLab{}, false, ErrCapsuleLateralUnprojectionNonfiniteLab
 	}
 	return best, hit, nil
 }

@@ -1,0 +1,475 @@
+{
+  "authority": "NEW semantic projection over retained PE evidence. Offline independent source-derived vectors, not game execution. No invented Aux normal.",
+  "scope": "Original query r1.5/h.1 +Z, explicit zero relative velocity/static fallback; all external receiver/frame/piece/world gates remain required.",
+  "source_SHA256": "0ecdfbefa5bbe14b1f744103615d1bceadce0b9935133981edef4b1122ffca62",
+  "vectors": [
+    {
+      "name": "query_original_unequal",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          0.019999999552965164,
+          1.8899999856948853,
+          0.05000000074505806
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 0.4000000059604645,
+        "h": 0.20000000298023224
+      },
+      "prior_candidate_gate": {
+        "return": 1,
+        "count": 4,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "composite_projection": {
+        "status": 1,
+        "t64_bits": "0x3f847adc00000000",
+        "Udir_bits": [
+          "0x80000000",
+          "0xbf800000",
+          "0x0"
+        ]
+      },
+      "consumer_guards": {
+        "strict_less_than_initial_marker": true,
+        "stored_distance_f32_bits": "0x3c23d6e0",
+        "threshold_bits": "0x4e6e6b28",
+        "raw_final_sign": 1
+      },
+      "World1e0_EAX_nonzero_if_external_gates_qualified": true
+    },
+    {
+      "name": "query_original_negative",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          -0.019999999552965164,
+          -1.8899999856948853,
+          -0.05000000074505806
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 0.4000000059604645,
+        "h": 0.20000000298023224
+      },
+      "prior_candidate_gate": {
+        "return": 1,
+        "count": 4,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "composite_projection": {
+        "status": 1,
+        "t64_bits": "0x3f847adc00000000",
+        "Udir_bits": [
+          "0x0",
+          "0x3f800000",
+          "0x80000000"
+        ]
+      },
+      "consumer_guards": {
+        "strict_less_than_initial_marker": true,
+        "stored_distance_f32_bits": "0x3c23d6e0",
+        "threshold_bits": "0x4e6e6b28",
+        "raw_final_sign": 1
+      },
+      "World1e0_EAX_nonzero_if_external_gates_qualified": true
+    },
+    {
+      "name": "query_original_World",
+      "A": {
+        "c": [
+          14336.0,
+          13312.0,
+          137.625
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          14336.01953125,
+          13313.8896484375,
+          137.6750030517578
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 0.4000000059604645,
+        "h": 0.20000000298023224
+      },
+      "prior_candidate_gate": {
+        "return": 1,
+        "count": 4,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "composite_projection": {
+        "status": 1,
+        "t64_bits": "0x3f85332c00000000",
+        "Udir_bits": [
+          "0x80000000",
+          "0xbf800000",
+          "0x0"
+        ]
+      },
+      "consumer_guards": {
+        "strict_less_than_initial_marker": true,
+        "stored_distance_f32_bits": "0x3c299960",
+        "threshold_bits": "0x4e6e6b28",
+        "raw_final_sign": 1
+      },
+      "World1e0_EAX_nonzero_if_external_gates_qualified": true
+    },
+    {
+      "name": "query_original_World_negative",
+      "A": {
+        "c": [
+          14336.0,
+          13312.0,
+          137.625
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          14335.98046875,
+          13310.1103515625,
+          137.5749969482422
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 0.4000000059604645,
+        "h": 0.20000000298023224
+      },
+      "prior_candidate_gate": {
+        "return": 1,
+        "count": 4,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "composite_projection": {
+        "status": 1,
+        "t64_bits": "0x3f85332c00000000",
+        "Udir_bits": [
+          "0x0",
+          "0x3f800000",
+          "0x80000000"
+        ]
+      },
+      "consumer_guards": {
+        "strict_less_than_initial_marker": true,
+        "stored_distance_f32_bits": "0x3c299960",
+        "threshold_bits": "0x4e6e6b28",
+        "raw_final_sign": 1
+      },
+      "World1e0_EAX_nonzero_if_external_gates_qualified": true
+    },
+    {
+      "name": "query_original_taller",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          0.019999999552965164,
+          1.8899999856948853,
+          0.5
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 0.4000000059604645,
+        "h": 0.800000011920929
+      },
+      "prior_candidate_gate": {
+        "return": 1,
+        "count": 2,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "composite_projection": {
+        "status": 1,
+        "t64_bits": "0x3f847adc00000000",
+        "Udir_bits": [
+          "0x80000000",
+          "0xbf800000",
+          "0x0"
+        ]
+      },
+      "consumer_guards": {
+        "strict_less_than_initial_marker": true,
+        "stored_distance_f32_bits": "0x3c23d6e0",
+        "threshold_bits": "0x4e6e6b28",
+        "raw_final_sign": 1
+      },
+      "World1e0_EAX_nonzero_if_external_gates_qualified": true
+    },
+    {
+      "name": "query_original_short",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          0.019999999552965164,
+          1.8899999856948853,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 0.4000000059604645,
+        "h": 0.0
+      },
+      "prior_candidate_gate": {
+        "return": 1,
+        "count": 4,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "composite_projection": {
+        "status": 1,
+        "t64_bits": "0x3f847adc00000000",
+        "Udir_bits": [
+          "0x80000000",
+          "0xbf800000",
+          "0x0"
+        ]
+      },
+      "consumer_guards": {
+        "strict_less_than_initial_marker": true,
+        "stored_distance_f32_bits": "0x3c23d6e0",
+        "threshold_bits": "0x4e6e6b28",
+        "raw_final_sign": 1
+      },
+      "World1e0_EAX_nonzero_if_external_gates_qualified": true
+    },
+    {
+      "name": "query_original_radius1",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          0.029999999329447746,
+          2.450000047683716,
+          0.20000000298023224
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "prior_candidate_gate": {
+        "return": 1,
+        "count": 2,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "composite_projection": {
+        "status": 1,
+        "t64_bits": "0x3fa9999800000000",
+        "Udir_bits": [
+          "0x80000000",
+          "0xbf800000",
+          "0x0"
+        ]
+      },
+      "consumer_guards": {
+        "strict_less_than_initial_marker": true,
+        "stored_distance_f32_bits": "0x3d4cccc0",
+        "threshold_bits": "0x4e6e6b28",
+        "raw_final_sign": 1
+      },
+      "World1e0_EAX_nonzero_if_external_gates_qualified": true
+    },
+    {
+      "name": "query_original_radius1_negative",
+      "A": {
+        "c": [
+          5.0,
+          -2.0,
+          7.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          4.96999979019165,
+          -4.449999809265137,
+          6.800000190734863
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "prior_candidate_gate": {
+        "return": 1,
+        "count": 2,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "composite_projection": {
+        "status": 1,
+        "t64_bits": "0x3fa999a000000000",
+        "Udir_bits": [
+          "0x0",
+          "0x3f800000",
+          "0x80000000"
+        ]
+      },
+      "consumer_guards": {
+        "strict_less_than_initial_marker": true,
+        "stored_distance_f32_bits": "0x3d4ccd00",
+        "threshold_bits": "0x4e6e6b28",
+        "raw_final_sign": 1
+      },
+      "World1e0_EAX_nonzero_if_external_gates_qualified": true
+    },
+    {
+      "name": "query_original_tangent",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          0.0,
+          2.5,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "prior_candidate_gate": {
+        "return": 0,
+        "count": 0,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "composite_projection": {
+        "status": 1,
+        "t64_bits": "0x0",
+        "Udir_bits": [
+          "0x80000000",
+          "0xbf800000",
+          "0x0"
+        ]
+      },
+      "consumer_guards": {
+        "strict_less_than_initial_marker": true,
+        "stored_distance_f32_bits": "0x0",
+        "threshold_bits": "0x4e6e6b28",
+        "raw_final_sign": 1
+      },
+      "World1e0_EAX_nonzero_if_external_gates_qualified": null
+    }
+  ]
+}
