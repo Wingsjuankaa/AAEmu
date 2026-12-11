@@ -118,21 +118,49 @@ func TestRuntimeOwnerSampledBirthConsumesOriginalActorPrecheckBeforeWZ2Lab(t *te
 // pair query when postprocessing is unavailable or its profile is unsupported.
 type sampledContactCandidateSourceLab struct {
 	sampledPrecheckSourceLab
-	candidates     int
-	unprojection   error
-	motionFrames   [2]geometry.CapsulePairMotionFrameLab
-	motionSquared  float32
-	resolveContact bool
-	bodyDelta      [3]float32
-	proveAdmission bool
-	materialize    bool
-	materialized   bool
-	bodyPosition   [3]float32
+	candidates      int
+	unprojection    error
+	motionFrames    [2]geometry.CapsulePairMotionFrameLab
+	motionSquared   float32
+	resolveContact  bool
+	bodyDelta       [3]float32
+	proveAdmission  bool
+	materialize     bool
+	materialized    bool
+	bodyPosition    [3]float32
+	adjustLiving    bool
+	adjustmentErr   error
+	adjusted        bool
+	adjustmentCalls int
 }
 
 func (s *sampledContactCandidateSourceLab) QuerySpawnActorPairLab(r entity.GoActorRef, q entity.OriginalSpawnActorPairQueryLab) (entity.SpawnActorPairReturnLab, error) {
 	query := geometry.CapsuleGeometryPrimitiveIEEELab{Center: geometry.Vec3{X: q.Center[0], Y: q.Center[1], Z: q.Center[2]}, Axis: geometry.Vec3{Z: 1}, Radius: q.Capsule.Radius, HalfHeight: q.Capsule.HalfHeight}
 	body := geometry.CapsuleGeometryPrimitiveIEEELab{Center: geometry.Vec3{X: float32(q.Center[0] + s.bodyDelta[0]), Y: float32(q.Center[1] + s.bodyDelta[1]), Z: float32(q.Center[2] + s.bodyDelta[2])}, Axis: geometry.Vec3{Z: 1}, Radius: .4, HalfHeight: .2}
+	if s.adjustLiving {
+		// Controlled class3 state and an explicitly qualified synthetic World
+		// adjustment reply. This is NOT the live Native7648 body producer.
+		current := geometry.LivingDimensionsObservedIEEELab{Position: body.Center, Size: geometry.Vec3{X: body.Radius, Y: body.Radius, Z: body.HalfHeight}, Mode: 1, AdjustmentNeeded: true}
+		request := geometry.LivingDimensionsRequestIEEELab{Size: geometry.Vec3{X: .8, Y: .8, Z: .4}, Direction: geometry.Vec3{Z: 1}, Limit: 1, Mode: 1, Flag3c: 1}
+		plan, err := geometry.ResolveLivingDimensionsAdjustmentIEEELab(current, request, true, func(probe geometry.LivingAdjustmentProbeIEEELab) (geometry.LivingAdjustmentReplyIEEELab, error) {
+			s.adjustmentCalls++
+			if s.adjustmentErr != nil {
+				return geometry.LivingAdjustmentReplyIEEELab{}, s.adjustmentErr
+			}
+			return geometry.LivingAdjustmentReplyIEEELab{Direction: probe.Direction}, nil
+		})
+		if err != nil {
+			return entity.SpawnActorPairReturnLab{}, err
+		}
+		if !plan.EnterStorePath || !plan.Changed {
+			return entity.SpawnActorPairReturnLab{}, errors.New("controlled dimensions did not reach stores")
+		}
+		// Apply only the closed geometry writes in this value-only fixture.
+		// Native hooks, identity, parts and actual body-at-bank remain unproven.
+		body.Center = plan.Position
+		body.Radius, body.HalfHeight = plan.Parameters.Size.X, plan.Parameters.Size.Z
+		s.adjusted = true
+	}
 	if s.materialize {
 		// Explicit synthetic runtime poses: rotated entity and translated
 		// part with already-incorporated scale2, not a native7648 capture.
@@ -198,6 +226,8 @@ func TestRuntimeOwnerSampledBirthCandidateBufferCannotBecomeWorldHitLab(t *testi
 		coreUnknown     bool
 		proveAdmission  bool
 		materialize     bool
+		adjustLiving    bool
+		adjustUnknown   bool
 	}{
 		{name: "unqualified_zero_motion", delta: [3]float32{1.7, 0, 0}},
 		{name: "zero_query_with_moving_body", moving: true, delta: [3]float32{1.7, 0, 0}},
@@ -208,6 +238,8 @@ func TestRuntimeOwnerSampledBirthCandidateBufferCannotBecomeWorldHitLab(t *testi
 		{name: "surviving_core_scalar_rejection", resolve: true, delta: [3]float32{.02, 1.89, .05}, proveAdmission: true},
 		{name: "scalar_projection_rejects_moving_profile", moving: true, resolve: true, delta: [3]float32{.02, 1.89, .05}, proveAdmission: true},
 		{name: "qualified_materialized_instance_contact", resolve: true, delta: [3]float32{1.4, .6, .15}, materialize: true},
+		{name: "qualified_dimensions_before_contact", resolve: true, delta: [3]float32{1.7, 0, 0}, adjustLiving: true},
+		{name: "unknown_dimensions_adjustment_stops_contact", resolve: true, delta: [3]float32{1.7, 0, 0}, adjustLiving: true, adjustUnknown: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			scope := [32]byte{207}
@@ -223,6 +255,10 @@ func TestRuntimeOwnerSampledBirthCandidateBufferCannotBecomeWorldHitLab(t *testi
 			source.resolveContact = tc.resolve
 			source.proveAdmission = tc.proveAdmission
 			source.materialize = tc.materialize
+			source.adjustLiving = tc.adjustLiving
+			if tc.adjustUnknown {
+				source.adjustmentErr = errors.New("Living World adjustment domain not qualified")
+			}
 			source.bodyDelta = tc.delta
 			if tc.moving {
 				source.motionFrames[0].Linear34.X = 1
@@ -249,7 +285,12 @@ func TestRuntimeOwnerSampledBirthCandidateBufferCannotBecomeWorldHitLab(t *testi
 					wantErr, wantCause = entity.ErrSpawnCandidateRejectedLab, entity.ErrSpawnCandidateRejectedLab
 				}
 			}
-			if !errors.Is(err, wantErr) || !errors.Is(err, wantCause) || source.candidates != 4 || len(frame.Body) != 0 || nextCalls != 0 || sampler.Occupancy() != 0 || o.Summary().PendingBirths != 0 {
+			wantCandidates := 4
+			if tc.adjustUnknown {
+				wantErr, wantCause = entity.ErrSpawnAdmissionUnavailableLab, source.adjustmentErr
+				wantCandidates = 0
+			}
+			if !errors.Is(err, wantErr) || !errors.Is(err, wantCause) || source.candidates != wantCandidates || len(frame.Body) != 0 || nextCalls != 0 || sampler.Occupancy() != 0 || o.Summary().PendingBirths != 0 {
 				t.Fatal("candidate EAX became final World result", err, source.candidates, nextCalls, o.Summary())
 			}
 			wantSquared := float32(0)
@@ -261,6 +302,9 @@ func TestRuntimeOwnerSampledBirthCandidateBufferCannotBecomeWorldHitLab(t *testi
 			}
 			if source.materialized != tc.materialize {
 				t.Fatal("instance frame/prototype materialization skipped")
+			}
+			if source.adjusted != (tc.adjustLiving && !tc.adjustUnknown) || source.adjustmentCalls != map[bool]int{false: 0, true: 1}[tc.adjustLiving] {
+				t.Fatal("unqualified dimensions became applied geometry", source.adjusted, source.adjustmentCalls)
 			}
 			o.Close()
 			if o.Summary().Actors.NPCs != 0 || o.Summary().SamplingCleanupError {

@@ -2767,3 +2767,40 @@ Elmaterializador35142240 seporta porvalor sobreprototipo yframe explícitos: dot
 ElOwner/samplerexisting pruebauna instancia construida conComposePhysicalFrame aceptado, entidad rotada,pieza desplazada/scale2 yprototipo localmaterializado; amboslados llegan alcontacto/reductor yrechazan elnacimiento sinWZ2/reserva/Pending. Elcache usa posiciónreal deentidad; laescala departe noseaplica otra vez. Son inputs sintéticoscalificados, no snapshotdeNPC7648. Resultadosdimensionalesnegativos permanecenRaw yelconsumidorcapsule losrechaza comonosoportados, noClear.
 
 42focals y56casosfuente/derivados respaldanesta integración. BufferNative2slots/globalNULLframe viva,cuerpo inicial7648/perfil/dims/piezas/poses/banco8592/World200/área ybaselineRAMequivalente siguenpendientes. REA021investigaúnicamenteprimerhueco de Init/perfil/Bodypresence delrepresentante reutilizando003–012;noalargaAuxnormal niotrasfamilias. ÚltimoWorld203; noZonesjugadores;20tareas/LinuxDocker/CIoff ycontrol decréditos vigentes.
+
+
+## Incremento 212 — decisión y ajuste de dimensiones Living
+
+Se porta la etapa numérica directa de Living.type1: validación antes de defaults,
+campos sin especificar conservados por su marcador, comparación de cambios que
+excluye Y, dirección mutable y ajuste con redondeo f32 por operación. Se conserva
+el límite inclusivo 10000 y el multiplicador 3f8147ae. Alcanzar el límite exacto
+en el octavo intento permite continuar; quedar por debajo en ese intento
+rechaza, incluso si la última respuesta es cero. Una respuesta negativa conserva
+su signo. Validación fallida sólo rechaza por ese gate si World la exige.
+
+La salida distingue rechazo, fuente no disponible y entrada a la ruta de
+escrituras. Esta última no declara dimensiones aplicadas: quedan el lock,
+recheck, escrituras, hooks y vigencia de la vida. Defaults y dirección de la
+petición pueden cambiar antes del fallo; no se inventa rollback. El proveedor
+World es obligatorio cuando procede el ajuste y debe devolver desplazamiento
+y dirección calificados. El Owner/precheck existente compone una aplicación de
+geometría explícita de laboratorio con contacto y rechazo sin WZ2, reserva ni
+Pending. Una consulta de ajuste no calificada impide esa aplicación y el contacto.
+
+REA-028 une WZNpcState con el modelo. La muestra World/Go203 de7648 permite
+derivar k=1 y semilla0.6 bajo el contrato de cuerpo/lectura conservados; 82fuentes
+existentes de entity/wire coinciden entre203, HEAD211 e imagen211, sin afirmar
+equivalencia del ELF completo ni una muestra de la DLL. REA-029 corrigió un
+offset de003: P04 conserva pivote0; la selección frente a1 va al límiteP30.
+La Z local condicional es1.68, no0.68. Se conserva la errata y212v2; no había
+código desplegado basado en el valor erróneo. P08/P1c/P20 se sobrescriben con+0
+en el caller original, aunque antes contuvieran un marcador sin especificar.
+
+Cuerpo actual7648, aplicación real, piezas/pose/escala, dominio completo,8592,
+World200/área y baseline RAM equivalente siguen pendientes. Último World203,
+sin nueva ejecución World ni Zones de jugadores. REA-031 investiga únicamente
+el dominio de candidatos de35084680 para el proveedor de ajuste mientras el
+principal verifica/publica este incremento. Se conservan las20tareas, objetivo
+completo, Linux/Docker, un principal y un investigador puntual, CI apagada y
+59archivos ajenos. Evidencia: detection-consumer-frontier/living-body-source-212/.
