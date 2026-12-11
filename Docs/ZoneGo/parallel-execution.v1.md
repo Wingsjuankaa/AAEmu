@@ -2383,3 +2383,17 @@ ABI/filtros de pares necesarios para un productor calificado de7648/4904.
 Reutilizar los contratos193/194 y no reabrir sus hojas físicas ni factories.
 Última integración World187, actores nuevos0; Native comparable/ZG-008 y20tareas
 pendientes. CI deshabilitado,59cambios ajenos y Zones de jugadores preservados.
+
+## Incremento196 — rechazo comprobado en transporte del worker
+
+Las dos regresiones nuevas usan el net.Pipe y framing del worker existentes:
+un rechazo sólo produce diagnóstico/heartbeats, termina la retirada acotada con
+cero requests/slots/pendientes y cancelación cierra el peer con EOF. Una consulta
+incompleta devuelve su causa exacta, no reintenta y cierra la conexión; el caller
+limpia el runtime explícitamente. EOF no se interpreta como ACK de un actor.
+Pasaron los cuatro focales de transporte afectados y vet. Sólo cambia un test;
+se reutilizan537inputs idénticos y la imagen195, sin build o aplicación World.
+REA-001 sigue preparada para los prechecks nativos; no se duplicó investigación.
+Evidencia: detection-consumer-frontier/spawn-admission-transport-196/.
+Última integración World187, actores nuevos0; comparación Native/ZG-008 y20tareas
+pendientes. CI deshabilitado,59cambios ajenos y Zones de jugadores conservados.
