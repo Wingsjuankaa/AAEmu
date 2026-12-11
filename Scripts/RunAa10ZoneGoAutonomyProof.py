@@ -340,7 +340,8 @@ sha256sum /out/zoneworker
     # rock capsule assets nor its source-selection inputs; those are validated
     # by the dedicated entity focal, never credited to an omitted scenario.
     skipped_source_tests = ["TestOriginalGroundRoamingBodyGeometrySourceLab",
-                            "TestOriginalSpawnCapsuleRetailRockPairSourceLab"]
+                            "TestOriginalSpawnCapsuleRetailRockPairSourceLab",
+                            "TestSceneSampledOriginalSelfAreaBirthPreservesProvenanceAndLifeLab"]
     if defined_geometry133 is None:
         skipped_source_tests.extend(("TestOriginalHoldDefinedFist3Geometry133SourceLab","TestOriginalHoldDefinedFist3Admission133Lab"))
     if defined_geometry is None:

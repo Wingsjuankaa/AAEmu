@@ -698,6 +698,9 @@ func runZoneRuntime(ctx context.Context, c RuntimeConfig, z RuntimeAssignment, c
 			}
 			// Consume the exact committed H4 before any ACK write or later
 			// RETIRE can remove this life. No diagnostics/observer dependency.
+			if err = sceneRun.acceptBirthSourceLab(owner, ticket.ownerTicket(), step); err != nil {
+				return err
+			}
 			population, err := sceneRun.populationStep(owner, step, handledAt)
 			if err != nil {
 				return err

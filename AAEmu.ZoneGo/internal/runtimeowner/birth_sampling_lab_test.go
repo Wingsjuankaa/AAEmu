@@ -23,6 +23,11 @@ func sampledBirthFixtureLab(t *testing.T, admit entity.SpawnCandidateAdmissionLa
 }
 
 func sampledBirthPreparedFixtureLab(t *testing.T, admit entity.SpawnCandidateAdmissionLab, prepare entity.SpawnCandidatePreparationLab, contexts ...entity.SpawnContext) (*Owner, *entity.PlacementSampler, []byte) {
+	o, sampler, body, _ := sampledBirthPreparedContentFixtureLab(t, admit, prepare, contexts...)
+	return o, sampler, body
+}
+
+func sampledBirthPreparedContentFixtureLab(t *testing.T, admit entity.SpawnCandidateAdmissionLab, prepare entity.SpawnCandidatePreparationLab, contexts ...entity.SpawnContext) (*Owner, *entity.PlacementSampler, []byte, *entity.Content) {
 	t.Helper()
 	_, body := fixture(t)
 	fixtureRaw, err := os.ReadFile("../entity/testdata/birth.zgpack")
@@ -72,7 +77,7 @@ func sampledBirthPreparedFixtureLab(t *testing.T, admit entity.SpawnCandidateAdm
 	}
 	t.Cleanup(o.Close)
 	boot(t, o)
-	return o, sampler, body
+	return o, sampler, body, c
 }
 
 func TestRuntimeOwnerSampledBirthRejectsBeforeRequestAndPreservesRNG(t *testing.T) {
@@ -196,7 +201,7 @@ func TestRuntimeOwnerSampledBirthRejectionTimeoutAndCloseReleaseLease(t *testing
 }
 
 func TestRuntimeOwnerSampledBirthInvalidSetupAndRollbackBeforeAnnouncement(t *testing.T) {
-	o, sampler, _ := sampledBirthFixtureLab(t, func(s entity.Spawn, _ int64) ([3]float32, bool, error) { return [3]float32{s.X, s.Y, s.Z}, true, nil })
+	o, sampler, _, sourceContent := sampledBirthPreparedContentFixtureLab(t, func(s entity.Spawn, _ int64) ([3]float32, bool, error) { return [3]float32{s.X, s.Y, s.Z}, true, nil }, nil)
 	c, _ := fixture(t)
 	options := opts(c, 2)
 	options.BirthSamplingLab = []BirthSamplingSlotLab{{Slot: 0, Key: 0, Sampler: sampler, Admit: o.birthSampling[0].config.Admit}}
@@ -225,6 +230,12 @@ func TestRuntimeOwnerSampledBirthInvalidSetupAndRollbackBeforeAnnouncement(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Even a byte-identical catalog in a different Content is another authority.
+	if bad, e := New(options); e == nil {
+		bad.Close()
+		t.Fatal("foreign Content supplied a source sampler")
+	}
+	options.Content = sourceContent
 	options.BirthSamplingLab = append(options.BirthSamplingLab, BirthSamplingSlotLab{Slot: 1, Key: 0, Sampler: sampler, Admit: o.birthSampling[0].config.Admit})
 	if bad, err := New(options); err == nil {
 		bad.Close()

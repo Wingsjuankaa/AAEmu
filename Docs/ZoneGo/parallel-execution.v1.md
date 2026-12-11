@@ -2568,3 +2568,39 @@ REA-004 investiga sólo el caller/orden del perfil físico inicial con límite t
 estricto de probes.20tareas,59cambios ajenos, CI deshabilitado y control de Zones
 de jugadores se mantienen. Evidencia:
 detection-consumer-frontier/spawn-source-preparation-202/.
+
+## Incremento203 — fuente muestreada hasta la escena
+
+El factory autentica el multiset inicial original antes de entregar un sampler
+por placement y la misma área inmutable compartida. El pool exige el mismo
+Content; un owner rechaza RNGs independientes para el mismo placement y claves
+duplicadas. No hay otra colección de actores ni copia de vértices por vida.
+El sampler reconstruye el descriptor crudo únicamente desde una lease exacta
+ocupada. Owner lo une a la vida H4 completa, slot, descriptor confirmado y hash
+de la solicitud. La escena consume esa unión antes de población/ACK/observer y
+actualiza sólo su metadata de slot. Conserva la validación seed1 para la ruta
+fija; no sustituye procedencia por ID o pertenencia al polígono.
+
+El focal usa catálogo/placement y stream originales4904: rechazo, dos vidas H4
+ajustadas, recibos alterados/obsoletos y retirada limpia. WZ2/H4 son el fixture
+sintético existente; el callback de ajuste NO acredita admisión física retail.
+La prueba original4905 conserva multiplicidad y área compartida y rechaza una
+lease alterada o liberada.26focales sin skips,504controles por cada cohorte del
+runner existente, build del módulo, vet y smoke no root pasan.553inputs de la
+imagen coinciden con los probados;12secciones ELF asignadas, salvo notas de
+build, son iguales. No se activa el perfil muestreado en World ni se admite4904.
+
+La regresión afectada pasa en run-20261211T175930240257Z (302.669s): entrada
+canónica, cohorte previa187, combate/retorno y EOF/SQL; sesiones y reservas
+vacías tras Stop, worker0, captura cerrada/dispuesta y contenedores retirados
+sin errores. Se ejecuta el nuevo bucle, con muestreo optativo desactivado.
+REA-006 conserva callbacks/perfil/descriptor Unknown. REA-007 cierra el getter
+de escala Entity.virtual3b0→32016d20: scalarf32 de Entity+bc, no vector/norma.
+El valor vivo7648 y preservación hasta preparar stances siguen Unknown; no se
+asume1/0.6. El vector SpawnParams+54/+58/+5c es distinto del scalar+70; +50
+es quaternionW. No se prolonga por defecto la reconstrucción EntitySystem:
+el rediseño interno sigue permitido y sus operandos deben estar calificados.
+No hay factor de aceleración global ni créditos atribuibles medidos. Se mantiene
+el objetivo completo/20tareas, un principal y el REA existente, CI deshabilitado,
+59cambios ajenos, control del usuario sobre Zones y Native comparable/ZG-008
+pendientes. Evidencia: detection-consumer-frontier/spawn-scene-provenance-203/.

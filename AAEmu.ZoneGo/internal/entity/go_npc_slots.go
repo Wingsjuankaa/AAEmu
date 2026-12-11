@@ -9,6 +9,7 @@ import "github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 // retains no NPC snapshot, equipment, Unit, World callback or spawn timer.
 // The same actor receive loop owns it exclusively after constructor handoff.
 type GoNPCSlotPool struct {
+	content         *Content
 	requests        []Spawn
 	byKey           map[spawnKey][]int
 	states          []goNPCSlotState
@@ -37,7 +38,7 @@ func NewGoNPCSlotPool(content *Content, requests []Spawn, context SpawnContext) 
 			return nil, err
 		}
 	}
-	p := &GoNPCSlotPool{requests: append([]Spawn(nil), requests...), byKey: make(map[spawnKey][]int),
+	p := &GoNPCSlotPool{content: content, requests: append([]Spawn(nil), requests...), byKey: make(map[spawnKey][]int),
 		states: make([]goNPCSlotState, len(requests)), context: context}
 	for slot, request := range p.requests {
 		p.byKey[keyOf(request)] = append(p.byKey[keyOf(request)], slot)
@@ -77,6 +78,7 @@ func (p *GoNPCSlotPool) close() {
 	clear(p.states)
 	p.live = 0
 	p.owner = nil
+	p.content = nil
 	p.closed = true
 }
 

@@ -323,6 +323,9 @@ func (f *populationFixture) commit(t testing.TB, token uint64, now time.Duration
 		if step.HasBirth && (step.BirthRef.ID != npc.ID || step.BirthRef.WorldToken != token || step.Actor.HasEvent) {
 			t.Fatal("birth identity metadata depends on optional diagnostics", step)
 		}
+		if e = f.scene.acceptBirthSourceLab(f.owner, f.ticket, step); e != nil {
+			t.Fatal(e)
+		}
 		if _, e = f.scene.populationStep(f.owner, step, now); e != nil {
 			t.Fatal(e)
 		}

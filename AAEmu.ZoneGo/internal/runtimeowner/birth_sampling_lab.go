@@ -1,6 +1,7 @@
 package runtimeowner
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"time"
 
@@ -40,6 +41,9 @@ func (o *Owner) prepareBirthSamplingLab(config []BirthSamplingSlotLab) error {
 			return ErrOwner
 		}
 		p := c.Sampler.Placement()
+		if o.pool.ValidateSamplerForSlotLab(c.Slot, c.Sampler) != nil {
+			return ErrOwner
+		}
 		if c.Prepare != nil && !p.Area {
 			return ErrOwner
 		}
@@ -51,13 +55,43 @@ func (o *Owner) prepareBirthSamplingLab(config []BirthSamplingSlotLab) error {
 			return ErrOwner
 		}
 		for _, existing := range o.birthSampling {
-			if existing != nil && existing.config.Sampler == c.Sampler && existing.config.Key == c.Key {
-				return ErrOwner
+			if existing != nil {
+				other := existing.config
+				if other.Sampler == c.Sampler && other.Key == c.Key || other.Sampler.Placement().ID == p.ID && other.Sampler != c.Sampler {
+					return ErrOwner
+				}
 			}
 		}
 		o.birthSampling[c.Slot] = &birthSamplingSlotLab{config: c}
 	}
 	return nil
+}
+
+// ResolveSelfAreaBirthLab joins the exact current H4 life, matched request and
+// still-held original source lease. Receipts alone grant no source authority.
+// The fixed-descriptor path remains available without a sampler.
+func (o *Owner) ResolveSelfAreaBirthLab(t Ticket, ref entity.GoActorRef, receipt BirthCommitReceipt) (entity.Spawn, *entity.SelfRoamingWorldAreaLab, bool, error) {
+	if o == nil || t != o.ticket || o.closed {
+		return entity.Spawn{}, nil, false, ErrStaleTicket
+	}
+	slot, ok := o.pool.NPCSlotForRef(ref)
+	if !ok || slot != receipt.Slot {
+		return entity.Spawn{}, nil, false, ErrOwner
+	}
+	d, context, ok := o.pool.NPCSlotExpectation(slot)
+	frame, err := d.FrameWithContext(context)
+	if !ok || err != nil || d != receipt.Descriptor || sha256.Sum256(frame.Body) != receipt.RequestSHA256 {
+		return entity.Spawn{}, nil, false, ErrOwner
+	}
+	if len(o.birthSampling) == 0 || o.birthSampling[slot] == nil {
+		return d, nil, false, nil
+	}
+	s := o.birthSampling[slot]
+	if !s.hasLease || s.ref != ref {
+		return entity.Spawn{}, nil, false, ErrOwner
+	}
+	raw, area, err := s.config.Sampler.SelfRoamingSourceForLeaseLab(s.lease)
+	return raw, area, true, err
 }
 
 func (o *Owner) releaseBirthSampleLab(slot int) error {

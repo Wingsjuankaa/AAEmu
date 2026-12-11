@@ -101,6 +101,40 @@ func TestSelfRoamingOriginalCohortAuthenticatesMultiplicityAndSharesOneAreaLab(t
 		t.Fatal("original cohort rejected", e)
 	}
 	shared := areas[4905]
+	samplers, e := c.PrepareSelfRoamingSamplersLab(source, births, origin, 179)
+	if e != nil || len(samplers) != 1 || samplers[4905].Capacity() != 5 {
+		t.Fatal("source sampler factory", e)
+	}
+	sampler := samplers[4905]
+	var scratch [1]Spawn
+	batch, lease, e := sampler.Sample(0, 0, scratch[:0])
+	if e != nil {
+		t.Fatal(e)
+	}
+	raw, area, e := sampler.SelfRoamingSourceForLeaseLab(lease)
+	if e != nil || area != shared || raw != batch[0] {
+		t.Fatal("source sampler lost raw provenance or shared boundary", e)
+	}
+	for _, mutate := range []func(*SampleLease){
+		func(l *SampleLease) { l.Generation++ },
+		func(l *SampleLease) { l.Unit.Triangle++ },
+		func(l *SampleLease) { l.Unit.Anchor[2]++ },
+	} {
+		bad := lease
+		mutate(&bad)
+		if _, _, e := sampler.SelfRoamingSourceForLeaseLab(bad); e == nil {
+			t.Fatal("forged source lease resolved")
+		}
+	}
+	if e = sampler.Release(lease); e != nil {
+		t.Fatal(e)
+	}
+	if _, _, e = sampler.SelfRoamingSourceForLeaseLab(lease); e == nil {
+		t.Fatal("retired source lease resolved")
+	}
+	if got, e := c.PrepareSelfRoamingSamplersLab(source, append(append([]Spawn(nil), births...), births[0]), origin, 179); e == nil || got != nil {
+		t.Fatal("sampler factory bypassed initial multiplicity")
+	}
 	for _, s := range births {
 		area, e := c.PrepareSelfRoamingAreaLab(source, s, origin)
 		if e != nil || area != shared {

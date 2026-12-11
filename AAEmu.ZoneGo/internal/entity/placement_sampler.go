@@ -24,6 +24,7 @@ type sampleRecord struct {
 type PlacementSampler struct {
 	content            *Content
 	scene              *placement.Scene
+	selfArea           *SelfRoamingWorldAreaLab // Set only by the authenticated source factory.
 	placement          placement.Placement
 	choices            []birthChoice
 	weights            []float32
