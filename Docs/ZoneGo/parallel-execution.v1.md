@@ -2733,3 +2733,12 @@ por6/6 estático desde el wrapper ya retenido; cuerpo/frame/broadphase/dominio
 y objetivo completo/20tareas siguen vigentes. CI apagada,59archivos ajenos y
 control de Zones se conservan. Evidencia:
 detection-consumer-frontier/capsule-contact-207/.
+
+
+## Incremento208 — contacto estático lateral integrado
+
+El recorrido existente del Owner ya consume candidatos de cápsulas, velocidad relativa del primer punto, unprojection compuesta y el reducer original de distancia/contención para cuerpos sintéticos calificados. El solapamiento con centrosfuera rechaza el nacimiento antes deWZ2 y libera su reserva; cuerposenmarcha/desconocidos conservan error y limpieza. Se mantienen autoridad World/Game, identidad por vida y próximasetapas de admisión.
+
+REA017rev4 aporta la subfamilia+Z/mismoY/Z/lateralX con rho>ambosradios, prueba explícita delcore y18vectores derivados. Se preserva cada operaciónf32/f64, signedzero, suma de radios distinta porhelper, orden/empates y coordenadasWorld reales: trasladar la pareja puede cambiar puntos/normales por cuantización de extremos. Unprojection aislada positiva no evita el gate de candidatos. El reducer conserva comparación double estricta, estrechamientoaf32, umbral original y ambascontenciones. Fuera deesasguardas permaneceUnknown.
+
+La validación de208 no acepta el cuerpo actual7648, dominio completo delbanco, materialización/frames generales, World200/área ni ahorroRAM Native equivalente. Última ejecuciónWorld203; no operar Zones de jugadores. REA018 continúa únicamente el hueco de centrosY/Zindependientes sobre elcore ya retenido mientras elprincipal valida/publica208. Se conserva el objetivo completo ylas20tareas, Linux/Docker, un investigador puntual yCI deshabilitado.

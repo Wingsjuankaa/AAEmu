@@ -113,17 +113,21 @@ func TestRuntimeOwnerSampledBirthConsumesOriginalActorPrecheckBeforeWZ2Lab(t *te
 	}
 }
 
-// This adapter deliberately cannot complete virtual50. Candidate presence must
-// not become a World pair answer while postprocessing/unprojection is unknown.
+// This controlled adapter can resolve the qualified static lateral profile.
+// All bodies/frames are synthetic; candidate presence alone cannot answer a
+// pair query when postprocessing is unavailable or its profile is unsupported.
 type sampledContactCandidateSourceLab struct {
 	sampledPrecheckSourceLab
-	candidates   int
-	unprojection error
+	candidates     int
+	unprojection   error
+	motionFrames   [2]geometry.CapsulePairMotionFrameLab
+	motionSquared  float32
+	resolveContact bool
 }
 
 func (s *sampledContactCandidateSourceLab) QuerySpawnActorPairLab(r entity.GoActorRef, q entity.OriginalSpawnActorPairQueryLab) (entity.SpawnActorPairReturnLab, error) {
 	query := geometry.CapsuleGeometryPrimitiveIEEELab{Center: geometry.Vec3{X: q.Center[0], Y: q.Center[1], Z: q.Center[2]}, Axis: geometry.Vec3{Z: 1}, Radius: q.Capsule.Radius, HalfHeight: q.Capsule.HalfHeight}
-	body := geometry.CapsuleGeometryPrimitiveIEEELab{Center: geometry.Vec3{X: float32(q.Center[0] + 1.7), Y: q.Center[1], Z: q.Center[2]}, Axis: geometry.Vec3{Z: 1}, Radius: 1, HalfHeight: .2}
+	body := geometry.CapsuleGeometryPrimitiveIEEELab{Center: geometry.Vec3{X: float32(q.Center[0] + 1.7), Y: q.Center[1], Z: q.Center[2]}, Axis: geometry.Vec3{Z: 1}, Radius: .4, HalfHeight: .2}
 	for _, pair := range [2][2]geometry.CapsuleGeometryPrimitiveIEEELab{{query, body}, {body, query}} {
 		inside, err := pair[0].PointInsideStatus(pair[1].ReferencePoint())
 		if err != nil || inside != 0 {
@@ -138,38 +142,85 @@ func (s *sampledContactCandidateSourceLab) QuerySpawnActorPairLab(r entity.GoAct
 	if s.candidates == 0 {
 		s.t.Fatal("controlled capsules no longer overlap")
 	}
+	_, s.motionSquared, err = geometry.CapsulePairRelativeMotionIEEELab(result.Candidates[0], s.motionFrames[0], s.motionFrames[1])
+	if err != nil {
+		return entity.SpawnActorPairReturnLab{}, err
+	}
+	if s.resolveContact {
+		contact, hit, err := geometry.StaticLateralCapsuleContactIEEELab(query, body, s.motionFrames[0], s.motionFrames[1])
+		if err != nil {
+			return entity.SpawnActorPairReturnLab{}, err
+		}
+		status := int32(0)
+		if hit {
+			status = 1
+		}
+		answer, err := geometry.ReduceSpawnCapsulePairContactIEEELab(query, body, status, contact.Distance)
+		return entity.SpawnActorPairReturnLab{Ref: r, Result: answer}, err
+	}
 	return entity.SpawnActorPairReturnLab{}, s.unprojection
 }
 
 func TestRuntimeOwnerSampledBirthCandidateBufferCannotBecomeWorldHitLab(t *testing.T) {
-	scope := [32]byte{207}
-	cache, err := entity.NewSpawnActorCacheLab(scope, entity.SpawnActorCacheConfigLab{InverseCellSize: 1.0 / 64, NX: 512, NY: 512, Banks: 2, MaxEntries: 1, MaxQueryCells: 16})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cache.Close()
-	ref := entity.GoActorRef{ID: 1, Kind: wire.GoActorNPC, ZoneID: 179, Epoch: 1, WorldToken: 1, Generation: 1, LocalSession: 1}
-	origin := [2]float32{14336, 13312}
-	missing := errors.New("virtual50 postprocessing/unprojection not qualified")
-	source := &sampledContactCandidateSourceLab{sampledPrecheckSourceLab: sampledPrecheckSourceLab{t: t}, unprojection: missing}
-	shape := entity.OriginalSpawnCapsuleLab{TemplateID: 700, Primitive: 6, Axis: [3]float32{0, 0, 1}, Radius: 1.5, HalfHeight: .1, CenterOffsetZ: 2.8}
-	nextCalls := 0
-	admit, err := cache.OriginalActorPrecheckAdmissionLab(scope, origin, shape, source, func(entity.Spawn, int64) ([3]float32, bool, error) { nextCalls++; return [3]float32{}, true, nil })
-	if err != nil {
-		t.Fatal(err)
-	}
-	prepare := func(s entity.Spawn, _ int64) ([3]float32, error) {
-		position := [3]float32{float32(float32(s.X+origin[0]) + 1.7), float32(s.Y + origin[1]), s.Z}
-		_, err := cache.Insert(scope, ref, 1, position)
-		return [3]float32{s.X, s.Y, s.Z}, err
-	}
-	o, sampler, _ := sampledBirthPreparedFixtureLab(t, admit, prepare)
-	frame, err := o.RequestBirth(o.ticket, 0, 0)
-	if !errors.Is(err, entity.ErrSpawnAdmissionUnavailableLab) || !errors.Is(err, missing) || source.candidates != 4 || len(frame.Body) != 0 || nextCalls != 0 || sampler.Occupancy() != 0 || o.Summary().PendingBirths != 0 {
-		t.Fatal("candidate EAX became final World result", err, source.candidates, nextCalls, o.Summary())
-	}
-	o.Close()
-	if o.Summary().Actors.NPCs != 0 || o.Summary().SamplingCleanupError {
-		t.Fatal(o.Summary())
+	for _, tc := range []struct {
+		name            string
+		moving, resolve bool
+	}{
+		{"unqualified_zero_motion", false, false},
+		{"zero_query_with_moving_body", true, false},
+		{"qualified_static_contact", false, true},
+		{"qualified_producer_rejects_moving_profile", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			scope := [32]byte{207}
+			cache, err := entity.NewSpawnActorCacheLab(scope, entity.SpawnActorCacheConfigLab{InverseCellSize: 1.0 / 64, NX: 512, NY: 512, Banks: 2, MaxEntries: 1, MaxQueryCells: 16})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer cache.Close()
+			ref := entity.GoActorRef{ID: 1, Kind: wire.GoActorNPC, ZoneID: 179, Epoch: 1, WorldToken: 1, Generation: 1, LocalSession: 1}
+			origin := [2]float32{14336, 13312}
+			missing := errors.New("virtual50 postprocessing/unprojection not qualified")
+			source := &sampledContactCandidateSourceLab{sampledPrecheckSourceLab: sampledPrecheckSourceLab{t: t}, unprojection: missing}
+			source.resolveContact = tc.resolve
+			if tc.moving {
+				source.motionFrames[0].Linear34.X = 1
+			}
+			shape := entity.OriginalSpawnCapsuleLab{TemplateID: 700, Primitive: 6, Axis: [3]float32{0, 0, 1}, Radius: 1.5, HalfHeight: .1, CenterOffsetZ: 2.8}
+			nextCalls := 0
+			admit, err := cache.OriginalActorPrecheckAdmissionLab(scope, origin, shape, source, func(entity.Spawn, int64) ([3]float32, bool, error) { nextCalls++; return [3]float32{}, true, nil })
+			if err != nil {
+				t.Fatal(err)
+			}
+			prepare := func(s entity.Spawn, _ int64) ([3]float32, error) {
+				position := [3]float32{float32(float32(s.X+origin[0]) + 1.7), float32(s.Y + origin[1]), s.Z}
+				_, err := cache.Insert(scope, ref, 1, position)
+				return [3]float32{s.X, s.Y, s.Z}, err
+			}
+			o, sampler, _ := sampledBirthPreparedFixtureLab(t, admit, prepare)
+			frame, err := o.RequestBirth(o.ticket, 0, 0)
+			wantErr, wantCause := entity.ErrSpawnAdmissionUnavailableLab, missing
+			if tc.resolve {
+				if tc.moving {
+					wantCause = geometry.ErrCapsuleLateralUnprojectionProfileLab
+				} else {
+					wantErr, wantCause = entity.ErrSpawnCandidateRejectedLab, entity.ErrSpawnCandidateRejectedLab
+				}
+			}
+			if !errors.Is(err, wantErr) || !errors.Is(err, wantCause) || source.candidates != 4 || len(frame.Body) != 0 || nextCalls != 0 || sampler.Occupancy() != 0 || o.Summary().PendingBirths != 0 {
+				t.Fatal("candidate EAX became final World result", err, source.candidates, nextCalls, o.Summary())
+			}
+			wantSquared := float32(0)
+			if tc.moving {
+				wantSquared = 1
+			}
+			if source.motionSquared != wantSquared {
+				t.Fatal("query direction0 replaced body motion", source.motionSquared, wantSquared)
+			}
+			o.Close()
+			if o.Summary().Actors.NPCs != 0 || o.Summary().SamplingCleanupError {
+				t.Fatal(o.Summary())
+			}
+		})
 	}
 }

@@ -1,0 +1,1162 @@
+{
+  "authority": "Offline source arithmetic derivation, NOT DLL execution. Limited lateral-X subprofile, not the full independent-center +Z request.",
+  "profile": "Canonical +Z axes; centers sameY/Z and separatedX; rho>=1e-8 and rho>max(rA,rB), hence no centers contained; finite qualified arithmetic/nonzero executed divisors; core rejection proof required per case; U.dir0/mode0/features43/limit51ba43b7, U24=0.",
+  "source_SHA256": "0b32e7dffe7c1a978cb534794d5bc4049c592b1477a959e1442eac18a12f1e9d",
+  "unqualified": [
+    "General dY/dZ core outcomes",
+    "near-axis helper path",
+    "radial centers contained",
+    "nonzero input direction",
+    "arbitrary nonfinite/FP modes",
+    "R+8 unused word",
+    "World/body/frame acceptance"
+  ],
+  "vectors": [
+    {
+      "name": "canonical_overlap",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "B": {
+        "c": [
+          1.7000000476837158,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "candidate_gate": {
+        "return": 1,
+        "count": 4,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "derived": {
+        "return": 1,
+        "t64_bits": "0x3fd3333300000000",
+        "point_bits": [
+          "0x3f333334",
+          "0x0",
+          "0xbf800000"
+        ],
+        "normal_bits": [
+          "0x3f800000",
+          "0x80000000",
+          "0x0"
+        ],
+        "Udir_bits": [
+          "0xbf800000",
+          "0x0",
+          "0x80000000"
+        ],
+        "features": [
+          64,
+          64
+        ],
+        "final_wrapper_normal_bits": [
+          "0x3f800000",
+          "0x80000000",
+          "0x0"
+        ]
+      },
+      "conditional_virtual50_after_prior_gates": {
+        "return": 1,
+        "unprojection_reached": true,
+        "limitations": "Only retained postcandidate path with qualified prepared frames/state/capacity; NOT World query"
+      }
+    },
+    {
+      "name": "canonical_tangent",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "B": {
+        "c": [
+          2.0,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "candidate_gate": {
+        "return": 0,
+        "count": 0,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "derived": {
+        "return": 0,
+        "t64_bits": "0x0"
+      },
+      "conditional_virtual50_after_prior_gates": {
+        "return": 0,
+        "unprojection_reached": false,
+        "limitations": "Only retained postcandidate path with qualified prepared frames/state/capacity; NOT World query"
+      }
+    },
+    {
+      "name": "canonical_separated",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "B": {
+        "c": [
+          2.0999999046325684,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "candidate_gate": {
+        "return": 0,
+        "count": 0,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "derived": {
+        "return": 0,
+        "t64_bits": "0x0"
+      },
+      "conditional_virtual50_after_prior_gates": {
+        "return": 0,
+        "unprojection_reached": false,
+        "limitations": "Only retained postcandidate path with qualified prepared frames/state/capacity; NOT World query"
+      }
+    },
+    {
+      "name": "canonical_inside_ULP",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "B": {
+        "c": [
+          1.9999998807907104,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "candidate_gate": {
+        "return": 1,
+        "count": 4,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "derived": {
+        "return": 1,
+        "t64_bits": "0x3e80000000000000",
+        "point_bits": [
+          "0x3f7ffffe",
+          "0x0",
+          "0xbf800000"
+        ],
+        "normal_bits": [
+          "0x3f800000",
+          "0x80000000",
+          "0x0"
+        ],
+        "Udir_bits": [
+          "0xbf800000",
+          "0x0",
+          "0x80000000"
+        ],
+        "features": [
+          64,
+          64
+        ],
+        "final_wrapper_normal_bits": [
+          "0x3f800000",
+          "0x80000000",
+          "0x0"
+        ]
+      },
+      "conditional_virtual50_after_prior_gates": {
+        "return": 1,
+        "unprojection_reached": true,
+        "limitations": "Only retained postcandidate path with qualified prepared frames/state/capacity; NOT World query"
+      }
+    },
+    {
+      "name": "canonical_outside_ULP",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "B": {
+        "c": [
+          2.000000238418579,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "candidate_gate": {
+        "return": 0,
+        "count": 0,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "derived": {
+        "return": 0,
+        "t64_bits": "0x0"
+      },
+      "conditional_virtual50_after_prior_gates": {
+        "return": 0,
+        "unprojection_reached": false,
+        "limitations": "Only retained postcandidate path with qualified prepared frames/state/capacity; NOT World query"
+      }
+    },
+    {
+      "name": "unequal_overlap",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          1.7000000476837158,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 0.4000000059604645,
+        "h": 0.20000000298023224
+      },
+      "candidate_gate": {
+        "return": 1,
+        "count": 4,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "derived": {
+        "return": 1,
+        "t64_bits": "0x3fc9999940000000",
+        "point_bits": [
+          "0x3fa66667",
+          "0x0",
+          "0xbdcccccd"
+        ],
+        "normal_bits": [
+          "0x3f800000",
+          "0x80000000",
+          "0x0"
+        ],
+        "Udir_bits": [
+          "0xbf800000",
+          "0x0",
+          "0x80000000"
+        ],
+        "features": [
+          64,
+          64
+        ],
+        "final_wrapper_normal_bits": [
+          "0x3f800000",
+          "0x80000000",
+          "0x0"
+        ]
+      },
+      "conditional_virtual50_after_prior_gates": {
+        "return": 1,
+        "unprojection_reached": true,
+        "limitations": "Only retained postcandidate path with qualified prepared frames/state/capacity; NOT World query"
+      }
+    },
+    {
+      "name": "unequal_rounded_sum_boundary",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          1.899999976158142,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 0.4000000059604645,
+        "h": 0.20000000298023224
+      },
+      "candidate_gate": {
+        "return": 0,
+        "count": 0,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "derived": {
+        "return": 1,
+        "t64_bits": "0x3e60000000000000",
+        "point_bits": [
+          "0x3fc00000",
+          "0x0",
+          "0xbdcccccd"
+        ],
+        "normal_bits": [
+          "0x3f800000",
+          "0x80000000",
+          "0x0"
+        ],
+        "Udir_bits": [
+          "0xbf800000",
+          "0x0",
+          "0x80000000"
+        ],
+        "features": [
+          64,
+          64
+        ],
+        "final_wrapper_normal_bits": [
+          "0x3f800000",
+          "0x80000000",
+          "0x0"
+        ]
+      },
+      "conditional_virtual50_after_prior_gates": {
+        "return": 0,
+        "unprojection_reached": false,
+        "limitations": "Only retained postcandidate path with qualified prepared frames/state/capacity; NOT World query"
+      }
+    },
+    {
+      "name": "unequal_separated",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          2.0,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 0.4000000059604645,
+        "h": 0.20000000298023224
+      },
+      "candidate_gate": {
+        "return": 0,
+        "count": 0,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "derived": {
+        "return": 0,
+        "t64_bits": "0x0"
+      },
+      "conditional_virtual50_after_prior_gates": {
+        "return": 0,
+        "unprojection_reached": false,
+        "limitations": "Only retained postcandidate path with qualified prepared frames/state/capacity; NOT World query"
+      }
+    },
+    {
+      "name": "unequal_reversed_heights",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.20000000298023224
+      },
+      "B": {
+        "c": [
+          1.7000000476837158,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 0.4000000059604645,
+        "h": 0.10000000149011612
+      },
+      "candidate_gate": {
+        "return": 1,
+        "count": 4,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "derived": {
+        "return": 1,
+        "t64_bits": "0x3fc9999940000000",
+        "point_bits": [
+          "0x3fa66667",
+          "0x0",
+          "0xbdcccccd"
+        ],
+        "normal_bits": [
+          "0x3f800000",
+          "0x0",
+          "0x80000000"
+        ],
+        "Udir_bits": [
+          "0xbf800000",
+          "0x80000000",
+          "0x0"
+        ],
+        "features": [
+          64,
+          64
+        ],
+        "final_wrapper_normal_bits": [
+          "0x3f800000",
+          "0x0",
+          "0x80000000"
+        ]
+      },
+      "conditional_virtual50_after_prior_gates": {
+        "return": 1,
+        "unprojection_reached": true,
+        "limitations": "Only retained postcandidate path with qualified prepared frames/state/capacity; NOT World query"
+      }
+    },
+    {
+      "name": "unequal_larger_body",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          2.0999999046325684,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 0.800000011920929,
+        "h": 0.4000000059604645
+      },
+      "candidate_gate": {
+        "return": 1,
+        "count": 4,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "derived": {
+        "return": 1,
+        "t64_bits": "0x3fc9999a80000000",
+        "point_bits": [
+          "0x3fa66666",
+          "0x0",
+          "0xbdcccccd"
+        ],
+        "normal_bits": [
+          "0x3f800000",
+          "0x80000000",
+          "0x0"
+        ],
+        "Udir_bits": [
+          "0xbf800000",
+          "0x0",
+          "0x80000000"
+        ],
+        "features": [
+          64,
+          64
+        ],
+        "final_wrapper_normal_bits": [
+          "0x3f800000",
+          "0x80000000",
+          "0x0"
+        ]
+      },
+      "conditional_virtual50_after_prior_gates": {
+        "return": 1,
+        "unprojection_reached": true,
+        "limitations": "Only retained postcandidate path with qualified prepared frames/state/capacity; NOT World query"
+      }
+    },
+    {
+      "name": "negative_X_origin",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "B": {
+        "c": [
+          -1.7000000476837158,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "candidate_gate": {
+        "return": 1,
+        "count": 4,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "derived": {
+        "return": 1,
+        "t64_bits": "0x3fd3333300000000",
+        "point_bits": [
+          "0xbf333334",
+          "0x0",
+          "0xbf800000"
+        ],
+        "normal_bits": [
+          "0xbf800000",
+          "0x80000000",
+          "0x0"
+        ],
+        "Udir_bits": [
+          "0x3f800000",
+          "0x0",
+          "0x80000000"
+        ],
+        "features": [
+          64,
+          64
+        ],
+        "final_wrapper_normal_bits": [
+          "0xbf800000",
+          "0x80000000",
+          "0x0"
+        ]
+      },
+      "conditional_virtual50_after_prior_gates": {
+        "return": 1,
+        "unprojection_reached": true,
+        "limitations": "Literal f32 endpoints on actual coordinates, no translation of origin outputs; NOT World admission"
+      }
+    },
+    {
+      "name": "negative_X_translated",
+      "A": {
+        "c": [
+          100.0,
+          77.0,
+          13.125
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "B": {
+        "c": [
+          98.30000305175781,
+          77.0,
+          13.125
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 1.0
+      },
+      "candidate_gate": {
+        "return": 1,
+        "count": 4,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "derived": {
+        "return": 1,
+        "t64_bits": "0x3fd3334000000000",
+        "point_bits": [
+          "0x42c6999a",
+          "0x429a0000",
+          "0x41420000"
+        ],
+        "normal_bits": [
+          "0xbf800000",
+          "0x80000000",
+          "0x0"
+        ],
+        "Udir_bits": [
+          "0x3f800000",
+          "0x0",
+          "0x80000000"
+        ],
+        "features": [
+          64,
+          64
+        ],
+        "final_wrapper_normal_bits": [
+          "0xbf800000",
+          "0x80000000",
+          "0x0"
+        ]
+      },
+      "conditional_virtual50_after_prior_gates": {
+        "return": 1,
+        "unprojection_reached": true,
+        "limitations": "Literal f32 endpoints on actual coordinates, no translation of origin outputs; NOT World admission"
+      }
+    },
+    {
+      "name": "World_coordinates_Z0",
+      "A": {
+        "c": [
+          14336.0,
+          13312.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          14337.7001953125,
+          13312.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 0.4000000059604645,
+        "h": 0.20000000298023224
+      },
+      "candidate_gate": {
+        "return": 1,
+        "count": 4,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "derived": {
+        "return": 1,
+        "t64_bits": "0x3fc9933340000000",
+        "point_bits": [
+          "0x46600533",
+          "0x46500000",
+          "0xbdcccccd"
+        ],
+        "normal_bits": [
+          "0x3f800000",
+          "0x80000000",
+          "0x0"
+        ],
+        "Udir_bits": [
+          "0xbf800000",
+          "0x0",
+          "0x80000000"
+        ],
+        "features": [
+          64,
+          64
+        ],
+        "final_wrapper_normal_bits": [
+          "0x3f800000",
+          "0x80000000",
+          "0x0"
+        ]
+      },
+      "conditional_virtual50_after_prior_gates": {
+        "return": 1,
+        "unprojection_reached": true,
+        "limitations": "Literal f32 endpoints on actual coordinates, no translation of origin outputs; NOT World admission"
+      }
+    },
+    {
+      "name": "World_coordinates_Z137p625",
+      "A": {
+        "c": [
+          14336.0,
+          13312.0,
+          137.625
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          14337.7001953125,
+          13312.0,
+          137.625
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 0.4000000059604645,
+        "h": 0.20000000298023224
+      },
+      "candidate_gate": {
+        "return": 1,
+        "count": 4,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "derived": {
+        "return": 1,
+        "t64_bits": "0x3fc9933340000000",
+        "point_bits": [
+          "0x46600533",
+          "0x46500000",
+          "0x43098666"
+        ],
+        "normal_bits": [
+          "0x3f800000",
+          "0x80000000",
+          "0x0"
+        ],
+        "Udir_bits": [
+          "0xbf800000",
+          "0x0",
+          "0x80000000"
+        ],
+        "features": [
+          64,
+          64
+        ],
+        "final_wrapper_normal_bits": [
+          "0x3f800000",
+          "0x80000000",
+          "0x0"
+        ]
+      },
+      "conditional_virtual50_after_prior_gates": {
+        "return": 1,
+        "unprojection_reached": true,
+        "limitations": "Literal f32 endpoints on actual coordinates, no translation of origin outputs; NOT World admission"
+      }
+    },
+    {
+      "name": "World_coordinates_negative_X",
+      "A": {
+        "c": [
+          14336.0,
+          13312.0,
+          137.625
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          14334.2998046875,
+          13312.0,
+          137.625
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 0.4000000059604645,
+        "h": 0.20000000298023224
+      },
+      "candidate_gate": {
+        "return": 1,
+        "count": 4,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "derived": {
+        "return": 1,
+        "t64_bits": "0x3fc9933340000000",
+        "point_bits": [
+          "0x465ffacd",
+          "0x46500000",
+          "0x43098666"
+        ],
+        "normal_bits": [
+          "0xbf800000",
+          "0x80000000",
+          "0x0"
+        ],
+        "Udir_bits": [
+          "0x3f800000",
+          "0x0",
+          "0x80000000"
+        ],
+        "features": [
+          64,
+          64
+        ],
+        "final_wrapper_normal_bits": [
+          "0xbf800000",
+          "0x80000000",
+          "0x0"
+        ]
+      },
+      "conditional_virtual50_after_prior_gates": {
+        "return": 1,
+        "unprojection_reached": true,
+        "limitations": "Literal f32 endpoints on actual coordinates, no translation of origin outputs; NOT World admission"
+      }
+    },
+    {
+      "name": "World_coordinates_Z32768",
+      "A": {
+        "c": [
+          14336.0,
+          13312.0,
+          32768.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.5,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          14337.7001953125,
+          13312.0,
+          32768.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 0.4000000059604645,
+        "h": 0.20000000298023224
+      },
+      "candidate_gate": {
+        "return": 1,
+        "count": 4,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "derived": {
+        "return": 1,
+        "t64_bits": "0x3fc9933340000000",
+        "point_bits": [
+          "0x46600533",
+          "0x46500000",
+          "0x46ffffcd"
+        ],
+        "normal_bits": [
+          "0x3f800000",
+          "0x80000000",
+          "0x0"
+        ],
+        "Udir_bits": [
+          "0xbf800000",
+          "0x0",
+          "0x80000000"
+        ],
+        "features": [
+          64,
+          64
+        ],
+        "final_wrapper_normal_bits": [
+          "0x3f800000",
+          "0x80000000",
+          "0x0"
+        ]
+      },
+      "conditional_virtual50_after_prior_gates": {
+        "return": 1,
+        "unprojection_reached": true,
+        "limitations": "Literal f32 endpoints on actual coordinates, no translation of origin outputs; NOT World admission"
+      }
+    },
+    {
+      "name": "origin_equal_short_heights",
+      "A": {
+        "c": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          1.7000000476837158,
+          0.0,
+          0.0
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 0.10000000149011612
+      },
+      "candidate_gate": {
+        "return": 1,
+        "count": 4,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "derived": {
+        "return": 1,
+        "t64_bits": "0x3fd3333300000000",
+        "point_bits": [
+          "0x3f333334",
+          "0x0",
+          "0xbdcccccd"
+        ],
+        "normal_bits": [
+          "0x3f800000",
+          "0x80000000",
+          "0x0"
+        ],
+        "Udir_bits": [
+          "0xbf800000",
+          "0x0",
+          "0x80000000"
+        ],
+        "features": [
+          64,
+          64
+        ],
+        "final_wrapper_normal_bits": [
+          "0x3f800000",
+          "0x80000000",
+          "0x0"
+        ]
+      },
+      "conditional_virtual50_after_prior_gates": {
+        "return": 1,
+        "unprojection_reached": true,
+        "limitations": "Literal f32 endpoints on actual coordinates, no translation of origin outputs; NOT World admission"
+      }
+    },
+    {
+      "name": "World_equal_short_heights",
+      "A": {
+        "c": [
+          14336.0,
+          13312.0,
+          137.625
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 0.10000000149011612
+      },
+      "B": {
+        "c": [
+          14337.7001953125,
+          13312.0,
+          137.625
+        ],
+        "a": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "r": 1.0,
+        "h": 0.10000000149011612
+      },
+      "candidate_gate": {
+        "return": 1,
+        "count": 4,
+        "origin": "REUSED015 formula; zero crossed-axis branch qualified"
+      },
+      "derived": {
+        "return": 1,
+        "t64_bits": "0x3fd3300000000000",
+        "point_bits": [
+          "0x466002cd",
+          "0x46500000",
+          "0x43098667"
+        ],
+        "normal_bits": [
+          "0x3f800000",
+          "0x0",
+          "0x3712358e"
+        ],
+        "Udir_bits": [
+          "0xbf800000",
+          "0x80000000",
+          "0xb712358e"
+        ],
+        "features": [
+          32,
+          64
+        ],
+        "final_wrapper_normal_bits": [
+          "0x3f800000",
+          "0x0",
+          "0x3712358e"
+        ]
+      },
+      "conditional_virtual50_after_prior_gates": {
+        "return": 1,
+        "unprojection_reached": true,
+        "limitations": "Literal f32 endpoints on actual coordinates, no translation of origin outputs; NOT World admission"
+      }
+    }
+  ]
+}
