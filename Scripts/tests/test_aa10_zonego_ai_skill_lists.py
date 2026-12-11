@@ -578,5 +578,64 @@ class HoldCrossarmSourceTests(unittest.TestCase):
             with self.assertRaises(ValueError):compiler._hold_crossarm_document(*a)
 
 
+
+class HoldDefinedFist3SourceTests(unittest.TestCase):
+    def fixture(self):
+        p=Path(__file__).parent/'fixtures/aa10_hold_defined_fist3_original.v1.json'
+        d=json.loads(p.read_text(encoding='utf-8'))
+        self.assertEqual(d['source_sqlite_sha256'],compiler.SOURCE_SHA256)
+        poses={r['id']:[] for r in d['posture_sets']}
+        for row in d['postures']:poses[row['npc_posture_set_id']].append(row)
+        return [d['npc_rows'],[],set(),d['equipment_rows'],d['Basic2'],d['fist'],
+            {r['id']:r for r in d['posture_sets']},poses,{r['id']:r for r in d['models']},{r['id']:r for r in d['actors']}]
+
+    def test_original_eight_preserve_posture_talk_and_explicit_empty_source(self):
+        a=self.fixture();d=compiler._hold_defined_fist3_document(*a)
+        self.assertEqual([r['template_id'] for r in d['templates']],[r['id'] for r in a[0]])
+        self.assertEqual(len(d['templates']),8)
+        self.assertEqual({r['model_id'] for r in d['templates']},{10,11})
+        for row in d['templates']:
+            pose=a[7][row['posture_set_id']][0]
+            self.assertEqual((row['default_anim_action_id'],row['talk_anim']),(pose['anim_action_id'],pose['talk_anim']))
+            self.assertEqual((row['mainhand_item_id'],row['holdable_id']),(0,0))
+            self.assertGreater(row['weapon_pack_id'],0)
+        self.assertEqual(d['parameters'],[]);self.assertEqual(d['idle_skills'],[]);self.assertEqual(d['additional_skills'],[])
+
+    def test_missing_source_is_not_a_parameter_fist_model_or_equipment_default(self):
+        for change in (
+            lambda a:a.__setitem__(1,None),lambda a:a[1].append({'id':0}),
+            lambda a:a[4].update(min_range=False),lambda a:a[5].update(min_range=False),
+            lambda a:a[5].update(max_range=4),lambda a:a[3][0].update(pack_id=None),
+            lambda a:a[3][0].update(mainhand_id=None),lambda a:a[8][10].update(sub_id=True),
+            lambda a:a[9][1].update(physics_flags=False),lambda a:a[9][2].update(add_box='t'),
+            lambda a:a[7][a[0][0]['npc_posture_set_id']][0].update(anim_action_id=True),
+        ):
+            a=self.fixture();change(a)
+            with self.assertRaises(ValueError):compiler._hold_defined_fist3_document(*a)
+
+    def test_unsupported_or_missing_original_variants_are_excluded_without_substitution(self):
+        changes=[(lambda a:a[2].add(a[0][0]['id']),'original_NpSkills_present'),
+            (lambda a:a[0][0].update(npc_ai_param_id=1),'outside_closed_core'),
+            (lambda a:a[3][0].update(mainhand_id=1),'original_mainhand_not_empty'),
+            (lambda a:a[6].pop(a[0][0]['npc_posture_set_id']),'missing_original_posture_join'),
+            (lambda a:a[7][a[0][0]['npc_posture_set_id']].clear(),'quest_or_multiple_original_postures'),
+            (lambda a:a[6][a[0][0]['npc_posture_set_id']].update(quest_anim_action_id=75),'quest_or_multiple_original_postures'),
+            (lambda a:a[7][a[0][0]['npc_posture_set_id']][0].update(start_tod_time=12),'time_varying_original_posture')]
+        for change,reason in changes:
+            a=self.fixture();first=a[0][0]['id'];change(a);d=compiler._hold_defined_fist3_document(*a)
+            self.assertNotIn(first,[r['template_id'] for r in d['templates']])
+            self.assertEqual(len(d['templates']),7)
+            self.assertGreater(d['provenance']['excluded_reason_counts'].get(reason,0),0)
+
+    def test_new_artifact_bound_does_not_widen_legacy_or_partially_replace_output(self):
+        d=compiler._hold_defined_fist3_document(*self.fixture());d['meaning']='x'*300000
+        with tempfile.TemporaryDirectory() as folder:
+            target=Path(folder)/'source.json';compiler._write_atomic(target,d)
+            self.assertEqual(json.loads(target.read_text(encoding='utf-8')),d)
+            before=target.read_bytes();d['scope']='legacy-unqualified'
+            with self.assertRaises(ValueError):compiler._write_atomic(target,d)
+            self.assertEqual(target.read_bytes(),before)
+            self.assertLess(len(before),512*1024)
+
 if __name__ == "__main__":
     unittest.main()

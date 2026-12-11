@@ -1375,3 +1375,54 @@ Se conservan20 tareas/objetivo completo, ZG-008/Native equivalente pendientes,
 Un principal, ningún auxiliar. La siguiente ampliación debe atacar los gates de
 capacidad/fuente que aún dejan datos compatibles fuera de la simulación; evitar
 otra sucesión de pruebas de un solo NPC o atribuir que estos14 cubren todo el mundo.
+
+### Incremento175: censo179 y fuente de postura definida con puño3
+
+Se releyó el censo original:527 nacimientos iniciales de146 plantillas y260 actores
+en el plan ordinario, con329 placements/23 paths. El cruce con los catálogos
+actuales cubre sólo28 actores iniciales y16 ordinarios de6 plantillas; no equivale
+a la población Native511. La familia AI13 tiene231 actores: muchos son modelos
+de abeja, zorro y oso; no se asumió el contrato de movimiento terrestre para la
+abeja/movement2 ni se declaró soporte por compartir AI. La fuente pasiva actual
+incluye132 definiciones Basic3;137 era una exclusión histórica Basic4 distinta.
+
+El siguiente caso combina contratos ya cerrados: AI15, modelos10/11 y actor1/2,
+una postura original positiva/all-day sin animación de quest, y pack original
+positivamente vacío con fist0/rango0..3. Se extendió el compilador existente con
+--profile hold-position-defined-fist3-v1; sin ids de NPC elegidos a mano.332
+definiciones cumplen el filtro. Cada una conserva nivel, facción, pack, postura,
+animación/talk, hash de fila y provenance NPC/equipo/modelo/actor. Parámetros0
+y ausencia de NpSkills se comprueban positivamente. Fuentes con parámetros,
+skills, varias posturas, cambios horarios/quest o joins incompletos se excluyen
+con motivo; una referencia de postura inexistente nunca se convierte en None.
+
+El artefacto canónico compacto mide463193 bytes, límite512KiB sólo para este
+perfil; los perfiles anteriores conservan256KiB y su formato. Dos compilaciones
+fueron idénticas, SHA c390083e34743fcdc4b92bce7cb4a100321351745d178b0c15053bb522984267.
+Los intentos iniciales que excedían límites no escribieron salida ni relajaron
+el límite global: se agregaron los descartes fuera del core y se evitó padding
+JSON para este catálogo.38 Python pasan con ocho filas originales extraídas de
+87531 y negativos de tipo, parámetros ausentes, fuente de mano/puño, modelo,
+postura, quest/tiempo y rechazo atómico sin sustituir la salida anterior.
+
+El Tool Go existente zonepopulation añade --placement-metadata, usando exactamente
+placement.Load, sin parser alternativo ni otro harness. La salida default sigue
+idéntica al informe anterior; la variante de metadatos conserva el plan inicial,
+bytes/hash canónicos y todos los campos de paths/áreas/combat-area. Pasaron tests
+del Tool/lector, vet y build en Linux. No cambió el worker ni se relanzó World.
+
+El roster de ocho candidatos179 es:5329/4754,7657/26544,5338/4814,3509/4839,
+3524/4891,5340/4776,5339/4877 y7654/26538. El lector productivo confirma puntos
+únicos, sin path, grupo, área, roaming-area ni combat-area. Sus posiciones caen
+en bounds físicos ya admitidos; siete necesitan los bloques de navegación
+058056/057055 y uno reutiliza060058. Los bounds no son prueba de ruta ni permiso
+de omitir un collider. No se leyó otra celda y no se acredita ninguno como actor
+nuevo: primero calificar geometría y registrar la definición en los gates Go/World.
+
+Evidencia privada: ai-skill-lists-175/source-validation.v1.json,
+original179-capability-census.v1.json y hold-defined-fist3-source.v3.json.
+La fixture de tests conserva sólo las ocho filas originales necesarias; el
+catálogo332 es reproducible y sigue privado hasta integrarlo. Se mantienen20
+tareas, objetivo completo y ZG-008/Native equivalente pendientes;59 cambios ajenos,
+CI solicitado deshabilitado y control de Zones de jugadores preservados. Un
+principal, ningún auxiliar, sin copia completa de SQLite/cliente/repositorio.

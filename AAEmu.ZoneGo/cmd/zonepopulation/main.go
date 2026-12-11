@@ -24,6 +24,7 @@ func run() error {
 	packSHA := flag.String("catalog-sha256", "", "expected catalog SHA256")
 	seed := flag.Uint64("seed", 0, "explicit Go replay seed")
 	initial := flag.Bool("initial-birth", false, "source-derived static birth set including areas and groups; no AI/collision")
+	metadata := flag.Bool("placement-metadata", false, "include existing reader placement/path/area metadata for source qualification; no actor admission")
 	flag.Parse()
 	if flag.NArg() != 0 || *source == "" || *sourceSHA == "" || *pack == "" || *packSHA == "" {
 		return fmt.Errorf("pass scene/catalog paths and hashes")
@@ -51,11 +52,26 @@ func run() error {
 	} else {
 		plan = content.PlanOrdinaryPopulation(scene, *seed)
 	}
+	type sourcePlacement struct {
+		placement.Placement
+		CombatArea    string
+		HasCombatArea bool
+	}
+	var sources []sourcePlacement
+	if *metadata {
+		sources = make([]sourcePlacement, scene.Count())
+		for row := range sources {
+			p, _ := scene.Placement(row)
+			combat, present := scene.CombatArea(row)
+			sources[row] = sourcePlacement{p, combat, present}
+		}
+	}
 	return json.NewEncoder(os.Stdout).Encode(struct {
 		Profile              string
 		GameplayReady        bool
 		SceneLogicalBytes    int
 		SceneCanonicalSHA256 string
 		Plan                 entity.PopulationPlan
-	}{profile, false, scene.LogicalBytes(), scene.CanonicalSHA256(), plan})
+		SourcePlacements     []sourcePlacement `json:",omitempty"`
+	}{profile, false, scene.LogicalBytes(), scene.CanonicalSHA256(), plan, sources})
 }

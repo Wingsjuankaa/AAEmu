@@ -358,8 +358,10 @@ def _sha(path: Path) -> str:
 
 
 def _write_atomic(output: Path, document: dict) -> None:
-    payload = _json(document)
-    if len(payload) > MAX_OUTPUT_BYTES:
+    defined_fist = document.get("scope") == "aa10-shared-hold-position-defined-fist3-v1"
+    payload = (json.dumps(document,ensure_ascii=False,sort_keys=True,separators=(",",":"),allow_nan=False)+"\n").encode("utf-8") if defined_fist else _json(document)
+    limit = 512 * 1024 if defined_fist else MAX_OUTPUT_BYTES
+    if len(payload) > limit:
         raise ValueError("Typed AI output exceeds the bounded artifact size")
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
@@ -979,15 +981,119 @@ def compile_hold_no_posture_source(source: Path, output: Path, npc_id=3597) -> d
     return document
 
 
+
+HOLD_DEFINED_FIST3_QUERY = ("SELECT " + ",".join(HOLD_FIELDS) +
+    " FROM npcs WHERE ai_file_id=15 AND model_id IN (10,11) ORDER BY id")
+
+
+def _hold_defined_fist3_document(npcs, parameters, skill_owners, weapons, basic, fist, sets, postures, models, actors):
+    """Compose the closed all-day posture and explicit-empty-mainhand contracts.
+
+    Membership is original data, never a grant to spawn, fight or bypass geometry.
+    Missing joins fail; original but unsupported variants remain excluded.
+    """
+    if type(parameters) is not list or parameters or type(skill_owners) is not set or basic != {"id":2,"min_range":0,"max_range":25,"weapon_slot_for_range_id":15} or fist != {"id":0,"name":"fist","min_range":0,"max_range":3} or any(type(v) is not int for v in basic.values()) or any(type(v) is not (str if k=="name" else int) for k,v in fist.items()):
+        raise ValueError("Original parameter0 absence, Basic2 range branch and fist0 required")
+    for identity, actor_id in ((10,1),(11,2)):
+        if models.get(identity) != {"id":identity,"sub_id":actor_id,"sub_type":"ActorModel"} or any(type(v) is not (str if k=="sub_type" else int) for k,v in models[identity].items()):
+            raise ValueError("Require already qualified model10/11 to actor1/2 bindings")
+        actor=actors.get(actor_id,{})
+        expected=dict(id=actor_id,radius=.55,height=1.5,movement_id=0,add_box="f",fly_mode="f",underwater_creature="f",physics_flags=0)
+        if any(actor.get(k)!=v or type(actor.get(k)) is not (str if isinstance(v,str) else float if isinstance(v,float) else int) for k,v in expected.items()):
+            raise ValueError("Defined fist source cannot introduce another actor/physics contract")
+    if len(npcs)>8192 or [r["template_id"] for r in weapons] != [r["id"] for r in npcs]:
+        raise ValueError("Bounded complete ordered original equipment joins required")
+    selected=[]; selected_rows=[]; selected_weapons=[]; selected_sets={}; selected_poses={}; excluded=[];previous=0
+    for n,w in zip(npcs,weapons):
+        if set(n)!=set(HOLD_FIELDS) or type(n["id"]) is not int or n["id"]<=previous:
+            raise ValueError("Complete ordered original hold fields required")
+        previous=n["id"]
+        core=(all(type(n[k]) is int for k in ("model_id","ai_file_id","npc_ai_param_id","npc_ai_client_param_id","base_skill_id","level","faction_id","npc_posture_set_id")) and
+            n["model_id"] in (10,11) and n["ai_file_id"]==15 and n["npc_ai_param_id"]==n["npc_ai_client_param_id"]==0 and n["base_skill_id"]==2 and
+            n["aggression"]=="f" and n["base_skill_strafe"]=="t" and n["activate_ai_always"]=="f" and n["so_state"]=="" and
+            type(n["base_skill_delay"]) in (int,float) and n["base_skill_delay"]==0 and struct.pack("<f",n["base_skill_delay"])==bytes(4) and
+            1<=n["level"]<=127 and n["faction_id"]>0)
+        reason=""
+        if not core:reason="outside_closed_core"
+        elif n["id"] in skill_owners:reason="original_NpSkills_present"
+        elif n["npc_posture_set_id"]<=0:reason="no_defined_posture"
+        elif n["equip_weapons_id"] is None or n["equip_weapons_id"]==0:reason="no_original_weapon_pack"
+        if reason:excluded.append(dict(template_id=n["id"],reason=reason));continue
+        if type(n["equip_weapons_id"]) is not int or n["equip_weapons_id"]<0 or w["equip_weapons_id"]!=n["equip_weapons_id"] or w["pack_id"]!=n["equip_weapons_id"] or type(w["mainhand_id"]) is not int:
+            raise ValueError("Missing original equipment row is not an empty hand")
+        if w["mainhand_id"]!=0:
+            excluded.append(dict(template_id=n["id"],reason="original_mainhand_not_empty"));continue
+        if any(w[k] is not None for k in ("weapon_id","item_id","holdable_id","resolved_holdable_id","min_range","max_range")):
+            raise ValueError("Explicit empty mainhand cannot carry a fabricated weapon join")
+        pid=n["npc_posture_set_id"];ps=sets.get(pid);poses=postures.get(pid)
+        if ps is None or poses is None or ps.get("id")!=pid:
+            excluded.append(dict(template_id=n["id"],reason="missing_original_posture_join"));continue
+        if ps.get("quest_anim_action_id")!=0 or len(poses)!=1:
+            excluded.append(dict(template_id=n["id"],reason="quest_or_multiple_original_postures"));continue
+        pose=poses[0]
+        if set(ps)!={"id","name","quest_anim_action_id","comment"} or set(pose)!={"id","npc_posture_set_id","anim_action_id","talk_anim","start_tod_time"} or any(type(v) is not (str if k in ("name","comment") else int) for k,v in ps.items()) or type(pose["id"]) is not int or pose["id"]<=0 or type(pose["npc_posture_set_id"]) is not int:
+            raise ValueError("Unknown original posture shape")
+        if pose["npc_posture_set_id"]!=pid or type(pose["anim_action_id"]) is not int or not 0<pose["anim_action_id"]<=0xffffffff or not isinstance(pose["talk_anim"],str):
+            raise ValueError("Unresolved original default posture")
+        if type(pose["start_tod_time"]) is not int or pose["start_tod_time"]!=0:
+            excluded.append(dict(template_id=n["id"],reason="time_varying_original_posture"));continue
+        selected.append(dict(template_id=n["id"],model_id=n["model_id"],ai_file_id=15,ai_param_id=0,base_skill_id=2,aggressive=False,
+            base_skill_strafe=True,base_skill_delay_bits=0,activate_ai_always=False,ai_client_param_id=0,level=n["level"],faction_id=n["faction_id"],
+            weapon_pack_id=n["equip_weapons_id"],mainhand_item_id=0,holdable_id=0,posture_set_id=pid,default_anim_action_id=pose["anim_action_id"],
+            talk_anim=pose["talk_anim"],so_state="",source_row_sha256=_row_sha(n)))
+        selected_rows.append(n);selected_weapons.append(w);selected_sets[pid]=ps;selected_poses[pid]=poses
+    if not selected or len(selected)>1024:raise ValueError("Bounded nonempty defined-posture/fist3 cohort required")
+    excluded_counts={}
+    for row in excluded:excluded_counts[row["reason"]]=excluded_counts.get(row["reason"],0)+1
+    return dict(schema_version=1,scope="aa10-shared-hold-position-defined-fist3-v1",templates=selected,parameters=[],idle_skills=[],additional_skills=[],
+        idle_contract=dict(continuous_stick=False,saves_idle_direction=True,return_spawn_position_when_absent=True,return_threshold_metres=3,update_timeout_seconds=2,idle_use_skill_flags=4,idle_allow_base=False),
+        provenance=dict(source_role="authoritative_full_r575",source_sqlite_sha256=SOURCE_SHA256,source_sqlite_bytes=SOURCE_BYTES,
+            decoder_sha256=_decoder_sha(),decoder_source_normalization="utf8-lf",npc_query=HOLD_DEFINED_FIST3_QUERY,npc_rows=selected_rows,
+            parameter_query=PARAM_QUERY,parameter_query_parameters=[0],skill_query="SELECT DISTINCT owner_id FROM np_skills ORDER BY owner_id",
+            empty_NpSkills_positively_checked=True,equipment_query=ARMED_BASIC4_QUERY,equipment_rows=selected_weapons,
+            Basic2=basic,fist_query=FIST_BASIC3_QUERY,fist=fist,posture_sets=[selected_sets[k] for k in sorted(selected_sets)],
+            postures=[r for k in sorted(selected_poses) for r in selected_poses[k]],models=[models[k] for k in sorted(models)],actors=[actors[k] for k in sorted(actors)],
+            excluded_reason_counts=excluded_counts,excluded_templates=[row for row in excluded if row["reason"]!="outside_closed_core"],native_server_sha256="8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a",
+            native_posture_lookup_rva="0xaf0af0",native_default_selection_rva="0xb3440",native_default_posture_rva="0xb34d0",
+            character_bytecode_sha256="2693f4c0044a7631f27e7cd1deb8b57cf59146591af27618c1e46a4c800cc9cd",
+            behavior_bytecode_sha256="640a1e155a47189a3a6d7dc283ecdafeea54ccaf99b1259140c95837be69d481"),
+        meaning="Immutable original all-day defined posture plus explicit original empty-mainhand/fist3, models10/11 already qualified. Source coverage only; no placement, collision, World combat, actor or lifecycle admission.")
+
+
+def compile_hold_defined_fist3_source(source: Path,output: Path) -> dict:
+    source,output=source.resolve(),output.resolve();before=source.stat()
+    if source==output or before.st_size!=SOURCE_BYTES or _sha(source)!=SOURCE_SHA256:
+        raise ValueError("Require preserved pinned authoritative full r575 SQLite")
+    with closing(sqlite3.connect(source.as_uri()+"?mode=ro&immutable=1",uri=True)) as c:
+        c.execute("PRAGMA query_only=ON");c.row_factory=sqlite3.Row
+        if dict(c.execute("SELECT id,name FROM ai_files WHERE id=15").fetchone() or {})!={"id":15,"name":"hold_position"}:
+            raise ValueError("Original AI15 mapping changed")
+        rows=[dict(r) for r in c.execute(HOLD_DEFINED_FIST3_QUERY)];ids=[r["id"] for r in rows]
+        weapons=[dict(r) for r in c.execute(ARMED_BASIC4_QUERY.format(ids=",".join("?" for _ in ids)),ids)]
+        sets={r["id"]:dict(r) for r in c.execute("SELECT * FROM npc_posture_sets")};poses={key:[] for key in sets}
+        for row in c.execute("SELECT * FROM npc_postures ORDER BY id"):
+            if row["npc_posture_set_id"] in poses:poses[row["npc_posture_set_id"]].append(dict(row))
+        models={r["id"]:dict(r) for r in c.execute("SELECT id,sub_id,sub_type FROM models WHERE id IN (10,11)")}
+        actors={r["id"]:dict(r) for r in c.execute("SELECT * FROM actor_models WHERE id IN (1,2)")}
+        document=_hold_defined_fist3_document(rows,[dict(r) for r in c.execute(PARAM_QUERY,(0,))],{r[0] for r in c.execute("SELECT DISTINCT owner_id FROM np_skills")},
+            weapons,dict(c.execute(ARMED_BASIC4_SKILL_QUERY).fetchone() or {}),dict(c.execute(FIST_BASIC3_QUERY).fetchone() or {}),sets,poses,models,actors)
+    after=source.stat()
+    if (after.st_size,after.st_mtime_ns)!=(before.st_size,before.st_mtime_ns):raise ValueError("Original source changed during read-only defined-fist compilation")
+    _write_atomic(output,document);return document
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--npc-id", type=int)
-    parser.add_argument("--profile", choices=("ai27-sequence-v1", "roaming3497-idle-v1", "solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1", "aggressive-solo-roaming-basic4-v1", "hold-position3484-v1", "hold-position-basic4-v1", "hold-position-basic4-priest-v1", "hold-position-basic4-crossarm-v1", "hold-position-no-posture3597-v1", "hold-position-no-posture10584-v1"), default="ai27-sequence-v1")
+    parser.add_argument("--profile", choices=("ai27-sequence-v1", "roaming3497-idle-v1", "solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1", "aggressive-solo-roaming-basic4-v1", "hold-position3484-v1", "hold-position-defined-fist3-v1", "hold-position-basic4-v1", "hold-position-basic4-priest-v1", "hold-position-basic4-crossarm-v1", "hold-position-no-posture3597-v1", "hold-position-no-posture10584-v1"), default="ai27-sequence-v1")
     args = parser.parse_args()
     try:
-        if args.profile in ("hold-position-no-posture3597-v1","hold-position-no-posture10584-v1"):
+        if args.profile == "hold-position-defined-fist3-v1":
+            if args.npc_id is not None:raise ValueError("Shared defined-fist source does not select a single NPC")
+            document=compile_hold_defined_fist3_source(args.source,args.output)
+        elif args.profile in ("hold-position-no-posture3597-v1","hold-position-no-posture10584-v1"):
             if args.npc_id is not None:
                 raise ValueError("The no-posture profile selects only its exact original source")
             document = compile_hold_no_posture_source(args.source, args.output,10584 if args.profile == "hold-position-no-posture10584-v1" else 3597)
