@@ -11,6 +11,7 @@ import (
 // A separate immutable source version. The original3484 artifact remains
 // readable with its own pinned historical compiler provenance.
 const SharedHoldBasic4SourceSHA256Lab = "e656ff92c0f5f4b519dfdac222b2a99ddb02edbf3152721bc6378cf0065f7a07"
+const SharedHoldPriestSourceSHA256Lab = "303965a574db27b4d5027c4aef943aad2e33e5dbb7ae0e1a9836b57394de9012"
 
 type holdBasic4ExpectedLab struct {
 	level, faction, pack, hand, holdable, posture, anim uint32
@@ -23,6 +24,8 @@ func originalHoldBasic4ExpectedLab(id uint32) (holdBasic4ExpectedLab, bool) {
 		return holdBasic4ExpectedLab{5, 115, 39, 1830, 9, 49, 75, "d89315cfdd05a4b36538f6d172d5e9154b3cb7787ad9e5c4d318a544cff7dea0"}, true
 	case 3529:
 		return holdBasic4ExpectedLab{7, 101, 19, 2674, 2, 63, 69, "3eb9e642955a9541115ce14f74b5175a2d7f1534755bd5fd83da406cf26427fb"}, true
+	case 502:
+		return holdBasic4ExpectedLab{50, 1, 350, 26033, 12, 209, 213, "b862cd47ed9f28a900ad8571a92670b31dc5d4a56b771a93707bf8ef8ef6c2d2"}, true
 	case 7651:
 		return holdBasic4ExpectedLab{1, 101, 19, 2674, 2, 53, 70, "49b81c70298c9f7e68c61a67a2a2def18d08d79f623c3d3144b9130be1d5cea9"}, true
 	}
@@ -31,14 +34,28 @@ func originalHoldBasic4ExpectedLab(id uint32) (holdBasic4ExpectedLab, bool) {
 
 func decodeSharedHoldBasic4SourceLab(data []byte) (*SharedHoldPositionSourceLab, error) {
 	d, err := decodeHoldPositionDocumentLab(data)
-	if err != nil || d.Scope != "aa10-shared-hold-position-basic4-source-v1" || len(d.Templates) != 3 {
-		return nil, fmt.Errorf("shared original three-template hold-position definition shape")
+	if err != nil {
+		return nil, err
 	}
-	ids := [3]uint32{3484, 3529, 7651}
-	s := &SharedHoldPositionSourceLab{templates: make(map[uint32]holdPositionTemplateLab, 3)}
+	ids := []uint32{3484, 3529, 7651}
+	switch d.Scope {
+	case "aa10-shared-hold-position-basic4-source-v1":
+	case "aa10-shared-hold-position-basic4-priest-source-v1":
+		ids = append(ids, 502)
+	default:
+		return nil, fmt.Errorf("unsupported original shared hold source scope")
+	}
+	if len(d.Templates) != len(ids) {
+		return nil, fmt.Errorf("exact original hold source member count")
+	}
+	s := &SharedHoldPositionSourceLab{templates: make(map[uint32]holdPositionTemplateLab, len(ids))}
 	for i, r := range d.Templates {
 		e, known := originalHoldBasic4ExpectedLab(r.ID)
-		if !known || r.ID != ids[i] || !qualifiedHoldTemplateCoreLab(r) || r.Level != e.level || r.Faction != e.faction ||
+		model := uint32(10)
+		if r.ID == 502 {
+			model = 11
+		}
+		if !known || r.ID != ids[i] || !qualifiedHoldTemplateCoreModelLab(r, model) || r.Level != e.level || r.Faction != e.faction ||
 			r.WeaponPack != e.pack || r.Mainhand != e.hand || r.Holdable != e.holdable || *r.PostureSet != e.posture ||
 			*r.DefaultAnim != e.anim || r.RowSHA != e.rowSHA {
 			return nil, fmt.Errorf("unsupported original shared hold template")
@@ -49,29 +66,34 @@ func decodeSharedHoldBasic4SourceLab(data []byte) (*SharedHoldPositionSourceLab,
 }
 
 func (c *Content) loadSharedHoldBasic4SourceLab(input NavigationAsset) (*SharedHoldPositionSourceLab, error) {
-	if c == nil || input.SHA256 != SharedHoldBasic4SourceSHA256Lab {
+	if c == nil || (input.SHA256 != SharedHoldBasic4SourceSHA256Lab && input.SHA256 != SharedHoldPriestSourceSHA256Lab) {
 		return nil, fmt.Errorf("qualified shared hold basic4 source required")
 	}
 	c.motionMu.Lock()
 	defer c.motionMu.Unlock()
 	if c.holdBasic4Assets[input] {
-		return c.holdBasic4, nil
+		return c.holdBasic4BySHA[input.SHA256], nil
 	}
 	data, err := asset.Read(input.Path, input.SHA256, 64<<10)
 	if err != nil {
 		return nil, err
 	}
-	if c.holdBasic4 == nil {
-		c.holdBasic4, err = decodeSharedHoldBasic4SourceLab(data)
+	source := c.holdBasic4BySHA[input.SHA256]
+	if source == nil {
+		source, err = decodeSharedHoldBasic4SourceLab(data)
 		if err != nil {
 			return nil, err
 		}
+		if c.holdBasic4BySHA == nil {
+			c.holdBasic4BySHA = make(map[string]*SharedHoldPositionSourceLab)
+		}
+		c.holdBasic4BySHA[input.SHA256] = source
 	}
 	if c.holdBasic4Assets == nil {
 		c.holdBasic4Assets = make(map[NavigationAsset]bool)
 	}
 	c.holdBasic4Assets[input] = true
-	return c.holdBasic4, nil
+	return source, nil
 }
 
 // This is catalog membership, not a placement, faction or World mutation grant.

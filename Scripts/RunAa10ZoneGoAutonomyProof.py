@@ -59,6 +59,8 @@ def main():
     parser.add_argument("--hold-no-posture-sha256")
     parser.add_argument("--hold-armed-no-posture-inputs", type=Path)
     parser.add_argument("--hold-armed-no-posture-sha256")
+    parser.add_argument("--hold-priest-inputs",type=Path)
+    parser.add_argument("--hold-priest-sha256")
     parser.add_argument("--solo-roaming-inputs", type=Path)
     parser.add_argument("--solo-roaming-sha256")
     parser.add_argument("--second-zone-assets", type=Path)
@@ -147,6 +149,20 @@ def main():
             path = Path(record["path"]).resolve()
             assert path.is_relative_to(ROOT) and path.stat().st_size <= 2 << 20 and sha(path) == record["sha256"]
             armed_hold_sources[path] = record["sha256"]
+    priest_inputs,priest_sources=None,{}
+    assert bool(args.hold_priest_inputs)==bool(args.hold_priest_sha256)
+    if args.hold_priest_inputs:
+        assert hold_source,"original179 placements and navigation required"
+        p=args.hold_priest_inputs.resolve()
+        assert p.is_relative_to(ROOT/"artifacts/zonego") and p.stat().st_size<=32<<10 and sha(p)==args.hold_priest_sha256
+        priest_inputs=json.loads(p.read_text(encoding="utf-8"))
+        assert priest_inputs["schema"]=="source-qualified-hold-priest-inputs-v1" and set(priest_inputs["files"])=={"definition","static"}
+        assert priest_inputs["files"]["definition"]["sha256"]=="303965a574db27b4d5027c4aef943aad2e33e5dbb7ae0e1a9836b57394de9012"
+        assert priest_inputs["files"]["static"]["sha256"]=="8b74db58865477f87ef7259ed6b2267b85e319c1af61f99de1616f82bcc46940"
+        priest_sources[p]=args.hold_priest_sha256
+        for record in priest_inputs["files"].values():
+            q=Path(record["path"]).resolve();assert q.is_relative_to(ROOT) and q.stat().st_size<=2<<20 and sha(q)==record["sha256"]
+            priest_sources[q]=record["sha256"]
     assert bool(args.solo_roaming_inputs) == bool(args.solo_roaming_sha256)
     if args.solo_roaming_inputs:
         assert args.with_static_part_fixture, "shared original catalogs required"
@@ -329,6 +345,10 @@ sha256sum /out/zoneworker
             "-e","ZONEGO_NO_POSTURE_ARMED_PLACEMENTS=/inputs/no-posture-armed-placements.g",
             "-e","ZONEGO_NO_POSTURE_ARMED_RESULT=/out/hold-no-posture-armed.json"]
         at=command.index("--entrypoint");command[at:at]=mounts
+    if priest_inputs:
+        q=Path(priest_inputs["files"]["static"]["path"]).resolve();at=command.index("--entrypoint")
+        command[at:at]=["--mount",f"type=bind,source={q},target=/inputs/hold-priest-static.json,readonly",
+            "-e","ZONEGO_HOLD_502_RADIUS_STATIC=/inputs/hold-priest-static.json","-e","ZONEGO_HOLD_502_RESULT=/out/hold-priest.json"]
     if solo_inputs:
         at = command.index("--entrypoint")
         mounts = ["--mount", f"type=bind,source={run}/solo-roaming-inputs.json,target=/inputs/solo-scene-inputs.json,readonly",
@@ -344,7 +364,7 @@ sha256sum /out/zoneworker
     stable = (all(sha(REPO / p) == h for p, h in manifest["source_sha256"].items()) and
               all(sha(REPO / p) == h for p, h in overlays.items()) and
               sha(FACT_VECTOR) == FACT_SHA and sha(RNE_VECTOR) == RNE_SHA)
-    stable = stable and all(sha(path) == expected for path, expected in {**second_sources, **roaming_sources, **solo_sources, **no_posture_sources, **armed_hold_sources}.items())
+    stable = stable and all(sha(path) == expected for path, expected in {**second_sources, **roaming_sources, **solo_sources, **no_posture_sources, **armed_hold_sources, **priest_sources}.items())
     passed = [n.decode() for n in re.findall(rb"^--- PASS: (Test\w+)", log, re.M)]
     skipped = [n.decode() for n in re.findall(rb"^--- SKIP: (\w+)", log, re.M)]
     ok = result.returncode == 0 and stable and not skipped and b"go version go1.27.4 linux/amd64" in log
@@ -428,7 +448,16 @@ sha256sum /out/zoneworker
         assert hold["PlayerReturnPull"]["BidirectionalStaticSeparation"] and len(hold["PlayerReturnPull"]["Points"])>=2
         assert not hold["ObservedActorsOrWorldEncounter"] and not hold["GameplayReady"]
         armed_hold_result=dict(file=path.name,SHA256=sha(path),actual_actor_encounter=False)
+    priest_result=None
+    if priest_inputs and result.returncode==0:
+        q=run/"hold-priest.json";v=json.loads(q.read_text(encoding="utf-8"))
+        assert v["schema"]=="source502-original-geometry-query-v1" and v["OriginalPlacementVerified"]
+        assert v["Spawn"]["template_id"]==502 and v["Spawn"]["spawner_id"]==4846
+        assert v["Agent"]["ModelID"]==11 and v["Agent"]["ActorModelID"]==2
+        assert not v["ObservedActorsOrWorldEncounter"] and not v["GameplayReady"]
+        priest_result=dict(file=q.name,SHA256=sha(q),actual_actor_encounter=False)
     proof = dict(source137_corridor_result=corridor_result, source142_corridor_result=second_corridor_result,
+        hold_priest_result=priest_result,hold_priest_sources={str(p):h for p,h in priest_sources.items()},
         hold_armed_no_posture_result=armed_hold_result,hold_armed_no_posture_sources={str(p):h for p,h in armed_hold_sources.items()},
         hold_no_posture_result=no_posture_result,hold_no_posture_sources={str(p):h for p,h in no_posture_sources.items()},
         hold_position_result=hold_result,hold_population_result=hold_population_result,

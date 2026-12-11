@@ -183,11 +183,12 @@ static partial class ApplicationBootstrap
         Action<bool,string> check,Action<string>? mark,bool noPosture,bool definedPopulation)
     {
         var armedExtra=File.Exists("/hold-armed-no-posture-route.json")&&definedPopulation&&noPosture;
-        var rootHoldCount=1+(definedPopulation?2:0)+(noPosture?1:0);
+        var priest=File.Exists("/hold-priest-route.json");
+        var rootHoldCount=1+(definedPopulation?2:0)+(noPosture?1:0)+(priest?1:0);
         var holdCount=rootHoldCount+(armedExtra?1:0);
         GoZoneBackendHost Host(GoZoneBackendHostBirth birth)=>backend.ForZone((uint)birth.Life.Assignment.Endpoint.ZoneId);
         check(backend.Plan.Mapping.SpatialZoneId==179&&backend.Plan.InitialNpcSlots==rootHoldCount+2,"original hold sources share the179 owner");
-        var result=new Dictionary<string,object?>{["schema"]=armedExtra?"original-hold-multi-owner-population-v1":noPosture&&definedPopulation?"original-hold-mixed-population-v1":noPosture?"original-hold-no-posture-population-v1":"original-hold-population-v1",["passed"]=false,
+        var result=new Dictionary<string,object?>{["schema"]=priest?"original-hold-priest-population-v1":armedExtra?"original-hold-multi-owner-population-v1":noPosture&&definedPopulation?"original-hold-mixed-population-v1":noPosture?"original-hold-no-posture-population-v1":"original-hold-population-v1",["passed"]=false,
             ["simultaneous_original_NPCs"]=holdCount,["owner_zone_ids"]=armedExtra?new[]{179,142}:new[]{179},["primary_life"]=primary.Life,["extra_combat_or_return_claimed"]=false,
             ["manual_NPC_pose_HP_target_or_skill"]=false};
         var samples=new List<object>();var initial=new Dictionary<uint,(Vector3 Position,Vector3 Rotation,int HP)>();
@@ -230,6 +231,7 @@ static partial class ApplicationBootstrap
         var descriptors=new List<(uint Owner,int Slot,uint Spawner,uint Template)>();
         if(definedPopulation)descriptors.AddRange([(179u,3,15755u,3529u),(179u,4,15821u,7651u)]);
         if(noPosture)descriptors.Add((179u,definedPopulation?5:3,4859u,3597u));
+        if(priest)descriptors.Add((179u,6,4846u,502u));
         if(armedExtra)descriptors.Add((142u,1,66016u,10584u));
         foreach(var expected in descriptors){
             var owner=backend.ForZone(expected.Owner);
@@ -241,7 +243,7 @@ static partial class ApplicationBootstrap
             extras.Add(birth);if(expected.Template is 3597 or 10584)absent.Add(birth);await Ready(birth).ConfigureAwait(false);
         }
         result["extra_lives"]=extras.Select(b=>b.Life).ToArray();Save();
-        var middle=holdCount==5?"five":holdCount==4?"four":holdCount==3?"three":"two";
+        var middle=holdCount==6?"six":holdCount==5?"five":holdCount==4?"four":holdCount==3?"three":"two";
         await Window(middle+"-original-idle","metrics-original-population-"+middle+"-idle",new[]{primary}.Concat(extras).ToArray()).ConfigureAwait(false);
         var receipts=new List<JsonElement>();
         foreach(var extra in extras){var owner=Host(extra);Task? retirement=null;WorldMutationGate.Run(world,()=>{

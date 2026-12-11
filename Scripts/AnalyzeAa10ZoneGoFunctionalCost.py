@@ -221,7 +221,8 @@ def summarize_profile(path):
 
 def validate_hold_population(population):
     """Require every observed full life and exact withdrawal, not a source catalog count."""
-    multi = population["schema"] == "original-hold-multi-owner-population-v1"
+    priest=population["schema"]=="original-hold-priest-population-v1"
+    multi = priest or population["schema"] == "original-hold-multi-owner-population-v1"
     def key(life):
         assignment = life["Assignment"]; endpoint = assignment["Endpoint"]
         digest = struct.pack("<4Q", *(life["SnapshotSha256"][k] for k in "ABCD"))
@@ -233,9 +234,9 @@ def validate_hold_population(population):
         return identity
     mixed = multi or population["schema"] == "original-hold-mixed-population-v1"
     no_posture = mixed or population["schema"] == "original-hold-no-posture-population-v1"
-    assert population["schema"] in ("original-hold-population-v1","original-hold-no-posture-population-v1","original-hold-mixed-population-v1","original-hold-multi-owner-population-v1") and population["passed"]
-    count = 5 if multi else 4 if mixed else 2 if no_posture else 3
-    middle = {2:"two",3:"three",4:"four",5:"five"}[count]
+    assert population["schema"] in ("original-hold-population-v1","original-hold-no-posture-population-v1","original-hold-mixed-population-v1","original-hold-multi-owner-population-v1","original-hold-priest-population-v1") and population["passed"]
+    count = 6 if priest else 5 if multi else 4 if mixed else 2 if no_posture else 3
+    middle = {2:"two",3:"three",4:"four",5:"five",6:"six"}[count]
     assert population["simultaneous_original_NPCs"] == count and population["extra_retirement_joined"]
     if no_posture:
         assert population["absent_default_posture_verified"] and population["extra_posture_action_ACKs"] == []
@@ -250,10 +251,11 @@ def validate_hold_population(population):
     if mixed: profiles.append((3597,50,0))
     elif no_posture: profiles = [(3484,5,75),(3597,50,0)]
     if multi:
+        if priest:profiles.append((502,50,213))
         profiles.append((10584,7,0))
         assert population["owner_zone_ids"] == [179,142]
-        assert [identity[0] for identity in identities] == [179,179,179,179,142]
-        assert {key(life) for life in population["absent_default_posture_lives"]} == set(identities[-2:])
+        assert [identity[0] for identity in identities] == [179]*(5 if priest else 4)+[142]
+        assert {key(life) for life in population["absent_default_posture_lives"]} == {identities[3],identities[-1]}
     expected = dict(zip(identities, profiles))
     initial = {}; times = {}
     for row in population["samples"]:
@@ -261,6 +263,7 @@ def validate_hold_population(population):
         assert phase in phases and identity in phases[phase] and row["ObjId"] == identity[3]
         assert (row["TemplateId"], row["Level"], row["AnimActionId"]) == expected[identity]
         assert row["Hp"] > 0
+        if row["TemplateId"]==502:assert row["ModelPostureType"]==4 and row["posture_body_hex"]=="0400d500000001"
         if no_posture and row["TemplateId"] in (3597,10584):
             assert row["ModelPostureType"] == 0 and row["posture_body_hex"] == "0000"
             assert type(row["GameDefaultPostureActiveLab"]) is bool # Recorded, never compared to Go or forced false.
@@ -289,11 +292,12 @@ def summarize_population(path):
     proof = json.loads((path / "proof.json").read_text(encoding="utf-8"))
     app = json.loads((path / "application-bootstrap/application-bootstrap.json").read_text(encoding="utf-8"))
     population = app["canonical_character"]["original_population"]
-    multi = population.get("schema") == "original-hold-multi-owner-population-v1"
+    priest=population.get("schema")=="original-hold-priest-population-v1"
+    multi = priest or population.get("schema") == "original-hold-multi-owner-population-v1"
     mixed = multi or population.get("schema") == "original-hold-mixed-population-v1"
     no_posture = population.get("schema") == "original-hold-no-posture-population-v1"
     hold = mixed or population.get("schema") in ("original-hold-population-v1","original-hold-no-posture-population-v1")
-    acceptance = "hold_armed_no_posture_population_accepted" if multi else "hold_mixed_population_accepted" if mixed else "hold_no_posture_accepted" if no_posture else "hold_population_accepted" if hold else "original_population_accepted"
+    acceptance = "hold_priest_population_accepted" if priest else "hold_armed_no_posture_population_accepted" if multi else "hold_mixed_population_accepted" if mixed else "hold_no_posture_accepted" if no_posture else "hold_population_accepted" if hold else "original_population_accepted"
     assert proof["exit_code"] == 0 and proof[acceptance] and app["passed"]
     assert proof["focused_scenario_accepted"] and proof["canonical_session_count_valid"] and proof["scenarios_executed"] == ["hold-position" if hold else "other-roaming"]
     assert proof["Program_GameService_startup_executed"] and proof["Program_ApplicationStarted_proven_in_source_run"] and proof["Go_executed_in_application"]
@@ -341,6 +345,7 @@ def summarize_population(path):
                 "metrics-original-population-three-idle":"three-original-idle",
                 "metrics-original-population-four-idle":"four-original-idle",
                 "metrics-original-population-five-idle":"five-original-idle",
+                "metrics-original-population-six-idle":"six-original-idle",
                 "metrics-original-population-two-idle":"two-original-idle",
                 "metrics-original-population-one-after-extra":"one-after-extra-retirement"}[phase]
             per_life = {}
@@ -498,7 +503,7 @@ def main():
             path = args.population_run.resolve(); log = path / "application-bootstrap/go-runtime.jsonl"
             assert 0 < log.stat().st_size <= 64 * 1024 * 1024
             population = json.loads((path / "application-bootstrap/original-population.json").read_text(encoding="utf-8"))
-            assert population.get('schema') not in ('original-hold-population-v1','original-hold-no-posture-population-v1','original-hold-mixed-population-v1','original-hold-multi-owner-population-v1'), 'idle hold population has no continuous successful move ACK workload; active latency remains unmeasured'
+            assert population.get('schema') not in ('original-hold-population-v1','original-hold-no-posture-population-v1','original-hold-mixed-population-v1','original-hold-multi-owner-population-v1','original-hold-priest-population-v1'), 'idle hold population has no continuous successful move ACK workload; active latency remains unmeasured'
             with log.open(encoding="utf-8") as source:
                 result["action_latency"] = population_action_latency((json.loads(line) for line in source), population, result["windows"])
             result["action_latency"]["raw_transcript_SHA256"] = H(log)

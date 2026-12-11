@@ -105,7 +105,11 @@ func decodeHoldPositionDocumentLab(data []byte) (holdPositionSourceDocumentLab, 
 }
 
 func qualifiedHoldTemplateCoreLab(r holdPositionTemplateLab) bool {
-	return r.PostureSet != nil && r.DefaultAnim != nil && r.Model == 10 && r.AI == 15 && r.Param != nil && *r.Param == 0 && r.Base == 2 &&
+	return qualifiedHoldTemplateCoreModelLab(r, 10)
+}
+
+func qualifiedHoldTemplateCoreModelLab(r holdPositionTemplateLab, model uint32) bool {
+	return r.PostureSet != nil && r.DefaultAnim != nil && r.Model == model && r.AI == 15 && r.Param != nil && *r.Param == 0 && r.Base == 2 &&
 		r.Aggressive != nil && !*r.Aggressive && r.Strafe != nil && *r.Strafe && r.DelayBits != nil && *r.DelayBits == 0 &&
 		r.Always != nil && !*r.Always && r.ClientParam != nil && *r.ClientParam == 0 && r.SoState != nil && *r.SoState == ""
 }
@@ -129,7 +133,7 @@ func (c *Content) LoadSharedHoldPositionSourceLab(input NavigationAsset) (*Share
 	if input.SHA256 == SharedHoldNoPostureSourceSHA256Lab || input.SHA256 == SharedHoldNoPostureArmedSourceSHA256Lab {
 		return c.loadSharedHoldNoPostureSourceLab(input)
 	}
-	if input.SHA256 == SharedHoldBasic4SourceSHA256Lab {
+	if input.SHA256 == SharedHoldBasic4SourceSHA256Lab || input.SHA256 == SharedHoldPriestSourceSHA256Lab {
 		return c.loadSharedHoldBasic4SourceLab(input)
 	}
 	if c == nil || input.SHA256 != SharedHoldPositionSourceSHA256Lab {

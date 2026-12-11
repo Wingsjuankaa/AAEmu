@@ -1,0 +1,479 @@
+{
+  "additional_skills": [],
+  "idle_contract": {
+    "continuous_stick": false,
+    "idle_allow_base": false,
+    "idle_use_skill_flags": 4,
+    "return_spawn_position_when_absent": true,
+    "return_threshold_metres": 3,
+    "saves_idle_direction": true,
+    "update_timeout_seconds": 2
+  },
+  "idle_skills": [],
+  "meaning": "Immutable original four-template AI15 source; same defined-posture contract, model11/actor2 read from source. Not placement/collision/runtime/combat admission.",
+  "parameters": [],
+  "provenance": {
+    "Basic2": {
+      "id": 2,
+      "max_range": 25,
+      "min_range": 0,
+      "weapon_slot_for_range_id": 15
+    },
+    "actor": {
+      "actor_height": 1.72,
+      "add_box": "f",
+      "animation_graph": "player_full_body.xml",
+      "attack_start_range": 10.0,
+      "beanstalk_back": 0.5,
+      "box_x": 0.5,
+      "box_y": 0.5,
+      "box_z": 0.5,
+      "center_x": 0.0,
+      "center_y": 0.0,
+      "center_z": 0.0,
+      "enable_side_moving_jump": "f",
+      "face_target_instantly": "t",
+      "fly_mode": "f",
+      "fx_scale": 1.0,
+      "game_backward_diagonal_multiplier": 0.65,
+      "game_backward_multiplier": 0.65,
+      "game_bow_look_ik_blend_head": 0.7,
+      "game_bow_look_ik_blend_neck": 0.0,
+      "game_bow_look_ik_blend_spine1": 0.0,
+      "game_bow_look_ik_blend_spine2": 0.0,
+      "game_bow_look_ik_blend_spine3": 0.0,
+      "game_forward_diagonal_multiplier": 1.0,
+      "game_forward_multiplier": 1.0,
+      "game_grab_multiplier": 0.5,
+      "game_inertia": 0.0,
+      "game_inertia_accel": 0.0,
+      "game_jump_height": 1.3,
+      "game_lean_angle": 15,
+      "game_lean_shift": 0.35,
+      "game_look_ik_blend_head": 0.7,
+      "game_look_ik_blend_neck": 0.0,
+      "game_look_ik_blend_spine1": 0.0,
+      "game_look_ik_blend_spine2": 0.0,
+      "game_look_ik_blend_spine3": 0.0,
+      "game_max_grab_mass": 70,
+      "game_max_grab_volume": 2.0,
+      "game_sprint_multiplier": 1.5,
+      "game_strafe_multiplier": 1.0,
+      "game_walk_backward_diagonal_multiplier": 0.29250000000000004,
+      "game_walk_backward_multiplier": 0.29250000000000004,
+      "game_walk_forward_diagonal_multiplier": 0.45,
+      "game_walk_multiplier": 0.45,
+      "game_walk_strafe_multiplier": 0.45,
+      "ground_targetable": "f",
+      "hand_rate": 0.9,
+      "height": 1.5,
+      "hit_power": 100,
+      "hrope_down": 1.03,
+      "id": 2,
+      "model_file": "objects/Characters/nuian/female/nude/nu_f.cdf",
+      "model_view_offset_z": 0.0,
+      "movement_id": 0,
+      "physics_flags": 0,
+      "physics_living_air_resistance": 0.29,
+      "physics_living_collider_mat": "mat_player_collider",
+      "physics_living_gravity": 25.0,
+      "physics_living_k_air_control": 0.9,
+      "physics_living_mass": 80,
+      "physics_living_max_climb_angle": 50.0,
+      "physics_living_max_vel_ground": 30,
+      "physics_living_min_fall_angle": 50.0,
+      "physics_living_min_slide_angle": 45.0,
+      "physics_living_time_impulse_recover": 1.0,
+      "physics_mass": 80,
+      "physics_stiffness_scale": 73,
+      "portrait": "",
+      "push_ragdoll": "f",
+      "radius": 0.55,
+      "restrict_boarding_mate": "f",
+      "restrict_boarding_slave": "f",
+      "restrict_climb": "f",
+      "rope_back": 0.22,
+      "rope_hanging_hand_offset_x": 0.0,
+      "rope_hanging_hand_offset_y": 0.0,
+      "rope_hanging_hand_offset_z": 2.05,
+      "rope_walking_hand_offset_x": 0.1,
+      "rope_walking_hand_offset_y": 0.4,
+      "rope_walking_hand_offset_z": 1.0,
+      "shared_dummy_model": "f",
+      "sight_fov": 180.0,
+      "sight_range": 10.0,
+      "slope_alignment": "f",
+      "swim_height": 0.2,
+      "turn_speed": 360.0,
+      "underwater_creature": "f",
+      "upperbody_graph": "player_upper_body.xml",
+      "use_ragdoll": "t",
+      "use_ragdoll_hit": "f",
+      "use_ragdoll_knock_down": "f",
+      "use_random_idle_control": "t"
+    },
+    "actor_query": "SELECT * FROM actor_models WHERE id=2",
+    "behavior_bytecode_sha256": "640a1e155a47189a3a6d7dc283ecdafeea54ccaf99b1259140c95837be69d481",
+    "character_bytecode_sha256": "2693f4c0044a7631f27e7cd1deb8b57cf59146591af27618c1e46a4c800cc9cd",
+    "decoder_sha256": "7e3a193b390d7996c352acf1d22f61982b6e52b4b81ee037be3e7ed8c0e24c71",
+    "decoder_source_normalization": "utf8-lf",
+    "equipment_rows": [
+      {
+        "equip_weapons_id": 350,
+        "holdable_id": 12,
+        "item_id": 26033,
+        "mainhand_id": 26033,
+        "max_range": 4,
+        "min_range": 0,
+        "pack_id": 350,
+        "resolved_holdable_id": 12,
+        "template_id": 502,
+        "weapon_id": 4339
+      },
+      {
+        "equip_weapons_id": 39,
+        "holdable_id": 9,
+        "item_id": 1830,
+        "mainhand_id": 1830,
+        "max_range": 4,
+        "min_range": 0,
+        "pack_id": 39,
+        "resolved_holdable_id": 9,
+        "template_id": 3484,
+        "weapon_id": 388
+      },
+      {
+        "equip_weapons_id": 19,
+        "holdable_id": 2,
+        "item_id": 2674,
+        "mainhand_id": 2674,
+        "max_range": 4,
+        "min_range": 0,
+        "pack_id": 19,
+        "resolved_holdable_id": 2,
+        "template_id": 3529,
+        "weapon_id": 410
+      },
+      {
+        "equip_weapons_id": 19,
+        "holdable_id": 2,
+        "item_id": 2674,
+        "mainhand_id": 2674,
+        "max_range": 4,
+        "min_range": 0,
+        "pack_id": 19,
+        "resolved_holdable_id": 2,
+        "template_id": 7651,
+        "weapon_id": 410
+      }
+    ],
+    "model": {
+      "auto_adjust_bind_offset": "t",
+      "big": "f",
+      "camera_distance": 12.0,
+      "camera_distance_for_action_mode": 12.0,
+      "camera_distance_for_wide_mode": 0.0,
+      "comment": "nuian_female",
+      "despawn_doodad_on_collision": "f",
+      "dying_time": 0.0,
+      "force_navigate_around_object": "f",
+      "high_impact_fx_group_id": null,
+      "id": 11,
+      "low_impact_fx_group_id": null,
+      "middle_impact_fx_group_id": null,
+      "mount_pose_id": 0,
+      "name": "nuian_female",
+      "name_tag_offset": 0.6,
+      "play_mount_animation": "f",
+      "player_mount_name_tag_pos": "f",
+      "selectable": "t",
+      "show_name_tag": "t",
+      "sound_material_id": 10,
+      "sound_pack_id": 42,
+      "sub_id": 2,
+      "sub_type": "ActorModel",
+      "target_decal_size": 0.8,
+      "use_target_decal": "t",
+      "use_target_highlight": "f",
+      "use_target_silhouette": "t"
+    },
+    "model_query": "SELECT * FROM models WHERE id=11",
+    "native_default_posture_rva": "0xb34d0",
+    "native_default_so_state_rva": "0x3546d0",
+    "native_server_sha256": "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a",
+    "native_set_check_pos_context_rva": "0x354640",
+    "npc_queries": [
+      {
+        "parameters": [
+          3484
+        ],
+        "sql": "SELECT id,model_id,ai_file_id,npc_ai_param_id,base_skill_id,aggression,base_skill_strafe,base_skill_delay,activate_ai_always,npc_ai_client_param_id,level,faction_id,equip_weapons_id,npc_posture_set_id,so_state FROM npcs WHERE id=?"
+      },
+      {
+        "parameters": [
+          3529
+        ],
+        "sql": "SELECT id,model_id,ai_file_id,npc_ai_param_id,base_skill_id,aggression,base_skill_strafe,base_skill_delay,activate_ai_always,npc_ai_client_param_id,level,faction_id,equip_weapons_id,npc_posture_set_id,so_state FROM npcs WHERE id=?"
+      },
+      {
+        "parameters": [
+          7651
+        ],
+        "sql": "SELECT id,model_id,ai_file_id,npc_ai_param_id,base_skill_id,aggression,base_skill_strafe,base_skill_delay,activate_ai_always,npc_ai_client_param_id,level,faction_id,equip_weapons_id,npc_posture_set_id,so_state FROM npcs WHERE id=?"
+      },
+      {
+        "parameters": [
+          502
+        ],
+        "sql": "SELECT id,model_id,ai_file_id,npc_ai_param_id,base_skill_id,aggression,base_skill_strafe,base_skill_delay,activate_ai_always,npc_ai_client_param_id,level,faction_id,equip_weapons_id,npc_posture_set_id,so_state FROM npcs WHERE id=?"
+      }
+    ],
+    "npc_rows": [
+      {
+        "activate_ai_always": "f",
+        "aggression": "f",
+        "ai_file_id": 15,
+        "base_skill_delay": 0.0,
+        "base_skill_id": 2,
+        "base_skill_strafe": "t",
+        "equip_weapons_id": 39,
+        "faction_id": 115,
+        "id": 3484,
+        "level": 5,
+        "model_id": 10,
+        "npc_ai_client_param_id": 0,
+        "npc_ai_param_id": 0,
+        "npc_posture_set_id": 49,
+        "so_state": ""
+      },
+      {
+        "activate_ai_always": "f",
+        "aggression": "f",
+        "ai_file_id": 15,
+        "base_skill_delay": 0.0,
+        "base_skill_id": 2,
+        "base_skill_strafe": "t",
+        "equip_weapons_id": 19,
+        "faction_id": 101,
+        "id": 3529,
+        "level": 7,
+        "model_id": 10,
+        "npc_ai_client_param_id": 0,
+        "npc_ai_param_id": 0,
+        "npc_posture_set_id": 63,
+        "so_state": ""
+      },
+      {
+        "activate_ai_always": "f",
+        "aggression": "f",
+        "ai_file_id": 15,
+        "base_skill_delay": 0.0,
+        "base_skill_id": 2,
+        "base_skill_strafe": "t",
+        "equip_weapons_id": 19,
+        "faction_id": 101,
+        "id": 7651,
+        "level": 1,
+        "model_id": 10,
+        "npc_ai_client_param_id": 0,
+        "npc_ai_param_id": 0,
+        "npc_posture_set_id": 53,
+        "so_state": ""
+      },
+      {
+        "activate_ai_always": "f",
+        "aggression": "f",
+        "ai_file_id": 15,
+        "base_skill_delay": 0.0,
+        "base_skill_id": 2,
+        "base_skill_strafe": "t",
+        "equip_weapons_id": 350,
+        "faction_id": 1,
+        "id": 502,
+        "level": 50,
+        "model_id": 11,
+        "npc_ai_client_param_id": 0,
+        "npc_ai_param_id": 0,
+        "npc_posture_set_id": 209,
+        "so_state": ""
+      }
+    ],
+    "parameter_query": "SELECT id,ai_param FROM npc_ai_params WHERE id=?",
+    "parameter_query_parameters": [
+      0
+    ],
+    "posture_sets": [
+      {
+        "comment": "",
+        "id": 49,
+        "name": "sit_gang_male",
+        "quest_anim_action_id": 0
+      },
+      {
+        "comment": "",
+        "id": 53,
+        "name": "sit_investigation_male",
+        "quest_anim_action_id": 0
+      },
+      {
+        "comment": "",
+        "id": 63,
+        "name": "stn_soldier_archer_male",
+        "quest_anim_action_id": 0
+      },
+      {
+        "comment": "부활의 인도자",
+        "id": 209,
+        "name": "stn_priest_resurrection",
+        "quest_anim_action_id": 0
+      }
+    ],
+    "postures": [
+      {
+        "anim_action_id": 75,
+        "id": 49,
+        "npc_posture_set_id": 49,
+        "start_tod_time": 0,
+        "talk_anim": "fist_pos_sit_crouch_gang_talk"
+      },
+      {
+        "anim_action_id": 70,
+        "id": 53,
+        "npc_posture_set_id": 53,
+        "start_tod_time": 0,
+        "talk_anim": "fist_pos_sit_crouch_investigation_talk"
+      },
+      {
+        "anim_action_id": 69,
+        "id": 63,
+        "npc_posture_set_id": 63,
+        "start_tod_time": 0,
+        "talk_anim": "fist_pos_stn_soldier_archer_talk"
+      },
+      {
+        "anim_action_id": 213,
+        "id": 235,
+        "npc_posture_set_id": 209,
+        "start_tod_time": 0,
+        "talk_anim": "fist_pos_priest_resurrection_talk"
+      }
+    ],
+    "skill_queries": [
+      {
+        "parameters": [
+          3484
+        ],
+        "sql": "SELECT * FROM np_skills WHERE owner_id=? ORDER BY id"
+      },
+      {
+        "parameters": [
+          3529
+        ],
+        "sql": "SELECT * FROM np_skills WHERE owner_id=? ORDER BY id"
+      },
+      {
+        "parameters": [
+          7651
+        ],
+        "sql": "SELECT * FROM np_skills WHERE owner_id=? ORDER BY id"
+      },
+      {
+        "parameters": [
+          502
+        ],
+        "sql": "SELECT * FROM np_skills WHERE owner_id=? ORDER BY id"
+      }
+    ],
+    "source_role": "authoritative_full_r575",
+    "source_sqlite_bytes": 552178688,
+    "source_sqlite_sha256": "87531f4bf066904b4b82d0324c6a9c741de38df4fbf9fc95d0ba211287e3702f"
+  },
+  "schema_version": 1,
+  "scope": "aa10-shared-hold-position-basic4-priest-source-v1",
+  "templates": [
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 15,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "default_anim_action_id": 75,
+      "faction_id": 115,
+      "holdable_id": 9,
+      "level": 5,
+      "mainhand_item_id": 1830,
+      "model_id": 10,
+      "posture_set_id": 49,
+      "so_state": "",
+      "source_row_sha256": "d89315cfdd05a4b36538f6d172d5e9154b3cb7787ad9e5c4d318a544cff7dea0",
+      "template_id": 3484,
+      "weapon_pack_id": 39
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 15,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "default_anim_action_id": 69,
+      "faction_id": 101,
+      "holdable_id": 2,
+      "level": 7,
+      "mainhand_item_id": 2674,
+      "model_id": 10,
+      "posture_set_id": 63,
+      "so_state": "",
+      "source_row_sha256": "3eb9e642955a9541115ce14f74b5175a2d7f1534755bd5fd83da406cf26427fb",
+      "template_id": 3529,
+      "weapon_pack_id": 19
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 15,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "default_anim_action_id": 70,
+      "faction_id": 101,
+      "holdable_id": 2,
+      "level": 1,
+      "mainhand_item_id": 2674,
+      "model_id": 10,
+      "posture_set_id": 53,
+      "so_state": "",
+      "source_row_sha256": "49b81c70298c9f7e68c61a67a2a2def18d08d79f623c3d3144b9130be1d5cea9",
+      "template_id": 7651,
+      "weapon_pack_id": 19
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": false,
+      "ai_client_param_id": 0,
+      "ai_file_id": 15,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "default_anim_action_id": 213,
+      "faction_id": 1,
+      "holdable_id": 12,
+      "level": 50,
+      "mainhand_item_id": 26033,
+      "model_id": 11,
+      "posture_set_id": 209,
+      "so_state": "",
+      "source_row_sha256": "b862cd47ed9f28a900ad8571a92670b31dc5d4a56b771a93707bf8ef8ef6c2d2",
+      "template_id": 502,
+      "weapon_pack_id": 350
+    }
+  ]
+}

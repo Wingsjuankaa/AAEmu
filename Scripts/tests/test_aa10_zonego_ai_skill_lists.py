@@ -491,5 +491,32 @@ class HoldArmedNoPostureSourceTests(unittest.TestCase):
         with self.assertRaises(ValueError):compiler._hold_no_posture_document(*self.fixture(),10585)
 
 
+
+class HoldPriestSourceTests(unittest.TestCase):
+    def fixture(self):
+        p=SCRIPT.parent.parent/"AAEmu.ZoneGo/internal/entity/testdata/hold-position-basic4-priest-source.v1.json"
+        v=json.loads(p.read_text(encoding="utf-8"))["provenance"]
+        return [v["npc_rows"],[],{i:[] for i in (3484,3529,7651,502)},v["equipment_rows"],v["Basic2"],
+            {r["id"]:r for r in v["posture_sets"]},{i:[r for r in v["postures"] if r["npc_posture_set_id"]==i] for i in (49,53,63,209)},v["model"],v["actor"]]
+
+    def test_original_four_share_definition_without_replacing_historical_three(self):
+        d=compiler._hold_priest_document(*self.fixture())
+        self.assertEqual([r["template_id"] for r in d["templates"]],[3484,3529,7651,502])
+        self.assertEqual((d["templates"][-1]["model_id"],d["templates"][-1]["default_anim_action_id"]),(11,213))
+        self.assertEqual(compiler._json(d),compiler._json(compiler._hold_priest_document(*self.fixture())))
+
+    def test_unknown_model_weapon_posture_parameter_skill_or_actor_rejected(self):
+        for change in (
+            lambda a:a[0][-1].update(model_id=10),lambda a:a[0][-1].update(base_skill_delay=-0.0),
+            lambda a:a[0][-1].update(aggression="t"),lambda a:a[1].append({"id":0}),lambda a:a[2][502].append({"skill_id":2}),
+            lambda a:next(r for r in a[3] if r["template_id"]==502).update(mainhand_id=0),
+            lambda a:next(r for r in a[3] if r["template_id"]==502).update(min_range=False),
+            lambda a:a[5][209].update(quest_anim_action_id=False),lambda a:a[6][209][0].update(start_tod_time=False),
+            lambda a:a[6][209][0].update(anim_action_id=75),lambda a:a[7].update(sub_id=1),
+            lambda a:a[8].update(movement_id=False),lambda a:a[8].update(radius=.5),lambda a:a[0].pop(1),
+        ):
+            a=self.fixture();change(a)
+            with self.assertRaises(ValueError):compiler._hold_priest_document(*a)
+
 if __name__ == "__main__":
     unittest.main()

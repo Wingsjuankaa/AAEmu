@@ -777,6 +777,73 @@ def compile_hold_basic4_source(source: Path, output: Path) -> dict:
     return document
 
 
+
+def _hold_priest_document(npcs, parameters, skills, weapons, basic, sets, postures, model, actor):
+    ids = (*HOLD_BASIC4_IDS, 502)
+    if tuple(n["id"] for n in npcs) != ids or set(skills) != set(ids):
+        raise ValueError("Exact four-template original hold source required")
+    document = _hold_basic4_document(npcs[:3], parameters, {i:skills[i] for i in HOLD_BASIC4_IDS},
+        [w for w in weapons if w["template_id"] != 502], basic, sets, postures)
+    npc = npcs[-1]
+    expected = dict(zip(SOLO_FIELDS,(502,11,15,0,2,"f","t",0.0,"f",0)))
+    expected.update(level=50,faction_id=1,equip_weapons_id=350,npc_posture_set_id=209,so_state="")
+    if (npc != expected or any(type(npc[k]) is not type(v) for k,v in expected.items()) or
+            struct.pack("<f",npc["base_skill_delay"]) != bytes(4) or skills[502] != []):
+        raise ValueError("Original502 zero-parameter empty-skill AI15 source changed")
+    gear = [w for w in weapons if w["template_id"] == 502]
+    if (len(weapons)!=4 or gear != [dict(template_id=502,equip_weapons_id=350,pack_id=350,mainhand_id=26033,
+            weapon_id=4339,item_id=26033,holdable_id=12,resolved_holdable_id=12,min_range=0,max_range=4)] or
+            any(type(v) is not int for row in gear for v in row.values())):
+        raise ValueError("Original502 explicit staff26033/holdable12 range0..4 required")
+    if sets.get(209) != dict(id=209,name="stn_priest_resurrection",quest_anim_action_id=0,comment="부활의 인도자") or postures.get(209) != [
+            dict(id=235,npc_posture_set_id=209,anim_action_id=213,talk_anim="fist_pos_priest_resurrection_talk",start_tod_time=0)]:
+        raise ValueError("Original502 single default posture213 required")
+    if (any(type(v) is not (str if k in ("name","comment") else int) for k,v in sets[209].items()) or
+            any(type(v) is not (str if k=="talk_anim" else int) for row in postures[209] for k,v in row.items())):
+        raise ValueError("Original502 typed posture source required")
+    if (model.get("id")!=11 or model.get("sub_type")!="ActorModel" or model.get("sub_id")!=2 or
+            any(actor.get(k)!=v for k,v in dict(id=2,movement_id=0,radius=.55,height=1.5,fly_mode="f",underwater_creature="f").items())):
+        raise ValueError("Original502 model11/actor2 ground source required")
+    if (any(type(model[k]) is not int for k in ("id","sub_id")) or
+            any(type(actor[k]) is not type(v) for k,v in dict(id=2,movement_id=0,radius=.55,height=1.5,fly_mode="f",underwater_creature="f").items())):
+        raise ValueError("Original502 typed model/actor source required")
+    row=dict(document["templates"][0]);row.update(template_id=502,model_id=11,level=50,faction_id=1,
+        weapon_pack_id=350,mainhand_item_id=26033,holdable_id=12,posture_set_id=209,default_anim_action_id=213,source_row_sha256=_row_sha(npc))
+    document["templates"].append(row)
+    document["scope"]="aa10-shared-hold-position-basic4-priest-source-v1"
+    provenance=document["provenance"]
+    provenance.update(npc_queries=[dict(sql=HOLD_QUERY,parameters=[i]) for i in ids],npc_rows=npcs,
+        skill_queries=[dict(sql="SELECT * FROM np_skills WHERE owner_id=? ORDER BY id",parameters=[i]) for i in ids],
+        equipment_rows=weapons,posture_sets=[sets[i] for i in sorted(sets)],
+        postures=[r for i in sorted(postures) for r in postures[i]],model_query="SELECT * FROM models WHERE id=11",model=model,
+        actor_query="SELECT * FROM actor_models WHERE id=2",actor=actor)
+    document["meaning"]="Immutable original four-template AI15 source; same defined-posture contract, model11/actor2 read from source. Not placement/collision/runtime/combat admission."
+    return document
+
+
+def compile_hold_priest_source(source: Path, output: Path) -> dict:
+    source,output=source.resolve(),output.resolve();before=source.stat()
+    if source==output or before.st_size!=SOURCE_BYTES or _sha(source)!=SOURCE_SHA256:
+        raise ValueError("Require pinned authoritative full r575 source")
+    ids=(*HOLD_BASIC4_IDS,502)
+    with closing(sqlite3.connect(source.as_uri()+"?mode=ro&immutable=1",uri=True)) as c:
+        c.execute("PRAGMA query_only=ON");c.row_factory=sqlite3.Row
+        if dict(c.execute("SELECT id,name FROM ai_files WHERE id=15").fetchone() or {}) != dict(id=15,name="hold_position"):
+            raise ValueError("Original AI15 mapping changed")
+        npcs=[dict(c.execute(HOLD_QUERY,(i,)).fetchone() or {}) for i in ids]
+        parameters=[dict(r) for r in c.execute(PARAM_QUERY,(0,))]
+        skills={i:[dict(r) for r in c.execute("SELECT * FROM np_skills WHERE owner_id=? ORDER BY id",(i,))] for i in ids}
+        weapons=[dict(r) for r in c.execute(ARMED_BASIC4_QUERY.format(ids="?,?,?,?"),ids)]
+        basic=dict(c.execute(ARMED_BASIC4_SKILL_QUERY).fetchone() or {})
+        sets={i:dict(c.execute("SELECT * FROM npc_posture_sets WHERE id=?",(i,)).fetchone() or {}) for i in (49,53,63,209)}
+        postures={i:[dict(r) for r in c.execute("SELECT * FROM npc_postures WHERE npc_posture_set_id=? ORDER BY id",(i,))] for i in sets}
+        model=dict(c.execute("SELECT * FROM models WHERE id=11").fetchone() or {})
+        actor=dict(c.execute("SELECT * FROM actor_models WHERE id=2").fetchone() or {})
+        document=_hold_priest_document(npcs,parameters,skills,weapons,basic,sets,postures,model,actor)
+    after=source.stat()
+    if (before.st_size,before.st_mtime_ns)!=(after.st_size,after.st_mtime_ns):raise ValueError("Original source changed")
+    _write_atomic(output,document);return document
+
 def _hold_no_posture_document(npc, parameters, skills, weapons, basic, sets, postures, fist, npc_id=3597):
     if type(npc_id) is not int or npc_id not in (3597, 10584):
         raise ValueError("Require a qualified original no-posture template")
@@ -854,13 +921,17 @@ def main() -> int:
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--npc-id", type=int)
-    parser.add_argument("--profile", choices=("ai27-sequence-v1", "roaming3497-idle-v1", "solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1", "hold-position3484-v1", "hold-position-basic4-v1", "hold-position-no-posture3597-v1", "hold-position-no-posture10584-v1"), default="ai27-sequence-v1")
+    parser.add_argument("--profile", choices=("ai27-sequence-v1", "roaming3497-idle-v1", "solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1", "hold-position3484-v1", "hold-position-basic4-v1", "hold-position-basic4-priest-v1", "hold-position-no-posture3597-v1", "hold-position-no-posture10584-v1"), default="ai27-sequence-v1")
     args = parser.parse_args()
     try:
         if args.profile in ("hold-position-no-posture3597-v1","hold-position-no-posture10584-v1"):
             if args.npc_id is not None:
                 raise ValueError("The no-posture profile selects only its exact original source")
             document = compile_hold_no_posture_source(args.source, args.output,10584 if args.profile == "hold-position-no-posture10584-v1" else 3597)
+        elif args.profile == "hold-position-basic4-priest-v1":
+            if args.npc_id != 502:
+                parser.error("four-template priest source requires explicit --npc-id502")
+            document = compile_hold_priest_source(args.source,args.output)
         elif args.profile == "hold-position-basic4-v1":
             if args.npc_id is not None:
                 raise ValueError("Shared hold profile does not select --npc-id")

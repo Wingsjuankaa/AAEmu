@@ -88,7 +88,7 @@ func TestSharedHoldBasic4AliasesVerifyBeforeSharingAndDoNotReplaceLegacyLab(t *t
 	if err = os.WriteFile(bad.Path, []byte("{}"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = c.LoadSharedHoldPositionSourceLab(bad); err == nil || len(c.holdBasic4Assets) != 2 || c.holdBasic4 != s {
+	if _, err = c.LoadSharedHoldPositionSourceLab(bad); err == nil || len(c.holdBasic4Assets) != 2 || c.holdBasic4BySHA[SharedHoldBasic4SourceSHA256Lab] != s {
 		t.Fatal("bad alias trusted shared cache")
 	}
 }
@@ -124,5 +124,73 @@ func TestSharedHoldBasic4OriginalCatalogMembershipStillRejectsWrongGroupsAndWeap
 				t.Fatal("bad descriptor admitted", bad)
 			}
 		}
+	}
+}
+
+func TestHoldPriestOriginalSourceAndUnchangedLegacyBoundaryLab(t *testing.T) {
+	b, err := os.ReadFile("testdata/hold-position-basic4-priest-source.v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := decodeSharedHoldBasic4SourceLab(b)
+	if err != nil || !source.Contains(502) || len(source.templates) != 4 {
+		t.Fatal("original four-template source", err)
+	}
+	if row := source.templates[502]; row.Model != 11 || row.Level != 50 || row.Mainhand != 26033 || *row.DefaultAnim != 213 {
+		t.Fatal("original502 fields changed", row)
+	}
+	for _, mutate := range []func(*holdPositionSourceDocumentLab){
+		func(d *holdPositionSourceDocumentLab) { d.Templates[3].Model = 10 },
+		func(d *holdPositionSourceDocumentLab) { d.Templates[3].Mainhand = 0 },
+		func(d *holdPositionSourceDocumentLab) { v := uint32(75); d.Templates[3].DefaultAnim = &v },
+		func(d *holdPositionSourceDocumentLab) { d.Templates[3].RowSHA = d.Templates[0].RowSHA },
+		func(d *holdPositionSourceDocumentLab) { d.Scope = "aa10-shared-hold-position-basic4-source-v1" },
+		func(d *holdPositionSourceDocumentLab) { d.Templates = d.Templates[:3] },
+	} {
+		d, e := decodeHoldPositionDocumentLab(b)
+		if e != nil {
+			t.Fatal(e)
+		}
+		mutate(&d)
+		bad, e := json.Marshal(d)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if _, e = decodeSharedHoldBasic4SourceLab(bad); e == nil {
+			t.Fatal("unqualified model/source cross-profile accepted")
+		}
+	}
+}
+
+func TestHoldPriestSourceHandlesAreSharedByExactDefinitionLab(t *testing.T) {
+	c := &Content{}
+	old := NavigationAsset{Path: "testdata/hold-position-basic4-source.v1.json", SHA256: SharedHoldBasic4SourceSHA256Lab}
+	current := NavigationAsset{Path: "testdata/hold-position-basic4-priest-source.v1.json", SHA256: SharedHoldPriestSourceSHA256Lab}
+	legacy, err := c.LoadSharedHoldPositionSourceLab(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	priest, err := c.LoadSharedHoldPositionSourceLab(current)
+	if err != nil || priest == legacy || !priest.Contains(502) || legacy.Contains(502) {
+		t.Fatal("definition versions aliased or widened legacy", err)
+	}
+	b, err := os.ReadFile(current.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alias := NavigationAsset{Path: filepath.Join(t.TempDir(), "same-priest.json"), SHA256: current.SHA256}
+	if err = os.WriteFile(alias.Path, b, 0600); err != nil {
+		t.Fatal(err)
+	}
+	again, err := c.LoadSharedHoldPositionSourceLab(alias)
+	if err != nil || again != priest || len(c.holdBasic4BySHA) != 2 {
+		t.Fatal("copied or mixed shared source", err)
+	}
+	bad := NavigationAsset{Path: filepath.Join(t.TempDir(), "bad-priest.json"), SHA256: current.SHA256}
+	if err = os.WriteFile(bad.Path, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = c.LoadSharedHoldPositionSourceLab(bad); err == nil {
+		t.Fatal("source cache trusted unverified alias")
 	}
 }

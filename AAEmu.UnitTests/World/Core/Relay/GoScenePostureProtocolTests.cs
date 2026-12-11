@@ -66,14 +66,16 @@ public class GoScenePostureProtocolTests
     {
         var original = templateId switch
         {
+            502 => (Level: (byte)50, Faction: 1u, Pack: 350u, Item: 26033u, Holdable: 12u, Set: 209u, Action: 213u, Talk: "fist_pos_priest_resurrection_talk"),
             3484 => (Level: (byte)5, Faction: 115u, Pack: 39u, Item: 1830u, Holdable: 9u, Set: 49u, Action: 75u, Talk: "fist_pos_sit_crouch_gang_talk"),
             3529 => (Level: (byte)7, Faction: 101u, Pack: 19u, Item: 2674u, Holdable: 2u, Set: 63u, Action: 69u, Talk: "fist_pos_stn_soldier_archer_talk"),
             7651 => (Level: (byte)1, Faction: 101u, Pack: 19u, Item: 2674u, Holdable: 2u, Set: 53u, Action: 70u, Talk: "fist_pos_sit_crouch_investigation_talk"),
             _ => throw new ArgumentOutOfRangeException(nameof(templateId))
         };
-        var npc = new Npc { TemplateId = templateId, ModelId = 10, Template = new NpcTemplate
+        var model=templateId==502?11u:10u;
+        var npc = new Npc { TemplateId = templateId, ModelId = model, Template = new NpcTemplate
         {
-            Id = templateId, ModelId = 10, Level = original.Level, FactionId = (FactionsEnum)original.Faction,
+            Id = templateId, ModelId = model, Level = original.Level, FactionId = (FactionsEnum)original.Faction,
             AiFileId = 15, AiFileName = "hold_position", NativeRoamingSourceFieldsKnown = true,
             NpcAiClientParamId = 0, BaseSkillId = 2, BaseSkillStrafe = true,
             EquipWeaponsId = original.Pack, NativeRoamingSourceWeaponPackId = original.Pack,
@@ -137,6 +139,8 @@ public class GoScenePostureProtocolTests
         [
             n => n.TemplateId = n.Template.Id = 999999,
             n => n.Template.Id++,
+            n => n.ModelId++,
+            n => n.Template.ModelId++,
             n => n.ModelId = 11,
             n => n.Template.ModelId = 11,
             n => n.Template.NativeRoamingSourceFieldsKnown = false,
@@ -266,6 +270,7 @@ public class GoScenePostureProtocolTests
     [Arguments(3484u)]
     [Arguments(3529u)]
     [Arguments(7651u)]
+    [Arguments(502u)]
     public async Task SourceAdmissionRemainsExactForEachOriginalTemplate(uint templateId)
     {
         await Assert.That(GoSceneHoldPositionTemplateGuard.Matches(QualifiedPosture(templateId))).IsTrue();
@@ -312,6 +317,7 @@ public class GoScenePostureProtocolTests
     [Arguments(3484u)]
     [Arguments(3529u)]
     [Arguments(7651u)]
+    [Arguments(502u)]
     public async Task RawDamageBattleFlagDoesNotGrantAttackWithIdlePostureStillActive(uint templateId)
     {
         var npc = new Npc { TemplateId = templateId };

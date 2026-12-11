@@ -815,3 +815,70 @@ múltiples placements en la celda ya usada y sus contratos originales, reutiliza
 la calificación de AI15 y ampliar población sólo donde contrato y geometría
 estén demostrados. No se autoriza a operar Zones de jugadores; CI permanece
 deshabilitado y los59 archivos ajenos se conservan.
+
+
+## Incremento164 — sacerdote original502 y radio de consulta derivado de fuente
+
+La revisión de149 placements/122 plantillas AI15 en179 identificó siete
+placements originales del502. Se calificó el contrato estático y sólo se propone
+el4846/tipo481 para el encuentro: modelo11/ActorModel2, nivel50/facción1,
+pack350/mainhand26033/holdable12/rango0..4, parámetros0, np_skills vacío,
+postureSet209 con una sola animación213 y startTOD0. La escala original es1,1;
+no se cambian nivel, facción, equipo, posición ni pose para obtener el caso.
+Los otros seis placements siguen sin admisión de runtime.
+
+El rechazo inicial de la consulta de4m no demostraba ausencia de ruta: ambas
+mallas consultadas (4846/059058 y4818/061058) sí ofrecían ruta sin estáticos. El
+canal estático devolvía Unknown porque su certificado aceptaba radio hasta0,5775,
+frente al radio fuente RNE32(0,55×1,1)=0,605000019. Se regeneró con el compilador
+existente el certificado de014014 para ese radio: sólo cambió
+radius_RNE32_bits. Se conservan los1757 registros,2858 piezas, las caras del
+roble, exclusiones calificadas, fuentes y márgenes. La ida/retorno del4846 pasa
+con ese certificado; el anterior sigue rechazándose. No se eliminó geometría ni
+se usó la ruta sin estáticos como aceptación de colisión.
+
+Un auxiliar puntual reutilizó ALB/corpus Native y quedó inactivo sin nuevas
+consultas binarias: hold_position aplica postura antes del pipe de movimiento,
+y condiciona ReturnToIdlePos a IF_CAN_MOVE/distancia3. COPApproach no-path
+cancela dirección, reinicia y devuelve3; no se deduce una recta o teleport. El
+ALB activo de return_state y el consumer de3 siguen abiertos; no se implementa
+no-path→OnPathStuck→teleport por inferencia desde Lua.
+
+La definición de cuatro conserva la de tres como versión independiente. Sus
+handles se comparten por SHA y aliases verificados; un catálogo viejo no gana502
+por cargar el nuevo. La admisión acota modelo11/213/arma, escala1,1, placement4846,
+celda014014/block059058 y certificado0,605; rechaza cambios, grupos, el radio
+insuficiente y lifecycle todavía no probado de502. Los actores anteriores
+conservan sus escenas y certificados aceptados. No se afirma compartir entre
+certificados distintos ni liberar memoria al retirar un actor.
+
+Pasaron437 Go con vet/build,45 C# de postura/identidad/crédito y29 casos del
+compilador,15 del analizador y7 del recolector. La imagen rootless164 contiene
+los494 inputs de compilación probados; ELF ejecutable coincide y smoke aislado
+pasó. Los informes históricos de cuatro/cinco conservan ventanas y conteos.
+La primera preparación pasó en66,55s, pero el arranque integrado rechazó el
+recorrido antes de población: ApplicationBootstrap conservaba el cálculo de seis
+slots, mientras el preflight ya conocía siete. World/worker cerraron con0 y sin
+errores. Se unificó OriginalHoldInitialSlots entre ambos consumidores; la nueva
+preparación pasó en64,48s. La ejecución final run-20261211T003814368038Z pasó
+en255,67s: seis NPC originales en reposo con estado/identidad propios, cinco
+retiradas exactas, ambos None sin acciones inventadas, combate/retorno de3484
+con Character5, EOF/SQL y ambos owners/worker/World limpios. El informe del
+runner y la medición pasaron directamente; no se reclasificó esta ejecución.
+Sólo502/4846 queda acreditado como actor nuevo, en reposo/postura/retirada;
+no se le atribuye el combate del principal ni los otros seis placements.
+
+| AI15 en reposo | Worker PSS mediana (MiB) | Worker CPU (% de un núcleo) | Game/World/Tool PSS mediana (MiB) |
+| --- | ---: | ---: | ---: |
+| 1 inicial | 63,43 | 2,18 | 2061,39 |
+| 6 | 67,50 | 2,04 | 2076,69 |
+| 1 tras retirar extras | 69,56 | 2,28 | 2121,48 |
+
+Ocho/siete/siete muestras de memoria, CPU ponderada por intervalos. Las fuentes,
+slots y escenas están configuradas antes de la primera ventana; el worker
+completo incluye otros actores y observación. Esto no es RAM por NPC, coste de
+una Zone completa, ahorro Native ni un contraste causal entre ejecuciones.
+La memoria no bajó en la ventana de retirada y no se fuerza GC. MySQL quedó en
+205,87..205,88MiB PSS mediana. Los certificados distintos de estáticos conservan
+sus propios handles: no se presenta como una deduplicación física ya realizada. Continúan20tareas, ZG-008,
+comparación Native equivalente, población activa y el objetivo global completo.

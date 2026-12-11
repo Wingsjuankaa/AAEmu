@@ -10,6 +10,8 @@ using AAEmu.World.Models;
 
 static partial class ApplicationBootstrap
 {
+    private static int OriginalHoldInitialSlots() => 3+(File.Exists("/hold-population-route.json")?2:0)+(File.Exists("/hold-no-posture-route.json")?1:0)+(File.Exists("/hold-priest-route.json")?1:0);
+
     // Same Tool, runtime parser and canonical acquisition validator. This path
     // never invokes Program.Main, a World factory, a Character factory or MySQL.
     internal static async Task<bool> RunPreflightAsync(string output,Action<bool,string> check)
@@ -52,7 +54,10 @@ static partial class ApplicationBootstrap
                 var primary=plans.Single(p=>p.Mapping.SpatialZoneId==179);
                 var population=File.Exists("/hold-population-route.json");
                 var noPosture=File.Exists("/hold-no-posture-route.json");
-                var slots=3+(population?2:0)+(noPosture?1:0);
+                var priest=File.Exists("/hold-priest-route.json");
+                var slots=OriginalHoldInitialSlots();
+                if(priest)check(focus=="hold-position"&&population&&noPosture&&armedNone&&primary.InitialNpcSpawns[6].SpawnerId==4846&&primary.InitialNpcSpawns[6].TemplateId==502,
+                    "priest population retains original502/4846 with all prior source controls");
                 check(primary.InitialNpcSlots==slots&&primary.InitialNpcSpawns.Count==slots&&
                     primary.InitialNpcSpawns.Count(s=>s.SpawnerId==4795&&s.TemplateId==3484)==1,
                     "hold-position producer/consumer agree on distinct original initial179 slots");
@@ -85,7 +90,7 @@ static partial class ApplicationBootstrap
                     if(File.Exists("/hold-population-route.json")&&template is 3529 or 7651)
                         rows.Add(new{owner,spawner,template,character_session_planned=false,metadata=ReadPreflightMetadata(template,owner,
                             source.GetProperty("basic_skill_id").GetUInt32(),source.GetProperty("basic_max_range").GetSingle(),check)});
-                    if((File.Exists("/hold-no-posture-route.json")&&template==3597)||(combinedHold&&template==10584))
+                    if((File.Exists("/hold-no-posture-route.json")&&template==3597)||(combinedHold&&template==10584)||(File.Exists("/hold-priest-route.json")&&template==502))
                         rows.Add(new{owner,spawner,template,character_session_planned=false,metadata=ReadPreflightMetadata(template,owner,
                             source.GetProperty("basic_skill_id").GetUInt32(),source.GetProperty("basic_max_range").GetSingle(),check)});
                     continue;

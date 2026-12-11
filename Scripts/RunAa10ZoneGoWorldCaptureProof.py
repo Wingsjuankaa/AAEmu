@@ -476,8 +476,8 @@ def summarize_runtime_metrics(run, rows, summary, app, artifact_prefix="runtime-
     if population:
         # Character-start becomes a transition into the explicit population
         # windows. Require every real idle window AND the later canonical case.
-        hold = population.get('schema') in ('original-hold-population-v1','original-hold-no-posture-population-v1','original-hold-mixed-population-v1','original-hold-multi-owner-population-v1')
-        middle = {2:'two',3:'three',4:'four',5:'five'}[population['simultaneous_original_NPCs']] if hold else 'two'
+        hold = population.get('schema') in ('original-hold-population-v1','original-hold-no-posture-population-v1','original-hold-mixed-population-v1','original-hold-multi-owner-population-v1','original-hold-priest-population-v1')
+        middle = {2:'two',3:'three',4:'four',5:'five',6:'six'}[population['simultaneous_original_NPCs']] if hold else 'two'
         required_phases = ('before-World.Program.Main', 'metrics-idle-before-Character',
             'metrics-original-population-one-idle', 'metrics-original-population-'+middle+'-idle',
             'metrics-original-population-one-after-extra', 'hold-position-after-population-idle' if hold else 'other-roaming-after-population-idle',
@@ -648,6 +648,8 @@ def main():
     parser.add_argument('--hold-no-posture-sha256')
     parser.add_argument('--hold-armed-no-posture-inputs', type=Path)
     parser.add_argument('--hold-armed-no-posture-sha256')
+    parser.add_argument('--hold-priest-inputs',type=Path)
+    parser.add_argument('--hold-priest-sha256')
     parser.add_argument('--reactive-roaming3497', action='store_true')
     parser.add_argument('--reactive-roaming3497-return-only', action='store_true', help='same canonical scene; reuse prior backoff evidence and stop Player input after NPC displacement exceeds4m')
     parser.add_argument('--roaming-death-respawn', action='store_true', help='same original3497 slot: canonical combat death, original50s respawn, fresh life and corpse cleanup')
@@ -936,6 +938,21 @@ def main():
             guard_mounts += ['--mount',f'type=bind,source={source},target=/hold-armed-no-posture-{key}{extension},readonly']
         assert armed_hold_inputs['files']['definition']['sha256']=='563dd5466969e4ca38b4cc4b6474a4a6a636a1a7097f615bff3a0ea514cb0b01'
         assert armed_hold_inputs['files']['static']['sha256']=='dd9d394d3ea1a8aaab7d2ac7a613bb0c0bfdc7818dba531195a0f74f59a5c9e2'
+    priest_inputs=None
+    assert bool(args.hold_priest_inputs)==bool(args.hold_priest_sha256)
+    if args.hold_priest_inputs:
+        assert args.focus_scenario=='hold-position' and hold_population and no_posture_inputs and armed_hold_inputs
+        source=args.hold_priest_inputs.resolve()
+        assert source.is_relative_to(ROOT/'artifacts/zonego') and source.stat().st_size<=32<<10 and H(source.read_bytes())==args.hold_priest_sha256
+        priest_inputs=read(source)
+        assert priest_inputs['schema']=='source-qualified-hold-priest-inputs-v1' and set(priest_inputs['files'])=={'definition','static'}
+        assert priest_inputs['files']['definition']['sha256']=='303965a574db27b4d5027c4aef943aad2e33e5dbb7ae0e1a9836b57394de9012'
+        assert priest_inputs['files']['static']['sha256']=='8b74db58865477f87ef7259ed6b2267b85e319c1af61f99de1616f82bcc46940'
+        private_inputs[str(source)]=args.hold_priest_sha256
+        for key,record in priest_inputs['files'].items():
+            path=Path(record['path']).resolve();assert path.is_relative_to(ROOT) and path.stat().st_size<=2<<20 and H(path.read_bytes())==record['sha256']
+            private_inputs[str(path)]=record['sha256']
+            guard_mounts += ['--mount',f'type=bind,source={path},target=/hold-priest-{key}.json,readonly']
     solo_inputs = None
     solo_population = None
     assert bool(args.solo_population_inputs) == bool(args.solo_population_sha256) == bool(args.solo_population_proof)
@@ -1035,6 +1052,19 @@ def main():
         assert armed_hold_route['PlayerReturnPull']['BidirectionalStaticSeparation'] and len(armed_hold_route['PlayerReturnPull']['Points'])>=2
         private_inputs[str(source)]=record['SHA256']
         guard_mounts += ['--mount',f'type=bind,source={source},target=/hold-armed-no-posture-route.json,readonly']
+    priest_route=None
+    if priest_inputs:
+        record=worker['hold_priest_result'];source=binary_directory/record['file']
+        assert record['file']=='hold-priest.json' and not record['actual_actor_encounter'] and H(source.read_bytes())==record['SHA256']
+        assert worker['hold_priest_sources'][str(args.hold_priest_inputs.resolve())]==args.hold_priest_sha256
+        priest_route=read(source)
+        assert priest_route['schema']=='source502-original-geometry-query-v1' and priest_route['OriginalPlacementVerified']
+        assert priest_route['Spawn']['template_id']==502 and priest_route['Spawn']['spawner_id']==4846
+        assert priest_route['Agent']['ModelID']==11 and priest_route['Agent']['ActorModelID']==2
+        assert priest_route['StaticSceneSHA']==priest_inputs['files']['static']['sha256']
+        assert not priest_route['ObservedActorsOrWorldEncounter'] and not priest_route['GameplayReady']
+        private_inputs[str(source)]=record['SHA256']
+        guard_mounts += ['--mount',f'type=bind,source={source},target=/hold-priest-route.json,readonly']
     solo_route = None
     if solo_inputs:
         record = worker['solo_roaming_result']
@@ -1446,6 +1476,15 @@ def main():
                 path_block=[60,59],terrain_cell=[15,14],additional_blocks=[],
                 goals=[dict(spawner_id=p['spawner_id'],X=no_posture_route['Idle'][0],Y=no_posture_route['Idle'][1])])
             root_assignment['spawn_scenes'].append(dict(spawner_id=p['spawner_id'],scene=no_posture_scene))
+        if priest_inputs:
+            p=priest_route['Spawn']
+            root_assignment['capacity']+=1;root_assignment['expected_npc_spawns'].append(p)
+            priest_scene=json.loads(json.dumps(hold_scene))
+            priest_scene['hold_position']['definition']=dict(path='/hold-priest-definition.json',sha256=priest_inputs['files']['definition']['sha256'])
+            priest_scene['static_source']=dict(path='/hold-priest-static.json',sha256=priest_inputs['files']['static']['sha256'])
+            priest_scene['static_spec']['SHA256']=priest_inputs['files']['static']['sha256']
+            priest_scene['navigation']['goals']=[dict(spawner_id=p['spawner_id'],X=priest_route['Home'][0],Y=priest_route['Home'][1])]
+            root_assignment['spawn_scenes'].append(dict(spawner_id=p['spawner_id'],scene=priest_scene))
         if armed_hold_inputs:
             second_assignment=next(z for z in runtime['zones'] if z['owner_zone_id']==142)
             assert len(second_assignment['expected_npc_spawns'])==1
@@ -2296,8 +2335,8 @@ cat /out/application-bootstrap/run.log
                                 population = canonical.get('original_population') or {}
                                 mixed = bool(hold_population and no_posture_inputs)
                                 combined = bool(mixed and armed_hold_inputs)
-                                expected_schema = 'original-hold-multi-owner-population-v1' if combined else 'original-hold-mixed-population-v1' if mixed else 'original-hold-population-v1' if hold_population else 'original-hold-no-posture-population-v1'
-                                expected_count = 5 if combined else 4 if mixed else 3 if hold_population else 2
+                                expected_schema = 'original-hold-priest-population-v1' if priest_inputs else 'original-hold-multi-owner-population-v1' if combined else 'original-hold-mixed-population-v1' if mixed else 'original-hold-population-v1' if hold_population else 'original-hold-no-posture-population-v1'
+                                expected_count = 6 if priest_inputs else 5 if combined else 4 if mixed else 3 if hold_population else 2
                                 accepted = bool(population.get('passed') and population.get('schema') == expected_schema and
                                     population.get('simultaneous_original_NPCs') == expected_count and population.get('extra_retirement_joined') and
                                     len(population.get('extra_lives') or []) == expected_count-1 and len(population.get('extra_RETIRE_ACKs') or []) == expected_count-1 and
@@ -2311,6 +2350,7 @@ cat /out/application-bootstrap/run.log
                                 if combined:
                                     accepted = bool(accepted and population.get('owner_zone_ids')==[179,142] and len(population.get('absent_default_posture_lives') or [])==2)
                                     proof['hold_armed_no_posture_population_accepted'] = accepted
+                                    if priest_inputs: proof['hold_priest_population_accepted'] = accepted
                                     proof['hold_mixed_population_accepted'] = accepted
                                 focused_accepted = focused_accepted and accepted
                         if args.focus_scenario == 'aggro-two-players':

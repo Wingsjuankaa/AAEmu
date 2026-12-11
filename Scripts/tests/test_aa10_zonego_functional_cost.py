@@ -256,5 +256,32 @@ class HoldMultiOwnerPopulationEvidenceTests(unittest.TestCase):
             with self.assertRaises((AssertionError,KeyError)):validate_hold_population(p)
 
 
+
+class HoldPriestPopulationEvidenceTests(unittest.TestCase):
+    def fixture(self):
+        p=HoldMultiOwnerPopulationEvidenceTests().fixture()
+        p.update(schema="original-hold-priest-population-v1",simultaneous_original_NPCs=6)
+        life=copy.deepcopy(p["primary_life"]);life.update(ObjId=283,Token=10)
+        p["extra_lives"].insert(3,life)
+        samples=[]
+        for row in p["samples"]:
+            if row["phase"]=="five-original-idle":row["phase"]="six-original-idle"
+            if row["TemplateId"]==3484 and row["phase"]=="six-original-idle":
+                r=copy.deepcopy(row);r.update(ObjId=283,Life=life,TemplateId=502,Level=50,AnimActionId=213,ModelPostureType=4,posture_body_hex="0400d500000001");samples.append(r)
+        p["samples"].extend(samples)
+        r=copy.deepcopy(p["extra_RETIRE_ACKs"][0]);r["actor"]["Receipt"].update(ID=283,Token=10,SnapshotSHA256=list(struct.pack("<4Q",*(life["SnapshotSha256"][k] for k in "ABCD"))))
+        p["extra_RETIRE_ACKs"].insert(3,r)
+        return p
+
+    def test_six_original_lives_preserve_priest213_and_both_none_profiles(self):
+        self.assertEqual(list(validate_hold_population(self.fixture()).values()),[1,6,1])
+
+    def test_priest_cannot_borrow_model_posture_owner_or_other_life(self):
+        for change in (lambda p:p["samples"][-1].update(AnimActionId=75),
+            lambda p:p["samples"][-1].update(ModelPostureType=0),lambda p:p["samples"][-1].update(posture_body_hex="0000"),
+            lambda p:p["extra_RETIRE_ACKs"][3].update(owner_zone_id=142),lambda p:p["samples"][-1].update(Life=copy.deepcopy(p["primary_life"]))):
+            p=self.fixture();change(p)
+            with self.assertRaises((AssertionError,KeyError)):validate_hold_population(p)
+
 if __name__ == "__main__":
     unittest.main()

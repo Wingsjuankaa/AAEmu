@@ -13,6 +13,7 @@ const runtimeHoldPosition3484Policy = "world-damage-hold-position3484-lab-v1"
 const runtimeHoldPositionBasic4Policy = "world-damage-hold-position-basic4-lab-v1"
 const runtimeHoldPosition179PlacementSHA = "e6e215a9347ecaa7aefc0e4ffe070d33f4bc21c99a08e12be4ebc1168364a9bf"
 const runtimeHoldBasic4StaticSHA = "380f8f59d27e4d1b927a1ed43b20d68f6f12798bce2b7b87bbd2a713f0b93d62"
+const runtimeHoldPriestStaticSHA = "8b74db58865477f87ef7259ed6b2267b85e319c1af61f99de1616f82bcc46940"
 
 type RuntimeSceneHoldPositionConfig struct {
 	Definition entity.NavigationAsset `json:"definition"`
@@ -79,13 +80,21 @@ func prepareRuntimeHoldPosition3484(c *RuntimeSceneConfig, zones []RuntimeAssign
 // The shared cohort retains exact authored descriptor identities. Definition
 // membership alone cannot select another group, point, scale, cell or template.
 func prepareRuntimeHoldBasic4(c *RuntimeSceneConfig, zones []RuntimeAssignment, content *entity.Content) error {
-	if c.HoldPosition == nil || c.HoldPosition.Definition.SHA256 != entity.SharedHoldBasic4SourceSHA256Lab ||
-		c.StaticSource.SHA256 != runtimeHoldBasic4StaticSHA || c.StaticSpec.SHA256 != runtimeHoldBasic4StaticSHA ||
+	priest := c.HoldPosition != nil && c.HoldPosition.Definition.SHA256 == entity.SharedHoldPriestSourceSHA256Lab
+	limit := 3
+	if priest {
+		limit = 4
+	}
+	// One larger-radius certificate retains identical geometry and can serve all
+	// original actors in this cell, rather than loading a second physical scene.
+	if c.HoldPosition == nil || (c.HoldPosition.Definition.SHA256 != entity.SharedHoldBasic4SourceSHA256Lab && !priest) ||
+		(c.StaticSource.SHA256 != runtimeHoldBasic4StaticSHA && c.StaticSource.SHA256 != runtimeHoldPriestStaticSHA) || c.StaticSpec.SHA256 != c.StaticSource.SHA256 ||
+		(priest && (c.StaticSource.SHA256 != runtimeHoldPriestStaticSHA || c.DeathRespawn)) ||
 		c.Roaming != nil || c.Navigation == nil || c.BasicSkillID != 2 || c.BasicMaxRange != 4 || c.FreshStaticPart137 != nil ||
 		len(c.MeshProjections) != 0 || c.StaticSpec.PartSelectionProfile != geometry.StaticMotionAuxiliaryProfileLab ||
 		c.Navigation.Block != ([2]int{59, 58}) || c.Navigation.Cell != ([2]int{14, 14}) ||
 		c.HoldPosition.Placements.SHA256 != runtimeHoldPosition179PlacementSHA || len(zones) != 1 ||
-		zones[0].ZoneID != 179 || len(zones[0].Spawns) < 1 || len(zones[0].Spawns) > 3 {
+		zones[0].ZoneID != 179 || len(zones[0].Spawns) < 1 || len(zones[0].Spawns) > limit {
 		return fmt.Errorf("qualified original shared hold cohort in014014/059058 required")
 	}
 	source, err := content.LoadSharedHoldPositionSourceLab(c.HoldPosition.Definition)
@@ -106,11 +115,20 @@ func prepareRuntimeHoldBasic4(c *RuntimeSceneConfig, zones []RuntimeAssignment, 
 			wantType, wantTemplate = 3426, 3529
 		case 15821:
 			wantType, wantTemplate = 8506, 7651
+		case 4846:
+			if !priest {
+				return fmt.Errorf("original502 requires its own qualified source version")
+			}
+			wantType, wantTemplate = 481, 502
 		default:
 			return fmt.Errorf("hold descriptor outside original cohort")
 		}
+		scale := float32(1)
+		if wantTemplate == 502 {
+			scale = 1.1
+		}
 		if seen[s.SpawnerID] || s.SpawnerType != wantType || s.TemplateID != wantTemplate || s.Member != 0 || s.Part != 0 ||
-			s.Table != 0 || math.Float32bits(s.Scale) != math.Float32bits(1) {
+			s.Table != 0 || math.Float32bits(s.Scale) != math.Float32bits(scale) {
 			return fmt.Errorf("original shared hold descriptor identity required")
 		}
 		seen[s.SpawnerID] = true
