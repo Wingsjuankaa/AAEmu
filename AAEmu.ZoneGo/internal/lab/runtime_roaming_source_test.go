@@ -237,13 +237,14 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 	protectedSource := input.Owner == 178 && input.Spawn.TemplateID == 3626 && input.Spawn.SpawnerID == 4643 && input.Spawn.SpawnerType == 3523 && input.Origin == [2]float32{14336, 13312} && input.Block == [2]int{59, 53} && input.Cell == [2]int{14, 13}
 	monsterSource := input.Owner == 149 && input.Spawn.TemplateID == 1599 && (input.Spawn.SpawnerID == 36555 || input.Spawn.SpawnerID == 36552) && input.Spawn.SpawnerType == 1575 && input.Origin == [2]float32{11264, 9216} && input.Block == [2]int{50, 45} && input.Cell == [2]int{12, 11}
 	unarmedSource := input.Owner == 133 && input.Spawn.TemplateID == 551 && input.Spawn.SpawnerID == 15386 && input.Spawn.SpawnerType == 530 && input.Origin == [2]float32{10240, 10240} && input.Block == [2]int{42, 48} && input.Cell == [2]int{10, 12}
-	if input.Schema != "source-qualified-solo-roaming-scene-v1" || !(protectedSource || monsterSource || unarmedSource) {
+	groundSource := input.Owner == 179 && input.Spawn == (entity.Spawn{SpawnerID: 26613, SpawnerType: 8503, TemplateID: 7648, X: 919.065, Y: 1579.15, Z: 144.64, Scale: .6}) && input.Origin == [2]float32{14336, 13312} && input.Block == [2]int{59, 58} && input.Cell == [2]int{14, 14} && input.Files["definition"].SHA256 == entity.SharedGroundSoloRoamingSourceSHA256Lab
+	if input.Schema != "source-qualified-solo-roaming-scene-v1" || !(protectedSource || monsterSource || unarmedSource || groundSource) {
 		t.Fatal("different original source identity")
 	}
 	if input.PopulationIdleOnly && input.Spawn.SpawnerID != 36552 {
 		t.Fatal("separately qualified original population source required")
 	}
-	if source, supplied := input.Files["placements"]; supplied || input.Spawn.SpawnerID == 36552 {
+	if source, supplied := input.Files["placements"]; supplied || input.Spawn.SpawnerID == 36552 || groundSource {
 		original, err := placement.Load(source.Path, source.SHA256)
 		if err != nil {
 			t.Fatal("original placement source required", err)
@@ -251,6 +252,10 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 		p, exists := original.Find(input.Spawn.SpawnerID)
 		if !exists || p.SpawnerType != input.Spawn.SpawnerType || p.Area || p.PointCount != 1 || p.TriangleCount != 0 || p.PathCount != 0 || p.HasRoamingArea || input.Spawn.Member != 0 || input.Spawn.Part != 0 || input.Spawn.Table != 0 {
 			t.Fatal("ordinary original singleton point required")
+		}
+		sourceRow, _ := original.FindRow(input.Spawn.SpawnerID)
+		if _, present := original.CombatArea(sourceRow); present {
+			t.Fatal("authored combat area requires its own contract")
 		}
 		point, exists := original.Point(int(p.PointStart))
 		if !exists || point.Position != (placement.Vec3{X: input.Spawn.X, Y: input.Spawn.Y, Z: input.Spawn.Z}) || point.Heading != input.Spawn.Heading {
@@ -273,7 +278,7 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 		sceneConfig.Policy = runtimeReactiveRoaming3497Policy
 		sceneConfig.BasicSkillID, sceneConfig.BasicMaxRange = 2, 4
 	}
-	if input.Files["definition"].SHA256 == entity.SharedSoloRoamingUnarmedSourceSHA256Lab {
+	if entity.IsSharedSoloRoamingFistSourceSHA256Lab(input.Files["definition"].SHA256) {
 		sceneConfig.Policy = runtimeReactiveRoaming3497Policy
 		sceneConfig.BasicSkillID, sceneConfig.BasicMaxRange = 2, 3
 	}
@@ -286,7 +291,11 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := entity.GroundRouteRequestLab{UnitID: 1, SpawnerID: input.Spawn.SpawnerID, TemplateID: input.Spawn.TemplateID, ModelID: 10, Scale: input.Spawn.Scale, Stance: 1, WorldStart: idle, MaxDistance: 100, StaticScene: scene}
+	model, actor, radius := uint32(10), uint32(1), float32(.55)
+	if groundSource {
+		model, actor, radius = 219, 77, float32(2.2)*input.Spawn.Scale
+	}
+	request := entity.GroundRouteRequestLab{UnitID: 1, SpawnerID: input.Spawn.SpawnerID, TemplateID: input.Spawn.TemplateID, ModelID: model, Scale: input.Spawn.Scale, Stance: 1, WorldStart: idle, MaxDistance: 100, StaticScene: scene}
 
 	drawCases := [][2]float64{{.5, .5}, {.25, .75}, {.75, .25}}
 	if input.Spawn.SpawnerID == 36552 {
@@ -320,7 +329,7 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 			t.Fatalf("other original template draw%v: %v; diagnostic without static (not acceptance): %v", draws, e, navigationOnlyError)
 		}
 		evidence := candidate.Route.Evidence()
-		if evidence.Agent.ModelID != 10 || evidence.Agent.ActorModelID != 1 || evidence.Agent.Radius != float32(.55) {
+		if evidence.Agent.ModelID != model || evidence.Agent.ActorModelID != actor || evidence.Agent.Radius != radius {
 			t.Fatal("other original agent dimensions changed", evidence.Agent)
 		}
 		var points [][3]float32

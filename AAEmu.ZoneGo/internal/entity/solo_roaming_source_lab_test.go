@@ -245,3 +245,36 @@ func TestUnarmedRoamingSourceHasPinnedRangeAndSeparateImmutableMembershipLab(t *
 		t.Fatal("verified cache trusts changed source alias")
 	}
 }
+
+func TestGroundRoamingSourcePreservesIndependentModelsAndBodyMembershipLab(t *testing.T) {
+	c := &Content{}
+	input := NavigationAsset{Path: "testdata/solo-roaming-ground-basic3-source.v1.json", SHA256: SharedGroundSoloRoamingSourceSHA256Lab}
+	ground, err := c.LoadSharedSoloRoamingSourceLab(input)
+	if err != nil || ground.TemplateCount() != 3 || ground.BasicMaxRange() != 3 || ground.Aggressive() {
+		t.Fatal(ground, err)
+	}
+	for id, model := range map[uint32]uint32{3475: 312, 3492: 316, 7648: 219} {
+		if !ground.Contains(id) || ground.ModelID(id) != model {
+			t.Fatal("source model identity changed", id)
+		}
+	}
+	if ground.ModelID(3497) != 0 || ground.Contains(3497) || c.soloRoamingGround != ground || c.soloRoamingUnarmed != nil {
+		t.Fatal("ground source borrowed humanoid membership")
+	}
+	again, err := c.LoadSharedSoloRoamingSourceLab(input)
+	if err != nil || again != ground {
+		t.Fatal("ground definitions not shared", err)
+	}
+	raw, err := os.ReadFile(input.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := decodeSharedSoloRoamingSourceLab(raw); err == nil {
+		t.Fatal("ground source accepted as old humanoid profile")
+	}
+	for _, sha := range []string{SharedSoloRoamingSourceSHA256Lab, SharedSoloRoamingUnarmedSourceSHA256Lab, SharedAggressiveSoloRoamingSourceSHA256Lab} {
+		if _, err := c.LoadSharedSoloRoamingSourceLab(NavigationAsset{Path: input.Path, SHA256: sha}); err == nil {
+			t.Fatal("source crossed exact profile", sha)
+		}
+	}
+}

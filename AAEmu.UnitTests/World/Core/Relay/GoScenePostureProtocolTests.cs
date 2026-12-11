@@ -18,6 +18,29 @@ namespace AAEmu.UnitTests.World.Core.Relay;
 [NotInParallel]
 public class GoScenePostureProtocolTests
 {
+    [Test]
+    [Arguments(3475u,312u,2)] [Arguments(3492u,316u,1)] [Arguments(7648u,219u,3)]
+    public async Task OriginalGroundSourceRetainsModelLevelFactionEquipmentAndRejectsHumanoidAlias(uint id,uint model,int level)
+    {
+        var d=GoSceneSoloRoamingTemplateGuard.FindGroundDefinition(id)!;
+        await Assert.That(d.Model).IsEqualTo(model);await Assert.That(d.Level).IsEqualTo((byte)level);
+        Npc Original()=>new Npc {TemplateId=id,ModelId=d.Model,Template=new NpcTemplate {
+            Id=id,ModelId=d.Model,Level=d.Level,FactionId=(FactionsEnum)d.Faction,AiFileId=13,AiFileName="roaming",
+            NativeRoamingSourceFieldsKnown=true,NpcAiClientParamId=0,BaseSkillId=2,BaseSkillStrafe=true,
+            EquipWeaponsId=d.Pack,NativeRoamingSourceWeaponPackId=d.Pack,NativeRoamingSourceMainhandId=0}};
+        await Assert.That(GoSceneSoloRoamingTemplateGuard.Matches(Original())).IsTrue();
+        foreach(var change in new Action<Npc>[] {
+            n=>n.ModelId=10,n=>n.Template.ModelId=10,n=>n.Template.Level++,n=>n.Template.FactionId=(FactionsEnum)101,
+            n=>n.Template.EquipWeaponsId=0,n=>n.Template.NativeRoamingSourceWeaponPackId=null,
+            n=>n.Template.NativeRoamingSourceMainhandId=null,n=>n.Template.Items.Mainhand=1830,
+            n=>n.Template.NpcAiParamId=1,n=>n.Template.Aggression=true,n=>n.Template.NativeRoamingSourceFieldsKnown=false,
+            n=>n.Template.NpcPostureSetId=1,n=>n.Template.NpcPostureSets.Add(new NpcPosture {AnimActionId=75}),
+            n=>n.Template.Skills.Add(default,[new NpcSkill()])
+        }) { var n=Original();change(n);await Assert.That(GoSceneSoloRoamingTemplateGuard.Matches(n)).IsFalse(); }
+        SkillRowsLoaded.SetValue(NpcGameData.Instance,false);
+        await Assert.That(GoSceneSoloRoamingTemplateGuard.Matches(Original())).IsFalse();
+    }
+
     private static Npc QualifiedDefinedFist(uint id)
     {
         var d = GoSceneHoldDefinedFistSource.Find(id)!;

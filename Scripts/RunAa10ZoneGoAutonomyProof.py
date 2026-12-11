@@ -336,7 +336,7 @@ sha256sum /out/zoneworker
     geometry_scene_tests = "AAEmu.ZoneGo/internal/geometry/static_scene_lab.go" in manifest["source_sha256"]
     if geometry_scene_tests:
         shell = shell.replace("go vet ./...", "go test ./internal/geometry -run '^Test(StaticAuxiliaryQuery|CompiledStaticScene|CompiledStaticMotion|SharedQuery|QueryReuses|IndexedQueue|WorkspaceAllocation|IndependentQueries|StaticMeshProjection|MixedProfile|ExcludedCenterKeepsOverlappingSourceEdgesAsBarriers|RejectUnsupportedTopology|RouteGoesAroundHoleWithoutCrossingItsBoundary)' -count=1 -v\ngo vet ./...")
-    skipped_source_tests = []
+    skipped_source_tests = ["TestOriginalGroundRoamingBodyGeometrySourceLab"] # Separate explicit geometry census; source route below remains mandatory when supplied.
     if defined_geometry133 is None:
         skipped_source_tests.extend(("TestOriginalHoldDefinedFist3Geometry133SourceLab","TestOriginalHoldDefinedFist3Admission133Lab"))
     if defined_geometry is None:

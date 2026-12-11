@@ -84,9 +84,9 @@ func prepareRuntimeRoaming3497(c *RuntimeSceneConfig, zones []RuntimeAssignment,
 		return fmt.Errorf("aggressive roaming requires its separately qualified acquisition policy and source")
 	}
 	combat := reactiveRoaming3497(c) || aggressiveRoaming(c)
-	sharedCombat := r != nil && (r.IdleSource.SHA256 == entity.SharedSoloRoamingArmedSourceSHA256Lab || r.IdleSource.SHA256 == entity.SharedSoloRoamingUnarmedSourceSHA256Lab || r.IdleSource.SHA256 == entity.SharedAggressiveSoloRoamingSourceSHA256Lab)
+	sharedCombat := r != nil && (r.IdleSource.SHA256 == entity.SharedSoloRoamingArmedSourceSHA256Lab || entity.IsSharedSoloRoamingFistSourceSHA256Lab(r.IdleSource.SHA256) || r.IdleSource.SHA256 == entity.SharedAggressiveSoloRoamingSourceSHA256Lab)
 	basicRange := float32(4) // Existing exact original3497/armed compatibility.
-	if r != nil && r.IdleSource.SHA256 == entity.SharedSoloRoamingUnarmedSourceSHA256Lab {
+	if r != nil && entity.IsSharedSoloRoamingFistSourceSHA256Lab(r.IdleSource.SHA256) {
 		basicRange = 3
 	}
 	// Strict v2 is valid without an unrelated fir binding. Shared reactive

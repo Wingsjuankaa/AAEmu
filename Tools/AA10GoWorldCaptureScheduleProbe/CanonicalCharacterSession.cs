@@ -534,7 +534,10 @@ static class CanonicalCharacterSession
             attack_start_range = attack, sight_range_scale = Convert.ToSingle(r["sight_range_scale"], CultureInfo.InvariantCulture),
             sight_fov_scale = Convert.ToSingle(r["sight_fov_scale"], CultureInfo.InvariantCulture),
             sight_range = Convert.ToSingle(r["sight_range"], CultureInfo.InvariantCulture), sight_fov = Convert.ToSingle(r["sight_fov"], CultureInfo.InvariantCulture) };
-        check(model == 10 && actor == 1 && subtype == "ActorModel" && (rangeMod is "t" or "f") && (aggression is "t" or "f") && !r.Read(),
+        // This Tool admits one source-qualified ground representative. It must
+        // use its original bear model/actor, never the old humanoid seed.
+        var knownModel = model == 10 && actor == 1 || templateId == 7648 && model == 219 && actor == 77 && npcLevel == 3;
+        check(knownModel && subtype == "ActorModel" && (rangeMod is "t" or "f") && (aggression is "t" or "f") && !r.Read(),
             "canonical seed consumes its actual NPC/model source without borrowing another template");
         // Native formula5 clamps to1 when NPC level is at least Player level.
         // These ordinary idle/reactive cohorts use that exact closed branch;

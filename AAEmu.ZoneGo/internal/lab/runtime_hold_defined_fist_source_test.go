@@ -23,6 +23,22 @@ func TestOriginalHoldDefinedFist3Geometry133SourceLab(t *testing.T) {
 
 func checkOriginalHoldDefinedFistGeometryLab(t *testing.T, inputEnv, resultEnv string, count int, origin [2]float32) {
 	t.Helper()
+	checkOriginalSourcePointGeometryLab(t, inputEnv, resultEnv, count, origin, func(content *entity.Content, s entity.Spawn) error {
+		source, err := content.LoadSharedHoldPositionSourceLab(entity.NavigationAsset{Path: "../entity/testdata/hold-position-defined-fist3-source.v1.json", SHA256: entity.SharedHoldDefinedFist3SourceSHA256Lab})
+		if err != nil {
+			return err
+		}
+		return content.ValidateSharedHoldPositionSpawnLab(s, source)
+	})
+}
+
+func TestOriginalGroundRoamingBodyGeometrySourceLab(t *testing.T) {
+	// Geometry only: exact original point/body joins, without AI admission.
+	checkOriginalSourcePointGeometryLab(t, "ZONEGO_GROUND_ROAMING_GEOMETRY_INPUTS", "ZONEGO_GROUND_ROAMING_GEOMETRY_RESULT", 6, [2]float32{14336, 13312}, func(content *entity.Content, s entity.Spawn) error { return content.ValidateSpawn(s) })
+}
+
+func checkOriginalSourcePointGeometryLab(t *testing.T, inputEnv, resultEnv string, count int, origin [2]float32, validate func(*entity.Content, entity.Spawn) error) {
+	t.Helper()
 	path := os.Getenv(inputEnv)
 	if path == "" {
 		t.Skip("explicit original source geometry inputs required")
@@ -55,14 +71,10 @@ func checkOriginalHoldDefinedFistGeometryLab(t *testing.T, inputEnv, resultEnv s
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := content.LoadSharedHoldPositionSourceLab(entity.NavigationAsset{Path: "../entity/testdata/hold-position-defined-fist3-source.v1.json", SHA256: entity.SharedHoldDefinedFist3SourceSHA256Lab})
-	if err != nil {
-		t.Fatal(err)
-	}
 	results := make([]map[string]any, 0, len(input.Candidates))
 	for _, row := range input.Candidates {
 		s := row.Spawn
-		if err = content.ValidateSharedHoldPositionSpawnLab(s, source); err != nil {
+		if err = validate(content, s); err != nil {
 			t.Fatal(err)
 		}
 		p, ok := authored.Find(s.SpawnerID)

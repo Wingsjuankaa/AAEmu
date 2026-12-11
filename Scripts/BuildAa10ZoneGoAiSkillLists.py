@@ -468,7 +468,7 @@ SOLO_FIELDS = ("id", "model_id", "ai_file_id", "npc_ai_param_id", "base_skill_id
 SOLO_QUERY = "SELECT " + ",".join(SOLO_FIELDS) + " FROM npcs ORDER BY id"
 
 
-def _solo_roaming_document(npcs: list[dict], parameters: list[dict], skill_owners: set[int], *, aggressive=False) -> dict:
+def _solo_roaming_document(npcs: list[dict], parameters: list[dict], skill_owners: set[int], *, aggressive=False, models=(10,)) -> dict:
     if type(aggressive) is not bool:
         raise ValueError("Explicit original aggression branch required")
     if parameters:
@@ -481,7 +481,7 @@ def _solo_roaming_document(npcs: list[dict], parameters: list[dict], skill_owner
             raise ValueError("Complete strictly ordered original NPC rows required")
         previous = row["id"]
         if not (all(type(row[k]) is int for k in ("model_id", "ai_file_id", "npc_ai_param_id", "base_skill_id", "npc_ai_client_param_id")) and
-                row["model_id"] == 10 and row["ai_file_id"] == 13 and row["npc_ai_param_id"] == 0 and
+                row["model_id"] in models and row["ai_file_id"] == 13 and row["npc_ai_param_id"] == 0 and
                 row["base_skill_id"] == 2 and row["aggression"] == ("t" if aggressive else "f") and row["base_skill_strafe"] == "t" and
                 type(row["base_skill_delay"]) in (int, float) and row["base_skill_delay"] == 0 and struct.pack("<f", row["base_skill_delay"]) == bytes(4) and
                 row["activate_ai_always"] == "f" and row["npc_ai_client_param_id"] == 0):
@@ -489,7 +489,7 @@ def _solo_roaming_document(npcs: list[dict], parameters: list[dict], skill_owner
         if row["id"] in skill_owners:
             excluded.append(row["id"])
             continue
-        templates.append({"template_id": row["id"], "model_id": 10, "ai_file_id": 13, "ai_param_id": 0,
+        templates.append({"template_id": row["id"], "model_id": row["model_id"], "ai_file_id": 13, "ai_param_id": 0,
                           "base_skill_id": 2, "aggressive": aggressive, "base_skill_strafe": True,
                           "base_skill_delay_bits": 0, "activate_ai_always": False, "ai_client_param_id": 0,
                           "source_row_sha256": _row_sha(row)})
@@ -1082,15 +1082,91 @@ def compile_hold_defined_fist3_source(source: Path,output: Path) -> dict:
     _write_atomic(output,document);return document
 
 
+
+# Three original ground model families in the existing179 census. This is source
+# coverage only; each placement, body-scaled route and World life stays gated.
+GROUND_ROAMING_MODELS = {219: (77, 2.2, 2.2), 312: (120, 1.1, 1.1), 316: (123, .4, .4)}
+GROUND_ROAMING_QUERY = "SELECT " + ",".join(HOLD_FIELDS) + " FROM npcs WHERE model_id IN (219,312,316) ORDER BY id"
+GROUND_MODELS_QUERY = "SELECT id,sub_id,sub_type FROM models WHERE id IN (219,312,316) ORDER BY id"
+GROUND_ACTORS_QUERY = "SELECT * FROM actor_models WHERE id IN (77,120,123) ORDER BY id"
+GROUND_STANCES_QUERY = "SELECT * FROM game_stances WHERE actor_model_id IN (77,120,123) AND stance_id=2 ORDER BY actor_model_id,id"
+
+
+def _ground_solo_roaming_document(npcs, parameters, skill_owners, weapons, basic, fist, models, actors, stances):
+    if type(parameters) is not list or parameters != []:
+        raise ValueError("Positive absence of original parameter0 required")
+    if any(type(basic.get(k)) is not int for k in ("id", "min_range", "max_range", "weapon_slot_for_range_id")) or any(type(fist.get(k)) is not int for k in ("id", "min_range", "max_range")):
+        raise ValueError("Typed original Basic2/fist ranges required")
+    if [m.get("id") for m in models] != sorted(GROUND_ROAMING_MODELS):
+        raise ValueError("Complete original ground model bindings required")
+    by_actor = {a.get("id"): a for a in actors}
+    if len(by_actor) != len(actors) or set(by_actor) != {v[0] for v in GROUND_ROAMING_MODELS.values()}:
+        raise ValueError("Complete unambiguous original ground actors required")
+    for m in models:
+        actor_id, radius, height = GROUND_ROAMING_MODELS[m["id"]]
+        if m != dict(id=m["id"], sub_id=actor_id, sub_type="ActorModel") or type(m["id"]) is not int or type(m["sub_id"]) is not int:
+            raise ValueError("Original ground model/actor mapping changed")
+        a = by_actor[actor_id]
+        expected = dict(radius=radius, height=height, movement_id=0, fly_mode="f", underwater_creature="f", add_box="f", physics_flags=0)
+        if any(a.get(k) != v or type(a.get(k)) is not type(v) for k, v in expected.items()):
+            raise ValueError("Original simple ground body contract required")
+        stance = [q for q in stances if q.get("actor_model_id") == actor_id and q.get("stance_id") == 2]
+        if len(stance) != 1 or any(type(stance[0].get(k)) not in (int, float) or not math.isfinite(stance[0][k]) or stance[0][k] <= 0 for k in ("ai_move_speed_walk", "max_speed")):
+            raise ValueError("One positive original Walk stance per ground actor required")
+    if len(stances) != len(actors):
+        raise ValueError("Unknown or duplicate ground stance")
+    if any(set(n) != set(HOLD_FIELDS) for n in npcs):
+        raise ValueError("Complete original ground NPC fields required")
+    core = _solo_roaming_document([{k: n[k] for k in SOLO_FIELDS} for n in npcs], parameters, skill_owners, models=tuple(GROUND_ROAMING_MODELS))
+    supported = {n["id"] for n in npcs if type(n["npc_posture_set_id"]) is int and n["npc_posture_set_id"] == 0 and n["so_state"] == "" and
+                 type(n["level"]) is int and 1 <= n["level"] <= 127 and type(n["faction_id"]) is int and n["faction_id"] > 0}
+    core["templates"] = [n for n in core["templates"] if n["template_id"] in supported]
+    ids = {n["template_id"] for n in core["templates"]}
+    result = _unarmed_solo_roaming_document(core, basic, [w for w in weapons if w["template_id"] in ids], fist)
+    result["scope"] = "aa10-shared-solo-roaming-ground-basic3-v1"
+    admitted = {n["template_id"] for n in result["templates"]}
+    result["provenance"].update(npc_query=GROUND_ROAMING_QUERY, npc_rows=[n for n in npcs if n["id"] in admitted],
+        ground_motion=dict(model_query=GROUND_MODELS_QUERY, models=models, actor_query=GROUND_ACTORS_QUERY, actors=actors,
+            stance_query=GROUND_STANCES_QUERY, stances=stances, wire_stance=1, scope="Original ground Walk body data only; no placement or navigation clearance"))
+    result["meaning"] = "Original passive ground bear/boar/fox, no parameters/NpSkills/posture, explicit empty mainhand and fist3. Source membership is not actor, geometry, combat or lifecycle acceptance."
+    return result
+
+
+def compile_ground_solo_roaming_source(source: Path, output: Path) -> dict:
+    source, output = source.resolve(strict=True), output.resolve()
+    before = source.stat()
+    if source == output or before.st_size != SOURCE_BYTES or _sha(source) != SOURCE_SHA256:
+        raise ValueError("Require preserved pinned authoritative full r575 SQLite")
+    with closing(sqlite3.connect(source.as_uri() + "?mode=ro&immutable=1", uri=True)) as c:
+        c.execute("PRAGMA query_only=ON"); c.row_factory = sqlite3.Row
+        if dict(c.execute("SELECT id,name FROM ai_files WHERE id=13").fetchone() or {}) != {"id":13, "name":"roaming"}:
+            raise ValueError("Original roaming script mapping changed")
+        rows = [dict(n) for n in c.execute(GROUND_ROAMING_QUERY)]
+        ids = [n["id"] for n in rows]
+        weapons = [dict(w) for w in c.execute(ARMED_BASIC4_QUERY.format(ids=",".join("?" for _ in ids)), ids)]
+        result = _ground_solo_roaming_document(rows, [dict(p) for p in c.execute(PARAM_QUERY, (0,))],
+            {s[0] for s in c.execute("SELECT DISTINCT owner_id FROM np_skills ORDER BY owner_id")}, weapons,
+            dict(c.execute(ARMED_BASIC4_SKILL_QUERY).fetchone() or {}), dict(c.execute(FIST_BASIC3_QUERY).fetchone() or {}),
+            [dict(m) for m in c.execute(GROUND_MODELS_QUERY)], [dict(a) for a in c.execute(GROUND_ACTORS_QUERY)], [dict(q) for q in c.execute(GROUND_STANCES_QUERY)])
+    after = source.stat()
+    if (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
+        raise ValueError("Original source changed during read-only ground compilation")
+    _write_atomic(output, result)
+    return result
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--npc-id", type=int)
-    parser.add_argument("--profile", choices=("ai27-sequence-v1", "roaming3497-idle-v1", "solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1", "aggressive-solo-roaming-basic4-v1", "hold-position3484-v1", "hold-position-defined-fist3-v1", "hold-position-basic4-v1", "hold-position-basic4-priest-v1", "hold-position-basic4-crossarm-v1", "hold-position-no-posture3597-v1", "hold-position-no-posture10584-v1"), default="ai27-sequence-v1")
+    parser.add_argument("--profile", choices=("solo-roaming-ground-basic3-v1", "ai27-sequence-v1", "roaming3497-idle-v1", "solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1", "aggressive-solo-roaming-basic4-v1", "hold-position3484-v1", "hold-position-defined-fist3-v1", "hold-position-basic4-v1", "hold-position-basic4-priest-v1", "hold-position-basic4-crossarm-v1", "hold-position-no-posture3597-v1", "hold-position-no-posture10584-v1"), default="ai27-sequence-v1")
     args = parser.parse_args()
     try:
-        if args.profile == "hold-position-defined-fist3-v1":
+        if args.profile == "solo-roaming-ground-basic3-v1":
+            if args.npc_id is not None:raise ValueError("Shared ground source does not select a single NPC")
+            document = compile_ground_solo_roaming_source(args.source, args.output)
+        elif args.profile == "hold-position-defined-fist3-v1":
             if args.npc_id is not None:raise ValueError("Shared defined-fist source does not select a single NPC")
             document=compile_hold_defined_fist3_source(args.source,args.output)
         elif args.profile in ("hold-position-no-posture3597-v1","hold-position-no-posture10584-v1"):

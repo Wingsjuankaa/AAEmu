@@ -315,8 +315,9 @@ static partial class ApplicationBootstrap
             var pull=pullWitness.RootElement.GetProperty("PlayerReturnPull");
             var points=pull.GetProperty("Points");var endpoint=points[points.GetArrayLength()-1];
             var pullGoal=new Vector2(endpoint[0].GetSingle(),endpoint[1].GetSingle());
+            var expectedPullModel=Read(npc=>npc.ModelId);
             check(pull.GetProperty("BidirectionalStaticSeparation").GetBoolean()&&points.GetArrayLength()>=2&&
-                pull.GetProperty("Evidence").GetProperty("Agent").GetProperty("ModelID").GetUInt32()==10,
+                pull.GetProperty("Evidence").GetProperty("Agent").GetProperty("ModelID").GetUInt32()==expectedPullModel,
                 "long-return Player destination has the same source navigation and physical geometry");
             var pullInputs=new List<object>();result["Player_long_return_CS"]=pullInputs;
             result["source_qualified_Player_pull"]=pull.Clone();

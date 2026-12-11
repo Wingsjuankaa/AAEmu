@@ -201,7 +201,7 @@ static partial class ApplicationBootstrap
             var births = new List<GoZoneBackendHostBirth> { birth };
             if (multiGuard)
             {
-                check(backend.Plan.InitialNpcSlots == 2 && backend.Plan.InitialNpcSpawns.Count == 2,
+                check(backend.Plan.InitialNpcSlots == (GroundSoloRoamingEnabled?3:2) && backend.Plan.InitialNpcSpawns.Count == (GroundSoloRoamingEnabled?3:2),
                     "multi-guard consumes exactly two original descriptors in the same production host");
                 var secondTask = backend.RequestInitialNpcAsync(1, startup.Token);
                 var duplicateTask = backend.RequestInitialNpcAsync(1, startup.Token);
@@ -233,7 +233,7 @@ static partial class ApplicationBootstrap
             GoZoneBackendHostBirth? roamingBirth = null;
             if (roaming3497)
             {
-                var initialSlots=focusScenario is "hold-position" or "hold-lifecycle"?OriginalHoldInitialSlots():2;
+                var initialSlots=focusScenario is "hold-position" or "hold-lifecycle"?OriginalHoldInitialSlots():GroundSoloRoamingEnabled?3:2;
                 check(backend.Plan.InitialNpcSlots == initialSlots && backend.Plan.InitialNpcSpawns.Count == initialSlots,
                     "original3497 shares the179 owner with its guard and optional distinct original3484 slot");
                 var second = await backend.RequestInitialNpcAsync(1, startup.Token).ConfigureAwait(false);
@@ -1423,7 +1423,7 @@ static partial class ApplicationBootstrap
     {
         using var stop=CancellationTokenSource.CreateLinkedTokenSource(ct);var token=stop.Token;
         using var setup=JsonDocument.Parse(File.ReadAllBytes("/guard-second-zone.json"));var data=setup.RootElement;
-        check(data.GetProperty("zone_key").GetUInt32()==142 && data.GetProperty("World").GetUInt32()==0 && root.ZoneHosts.Count==(OtherSoloRoamingEnabled?3:2)+OriginalHoldDefinedFistSpawns().Select(s=>s.Owner).Where(owner=>owner is not (179 or 142 or 149)).Distinct().Count(),
+        check(data.GetProperty("zone_key").GetUInt32()==142 && data.GetProperty("World").GetUInt32()==0 && root.ZoneHosts.Count==(OtherSoloRoamingEnabled&&!GroundSoloRoamingEnabled?3:2)+OriginalHoldDefinedFistSpawns().Select(s=>s.Owner).Where(owner=>owner is not (179 or 142 or 149)).Distinct().Count(),
             "composition retains original Main0 spatial179/142 and the explicitly selected owner count");
         var other=root.ForZone(142);
         check(ReferenceEquals(root.ForZone(179),root) && !ReferenceEquals(other,root) &&

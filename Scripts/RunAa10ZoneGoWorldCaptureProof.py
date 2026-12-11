@@ -1017,7 +1017,11 @@ def main():
         aggressive_solo = args.focus_scenario == 'aggressive-roaming' or multi_ai_population
         assert solo_inputs['schema'] == ('source-qualified-aggressive-solo-roaming-scene-v1' if aggressive_solo else 'source-qualified-solo-roaming-scene-v1')
         assert not solo_inputs.get('population_idle_only', False), 'idle-only population source cannot replace a canonical encounter/return witness'
-        assert (solo_inputs['owner_zone_id'], solo_inputs['spawn']['template_id']) in (((149,1598),) if aggressive_solo else ((178,3626),(149,1599),(133,551)))
+        assert (solo_inputs['owner_zone_id'], solo_inputs['spawn']['template_id']) in (((149,1598),) if aggressive_solo else ((178,3626),(149,1599),(133,551),(179,7648)))
+        if (solo_inputs['owner_zone_id'],solo_inputs['spawn']['template_id']) == (179,7648):
+            assert (solo_inputs['spawn']['spawner_id'],solo_inputs['spawn']['spawner_type']) == (26613,8503)
+            assert solo_inputs['files']['definition']['sha256'] == 'eb1cb02b7365ca008536241e657a1e6bae42bb1dd67556bb1dae2bea34cd4904'
+            assert not args.solo_population_inputs and not args.aggressive_roaming_neighbor
         assert set(solo_inputs['files']) in ({'definition','static','net','vertices','terrain'}, {'definition','static','net','vertices','terrain','placements'})
         for name, record in solo_inputs['files'].items():
             source = Path(record['path']).resolve()
@@ -1326,7 +1330,7 @@ def main():
     for _, raw in freeze_inputs:
         entry = json.loads(raw.decode('utf-8-sig'))
         for path, digest in entry['source_hashes'].items():
-            if path.endswith('.cs') or path in ('AAEmu.WorldServer/AAEmu.World/AAEmu.World.csproj', 'AAEmu.ZoneGo/internal/entity/testdata/hold-position-defined-fist3-source.v1.json'):
+            if path.endswith('.cs') or path in ('AAEmu.WorldServer/AAEmu.World/AAEmu.World.csproj', 'AAEmu.ZoneGo/internal/entity/testdata/hold-position-defined-fist3-source.v1.json','AAEmu.ZoneGo/internal/entity/testdata/solo-roaming-ground-basic3-source.v1.json'):
                 assert path not in overlays or overlays[path] == digest
                 overlays[path] = digest
         for path, digest in entry.get('dependency_source_hashes', {}).items():
@@ -1335,7 +1339,7 @@ def main():
     assert 1 <= len(overlays) <= 32 and FOREIGN_HANDLER not in overlays
     assert all(p.startswith(('AAEmu.Game/', 'AAEmu.WorldServer/', 'Tools/AA10GoWorldCaptureScheduleProbe/')) or
         (args.mode == 'guard-world-mutations' and p == WORLD_GATE_LINK) or
-        (args.mode == 'guard-main-world' and args.application_bootstrap and p in ('AAEmu.Commons/Utils/AAPak/AAPak.cs','AAEmu.ZoneGo/internal/entity/testdata/hold-position-defined-fist3-source.v1.json'))
+        (args.mode == 'guard-main-world' and args.application_bootstrap and p in ('AAEmu.Commons/Utils/AAPak/AAPak.cs','AAEmu.ZoneGo/internal/entity/testdata/hold-position-defined-fist3-source.v1.json','AAEmu.ZoneGo/internal/entity/testdata/solo-roaming-ground-basic3-source.v1.json'))
         for p in overlays)
     assert all(H(repo_path(p).read_bytes()) == h for p, h in overlays.items())
     assert all(H(repo_path(p).read_bytes()) == h for p, h in declared_dependencies.items())
@@ -1704,8 +1708,8 @@ def main():
                          capacity=2,expected_npc_spawns=[solo_inputs['spawn']])
             other_scene = json.loads(json.dumps(roaming_scene))
             other_scene['death_respawn'] = False
-            combat_other = aggressive_solo or solo_inputs['spawn']['template_id'] in (1599,551)
-            other_range = 3 if solo_inputs['spawn']['template_id'] == 551 else 4
+            combat_other = aggressive_solo or solo_inputs['spawn']['template_id'] in (1599,551,7648)
+            other_range = 3 if solo_inputs['spawn']['template_id'] in (551,7648) else 4
             other_scene.update(policy='world-near-aggressive-roaming1598-lab-v1' if aggressive_solo else 'world-single-damage-roaming3497-lab-v1' if combat_other else 'world-idle-roaming3497-lab-v1',
                 basic_skill_id=2 if combat_other else 0,basic_max_range=other_range if combat_other else 0,
                 static_source=dict(path='/solo-static',sha256=solo_inputs['files']['static']['sha256']),
@@ -1734,8 +1738,17 @@ def main():
                 origin = solo_inputs['zone_origin']
                 neighbor_scene['navigation']['goals'] = [dict(spawner_id=extra['spawner_id'],X=origin[0]+extra['x'],Y=origin[1]+extra['y'])]
                 other['spawn_scenes'] = [dict(spawner_id=extra['spawner_id'],scene=neighbor_scene)]
-            other['scene'] = other_scene
-            runtime['zones'].append(other)
+            existing = next((z for z in runtime['zones'] if z['owner_zone_id']==solo_inputs['owner_zone_id']),None)
+            if existing is not None:
+                assert (solo_inputs['owner_zone_id'],solo_inputs['spawn']['template_id'],solo_inputs['spawn']['spawner_id']) == (179,7648,26613)
+                assert not solo_population and not args.aggressive_roaming_neighbor
+                assert len(existing['expected_npc_spawns'])==2 and not any(p['spawner_id']==26613 for p in existing['expected_npc_spawns'])
+                existing['capacity'] += 1
+                existing['expected_npc_spawns'].append(solo_inputs['spawn'])
+                existing.setdefault('spawn_scenes',[]).append(dict(spawner_id=26613,scene=other_scene))
+            else:
+                other['scene'] = other_scene
+                runtime['zones'].append(other)
         if defined_hold:
             def defined_ref(digest):
                 assert digest in defined_assets
@@ -2094,6 +2107,8 @@ cat /out/application-bootstrap/run.log
             environment = ('AAEMU_ZONEGO_FOCUS_SCENARIO=' + args.focus_scenario + ' ') if args.focus_scenario else ''
             if args.character_level is not None:
                 environment += 'AAEMU_ZONEGO_CHARACTER_LEVEL=' + str(args.character_level) + ' '
+            if solo_inputs:
+                environment += 'AAEMU_ZONEGO_OTHER_SOLO_ROAMING=1 '
             bootstrap_shell = ('mkdir -p /out/preflight\n' + environment +
                 'dotnet /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll /zoneworker /out/preflight preflight > /out/preflight/run.log 2>&1\n'
                 'cat /out/preflight/run.log\n')
@@ -2480,11 +2495,11 @@ cat /out/application-bootstrap/run.log
                     # Preserve that terminal/primary and missing evidence in proof,
                     # rather than raising an unrelated post-run count assertion.
                     if solo_inputs:
-                        armed_case = solo_inputs['spawn']['template_id'] in (1599,551)
+                        armed_case = solo_inputs['spawn']['template_id'] in (1599,551,7648)
                         source_scope = (f"Original{solo_inputs['spawn']['template_id']} owner{solo_inputs['owner_zone_id']}: source-qualified idle movement then original canonical Damage/World target/Basic, translated return and exact EOF/SQL/retirement; no new two-source retarget acceptance." if armed_case else 'Original3626/4643/type3523 owner178: source-qualified idle movement and protected in-range CS/SC Fired without damage/aggro, exact EOF/SQL/retirement; no3626 reactive combat acceptance.')
                         proof['scope'] = 'Actual Program/GameService/Main0 and one Go worker, preserving both8172 scenes and original3497 retarget/EOF/return. ' + source_scope + ' No full AI/physics equivalence, Login, scale or functional RAM saving acceptance.'
-                        proof['World_mutation_exclusion'] = 'Actual cold factory MainWorld0 shared by original CS Decode, region tick and Go dispatch; three owners use the same World gate. No crossWorld claim.'
-                        proof['routing_scope'] = 'Existing original Program relay callbacks for owners179/142 and exact third source owner in MainWorld0; no mixed Native/Go routing or global physics acceptance.'
+                        proof['World_mutation_exclusion'] = 'Actual cold factory MainWorld0 shared by original CS Decode, region tick and Go dispatch; the configured source owners use the same World gate. No crossWorld claim.'
+                        proof['routing_scope'] = 'Existing original Program relay callbacks for owners179/142 and the exact original source binding in MainWorld0; no mixed Native/Go routing or global physics acceptance.'
                         other_session = (app or {}).get('other_solo_roaming_character') or {}
                         control = other_session.get('entry_control') or {}
                         canonical_sessions.append(other_session)
@@ -2500,7 +2515,7 @@ cat /out/application-bootstrap/run.log
                             other_outcome and control.get('unprovoked_idle_World_movement') and
                             bool(control.get('original_SC_Fired')) and
                             control.get('manual_NPC_pose_HP_target_or_skill') is False and
-                            len((app or {}).get('zone_owners_after_stop') or []) == 3)
+                            len((app or {}).get('zone_owners_after_stop') or []) == (2 if solo_inputs['owner_zone_id']==179 else 3))
                         proof['passed'] = proof['passed'] and proof['other_solo_roaming_accepted']
                     if args.roaming_death_respawn:
                         death_session = (app or {}).get('roaming_death_respawn_character') or {}

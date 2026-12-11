@@ -637,5 +637,51 @@ class HoldDefinedFist3SourceTests(unittest.TestCase):
             self.assertEqual(target.read_bytes(),before)
             self.assertLess(len(before),512*1024)
 
+
+class GroundSoloRoamingSourceTests(unittest.TestCase):
+    def fixture(self):
+        d=json.loads((Path(__file__).parent/'fixtures/aa10_ground_roaming_original.v1.json').read_text(encoding='utf-8'))
+        self.assertEqual(d['source_sqlite_sha256'],compiler.SOURCE_SHA256)
+        return [d['npc_rows'],d['parameters'],set(d['skill_owners']),d['equipment_rows'],d['Basic2'],d['fist'],d['models'],d['actors'],d['stances']]
+
+    def test_original_bear_boar_fox_preserve_ground_body_and_empty_hand(self):
+        a=self.fixture();d=compiler._ground_solo_roaming_document(*a)
+        self.assertEqual([(n['template_id'],n['model_id']) for n in d['templates']],[(3475,312),(3492,316),(7648,219)])
+        self.assertEqual(d['scope'],'aa10-shared-solo-roaming-ground-basic3-v1')
+        self.assertEqual(d['provenance']['ground_motion']['actors'],a[7])
+        self.assertEqual(d['provenance']['unarmed_basic3']['fist']['max_range'],3)
+        self.assertTrue(all(w['mainhand_id']==0 and w['equip_weapons_id']==130 for w in d['provenance']['unarmed_basic3']['source_rows']))
+        self.assertEqual(d['parameters'],[]);self.assertEqual(d['additional_skills'],[])
+
+    def test_missing_body_flight_box_topology_and_unknown_stance_do_not_default(self):
+        changes=[lambda a:a.__setitem__(1,None),lambda a:a[1].append({'id':0}),
+            lambda a:a[6][0].update(sub_id=True),lambda a:a[6].pop(),lambda a:a[7].pop(),
+            lambda a:a[7][0].update(movement_id=2),lambda a:a[7][0].update(fly_mode='t'),
+            lambda a:a[7][0].update(underwater_creature='t'),lambda a:a[7][0].update(add_box='t'),
+            lambda a:a[7][0].update(radius=.55),lambda a:a[7][0].update(physics_flags=False),
+            lambda a:a[8].pop(),lambda a:a[8].append(copy.deepcopy(a[8][0])),
+            lambda a:a[8][0].update(ai_move_speed_walk=0),lambda a:a[8][0].update(max_speed=float('nan')),
+            lambda a:a[4].update(min_range=False),lambda a:a[5].update(min_range=False)]
+        for change in changes:
+            a=self.fixture();change(a)
+            with self.assertRaises(ValueError):compiler._ground_solo_roaming_document(*a)
+
+    def test_parameters_skills_posture_or_absent_pack_do_not_gain_membership(self):
+        for change in [lambda a:a[2].add(3475),
+            lambda a:next(n for n in a[0] if n['id']==3475).update(npc_posture_set_id=1),
+            lambda a:next(n for n in a[0] if n['id']==3475).update(npc_ai_param_id=1),
+            lambda a:next(n for n in a[0] if n['id']==3475).update(aggression='t'),
+            lambda a:next(w for w in a[3] if w['template_id']==3475).update(equip_weapons_id=None)]:
+            a=self.fixture();change(a);d=compiler._ground_solo_roaming_document(*a)
+            self.assertEqual([n['template_id'] for n in d['templates']],[3492,7648])
+
+    def test_untrusted_SQLite_does_not_replace_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source=Path(folder)/'source.sqlite3';source.write_bytes(b'unknown')
+            output=Path(folder)/'source.json';output.write_bytes(b'keep')
+            with self.assertRaises(ValueError):compiler.compile_ground_solo_roaming_source(source,output)
+            self.assertEqual(output.read_bytes(),b'keep')
+
+
 if __name__ == "__main__":
     unittest.main()

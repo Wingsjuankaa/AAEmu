@@ -1593,3 +1593,76 @@ y representante original en geometría ya admitida; consultar primero censo y
 lectores actuales. No asumir vuelo terrestre para abeja ni inventar puño para
 pack0. Un principal, sin auxiliar ni harness nuevo; objetivo completo y20tareas,
 59cambios ajenos, CI solicitado deshabilitado y Zones de jugadores preservados.
+
+
+## Incremento 179: roaming terrestre no humano con cuerpo y fuente originales
+
+El compilador existente incorpora solo-roaming-ground-basic3-v1. La lectura
+inmutable87531 conserva joins NPC/modelo/actor/Walk/equipo/Basic y ausencia
+positiva de parámetros/NpSkills/postura; no convierte packs ausentes en130.
+Se califican tres definiciones pasivas:3475/jabalí312→120,3492/zorro316→123 y
+7648/oso219→77. Sus radios/alturas son1.1/0.4/2.2m antes de escala, movimiento0,
+sin vuelo/agua/add_box/flags especiales. La abeja506/255 usa movimiento2 y vuelo;
+no se admite como terrestre. El catálogo reproducible mide21110bytes, SHA
+eb1cb02b7365ca008536241e657a1e6bae42bb1dd67556bb1dae2bea34cd4904.
+Se comparte en Go y embebido en World. La pertenencia no concede posición,
+vida, agresión ni permiso de skill. Cada plantilla conserva su modelo; no hay
+fallback10. Los catálogos anteriores mantienen su fuente y fronteras.
+
+El censo179 conserva112 actores iniciales de esas tres plantillas (40oso,
+55zorro,17jabalí), pero NO se acreditan como simulados. El plan ordinario tiene
+7/1/2, con paths/roaming-area que no se pueden omitir. Cuatro puntos de oso son
+singletons sin esas restricciones y usan014014/059058 ya admitidos. La consulta
+inicial devolvía Unknown: los presupuestos estáticos0.605/0.5775 eran inferiores
+a los radios reales1.32/1.1. No era evidencia de colisión. El compilador actual
+recreó014014 para1.32 con exactamente1757registros/2858partes intactos, mismos
+bounds/exclusiones/refinamientos y margen0.01; cambia sólo presupuesto y hash
+del compilador. No se quitó un collider ni se creó una recta.26613 está separado
+y pasa8rutas cortas;4851/4903/4886 sí solapan. Los dos jabalíes siguen Unknown
+por el presupuesto del artefacto015014, sin acreditar su geometría ni Native.
+
+El representante7648/26613/type8503 conserva nivel3, facción115, escala0.6,
+radio/altura1.32, Walk1.8, pack130 explícitamente vacío y fist0..3. Reutiliza
+owner179 y su scene binding, sin duplicarlo. El Tool captura las dos vidas
+originales existentes antes de pedir su slot2 y prueba que sobreviven intactas
+al retirar sólo al oso. Continúan autoridad World/Game, índices, directorio,
+revisiones y referencias completas. El planner/lector existentes prueban las
+tres referencias de roaming y el destino de Player/regreso con separación
+física en ambos sentidos. No son replay del RNG de una ejecución Native.
+
+run-20261211T090915410833Z pasó en235.010s: movimiento World sin provocación,
+CS original con daño, target y Basic del NPC por World/Game, retirada del Player,
+regreso real de49pasos/4.251m, RETIRE_ACK exacto, dos vidas anteriores conservadas,
+un EOF/SQL original y cierre World0/worker0/dos owners vacíos, cleanup[]. Se
+usó Character original nivel3; no se modificó HP, pose, target, aggro, skill o
+nivel manualmente. Sólo se acepta el escenario other-roaming; no muerte/respawn,
+Near agresivo, áreas/paths ni población mundial. Tres definiciones no son tres
+actores nuevos: aquí se demuestra una vida de7648.
+
+Pasaron460Go,74CSharp y90Python, más build del módulo e imagen rootless65532:65532
+con511inputs idénticos al proof. Imagen d64735bd057247a4a806e12532b9277e8341fb3bcb5ad463f0a04fccb5215643;
+secciones ELF asignadas equivalentes excluyendo sólo dos identificadores de
+build, sin intérprete dinámico y smoke pasado. No se acredita RAM/CPU de una
+población nueva ni ahorro Native/ZG-008. Las cifras178 siguen siendo su propia
+carga medida, no una extrapolación a esta familia.
+
+Se conservan todos los intentos fallidos: cuatro preflight sin World/MySQL por
+recurso compartido omitido, guard humanoide, admisión de puño y bandera de perfil
+no propagada al preflight. Se corrigieron los validadores/entorno antes del
+arranque real; el quinto pasó4placements/2owners con0actores. Dos ejecuciones
+World posteriores completaron cierre0/0 sin errores, pero fallaron en comprobaciones
+del Tool heredadas de otro roster: conteo de slots y owner exclusivo vacío.
+La segunda ya demostró combate/regreso; sólo la tercera acredita el agregado.
+Los cambios del observador se agruparon con comprobaciones de vidas exactas;
+se reutilizaron Go/CSharp/imagen intactos. No se promete aceleración por estos
+intentos ni se oculta su coste; la preparación evitó cuatro startups World/MySQL.
+
+Evidencia privada: ai-skill-lists-179/functional-acceptance.v1.json,
+source-reproducibility.v1.json, original-ground179-geometry-result.v3.json,
+solo-roaming26613.v1.json e image-validation.v1.json. Siguiente paso: población
+compatible y medición existentes; consultar los dos jabalíes en la MISMA015014
+con radio original1.1 y todas las partes mediante su compilador existente. Si
+faltan permisos de área/path/equipo, cerrar ese contrato concreto, sin repetir
+el oso aceptado ni inventar defaults. Un principal, ningún auxiliar; objetivo
+completo/20tareas vigentes,59ajenos y Zones de jugadores preservados, CI apagado
+según lo solicitado. No hubo nueva celda, navegación, harness ni copia completa.

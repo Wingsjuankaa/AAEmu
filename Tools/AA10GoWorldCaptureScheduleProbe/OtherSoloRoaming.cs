@@ -23,6 +23,17 @@ static partial class ApplicationBootstrap
 
     static bool OtherSoloRoamingEnabled => Environment.GetEnvironmentVariable("AAEMU_ZONEGO_OTHER_SOLO_ROAMING") == "1";
 
+    // Exact new representative reuses179 instead of registering a duplicate owner.
+    static bool GroundSoloRoamingEnabled {
+        get {
+            if (!OtherSoloRoamingEnabled || !File.Exists("/solo-roaming-inputs.json")) return false;
+            using var d=JsonDocument.Parse(File.ReadAllBytes("/solo-roaming-inputs.json"));var r=d.RootElement;var s=r.GetProperty("spawn");
+            return r.GetProperty("owner_zone_id").GetUInt32()==179 && s.GetProperty("template_id").GetUInt32()==7648 &&
+                s.GetProperty("spawner_id").GetUInt32()==26613 && s.GetProperty("spawner_type").GetUInt32()==8503 &&
+                r.GetProperty("files").GetProperty("definition").GetProperty("sha256").GetString()=="eb1cb02b7365ca008536241e657a1e6bae42bb1dd67556bb1dae2bea34cd4904";
+        }
+    }
+
     // Another actual source NPC, through the same Program, Main0, owner and
     // canonical Character lifecycle. A protected faction is never rewritten to
     // manufacture combat; the two exact source cases keep their original rights.
@@ -43,7 +54,8 @@ static partial class ApplicationBootstrap
         var protectedSource = ownerId == 178 && templateId == 3626 && source.GetProperty("spawner_id").GetUInt32() == 4643 && source.GetProperty("spawner_type").GetUInt32() == 3523;
         var unarmedSource = ownerId == 133 && templateId == 551 && source.GetProperty("spawner_id").GetUInt32() == 15386 && source.GetProperty("spawner_type").GetUInt32() == 530;
         var armedSource = ownerId == 149 && templateId == 1599 && source.GetProperty("spawner_id").GetUInt32() == 36555 && source.GetProperty("spawner_type").GetUInt32() == 1575;
-        check((protectedSource || armedSource || unarmedSource) && source.EnumerateObject().Count() == witnessed.EnumerateObject().Count(),
+        var groundSource = GroundSoloRoamingEnabled;
+        check((protectedSource || armedSource || unarmedSource || groundSource) && source.EnumerateObject().Count() == witnessed.EnumerateObject().Count(),
             "other roaming keeps its exact original qualified NPC/spawner/type descriptor");
         foreach (var field in source.EnumerateObject())
         {
@@ -57,24 +69,36 @@ static partial class ApplicationBootstrap
         check(staticSha == input.GetProperty("files").GetProperty("static").GetProperty("sha256").GetString(),
             "other roaming route and installed source manifest share the exact new physical source");
         var backend = root.ForZone(ownerId);
-        check(root.ZoneHosts.Count == 3 && !ReferenceEquals(backend, root) && ReferenceEquals(root.ForZone(179), root) &&
+        check(root.ZoneHosts.Count == (groundSource?2:3) && ReferenceEquals(backend, root)==groundSource && ReferenceEquals(root.ForZone(179), root) &&
             ReferenceEquals(backend.Worker, root.Worker) && ReferenceEquals(backend.Registry, root.Registry) &&
-            ReferenceEquals(backend.Directory, root.Directory) && !ReferenceEquals(backend.Owner, root.Owner) &&
+            ReferenceEquals(backend.Directory, root.Directory) && ReferenceEquals(backend.Owner, root.Owner)==groundSource &&
             backend.Plan.Mapping.SpatialZoneId == ownerId && backend.Plan.Mapping.RuntimeWorldId == 0 &&
-            backend.Plan.InitialNpcSpawns.Count == (SoloPopulationEnabled ? 2 : 1) && backend.Plan.InitialNpcSlots == (SoloPopulationEnabled ? 2 : 1),
+            backend.Plan.InitialNpcSpawns.Count == (groundSource?3:SoloPopulationEnabled?2:1) && backend.Plan.InitialNpcSlots == (groundSource?3:SoloPopulationEnabled?2:1),
             "third original owner shares the existing worker/registry/directory and exact Main0 without another simulation");
-        var descriptor = backend.Plan.InitialNpcSpawns[0];
+        var slot = groundSource?2:0;
+        var descriptor = backend.Plan.InitialNpcSpawns[slot];
         check(descriptor.SpawnerId == source.GetProperty("spawner_id").GetUInt32() && descriptor.SpawnerType == source.GetProperty("spawner_type").GetUInt32() && descriptor.TemplateId == templateId &&
             descriptor.Member == 0 && descriptor.Part == 0 && descriptor.Table == 0 && descriptor.GroupType == 0 && descriptor.GroupId == 0 && descriptor.GroupMember == 0 &&
             descriptor.X == source.GetProperty("x").GetSingle() && descriptor.Y == source.GetProperty("y").GetSingle() &&
             descriptor.Z == source.GetProperty("z").GetSingle() && descriptor.Heading == source.GetProperty("heading").GetSingle() && descriptor.Scale == source.GetProperty("scale").GetSingle(),
             "productive host retains all original point/member/group/scale coordinates");
-        var birth = await backend.RequestInitialNpcAsync(0, token).ConfigureAwait(false);
-        check(birth == await backend.RequestInitialNpcAsync(0, token).ConfigureAwait(false), "third-owner original birth is idempotent");
+        var retained = Array.Empty<GoZoneBackendHostBirth>();
+        if (groundSource) {
+            WorldMutationGate.Run(world,()=>check(backend.Owner.Summary is { Births:2, Live:2, Pending:0 },
+                "ground representative joins the two already-live original root NPCs"));
+            retained=[await backend.RequestInitialNpcAsync(0,token).ConfigureAwait(false),await backend.RequestInitialNpcAsync(1,token).ConfigureAwait(false)];
+            WorldMutationGate.Run(world,()=>{
+                foreach(var b in retained)check(backend.Owner.TryGetNpc(b.ObjId,out var n,out var l)&&l==b.Life&&
+                    ReferenceEquals(world.GetBaseUnit(b.ObjId),n)&&backend.Directory.TryGetLive(b.Life.Assignment.Endpoint,b.ObjId,out _),
+                    "retained root NPC full lives exist before requesting the ground slot");
+            });
+        }
+        var birth = await backend.RequestInitialNpcAsync(slot, token).ConfigureAwait(false);
+        check(birth == await backend.RequestInitialNpcAsync(slot, token).ConfigureAwait(false), "third-owner original birth is idempotent");
         var idle = route.GetProperty("Idle"); var home = new Vector3(idle[0].GetSingle(), idle[1].GetSingle(), idle[2].GetSingle());
         Vector2 playerGoal = default;
         WorldMutationGate.Run(world, () => {
-            check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life && npc.TemplateId == templateId && npc.ModelId == 10 &&
+            check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life && npc.TemplateId == templateId && npc.ModelId == (groundSource?219u:10u) &&
                 npc.Transform.ZoneId == ownerId && ReferenceEquals(world.GetBaseUnit(birth.ObjId), npc) && ReferenceEquals(npc.ParentWorld, world) &&
                 GoSceneSoloRoamingTemplateGuard.Matches(npc), "actual factory original source NPC retains its World index, source metadata and full life");
             check(!armedSource || npc.Level == 29 && GoSceneSoloRoamingTemplateGuard.HasExplicitBasic4Weapon(npc),
@@ -82,6 +106,9 @@ static partial class ApplicationBootstrap
             check(!unarmedSource || npc.Level == 27 && GoSceneSoloRoamingTemplateGuard.HasQualifiedEmptyMainhandSource(npc) &&
                 GoSceneSoloRoamingTemplateGuard.TryGetQualifiedBasicRange(npc, out var fistBand) && fistBand.Min == 0 && fistBand.Max == 3,
                 "original551 keeps level27, explicit empty source pack and original fist0..3 band");
+            check(!groundSource || npc.Level==3 && GoSceneSoloRoamingTemplateGuard.HasQualifiedEmptyMainhandSource(npc) &&
+                GoSceneSoloRoamingTemplateGuard.TryGetQualifiedBasicRange(npc,out var groundBand) && groundBand.Min==0 && groundBand.Max==3,
+                "original7648 retains ground model, level3 and positively empty source/fist0..3");
             var p = npc.Transform.World.Position;
             check(Vector2.Distance(new(p.X, p.Y), new(home.X, home.Y)) <= 6, "different NPC remains around its original anchor without relocation");
             // Only the unindexed Character seed is provisioned, as in the
@@ -105,12 +132,12 @@ static partial class ApplicationBootstrap
             (_, _) => Task.CompletedTask, () => Task.CompletedTask, () => Task.CompletedTask, 0)
         {
             EventStart = eventStart,
-            RequestedLevel = armedSource ? CanonicalCharacterSession.OtherArmedRoamingLevel : unarmedSource ? (byte)27 : null,
+            RequestedLevel = armedSource ? CanonicalCharacterSession.OtherArmedRoamingLevel : unarmedSource ? (byte)27 : groundSource ? (byte)3 : null,
             EntryControlScope = protectedSource
                 ? "original source NPC owner178: idle movement, protected in-range CS rejection, exact EOF/SQL/retirement"
                 : $"original{templateId} owner{ownerId}: original qualified source, canonical Create, idle then original Damage/Target/Basic/translated return and exact EOF/SQL/retirement; no forced NPC hostility/stats/pose or two-source retarget claim",
             EntryControlWithInput = (player, life, send, eof) => ObserveOtherSoloRoamingAsync(folder, backend, world, birth, view, player, life,
-                home, eventStart, send, eof, token, check, protectedSource)
+                home, eventStart, send, eof, token, check, protectedSource, retained)
         };
         var session = await CanonicalCharacterSession.RunAsync(folder, game, backend, world, birth, token, check, view,
             "/solo-roaming-route.json", cohort).ConfigureAwait(false);
@@ -137,17 +164,18 @@ static partial class ApplicationBootstrap
 
     static async Task<Dictionary<string, object?>> ObserveOtherSoloRoamingAsync(string output, GoZoneBackendHost backend,
         WorldInstance world, GoZoneBackendHostBirth birth, HostedWorkerView view, Character player, GoWorldDirectLifeHandle playerLife,
-        Vector3 home, int eventStart, Func<ushort, PacketStream, Task<long>> send, Func<Task> eof, CancellationToken token, Action<bool, string> check, bool protectedSource)
+        Vector3 home, int eventStart, Func<ushort, PacketStream, Task<long>> send, Func<Task> eof, CancellationToken token, Action<bool, string> check, bool protectedSource, IReadOnlyList<GoZoneBackendHostBirth> retained)
     {
         var ownerId = backend.Plan.Mapping.SpatialZoneId;
-        uint templateId = 0;
+        uint templateId = 0, modelId = 0;
         WorldMutationGate.Run(world, () => {
             check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var currentLife) && currentLife == birth.Life,
                 "canonical control resolves the template from its exact current NPC life");
-            templateId = npc.TemplateId;
+            templateId = npc.TemplateId; modelId = npc.ModelId;
         });
         var result = new Dictionary<string, object?> { ["passed"] = false, ["NPC_life"] = birth.Life, ["Player_life"] = playerLife,
-            ["manual_NPC_pose_HP_target_or_skill"] = false, ["native_scheduler_parity"] = false, ["new_reactive_combat_accepted"] = false };
+            ["manual_NPC_pose_HP_target_or_skill"] = false, ["native_scheduler_parity"] = false, ["new_reactive_combat_accepted"] = false,
+            ["retained_original_full_lives"]=retained.Select(b=>b.Life).ToArray() };
         void Save() => File.WriteAllText(Path.Combine(output, "other-solo-roaming.json"), JsonSerializer.Serialize(result, Json));
         var samples = new List<object>(); var positions = new HashSet<Vector3>(); var nearest = float.MaxValue; var maximumObservedSpeed = 0f;
         var initialNpcHP = 0; var initialPlayerHP = 0;
@@ -162,7 +190,7 @@ static partial class ApplicationBootstrap
         {
             WorldMutationGate.Run(world, () => {
                 check(backend.Owner.TryGetNpc(birth.ObjId, out var npc, out var life) && life == birth.Life && npc.TemplateId == templateId &&
-                    npc.ModelId == 10 && npc.Transform.ZoneId == ownerId && ReferenceEquals(world.GetBaseUnit(birth.ObjId), npc) &&
+                    npc.ModelId == modelId && npc.Transform.ZoneId == ownerId && ReferenceEquals(world.GetBaseUnit(birth.ObjId), npc) &&
                     ReferenceEquals(world.GetUnit(player.ObjId), player) && GoSceneSoloRoamingTemplateGuard.Matches(npc),
                     "other idle observations retain original exact current NPC/Player and source guard");
                 check(npc.Hp == initialNpcHP && npc.Hp > 0 && player.Hp == initialPlayerHP && player.Hp > 0 &&
@@ -286,9 +314,17 @@ static partial class ApplicationBootstrap
                 a.GetProperty("Receipt").GetProperty("Status").GetUInt16() == 1 && a.GetProperty("Receipt").GetProperty("ID").GetUInt32() == birth.ObjId &&
                 a.GetProperty("Receipt").GetProperty("Token").GetUInt64() == birth.Life.Token &&
                 GoActorDigest.Read(a.GetProperty("Receipt").GetProperty("SnapshotSHA256").EnumerateArray().Select(x => x.GetByte()).ToArray()) == birth.Life.SnapshotSha256).ConfigureAwait(false);
-            WorldMutationGate.Run(world, () => check(!backend.Owner.TryGetNpc(birth.ObjId, out _, out _) && world.GetBaseUnit(birth.ObjId) == null &&
-                !backend.Directory.TryGetLive(birth.Life.Assignment.Endpoint, birth.ObjId, out _) && backend.Owner.Summary is { Births: 0, Live: 0, Pending: 0 } &&
-                !backend.Worker.HasExited, "retiring exact original source NPC empties only its original owner while the shared worker remains alive"));
+            WorldMutationGate.Run(world, () => {
+                var summary=backend.Owner.Summary;
+                check(!backend.Owner.TryGetNpc(birth.ObjId, out _, out _) && world.GetBaseUnit(birth.ObjId) == null &&
+                    !backend.Directory.TryGetLive(birth.Life.Assignment.Endpoint, birth.ObjId, out _) &&
+                    summary.Births==retained.Count && summary.Live==retained.Count && summary.Pending==0 && !backend.Worker.HasExited,
+                    "exact original NPC withdrawal preserves only the already-live original root population");
+                foreach(var b in retained)check(backend.Owner.TryGetNpc(b.ObjId,out var n,out var l)&&l==b.Life&&
+                    ReferenceEquals(world.GetBaseUnit(b.ObjId),n)&&backend.Directory.TryGetLive(b.Life.Assignment.Endpoint,b.ObjId,out _),
+                    "withdrawing the ground NPC preserves each other full life and original World/directory index");
+            });
+            result["retained_original_full_lives_verified"]=true;
             result["exact_NPC_RETIRE_ACK"] = receipt.Clone(); result["retirement_joined"] = true; result["Player_EOF_joined"] = true; result["passed"] = true; Save();
             return result;
         }

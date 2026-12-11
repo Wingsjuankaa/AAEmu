@@ -28,12 +28,20 @@ const SharedSoloRoamingUnarmedSourceSHA256Lab = "967342a7c2d6b335409be4ef0d61263
 // Membership alone grants no live acquisition or World action permission.
 const SharedAggressiveSoloRoamingSourceSHA256Lab = "d915b86be94b0d34044e4e584e6ed23b1ac5df3c26756e3e9ab39f70137b5d0e"
 
+// Positive original empty-mainhand ground subset, separate from model10 and idle.
+const SharedGroundSoloRoamingSourceSHA256Lab = "eb1cb02b7365ca008536241e657a1e6bae42bb1dd67556bb1dae2bea34cd4904"
+
+func IsSharedSoloRoamingFistSourceSHA256Lab(sha string) bool {
+	return sha == SharedSoloRoamingUnarmedSourceSHA256Lab || sha == SharedGroundSoloRoamingSourceSHA256Lab
+}
+
 func IsSharedSoloRoamingSourceSHA256Lab(sha string) bool {
-	return sha == SharedSoloRoamingSourceSHA256Lab || sha == SharedSoloRoamingArmedSourceSHA256Lab || sha == SharedSoloRoamingUnarmedSourceSHA256Lab || sha == SharedAggressiveSoloRoamingSourceSHA256Lab
+	return sha == SharedSoloRoamingSourceSHA256Lab || sha == SharedSoloRoamingArmedSourceSHA256Lab || IsSharedSoloRoamingFistSourceSHA256Lab(sha) || sha == SharedAggressiveSoloRoamingSourceSHA256Lab
 }
 
 type SharedSoloRoamingSourceLab struct {
 	ids           []uint32
+	models        []uint32
 	basicMaxRange float32
 	aggressive    bool
 }
@@ -55,6 +63,19 @@ func (s *SharedSoloRoamingSourceLab) TemplateCount() int {
 	}
 	return len(s.ids)
 }
+
+// Model identity comes from the pinned source row, never a humanoid fallback.
+func (s *SharedSoloRoamingSourceLab) ModelID(id uint32) uint32 {
+	if s == nil {
+		return 0
+	}
+	i := sort.Search(len(s.ids), func(i int) bool { return s.ids[i] >= id })
+	if i >= len(s.ids) || s.ids[i] != id {
+		return 0
+	}
+	return s.models[i]
+}
+
 func (s *SharedSoloRoamingSourceLab) Contains(id uint32) bool {
 	if s == nil {
 		return false
@@ -102,23 +123,27 @@ func decodeSoloRoamingSourceLab(data []byte, scope string) (*SharedSoloRoamingSo
 	}
 	// Caller/provenance are covered by the exact admitted artifact hash at load.
 	// No decoder can grant a spawn, geometry, target or World skill by itself.
-	s := &SharedSoloRoamingSourceLab{ids: make([]uint32, len(d.Templates))}
+	s := &SharedSoloRoamingSourceLab{ids: make([]uint32, len(d.Templates)), models: make([]uint32, len(d.Templates))}
 	if scope == "aa10-shared-aggressive-solo-roaming-model10-basic4-v1" {
 		s.basicMaxRange, s.aggressive = 4, true
 	}
 	if scope == "aa10-shared-solo-roaming-model10-basic4-v1" {
 		s.basicMaxRange = 4
 	}
-	if scope == "aa10-shared-solo-roaming-model10-basic3-v1" {
+	if scope == "aa10-shared-solo-roaming-model10-basic3-v1" || scope == "aa10-shared-solo-roaming-ground-basic3-v1" {
 		s.basicMaxRange = 3
 	}
 	for i, row := range d.Templates {
-		if row.ID == 0 || i > 0 && row.ID <= s.ids[i-1] || row.Model != 10 || row.AI != 13 || row.Base != 2 ||
+		modelKnown := row.Model == 10
+		if scope == "aa10-shared-solo-roaming-ground-basic3-v1" {
+			modelKnown = row.Model == 219 || row.Model == 312 || row.Model == 316
+		}
+		if row.ID == 0 || i > 0 && row.ID <= s.ids[i-1] || !modelKnown || row.AI != 13 || row.Base != 2 ||
 			row.Param == nil || *row.Param != 0 || row.Aggressive == nil || *row.Aggressive != s.aggressive || row.Strafe == nil || !*row.Strafe ||
 			row.DelayBits == nil || *row.DelayBits != 0 || row.Always == nil || *row.Always || row.ClientParam == nil || *row.ClientParam != 0 || len(row.RowSHA) != 64 {
 			return nil, fmt.Errorf("incomplete or unsupported original roaming template")
 		}
-		s.ids[i] = row.ID
+		s.ids[i], s.models[i] = row.ID, row.Model
 	}
 	return s, nil
 }
@@ -138,6 +163,10 @@ func (c *Content) LoadSharedSoloRoamingSourceLab(input NavigationAsset) (*Shared
 	if input.SHA256 == SharedSoloRoamingUnarmedSourceSHA256Lab {
 		target = &c.soloRoamingUnarmed
 		scope = "aa10-shared-solo-roaming-model10-basic3-v1"
+	}
+	if input.SHA256 == SharedGroundSoloRoamingSourceSHA256Lab {
+		target = &c.soloRoamingGround
+		scope = "aa10-shared-solo-roaming-ground-basic3-v1"
 	}
 	if input.SHA256 == SharedAggressiveSoloRoamingSourceSHA256Lab {
 		target = &c.soloRoamingAggressive
@@ -174,7 +203,7 @@ func (c *Content) ValidateSharedSoloRoamingSpawnLab(s Spawn, source *SharedSoloR
 	if !ok {
 		return fmt.Errorf("roaming template absent from shared catalog")
 	}
-	for name, want := range map[string]uint32{"model_id": 10, "ai_file_id": 13, "npc_ai_param_id": 0, "base_skill_id": 2, "npc_ai_client_param_id": 0} {
+	for name, want := range map[string]uint32{"model_id": source.ModelID(s.TemplateID), "ai_file_id": 13, "npc_ai_param_id": 0, "base_skill_id": 2, "npc_ai_client_param_id": 0} {
 		got, err := integer(c.npcs, row, name)
 		if err != nil || got != want {
 			return fmt.Errorf("roaming source field %s changed", name)
