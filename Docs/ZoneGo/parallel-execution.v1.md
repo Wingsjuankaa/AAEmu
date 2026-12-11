@@ -1778,3 +1778,56 @@ reutilizar lo cerrado y escoger un productor concreto en celdas admitidas.
 No omitir esas restricciones, repetir representantes ni abrir otro harness.
 Un principal/sin auxiliar;20tareas/objetivo completo y equipo ausente pendientes,
 59ajenos/CI y control de Zones de jugadores conservados.
+
+
+## Incremento 182: consulta original del polígono de roaming, sin nuevos actores
+
+Se reutilizó el sampler de nacimientos por triángulos ya existente. El censo
+inicial vigente de las tres definiciones terrestres de179 contiene112actores:
+102de área con referencia de roaming,1punto con área nombrada,3con path y6puntos
+simples. Datos compatibles siguen separados de actores integrados;181 conserva
+la última aceptación funcional de oso7648/26613 y jabalí3475/134225.
+
+La clausura nativa r575 separa dos mecanismos. En x2game-dev_dedicate SHA8936ce89,
+RVA327220→340490 resuelve el spawner del NPC y devuelve su roamingArea original.
+Npc::CheckPos/RVA33d0e0 controla otra corrección contextual de posición, no la
+pertenencia al polígono. En cryaisystem_dedicate SHAa740d58c, COPApproach/RVAe4f88
+consulta ese nombre por el slot108 del servicio original; RVA4f848 busca el área
+y RVA17c328 comprueba el destino antes de iniciar el pathfinder. Un área existente
+que rechaza el destino impide esa ruta. El original permite una búsqueda nula;
+esto no demuestra que una referencia todavía sin resolver deba eliminarse en Go.
+
+Se implementa únicamente ContainsArchivedRoamingPolygonFallbackIEEE: rama sin
+índice de RVA17c328→02cb40, con bbox opcional [min,max) en XY, cruces estrictos y
+pasos f32 separados. No aplica Height ni recorta por Z. Reutiliza el cálculo
+ordenado del lector de modificadores, presta los vértices y no crea copias,
+cachés ni asignaciones por consulta. Finitud y3..10000vértices son restricciones
+adicionales del laboratorio, no fallos nativos atribuidos. La rama acelerada por
+bins, MXCSR y paridad de ejecución nativa permanecen sin aceptar.
+
+En Linux/Docker pasaron326tests principales de geometría, incluidos los30vectores
+existentes de cruces, el rechazo de entradas desconocidas/desbordamientos y
+AllocsPerRun=0. Otros56tests opcionales de corpus físico no se ejecutaron al no
+montar sus assets; no se les atribuye aceptación. El cambio no incorpora nuevos
+actores ni nuevas autorizaciones World. No se repitió el recorrido funcional181.
+
+Bloqueo abierto: falta demostrar el registro original del polígono de los
+spawners numéricos. Los dos archivos originales059_058/061_059 terminan tras las
+cuatro secciones ya conocidas: no contienen Npc Roaming Area. El npc.xml original
+de editor179 contiene42paths y3áreas nombradas; no incluye el área numérica4905.
+Los puntos y triángulos originales de4905 se conservan, pero no se los declara un
+área registrada por mera coincidencia del nombre. LoadSpawners/RVA34ad80 y su
+AddSpawner/RVA343580 cargan/registran los spawners, sin demostrar ese registro AI.
+Los otros dos callees inspeccionados ya tenían evidencia de grupos/tower y se
+reutilizan; no son nuevos productores de geometría.
+
+Evidencia y continuidad: artifacts/zonego/npc-minimal-integrated-scene/
+detection-consumer-frontier/area-roaming-182/{source-frontier.v1.json,
+contract-acceptance.v1.json,original-ground-roster.v1.json,area-assets.v1.json}.
+Las consultas verifican instrucciones contra los dos PE originales y reutilizan
+sus índices read-only; las extracciones selectivas suman210422bytes, sin copiar
+el paquete. Siguiente acción: cerrar la procedencia/registro AI de esas áreas o
+identificar explícitamente el asset ausente antes de integrar un representante;
+conservar como alternativa los3paths originales ya identificados. Sin nuevo
+harness, celda, auxiliar, cambios de CI ni operaciones sobre Zones de jugadores.
+El objetivo completo y las20tareas siguen vigentes; ZG-008/ahorro Native pendiente.

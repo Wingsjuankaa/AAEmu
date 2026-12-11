@@ -109,21 +109,28 @@ func (b *AreaBlock) areaQueryXYIEEE(index areaRecordIndex, point Vec3, bounds *B
 }
 
 func (b *AreaBlock) areaQueryXYFrameIEEE(index areaRecordIndex, point Vec3, bounds *Bounds, frame areaQueryFrameIEEE) (bool, error) {
+	return containsArchivedPolygonXYIEEE(int(index.pointCount), point, bounds, func(i int) (Vec3, error) {
+		return b.areaQueryPointFrameIEEE(index, i, frame)
+	})
+}
+
+// Both verified native unindexed readers use these same ordered SSE steps.
+// Accessors preserve the shared archive/translated view without copying points.
+func containsArchivedPolygonXYIEEE(count int, point Vec3, bounds *Bounds, vertex func(int) (Vec3, error)) (bool, error) {
 	if bounds != nil && (point.X < bounds.Min.X || point.X >= bounds.Max.X || point.Y < bounds.Min.Y || point.Y >= bounds.Max.Y) {
 		return false, nil
 	}
 	inside := false
-	count := int(index.pointCount)
 	for i := 0; i < count; i++ {
 		j := i + 1
 		if j == count {
 			j = 0
 		}
-		a, err := b.areaQueryPointFrameIEEE(index, i, frame)
+		a, err := vertex(i)
 		if err != nil {
 			return false, err
 		}
-		next, err := b.areaQueryPointFrameIEEE(index, j, frame)
+		next, err := vertex(j)
 		if err != nil {
 			return false, err
 		}
