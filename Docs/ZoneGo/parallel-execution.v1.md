@@ -2758,3 +2758,12 @@ Se porta la proyección suficiente deREA019 para la banda que emite candidato de
 9vectoresnuevos,8EAX1condicionados+1tangenteUnknown, se agregan a32existentes. Owner/sampler pruebaelrechazoenlabanda sinWZ2/reserva/Pending yfalloslimpios sin inventarAuxNULL. No seextiende esa prueba a múltiplesparesdesconocidos; finite-monotonerestante requiereproductorcalificado. Cuerpo7648, poses/escala/piezas/banco,materialización/World200/área yRAMNativeequivalente permanecenpendientes. ÚltimoWorld203; noZonejugadores.
 
 Se confirmó además reutilizacióndelquaternion deWorld1e0:22ops equivalentes alhelperdeposes yaaceptado,156B+mask verificadosPE sinnuevaquery. REA020 investiga únicamente35142240/materialización de cápsula mientraselprincipalvalidapublica210, sinreexportarhelpers/wrappers. Fullnormal/contornoAuxsiguenenobjetivoglobal; nosepersiguencomo fasepreviainnecesaria deesteconsumidor. Seconservan20tareas/LinuxDocker/unprincipal+uninvestigador/CIoff.
+
+
+## Incremento211 — cápsula de prototipo y marco físico
+
+Elmaterializador35142240 seporta porvalor sobreprototipo yframe explícitos: dotX-Y-Zf32 porfila,centro transformado/escalado/desplazado,eje sólo pormatriz ydimensionesmultiplicadas porescalaconsigno. No normaliza,usaabs ni toma frameNULLcomoidentidad. Los14vectoresfuente conservansignedzero,matrices/ejesraw,escalasnegativas/cero ycancelación;overflowejecutado conScale0 produceerror, noresultado utilizable.
+
+ElOwner/samplerexisting pruebauna instancia construida conComposePhysicalFrame aceptado, entidad rotada,pieza desplazada/scale2 yprototipo localmaterializado; amboslados llegan alcontacto/reductor yrechazan elnacimiento sinWZ2/reserva/Pending. Elcache usa posiciónreal deentidad; laescala departe noseaplica otra vez. Son inputs sintéticoscalificados, no snapshotdeNPC7648. Resultadosdimensionalesnegativos permanecenRaw yelconsumidorcapsule losrechaza comonosoportados, noClear.
+
+42focals y56casosfuente/derivados respaldanesta integración. BufferNative2slots/globalNULLframe viva,cuerpo inicial7648/perfil/dims/piezas/poses/banco8592/World200/área ybaselineRAMequivalente siguenpendientes. REA021investigaúnicamenteprimerhueco de Init/perfil/Bodypresence delrepresentante reutilizando003–012;noalargaAuxnormal niotrasfamilias. ÚltimoWorld203; noZonesjugadores;20tareas/LinuxDocker/CIoff ycontrol decréditos vigentes.
