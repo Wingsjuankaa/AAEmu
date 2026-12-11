@@ -18,8 +18,10 @@ type CapsuleLateralUnprojectionResultLab struct {
 }
 
 // UnprojectLateralCapsulesIEEELab ports REA017's closed direction0 subfamily:
-// canonical+Z axes, same Y/Z, lateral rho>both radii, rho>=1e-8 and the explicit
-// core-rejection proof. Original fallback limit51ba43b7/U24=0/flags0 apply.
+// canonical+Z axes, independent centers, lateral rho>both radii, rho>=1e-8
+// and an explicit core0 proof (no selected candidate or source ratio reject).
+// The surviving core-candidate band remains unsupported. Original fallback
+// limit51ba43b7/U24=0/flags0 apply; no input rotation or output translation.
 // The reached paths do not consume U28/U2c; no defaults for them are invented.
 // This is unprojection alone: the candidate gate MUST precede its use as a
 // contact, and neither result grants body/frame/World qualification.
@@ -35,20 +37,36 @@ func UnprojectLateralCapsulesIEEELab(a, b CapsuleGeometryPrimitiveIEEELab) (Caps
 			return CapsuleLateralUnprojectionResultLab{}, false, ErrCapsuleLateralUnprojectionProfileLab
 		}
 	}
-	rhoX := math.Abs(float64(o.sub(b.Center.X, a.Center.X)))
-	if math.Float32bits(a.Center.Y) != math.Float32bits(b.Center.Y) || math.Float32bits(a.Center.Z) != math.Float32bits(b.Center.Z) || rhoX < 1e-8 || rhoX <= float64(a.Radius) || rhoX <= float64(b.Radius) {
+	delta := [3]float32{o.sub(b.Center.X, a.Center.X), o.sub(b.Center.Y, a.Center.Y), o.sub(b.Center.Z, a.Center.Z)}
+	rho := math.Sqrt(o.doubleAdd(o.doubleMul(float64(delta[0]), float64(delta[0])), o.doubleMul(float64(delta[1]), float64(delta[1]))))
+	if rho < 1e-8 || rho <= float64(a.Radius) || rho <= float64(b.Radius) {
 		return CapsuleLateralUnprojectionResultLab{}, false, ErrCapsuleLateralUnprojectionProfileLab
 	}
 	//3518b931..3518d878: certify the retained core returns0 for THIS input.
+	basis := [3]float64{0, 1, math.Copysign(0, -1)}
+	p := o.doubleAdd(o.doubleAdd(o.doubleMul(float64(delta[0]), basis[0]), o.doubleMul(float64(delta[1]), basis[1])), o.doubleMul(float64(delta[2]), basis[2]))
+	opposite := float64(-1)
+	if math.Float32bits(o.fromDouble(p))>>31 != 0 {
+		opposite = 1
+	}
+	var aux [3]float64
+	for k := range aux {
+		aux[k] = o.doubleMul(basis[k], opposite)
+	}
+	signedDen := o.doubleAdd(o.doubleAdd(o.doubleMul(aux[0], basis[0]), o.doubleMul(aux[1], basis[1])), o.doubleMul(aux[2], basis[2]))
+	den, signDen := math.Abs(signedDen), float64(1)
+	if math.Float32bits(o.fromDouble(signedDen))>>31 != 0 {
+		signDen = -1
+	}
 	rs := o.add(b.Radius, a.Radius)
-	n0 := o.doubleSub(o.doubleSub(0, float64(b.Radius)), float64(a.Radius))
+	n0 := o.doubleSub(o.doubleSub(o.doubleMul(p, signDen), float64(b.Radius)), float64(a.Radius))
 	n1 := o.doubleAdd(n0, float64(o.mul(rs, 2)))
 	cut := o.mul(o.mul(o.sub(rs, abs32(o.sub(b.Radius, a.Radius))), .5), math.Float32frombits(0x3dcccccd))
-	selected := (math.Float32bits(o.fromDouble(-n1)) >> 31) & (math.Float32bits(o.fromDouble(o.doubleSub(n1, float64(math.Float32frombits(0x51ba43b7))))) >> 31)
+	selected := (math.Float32bits(o.fromDouble(-n1)) >> 31) & (math.Float32bits(o.fromDouble(o.doubleSub(n1, o.doubleMul(den, float64(math.Float32frombits(0x51ba43b7)))))) >> 31)
 	if o.bad {
 		return CapsuleLateralUnprojectionResultLab{}, false, ErrCapsuleLateralUnprojectionNonfiniteLab
 	}
-	if n0 >= 0 || selected != 1 || o.doubleSub(n1, float64(cut)) <= 0 {
+	if n0 >= 0 || den != 1 || (selected != 0 && o.doubleSub(n1, o.doubleMul(float64(cut), den)) <= 0) {
 		return CapsuleLateralUnprojectionResultLab{}, false, ErrCapsuleLateralUnprojectionProfileLab
 	}
 	vec := func(v Vec3) [3]float32 { return [3]float32{v.X, v.Y, v.Z} }

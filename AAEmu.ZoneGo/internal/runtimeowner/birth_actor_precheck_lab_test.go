@@ -123,11 +123,12 @@ type sampledContactCandidateSourceLab struct {
 	motionFrames   [2]geometry.CapsulePairMotionFrameLab
 	motionSquared  float32
 	resolveContact bool
+	bodyDelta      [3]float32
 }
 
 func (s *sampledContactCandidateSourceLab) QuerySpawnActorPairLab(r entity.GoActorRef, q entity.OriginalSpawnActorPairQueryLab) (entity.SpawnActorPairReturnLab, error) {
 	query := geometry.CapsuleGeometryPrimitiveIEEELab{Center: geometry.Vec3{X: q.Center[0], Y: q.Center[1], Z: q.Center[2]}, Axis: geometry.Vec3{Z: 1}, Radius: q.Capsule.Radius, HalfHeight: q.Capsule.HalfHeight}
-	body := geometry.CapsuleGeometryPrimitiveIEEELab{Center: geometry.Vec3{X: float32(q.Center[0] + 1.7), Y: q.Center[1], Z: q.Center[2]}, Axis: geometry.Vec3{Z: 1}, Radius: .4, HalfHeight: .2}
+	body := geometry.CapsuleGeometryPrimitiveIEEELab{Center: geometry.Vec3{X: float32(q.Center[0] + s.bodyDelta[0]), Y: float32(q.Center[1] + s.bodyDelta[1]), Z: float32(q.Center[2] + s.bodyDelta[2])}, Axis: geometry.Vec3{Z: 1}, Radius: .4, HalfHeight: .2}
 	for _, pair := range [2][2]geometry.CapsuleGeometryPrimitiveIEEELab{{query, body}, {body, query}} {
 		inside, err := pair[0].PointInsideStatus(pair[1].ReferencePoint())
 		if err != nil || inside != 0 {
@@ -165,11 +166,15 @@ func TestRuntimeOwnerSampledBirthCandidateBufferCannotBecomeWorldHitLab(t *testi
 	for _, tc := range []struct {
 		name            string
 		moving, resolve bool
+		delta           [3]float32
+		coreUnknown     bool
 	}{
-		{"unqualified_zero_motion", false, false},
-		{"zero_query_with_moving_body", true, false},
-		{"qualified_static_contact", false, true},
-		{"qualified_producer_rejects_moving_profile", true, true},
+		{name: "unqualified_zero_motion", delta: [3]float32{1.7, 0, 0}},
+		{name: "zero_query_with_moving_body", moving: true, delta: [3]float32{1.7, 0, 0}},
+		{name: "qualified_static_contact", resolve: true, delta: [3]float32{1.7, 0, 0}},
+		{name: "qualified_producer_rejects_moving_profile", moving: true, resolve: true, delta: [3]float32{1.7, 0, 0}},
+		{name: "qualified_independent_XYZ_contact", resolve: true, delta: [3]float32{1.5, .7, .15}},
+		{name: "surviving_core_band_stays_unknown", resolve: true, delta: [3]float32{.1, 1.87, .15}, coreUnknown: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			scope := [32]byte{207}
@@ -183,6 +188,7 @@ func TestRuntimeOwnerSampledBirthCandidateBufferCannotBecomeWorldHitLab(t *testi
 			missing := errors.New("virtual50 postprocessing/unprojection not qualified")
 			source := &sampledContactCandidateSourceLab{sampledPrecheckSourceLab: sampledPrecheckSourceLab{t: t}, unprojection: missing}
 			source.resolveContact = tc.resolve
+			source.bodyDelta = tc.delta
 			if tc.moving {
 				source.motionFrames[0].Linear34.X = 1
 			}
@@ -193,7 +199,7 @@ func TestRuntimeOwnerSampledBirthCandidateBufferCannotBecomeWorldHitLab(t *testi
 				t.Fatal(err)
 			}
 			prepare := func(s entity.Spawn, _ int64) ([3]float32, error) {
-				position := [3]float32{float32(float32(s.X+origin[0]) + 1.7), float32(s.Y + origin[1]), s.Z}
+				position := [3]float32{float32(float32(s.X+origin[0]) + tc.delta[0]), float32(float32(s.Y+origin[1]) + tc.delta[1]), float32(s.Z + tc.delta[2])}
 				_, err := cache.Insert(scope, ref, 1, position)
 				return [3]float32{s.X, s.Y, s.Z}, err
 			}
@@ -201,7 +207,7 @@ func TestRuntimeOwnerSampledBirthCandidateBufferCannotBecomeWorldHitLab(t *testi
 			frame, err := o.RequestBirth(o.ticket, 0, 0)
 			wantErr, wantCause := entity.ErrSpawnAdmissionUnavailableLab, missing
 			if tc.resolve {
-				if tc.moving {
+				if tc.moving || tc.coreUnknown {
 					wantCause = geometry.ErrCapsuleLateralUnprojectionProfileLab
 				} else {
 					wantErr, wantCause = entity.ErrSpawnCandidateRejectedLab, entity.ErrSpawnCandidateRejectedLab

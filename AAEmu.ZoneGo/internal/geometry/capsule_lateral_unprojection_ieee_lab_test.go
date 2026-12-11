@@ -10,6 +10,15 @@ import (
 )
 
 func TestLateralCapsuleUnprojectionAndContactMatchSourceWordsLab(t *testing.T) {
+	checkCapsuleContactSourceFixtureLab(t, "testdata/capsule-lateral-017.v1.json", 18)
+}
+
+func TestLateralCapsuleIndependentCentersMatchSourceWordsLab(t *testing.T) {
+	checkCapsuleContactSourceFixtureLab(t, "testdata/capsule-independent-018.v1.json", 14)
+}
+
+func checkCapsuleContactSourceFixtureLab(t *testing.T, path string, count int) {
+	t.Helper()
 	type capInput struct {
 		C, A [3]float32
 		R, H float32
@@ -21,7 +30,7 @@ func TestLateralCapsuleUnprojectionAndContactMatchSourceWordsLab(t *testing.T) {
 			A, B          capInput
 			CandidateGate struct{ Count int } `json:"candidate_gate"`
 			Derived       struct {
-				Return      int
+				Return      *int
 				T           string   `json:"t64_bits"`
 				Point       []string `json:"point_bits"`
 				Normal      []string `json:"normal_bits"`
@@ -29,14 +38,14 @@ func TestLateralCapsuleUnprojectionAndContactMatchSourceWordsLab(t *testing.T) {
 				Features    [2]uint32
 				FinalNormal []string `json:"final_wrapper_normal_bits"`
 			}
-			Contact struct{ Return int } `json:"conditional_virtual50_after_prior_gates"`
+			Contact struct{ Return *int } `json:"conditional_virtual50_after_prior_gates"`
 		}
 	}
-	data, err := os.ReadFile("testdata/capsule-lateral-017.v1.json")
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = json.Unmarshal(data, &fixture); err != nil || len(fixture.Vectors) != 18 || fixture.Authority == "" {
+	if err = json.Unmarshal(data, &fixture); err != nil || len(fixture.Vectors) != count || fixture.Authority == "" {
 		t.Fatal(err, len(fixture.Vectors))
 	}
 	parse := func(t *testing.T, s string, bits int) uint64 {
@@ -66,7 +75,11 @@ func TestLateralCapsuleUnprojectionAndContactMatchSourceWordsLab(t *testing.T) {
 		t.Run(tc.Name, func(t *testing.T) {
 			a, b := makeCap(tc.A), makeCap(tc.B)
 			r, hit, err := UnprojectLateralCapsulesIEEELab(a, b)
-			if err != nil || hit != (tc.Derived.Return != 0) || math.Float64bits(r.Distance) != parse(t, tc.Derived.T, 64) {
+			if tc.Derived.Return == nil {
+				if !errors.Is(err, ErrCapsuleLateralUnprojectionProfileLab) || hit {
+					t.Fatal("surviving core became a miss", r, hit, err)
+				}
+			} else if err != nil || hit != (*tc.Derived.Return != 0) || math.Float64bits(r.Distance) != parse(t, tc.Derived.T, 64) {
 				t.Fatal(r, hit, err, tc.Derived.T)
 			}
 			if hit {
@@ -82,7 +95,11 @@ func TestLateralCapsuleUnprojectionAndContactMatchSourceWordsLab(t *testing.T) {
 				t.Fatal(candidates, err)
 			}
 			r, hit, err = StaticLateralCapsuleContactIEEELab(a, b, CapsulePairMotionFrameLab{}, CapsulePairMotionFrameLab{})
-			if err != nil || hit != (tc.Contact.Return != 0) {
+			if tc.Contact.Return == nil {
+				if !errors.Is(err, ErrCapsuleLateralUnprojectionProfileLab) || hit {
+					t.Fatal("unqualified postprocess became usable", r, hit, err)
+				}
+			} else if err != nil || hit != (*tc.Contact.Return != 0) {
 				t.Fatal(r, hit, err, tc.Contact)
 			}
 			if hit {
@@ -102,8 +119,7 @@ func TestLateralCapsuleUnsupportedOrMovingNeverBecomesMissLab(t *testing.T) {
 	b := a
 	b.Center.X = 1.7
 	for _, change := range []func(*CapsuleGeometryPrimitiveIEEELab){
-		func(p *CapsuleGeometryPrimitiveIEEELab) { p.Center.Y = .1 },
-		func(p *CapsuleGeometryPrimitiveIEEELab) { p.Center.Z = .1 },
+		func(p *CapsuleGeometryPrimitiveIEEELab) { p.Center = Vec3{X: .1, Y: 1.95, Z: .2} },
 		func(p *CapsuleGeometryPrimitiveIEEELab) { p.Center.X = 0 },
 		func(p *CapsuleGeometryPrimitiveIEEELab) { p.Center.X = .5 },
 		func(p *CapsuleGeometryPrimitiveIEEELab) { p.Axis.Y = 1 },
