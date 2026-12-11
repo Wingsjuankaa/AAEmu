@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
@@ -13,14 +14,15 @@ import (
 
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/catalog"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/geometry"
-	spawnclock "github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/spawn"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/placement"
 )
 
 func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
 	root, cohortPath, terrainPath := os.Getenv("ZONEGO_SPAWN_ROCK_SOURCE"), os.Getenv("ZONEGO_SPAWN_COHORT_INPUT"), os.Getenv("ZONEGO_SPAWN_TERRAIN")
 	basePath, motionPath := os.Getenv("ZONEGO_GUARD_CATALOG"), os.Getenv("ZONEGO_MOVEMENT_CATALOG")
 	cellPath := os.Getenv("ZONEGO_SPAWN_CELL")
-	if root == "" || cohortPath == "" || terrainPath == "" || basePath == "" || motionPath == "" || cellPath == "" {
+	placementsPath := os.Getenv("ZONEGO_SPAWN_PLACEMENTS")
+	if root == "" || cohortPath == "" || terrainPath == "" || basePath == "" || motionPath == "" || cellPath == "" || placementsPath == "" {
 		t.Skip("explicit original rock, cohort, terrain and definition sources required")
 	}
 	read := func(path, expected string) []byte {
@@ -194,6 +196,99 @@ func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
 		t.Fatal(err)
 	}
 	groundZ := float32(float32(height+float32(.1)) + float32(.4))
+	scene, err := placement.Load(placementsPath, "e6e215a9347ecaa7aefc0e4ffe070d33f4bc21c99a08e12be4ebc1168364a9bf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exerciseRuntimeReject := func(request OriginalAreaSpawnSweepLab, retained float64) {
+		t.Helper()
+		runtime, err := NewPopulationRuntime(content, scene, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		index := runtime.signalPlacement(4904)
+		if index < 0 {
+			t.Fatal("original4904 runtime placement missing")
+		}
+		// Explicit test scope, preserving the complete source scene/catalog.
+		// This does not activate or announce the other original placements.
+		for i := range runtime.placements {
+			runtime.placements[i].coldActive = i == index
+		}
+		r := &runtime.placements[index]
+		oracle, reason, err := content.preparePlacementSampler(scene, r.sampler.placement, 1)
+		if err != nil || reason != "eligible" {
+			t.Fatal(reason, err)
+		}
+		var seen []Spawn
+		unqualified := errors.New("second candidate not covered by this exact contact witness")
+		if err := runtime.SetSpawnAdmissionLab(4904, func(s Spawn, _ int64) ([3]float32, bool, error) {
+			seen = append(seen, s)
+			if len(seen) > 1 {
+				return [3]float32{}, false, unqualified
+			}
+			if s.SpawnerID != 4904 || s.TemplateID != 7648 || s.X != spawn.X || s.Y != spawn.Y || s.Z != spawn.Z || s.Scale != spawn.Scale {
+				return [3]float32{}, false, errors.New("source sampler does not match original birth0 witness")
+			}
+			position, accepted, err := request.ApplySourceResult(true, float32(retained))
+			return [3]float32{s.X, s.Y, position[2]}, accepted, err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := runtime.Start(0); err != nil {
+			t.Fatal(err)
+		}
+		before := make([]SlotState, runtime.registry.Capacity())
+		for i := range before {
+			before[i], _ = runtime.registry.SlotState(i)
+		}
+		frames, notices, err := runtime.Step(0)
+		if err != nil || len(frames) != 0 || len(notices) != 1 || notices[0].Kind != "population_candidate_rejected" || len(seen) != 1 {
+			t.Fatal("real source contact escaped preannouncement rejection", notices, err)
+		}
+		if state := r.controller.State(); state.Reserved != 0 || state.Queued != r.rules.Max || state.InFlight || state.RetryMS != 1000 {
+			t.Fatal("real source rejection changed population", state)
+		}
+		if runtime.registry.Summary().Requested != 0 || runtime.Summary().AnnouncedUnits != 0 {
+			t.Fatal("real rejected candidate generated a World request")
+		}
+		buffer := make([]Spawn, 0, oracle.MaxChildren())
+		first, lease, err := oracle.Sample(notices[0].Attempt.Key, 1, buffer)
+		if err != nil || first[0] != seen[0] {
+			t.Fatal("original first sampler candidate", err)
+		}
+		if err := oracle.Release(lease); err != nil {
+			t.Fatal(err)
+		}
+		if r.sampler.pcg != oracle.pcg {
+			t.Fatal("physical rejection restored source sampler RNG")
+		}
+		if due, ok := runtime.NextWakeMS(); !ok || due != 1000 {
+			t.Fatal("original delayed retry", due, ok)
+		}
+		if f, n, err := runtime.Step(999); err != nil || len(f)+len(n) != 0 || len(seen) != 1 {
+			t.Fatal("real rejected candidate retried too early", err)
+		}
+		next, _, err := oracle.Sample(lease.Key, 1, buffer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		frames, _, err = runtime.Step(1000)
+		if !errors.Is(err, ErrSpawnAdmissionUnavailableLab) || !errors.Is(err, unqualified) || len(frames) != 0 || len(seen) != 2 || seen[1] != next[0] || r.sampler.pcg != oracle.pcg {
+			t.Fatal("source retry did not resample/fail closed", seen, err)
+		}
+		for i, old := range before {
+			current, _ := runtime.registry.SlotState(i)
+			if current != old {
+				t.Fatal("source rejection consumed a World life/slot", i)
+			}
+		}
+		checkPopulation(t, runtime)
+		if _, _, err := runtime.Stop(1001); err != nil || !runtime.Clean() {
+			t.Fatal("source rejection/unknown cleanup", err)
+		}
+		checkPopulation(t, runtime)
+	}
 	var reports []map[string]any
 	seenRows := make(map[int]bool)
 	for _, record := range witness.Records {
@@ -354,35 +449,7 @@ func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
 				if rise < float32(2.89-increment) || rise > float32(2.91-increment) {
 					t.Fatal("original rock obstruction height", increment, rise)
 				}
-				//39348a40 validates BEFORE emitting.39348af0's failure schedules
-				//1000ms; it is distinct from the earlier intra-call spacing loop.
-				controller, err := spawnclock.NewController(spawnclock.Rules{Min: 0, Max: 1})
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := controller.Activate(0, 1000); err != nil {
-					t.Fatal(err)
-				}
-				attempt, ready, err := controller.Begin(0, true)
-				if err != nil || !ready {
-					t.Fatal("initial source preparation", ready, err)
-				}
-				if err := controller.Finish(attempt, spawnclock.RetryShort); err != nil {
-					t.Fatal(err)
-				}
-				if state := controller.State(); state.Reserved != 0 || state.Queued != 1 || state.InFlight || state.RetryMS != 1000 {
-					t.Fatal("physical rejection reserved a population unit", state)
-				}
-				if _, ready, err := controller.Begin(999, true); err != nil || ready {
-					t.Fatal("physical rejection retried synchronously", ready, err)
-				}
-				retry, ready, err := controller.Begin(1000, true)
-				if err != nil || !ready || retry.Key != attempt.Key || retry.Token <= attempt.Token {
-					t.Fatal("delayed attempt must retain job with a fresh attempt token", retry, err)
-				}
-				if err := controller.Finish(retry, spawnclock.RetryShort); err != nil {
-					t.Fatal(err)
-				}
+				exerciseRuntimeReject(request, retained)
 			} else if increment == 0 {
 				if closest == nil || closest["triangle"] != 1118 || !admissible || proposed[2] <= candidate[2] || proposed[2] >= float32(candidate[2]+1) {
 					t.Fatal("original lower rock must produce a sub-metre conditional adjustment", closest, admissible, proposed)
@@ -393,7 +460,7 @@ func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
 			reports = append(reports, map[string]any{"row": record.Row, "frame": frame, "fresh_part_flags_conditional": projectedFlags, "source_fresh_requireAny3_matches_all_checked_branches": true, "column_lengths_match": pose.ColumnLengthsMatch, "occupancy_increment_conditional": increment, "candidate": candidate, "leaf_hits": leafHits, "selected_updates": selected, "rejected_material_FF": rejectedFF, "closest": closest, "height_rule_if_this_contact_is_eligible": admissible, "proposed_if_eligible": proposed, "no_contact_does_not_prove_World_Clear": true})
 		}
 	}
-	report := map[string]any{"schema": "original4904-rock-numeric-pair-proof-v1", "template": 7648, "actor_model": 77, "capsule": shape, "source_height": height, "ground_candidate_Z": groundZ, "terrain_frame_explicit_logical_cell": [2]int{0, 1}, "Native_terrain_registration_accepted": false, "records": reports, "all4_source_pose_families_equal_Go_frames": true, "geometry_shared_one_CGF_one_blob": true, "source_material_and_cell_joins_verified": true, "fresh_class0_area_mask5_matches": true, "fresh_class0_occupancy_mask8_matches": false, "source_physical_occupancy_consumer_used": true, "source_rejection_existing_1000ms_controller_verified": true, "fresh_part_projection_matches_requireAny3": true, "current_part_flags_known": false, "entity_selection_known": false, "occupancy_branch_observed": false, "Native_CVar_value_observed": false, "Native_World_query_accepted": false, "World_actors_created": 0}
+	report := map[string]any{"schema": "original4904-rock-numeric-pair-proof-v1", "template": 7648, "actor_model": 77, "capsule": shape, "source_height": height, "ground_candidate_Z": groundZ, "terrain_frame_explicit_logical_cell": [2]int{0, 1}, "Native_terrain_registration_accepted": false, "records": reports, "all4_source_pose_families_equal_Go_frames": true, "geometry_shared_one_CGF_one_blob": true, "source_material_and_cell_joins_verified": true, "fresh_class0_area_mask5_matches": true, "fresh_class0_occupancy_mask8_matches": false, "source_physical_occupancy_consumer_used": true, "source_rejection_existing_1000ms_controller_verified": true, "source_runtime_preannouncement_hook_used": true, "source_runtime_second_unqualified_candidate_fails_closed": true, "fresh_part_projection_matches_requireAny3": true, "current_part_flags_known": false, "entity_selection_known": false, "occupancy_branch_observed": false, "Native_CVar_value_observed": false, "Native_World_query_accepted": false, "World_actors_created": 0}
 	body, err := json.Marshal(report)
 	if err != nil {
 		t.Fatal(err)

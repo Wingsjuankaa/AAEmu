@@ -135,6 +135,13 @@ func (p *PopulationRuntime) ApplySpawnerSignal(frame wire.Frame, now int64) ([]w
 					if err := r.controller.Finish(a, spawn.RetryShort); err != nil {
 						return nil, nil, SpawnerSignalNotice{}, err
 					}
+					if errors.Is(err, ErrSpawnAdmissionUnavailableLab) {
+						return nil, nil, SpawnerSignalNotice{}, err
+					}
+					if errors.Is(err, ErrSpawnCandidateRejectedLab) {
+						notice.Scheduler = r.controller.State()
+						notices = append(notices, notice)
+					}
 					continue
 				}
 				frames = append(frames, created...)

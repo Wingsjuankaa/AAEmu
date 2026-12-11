@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"errors"
 	"fmt"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/control"
 	"math/rand/v2"
@@ -47,6 +48,7 @@ type runtimeUnit struct {
 	owned  bool
 }
 type runtimePlacement struct {
+	admission            SpawnCandidateAdmissionLab
 	sampler              *PlacementSampler
 	controller           *spawn.Controller
 	units                []runtimeUnit
@@ -319,6 +321,21 @@ func (p *PopulationRuntime) Step(now int64) ([]wire.Frame, []PopulationNotice, e
 		}
 		announcements, n, err := p.announceUnit(index, a, now, nil, false)
 		if err != nil {
+			if errors.Is(err, ErrSpawnCandidateRejectedLab) || errors.Is(err, ErrSpawnAdmissionUnavailableLab) {
+				admissionErr := err
+				if err := r.controller.Finish(a, spawn.RetryShort); err != nil {
+					return nil, nil, err
+				}
+				if err := p.refresh(index); err != nil {
+					return nil, nil, err
+				}
+				if errors.Is(admissionErr, ErrSpawnAdmissionUnavailableLab) {
+					return nil, nil, admissionErr
+				}
+				n.Scheduler = r.controller.State()
+				notices = append(notices, n)
+				continue
+			}
 			return nil, nil, err
 		}
 		frames = append(frames, announcements...)

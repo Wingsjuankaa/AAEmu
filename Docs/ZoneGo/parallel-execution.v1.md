@@ -8,6 +8,24 @@ Cada asignación debe identificar el paso que desbloquea, el bloqueo exacto y su
 
 **Restricción de eficiencia aclarada por el usuario, 2026-12-07:** esta prioridad debe reordenar el trabajo existente para reducir desvíos, sin añadir una fase previa ni reiniciar lo validado. Continuar desde los componentes actuales; no reconstruir infraestructura, abrir otro harness ni repetir pruebas vigentes sólo por el cambio de foco. Incorporar planificación y seguimiento a los checkpoints ya usados, sin nuevos informes o ceremonias. Toda tarea adicional debe resolver un bloqueo concreto del recorrido o un riesgo esencial demostrado; conservar las verificaciones necesarias cuando cambien fuentes o aparezcan fallos. Evaluar el beneficio por comportamiento integrado validado por unidad de tiempo, sin prometer aceleración antes de medirla.
 
+## Investigación REA por mecánica — 2026-12-11
+
+Adoptar el protocolo vigente en
+`E:\AAEmu\rama_10\artifacts\rea-migration-coordination\PROTOCOL.md` y sus
+identidades en peers.json. Migración decide prioridades, implementa y valida;
+el chat investigador existente investiga sólo contratos concretos en su espacio.
+Terminar195 sin reiniciarlo. Una solicitud activa y como máximo otra siguiente,
+un investigador REA y sin auxiliares adicionales. Revisar entregas antes de
+preguntar, no repetir el núcleo delegado y devolver huecos concretos. Mantener
+objetivo completo,20tareas, prioridad funcional y guardas de autoridad/física.
+
+El piloto Leap aporta conocimiento nativo significativamente mejor documentado
+que el baseline revisado; reutilizar su contrato de creación/tick/velocidad y
+Finish/Clear cuando corresponda. Sus62.9min/65funciones/42932bytes no prueban
+una aceleración global ni Go aceptado; AI/World93/94 son antecedentes reutilizados.
+Evaluar después de2–3entregas tiempo hasta comportamiento aceptado, duplicación
+evitada y créditos sólo si hay datos. No crear un harness ni trabajo de relleno.
+
 ## Plan aprobado de eficiencia — 2026-12-10
 
 Equilibrar tiempo y créditos por comportamiento integrado aceptado. Continuar
@@ -2333,3 +2351,35 @@ No está conectada aún esa validación al anuncio de una nueva cohorte World.
 Native comparable/ZG-008 y20tareas completas pendientes. Un principal/sin
 auxiliar; CI deshabilitado,59cambios ajenos y control de Zones conservados.
 Evidencia: detection-consumer-frontier/spawn-selection-retry-194/.
+
+## Incremento195 — validación conectada antes del anuncio
+
+PopulationRuntime permite instalar una sola vez, antes de Start, un productor
+por placement solo. El candidato conserva metadata y sólo permite ajustar
+posición. Se valida antes de AvailableSlots/Rearm: rechazo conocido libera la
+ocupación temporal del sampler, conserva el RNG consumido y usa RetryShort;
+consulta incompleta o posición inválida devuelve error y limpia el intento.
+No consume slots, generaciones de actor, IDs de grupo ni contadores de anuncio.
+El callback permanece sin instalar en perfiles anteriores: no los acredita como
+físicamente validados. Los grupos exigen su consumer propio; no validar sólo líder.
+
+La prueba de fuentes reales ahora atraviesa sampler original4904→contacto1498→
+rechazo en PopulationRuntime→999ms sin intento→1000ms con remuestreo esperado.
+El segundo punto sin witness calificado termina con error, sin inventar Clear.
+Los slots y sus generaciones quedan intactos y Stop deja todo limpio.
+Los prechecks de actores y un productor completo para el worker siguen pendientes;
+esto no es una nueva cohorte aceptada en World.
+
+Pasaron7focales, vet y build/tests del módulo en Docker, incluida preservación
+de un NPC vivo, instalación inmutable, negativos,10intentos inmediatos por unidad
+faltante y error desconocido fatal al primero. Se conserva la política previa
+de fallo fatal durante restauración persistente; no se afirma cerrar su física.
+El único fallo inicial era el reason0 del fixture de calendario; cambiarlo a su
+reason2 permitido corrigió la prueba sin tocar la regla de producción.
+
+Evidencia: detection-consumer-frontier/spawn-admission-runtime-195/.
+Siguiente hueco para REA: prechecks de ocupación39347670, consulta39325250 y
+ABI/filtros de pares necesarios para un productor calificado de7648/4904.
+Reutilizar los contratos193/194 y no reabrir sus hojas físicas ni factories.
+Última integración World187, actores nuevos0; Native comparable/ZG-008 y20tareas
+pendientes. CI deshabilitado,59cambios ajenos y Zones de jugadores preservados.

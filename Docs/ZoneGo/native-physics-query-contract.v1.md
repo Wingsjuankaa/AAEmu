@@ -296,3 +296,25 @@ Evidencia: detection-consumer-frontier/spawn-selection-retry-194/
 Siguiente trabajo: conectar la validación de candidatos al sampler antes de
 Rearm, cerrar los prechecks de actores/condiciones con sus fuentes y conservar
 consumo RNG y contadores al rechazar, antes de ampliar4904 en World.
+
+## Incremento195: del contacto fuente al rechazo en PopulationRuntime
+
+La validación solo se instala antes de Start y antes de reservar slots o emitir
+Rearm. Un rechazo conocido conserva el RNG consumido y libera las cuentas
+provisionales del sampler; el planificador existente espera1000ms. Un resultado
+incompleto aborta el flujo con error, sin dejar el controlador InFlight. Sólo se
+aceptan ajustes finitos de posición; el tipo de callback no permite cambiar la
+identidad del Spawn. Grupos quedan fuera hasta su consumer propio.
+
+El focal original193/194 ya usa el npc_spawners.g completo autenticado y el
+runtime de población real, activando únicamente4904 dentro de su alcance de
+prueba. Comprueba el primer punto contra el witness1498, mantiene cero requests
+y generaciones de actor consumidas, respeta999/1000ms y compara el remuestreo
+con un sampler independiente de la misma fuente. Como el segundo punto aún no
+tiene respuesta calificada, devuelve error y Stop limpia sin emitir a World.
+Las dos ramas de ocupación siguen siendo explícitamente condicionales.
+
+No se sustituyen los prechecks de actores cercanos por una lista vacía ni se
+acredita admisión completa. El próximo contrato necesario es39347670/39325250
+y su consulta de pares, delegado mediante el protocolo REA vigente. Las pruebas
+focales, módulo y vet pasaron en Docker. Última integración World187.

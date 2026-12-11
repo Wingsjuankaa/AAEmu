@@ -24,6 +24,34 @@ func (p *PopulationRuntime) announceUnit(index int, a spawn.Attempt, now int64, 
 	if err != nil {
 		return nil, PopulationNotice{}, err
 	}
+	if r.admission != nil {
+		candidate := batch[0]
+		position, accepted, admissionErr := r.admission(candidate, now)
+		adjusted := candidate
+		if admissionErr == nil && accepted {
+			adjusted.X, adjusted.Y, adjusted.Z = position[0], position[1], position[2]
+			admissionErr = r.sampler.content.ValidateSpawn(adjusted)
+		}
+		if admissionErr != nil || !accepted {
+			// Release temporary sampler counts, retaining its consumed RNG. No
+			// registry slot/generation, World request or owner has been allocated.
+			if err := r.sampler.Release(lease); err != nil {
+				return nil, PopulationNotice{}, fmt.Errorf("%w: %w", ErrSpawnAdmissionUnavailableLab, err)
+			}
+			n := PopulationNotice{Kind: "population_candidate_rejected", NowMS: now,
+				Ref:   RuntimeUnitRef{SpawnerID: candidate.SpawnerID, Key: a.Key},
+				Lease: lease, Spawns: []Spawn{candidate}, Attempt: &a, Immediate: immediate}
+			if context != nil {
+				copy := *context
+				n.Context = &copy
+			}
+			if admissionErr != nil {
+				return nil, n, fmt.Errorf("%w: %w", ErrSpawnAdmissionUnavailableLab, admissionErr)
+			}
+			return nil, n, ErrSpawnCandidateRejectedLab
+		}
+		batch[0] = adjusted
+	}
 	slots, err := p.registry.AvailableSlots(len(batch), u.slots)
 	if err != nil {
 		r.sampler.Release(lease)
