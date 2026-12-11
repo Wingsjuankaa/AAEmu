@@ -928,3 +928,44 @@ Continúan las20tareas, ZG-008, baseline Native equivalente y la migración comp
 La próxima ampliación funcional debe demostrar combate/retorno del propio502
 sobre el4846 ya calificado, reutilizando sus fuentes y el recorrido actual;
 no ampliar celdas o plantillas para sustituir ese comportamiento pendiente.
+
+## Incremento166 — compatibilidad de combate antes del arranque
+
+Se corrigió la propuesta final del165: el502 tiene facción raíz Friendly1,
+no una facción atacable. GetRelationState original devuelve Friendly en ambos
+sentidos con el Hariharan109/madre149, y CanAttack original exige Hostile para
+este par ordinario. No se inició World/MySQL, no se cambió facción ni se usó GM.
+El recorrido geométrico de12m fue positivo, pero eso no acredita permiso de
+combate. Se retiraron las modificaciones propuestas para seleccionarlo como
+combatiente; conserva su aceptación165 de reposo/postura/retirada. Su interacción
+con jugadores y resurrección siguen dentro del alcance global pendiente.
+
+El preflight existente ahora lee id/mother_id originales y consulta el mismo
+SystemFaction.GetRelationState para ramas de raíz conocidas o raíz compartida,
+que no requieren FactionManager. Rechaza un resultado incompatible sólo cuando
+se planifica combate ordinario; Friendly/Neutral en población pasiva son válidos.
+Las demás relaciones quedan null/desconocidas: no se inventa hostilidad ni se
+sustituyen diplomacia, protección de zona, buffs, ownership o CanAttack vivos.
+El helper del Tool se enlaza al proyecto TUnit actual, sin otro harness.
+
+Pasaron8 casos C# (incluido502/109, Neutral, raíz Hostile, relación asimétrica,
+madre compartida y diplomacia desconocida). Preflight real
+run-20261211T010953247723Z pasó en91,01s: los cuatro placements502 se registran
+como incompatibles con combate ordinario y sin sesión planificada; sólo3484
+planifica Character. World/MySQL/actores quedaron en0. Esto demuestra la
+clasificación de fuente; no se presenta como una ejecución negativa World.
+Los únicos cambios de compilación respecto al165 son Preflight.cs y su helper.
+Se reutilizan Go, imagen, código C# de producción y escena de nueve del165;
+no se repiten gameplay ni medición por un cambio exclusivo de preparación.
+
+Para continuar, una consulta original acotada y el lector productivo existente
+sobre142/133/149/178 encontraron17 placements ordinarios hostiles de tres
+plantillas con la forma AI15 seleccionada; no son actores nuevos acreditados.
+El7669 ofrece nivel7, modelo10/ActorModel1, facción115, pack252/mainhand24176/
+holdable10/rango0..4, parámetros0, np_skills vacío y postureSet5 con una sola
+acción50/TOD0. Sus32642/32643/32640 están en014013/057053, cuyas fuentes ya usa
+el10584. El32641 está en057052 y continúa fuera. Priorizar el representante7669
+con su propio combate/postura/retorno y después su población compatible, usando
+el mismo Tool, geometría y contratos cerrados; sin abrir una celda o harness.
+Evidencia privada: detection-consumer-frontier/ai-skill-lists-166. Continúan
+las20tareas, ZG-008, comparación Native equivalente y objetivo global activo.

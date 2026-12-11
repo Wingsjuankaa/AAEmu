@@ -5,6 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\Tools\AA10GoWorldCaptureScheduleProbe\PreflightFactionCompatibility.cs" Link="World\PreflightFactionCompatibility.cs" />
     <EmbeddedResource Include="Fixtures\AnthalonNpcStats_r575.json" />
     <EmbeddedResource Include="Game\Models\Game\Skills\Plots\Fixtures\Neblina2957.json" />
     <EmbeddedResource Include="Game\Models\Game\Skills\Plots\Fixtures\BattlerageHammer440.json" />

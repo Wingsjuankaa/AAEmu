@@ -5,6 +5,8 @@ using System.Net.Sockets;
 using System.Text.Json;
 using AAEmu.Game.Models;
 using AAEmu.Game.Models.Game.Char;
+using AAEmu.Game.Models.Game.Faction;
+using AAEmu.Game.Models.StaticValues;
 using AAEmu.Game.Models.Game.Skills;
 using AAEmu.World.Models;
 
@@ -110,7 +112,7 @@ static partial class ApplicationBootstrap
                 level=CanonicalCharacterSession.ResolveRequestedLevel(level);
                 var acquisition=CanonicalCharacterSession.ReadAcquisitionSource(template,level,check,"/original");
                 var metadata=ReadPreflightMetadata(template,owner,source.GetProperty("basic_skill_id").GetUInt32(),
-                    source.GetProperty("basic_max_range").GetSingle(),check);
+                    source.GetProperty("basic_max_range").GetSingle(),check,ordinaryCombatPlanned:true);
                 rows.Add(new{owner,spawner,template,requested_character_level=level,acquisition=acquisition.Source,metadata});
             }
             check(rows.Count>0,"selected focus has original canonical character source data");
@@ -145,7 +147,7 @@ static partial class ApplicationBootstrap
         return facts["passed"] is true;
     }
 
-    static object ReadPreflightMetadata(uint template,uint owner,uint basic,float profileRange,Action<bool,string> check)
+    static object ReadPreflightMetadata(uint template,uint owner,uint basic,float profileRange,Action<bool,string> check,bool ordinaryCombatPlanned=false)
     {
         using var sql=AAEmu.Game.Utils.DB.SQLite.CreateConnection("/original");
         using var command=sql.CreateCommand();
@@ -200,11 +202,20 @@ static partial class ApplicationBootstrap
         using(var row=command.ExecuteReader()){check(row.Read(),"original Fight equipment recipe exists");characterWeapon=Convert.ToUInt32(row[0]);characterCloth=Convert.ToUInt32(row[1]);check(!row.Read(),"unique original Fight recipe");}
         foreach(var pair in new[]{(Table:"equip_pack_weapons",Id:characterWeapon),(Table:"equip_pack_cloths",Id:characterCloth)})
             if(pair.Id>0){command.Parameters.Clear();command.CommandText="SELECT COUNT(*) FROM "+pair.Table+" WHERE id=@id";command.Parameters.AddWithValue("@id",pair.Id);check(Convert.ToInt32(command.ExecuteScalar())==1,"original Character equipment pack reference exists");}
-        foreach(var id in new[]{faction,playerFaction}){command.Parameters.Clear();command.CommandText="SELECT COUNT(*) FROM system_factions WHERE id=@id";command.Parameters.AddWithValue("@id",id);check(Convert.ToInt32(command.ExecuteScalar())==1,"original NPC/Player faction reference exists");}
+        var factionSources=new Dictionary<uint,SystemFaction>();
+        foreach(var id in new[]{faction,playerFaction}.Distinct()){
+            command.Parameters.Clear();command.CommandText="SELECT id,mother_id FROM system_factions WHERE id=@id";command.Parameters.AddWithValue("@id",id);
+            using var row=command.ExecuteReader();check(row.Read(),"original NPC/Player faction reference exists");
+            factionSources[id]=new SystemFaction{Id=(FactionsEnum)Convert.ToUInt32(row["id"]),MotherId=(FactionsEnum)Convert.ToUInt32(row["mother_id"])};
+            check(!row.Read(),"original faction source is unique");
+        }
+        var rootMutualAttack=PreflightFactionCompatibility.OriginalRootMutualAttack(factionSources[faction],factionSources[playerFaction]);
+        if(ordinaryCombatPlanned)check(rootMutualAttack is not false,"original source root factions forbid this ordinary canonical combat; preserve source faction instead of starting World/MySQL");
         command.Parameters.Clear();command.CommandText="SELECT faction_id FROM zones WHERE zone_key=@zone";command.Parameters.AddWithValue("@zone",owner);
         uint zoneFaction;using(var row=command.ExecuteReader()){check(row.Read(),"original spatial zone key exists");zoneFaction=Convert.ToUInt32(row[0]);check(!row.Read(),"unique original spatial zone key");}
         if(basic!=0){command.Parameters.Clear();command.CommandText="SELECT weapon_slot_for_range_id FROM skills WHERE id=@skill";command.Parameters.AddWithValue("@skill",basic);using var row=command.ExecuteReader();check(row.Read()&&Convert.ToInt32(row[0])==15&&!row.Read(),"original combat skill uses the qualified mainhand slot");}
         return new{faction,pack,weapon,playerModel,playerFaction,zoneFaction,characterWeapon,characterCloth,
+            ordinaryCombatPlanned,root_faction_mutual_attack_source=rootMutualAttack,root_faction_unknown_requires_live_validation=rootMutualAttack==null,
             live_equipment_and_faction_permission_still_required=true};
     }
 }
