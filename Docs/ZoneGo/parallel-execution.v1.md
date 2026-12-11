@@ -2651,16 +2651,54 @@ de binding; la alternativa SSkeletonPose no se asigna a7648. REA-010 distingue
 H, body principal recibido, y B, nueva asignación de la factory tipo6 bajo
 poseD2C&4. Las llamadas geometry/virtual58 de108 usan B, no H actual, condicionado
 a factory original/asignación exitosa/Hliving coherente. No demuestra lista
-completa de piezas H: entryCharacter168, H40, enlaces/helper final315fd380,
-otros slots/dims/estado actual siguen abiertos. La semilla gpflags0 NO es un
+completa de piezas H: el callback de entrada, enlaces, otros slots/dims/estado
+actual siguen abiertos. REA-011 cierra H40(type0b) como sólo lock/copias a salida
+local sin writes de piezas;315fd380 dirige geometry58 a B. REA-012 corrige el
+receptor de entrada: poseD60 es CSkeletonAnim, no el candidato CChar. Su168
+es315f89e0; guard670==0 no hace calls/writes, pero no se probó ese valor para7648
+ni una seed explícita670/7c0 en el constructor retenido. La rama activa y sus
+helpers siguen abiertos; no inferir cero por allocator/nombre. La semilla
+gpflags0 NO es un
 negativo: el bucle la sobrescribe con1fdff/1f9ff (&~40), conservando máscara1;
 los flags preparados tampoco prueban flags aplicados. P/T runtime no definen
 por sí solos un layout del CHR.
 
 No hay código Go nuevo, collider ni admisión4904/WorldClear aceptados en este
 avance. Se conserva la última integración World203 y publicación Go204. La
-solicitud011 continúa sólo efectos del helper final sobre H/B y lecturas mínimas
-adyacentes; no se reconstruye todo el subsistema de animación ni se duplica REA.
+solicitud013 prioriza dos predicados de cápsula consumidos por el precheck, para
+portar primitivas numéricas Go; una primitiva no acredita el query completo.
+No se reconstruye todo el subsistema de animación ni se duplica REA.
 Objetivo completo/20tareas, un principal y el investigador existente, CI apagada,
 59archivos ajenos y control de Zones permanecen. Evidencia y continuidad:
 detection-consumer-frontier/living-body-source-205/ y el checkpoint habitual.
+
+## Incremento206 — predicados numéricos de cápsula
+
+Se portan CCapsuleGeom40/100 de REA-013: centro local por copia de bits y
+PointInsideStatus con productos/sumas f32 separados Y-X-Z, abs por máscara,
+mezclas originales y retorno del bit31 del resultado. No se normaliza eje ni
+se reemplaza por min/max, distancia a segmento o comparación F<0. El getter
+no transforma ni valida el centro; el predicado devuelve error ante entradas
+u operaciones no finitas en el perfil Go. No se atribuye MXCSR vivo a la
+derivación offline ni se añade un decoder de cápsula serializada.
+
+El focal verifica palabras de frontera, tangencias/ULP, eje no unitario, copia
+de ceros/NaN y una cancelación finita h1024 donde min/max cambiaría el resultado.
+Owner/sampler consume ahora un rechazo por contención calculado con esos
+predicados: cuerpos sintéticos, centros coincidentes y frames identidad con
+envolventes superpuestas, sin retorno de pareja predefinido. Continúa sólo con
+el byte8592 sintético calificado del caso siguiente; Unknown interrumpe sin WZ2
+ni reserva retenida. El caso no convierte ausencia de contención en miss ni
+omisión del query restante. El cuerpo sintético no califica la instancia7648.
+
+24focales sin skips, build/tests del módulo, vet y smoke no root pasan con
+558inputs congelados.521B de código y20B de constantes se contrastaron de forma
+independiente con el PE original, sin nuevas consultas nativas. Vet detectó
+literales Vec3 sin nombres de campo en el test; corregidos y repetidos focal,
+vet y build con las fuentes definitivas. No nueva aplicación World ni perfil
+muestreado; la integración203 conserva su alcance, sin atribuirse al nuevo ELF.
+Frames entre geometrías, broadphase/contactos, cuerpo vivo/perfil/escala/dims,
+lista de piezas/dominio/8592 y gates restantes siguen pendientes. REA queda
+disponible; no se encadena trabajo para ocuparlo.Objetivo completo/20tareas,
+CI apagada,59archivos ajenos y control de Zones se conservan. Evidencia:
+detection-consumer-frontier/capsule-containment-206/.

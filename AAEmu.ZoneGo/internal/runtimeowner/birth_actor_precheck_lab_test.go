@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/entity"
+	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/geometry"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/wire"
 )
 
@@ -15,10 +16,15 @@ type sampledPrecheckSourceLab struct {
 	queryCount int
 	unknown    error
 	world      [3]float32
+	skip8592   bool
 }
 
 func (s *sampledPrecheckSourceLab) ReadSpawn8592Lab(r entity.GoActorRef) (entity.SpawnActor8592Lab, error) {
-	return entity.SpawnActor8592Lab{Ref: r}, nil
+	var value byte
+	if s.skip8592 {
+		value = 1
+	}
+	return entity.SpawnActor8592Lab{Ref: r, Value: value}, nil
 }
 func (s *sampledPrecheckSourceLab) ReadSpawnModelBodyLab(r entity.GoActorRef) (entity.SpawnActorModelBodyLab, error) {
 	return entity.SpawnActorModelBodyLab{Ref: r, Kind: entity.SpawnActorBodyPresentLab}, nil
@@ -31,11 +37,20 @@ func (s *sampledPrecheckSourceLab) QuerySpawnActorPairLab(r entity.GoActorRef, q
 	if s.unknown != nil {
 		return entity.SpawnActorPairReturnLab{}, s.unknown
 	}
-	result := int32(0)
-	if s.queryCount == 1 {
-		result = -1
+	// Controlled identity frames and coincident centers: source capsules have
+	// positive extents, their AABBs overlap and center transforms are exact.
+	// A reference-point containment is a genuine rejection witness. Outside
+	// this witness the contact/broadphase producer remains unavailable.
+	query := geometry.CapsuleGeometryPrimitiveIEEELab{Center: geometry.Vec3{X: q.Center[0], Y: q.Center[1], Z: q.Center[2]}, Axis: geometry.Vec3{Z: 1}, Radius: q.Capsule.Radius, HalfHeight: q.Capsule.HalfHeight}
+	body := geometry.CapsuleGeometryPrimitiveIEEELab{Center: query.Center, Axis: geometry.Vec3{Z: 1}, Radius: .25, HalfHeight: .1}
+	inside, err := query.PointInsideStatus(body.ReferencePoint())
+	if err != nil {
+		return entity.SpawnActorPairReturnLab{}, err
 	}
-	return entity.SpawnActorPairReturnLab{Ref: r, Result: result}, nil
+	if inside == 0 {
+		return entity.SpawnActorPairReturnLab{}, errors.New("complete pair query not qualified by this fixture")
+	}
+	return entity.SpawnActorPairReturnLab{Ref: r, Result: inside}, nil
 }
 
 func TestRuntimeOwnerSampledBirthConsumesOriginalActorPrecheckBeforeWZ2Lab(t *testing.T) {
@@ -73,6 +88,7 @@ func TestRuntimeOwnerSampledBirthConsumesOriginalActorPrecheckBeforeWZ2Lab(t *te
 	if frame, err := o.RequestBirth(o.ticket, 0, 0); !errors.Is(err, entity.ErrSpawnCandidateRejectedLab) || len(frame.Body) != 0 || source.queryCount != 1 || nextCalls != 0 || sampler.Occupancy() != 0 || o.Summary().PendingBirths != 0 {
 		t.Fatal("pair rejection escaped or called later World stage", err, source.queryCount, nextCalls, o.Summary())
 	}
+	source.skip8592 = true // Qualified synthetic byte, not inferred from HP/H4Dead.
 	request, err := o.RequestBirth(o.ticket, 0, time.Millisecond)
 	if err != nil || len(samples) != 2 || samples[0] == samples[1] || nextCalls != 1 || sampler.Occupancy() != 1 {
 		t.Fatal("rejection did not retain original RNG/release lease", err, samples, nextCalls)
@@ -87,6 +103,7 @@ func TestRuntimeOwnerSampledBirthConsumesOriginalActorPrecheckBeforeWZ2Lab(t *te
 		t.Fatal("World rejection retained lease", err)
 	}
 	source.unknown = errors.New("living geometry remains unqualified")
+	source.skip8592 = false
 	if frame, err := o.RequestBirth(o.ticket, 0, 2*time.Millisecond); !errors.Is(err, entity.ErrSpawnAdmissionUnavailableLab) || !errors.Is(err, source.unknown) || len(frame.Body) != 0 || nextCalls != 1 || sampler.Occupancy() != 0 || o.Summary().PendingBirths != 0 {
 		t.Fatal("Unknown pair became miss or announced a life", err, o.Summary())
 	}
