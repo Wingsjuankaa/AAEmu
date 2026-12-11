@@ -2635,3 +2635,32 @@ dominio del banco, spacing y query final como fronteras independientes.
 Objetivo completo/20tareas, CI deshabilitado,59archivos ajenos y control del
 usuario sobre Zones permanecen. Evidencia:
 detection-consumer-frontier/spawn-actor-precheck-204/.
+
+## Avance205 — asset del actor y separación H/B (sin nuevo Go aceptado)
+
+Se extrajo únicamente bear_brown.chr con el extractor read-only existente:
+623656B,SHA3906daa59355297f04384ef63f405209d0c1af5c5ccca92c62c324167ef5855b.
+Los payloads original/español son idénticos; el paquete de la Zone es el MISMO
+archivo físico que la referencia original, por lo que se reutilizó esa lectura.
+No se copiaron paquetes. El inspector Go existente produce dos directorios
+idénticos CryTek745/22chunks; los payloads ACDC permanecen opacos. Los perfiles
+estáticos embedded e initial-simple rechazan el CHR, sin collider vacío.
+
+REA-009 identifica el proveedor normal CSkeletonPose110→315fec10 con guardas
+de binding; la alternativa SSkeletonPose no se asigna a7648. REA-010 distingue
+H, body principal recibido, y B, nueva asignación de la factory tipo6 bajo
+poseD2C&4. Las llamadas geometry/virtual58 de108 usan B, no H actual, condicionado
+a factory original/asignación exitosa/Hliving coherente. No demuestra lista
+completa de piezas H: entryCharacter168, H40, enlaces/helper final315fd380,
+otros slots/dims/estado actual siguen abiertos. La semilla gpflags0 NO es un
+negativo: el bucle la sobrescribe con1fdff/1f9ff (&~40), conservando máscara1;
+los flags preparados tampoco prueban flags aplicados. P/T runtime no definen
+por sí solos un layout del CHR.
+
+No hay código Go nuevo, collider ni admisión4904/WorldClear aceptados en este
+avance. Se conserva la última integración World203 y publicación Go204. La
+solicitud011 continúa sólo efectos del helper final sobre H/B y lecturas mínimas
+adyacentes; no se reconstruye todo el subsistema de animación ni se duplica REA.
+Objetivo completo/20tareas, un principal y el investigador existente, CI apagada,
+59archivos ajenos y control de Zones permanecen. Evidencia y continuidad:
+detection-consumer-frontier/living-body-source-205/ y el checkpoint habitual.
