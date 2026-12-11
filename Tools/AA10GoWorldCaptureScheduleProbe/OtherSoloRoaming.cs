@@ -23,14 +23,16 @@ static partial class ApplicationBootstrap
 
     static bool OtherSoloRoamingEnabled => Environment.GetEnvironmentVariable("AAEMU_ZONEGO_OTHER_SOLO_ROAMING") == "1";
 
-    static bool SelfAreaSoloPopulationEnabled {
+    static int SelfAreaSoloPopulationCount {
         get {
-            if (!SoloPopulationEnabled || !GroundSoloRoamingEnabled) return false;
+            if (!SoloPopulationEnabled || !GroundSoloRoamingEnabled) return 0;
             using var input=JsonDocument.Parse(File.ReadAllBytes("/solo-roaming-inputs.json"));
-            return input.RootElement.TryGetProperty("source_cohort",out var cohort) && cohort.GetArrayLength()==2 &&
-                input.RootElement.GetProperty("original_self_area_birth").GetBoolean();
+            return input.RootElement.TryGetProperty("source_cohort",out var cohort) && input.RootElement.GetProperty("original_self_area_birth").GetBoolean()
+                ? cohort.GetArrayLength() : 0;
         }
     }
+    static bool SelfAreaSoloPopulationEnabled => SelfAreaSoloPopulationCount is 2 or 5;
+    static int GroundSoloInitialSlots => 2+(SelfAreaSoloPopulationEnabled?SelfAreaSoloPopulationCount:SoloPopulationEnabled?2:1);
 
     // Exact new representative reuses179 instead of registering a duplicate owner.
     static bool GroundSoloRoamingEnabled {
@@ -85,7 +87,7 @@ static partial class ApplicationBootstrap
             ReferenceEquals(backend.Worker, root.Worker) && ReferenceEquals(backend.Registry, root.Registry) &&
             ReferenceEquals(backend.Directory, root.Directory) && ReferenceEquals(backend.Owner, root.Owner)==groundSource &&
             backend.Plan.Mapping.SpatialZoneId == ownerId && backend.Plan.Mapping.RuntimeWorldId == 0 &&
-            backend.Plan.InitialNpcSpawns.Count == (groundSource?(SoloPopulationEnabled?4:3):SoloPopulationEnabled?2:1) && backend.Plan.InitialNpcSlots == (groundSource?(SoloPopulationEnabled?4:3):SoloPopulationEnabled?2:1),
+            backend.Plan.InitialNpcSpawns.Count == (groundSource?GroundSoloInitialSlots:SoloPopulationEnabled?2:1) && backend.Plan.InitialNpcSlots == (groundSource?GroundSoloInitialSlots:SoloPopulationEnabled?2:1),
             "third original owner shares the existing worker/registry/directory and exact Main0 without another simulation");
         var slot = groundSource?2:0;
         var descriptor = backend.Plan.InitialNpcSpawns[slot];
@@ -354,10 +356,113 @@ static partial class ApplicationBootstrap
         catch { result["World_samples"] = samples; result["last_owner"] = backend.Owner.Summary; Save(); throw; }
     }
 
+    static async Task<Dictionary<string,object?>> ObserveOriginalSelfAreaCohortAsync(string output,GoZoneBackendHost backend,
+        WorldInstance world,GoZoneBackendHostBirth primary,HostedWorkerView view,CancellationToken token,
+        Action<bool,string> check,Action<string>? mark,IReadOnlyList<GoZoneBackendHostBirth>? retained)
+    {
+        using var input=JsonDocument.Parse(File.ReadAllBytes("/solo-roaming-inputs.json"));
+        var cohort=input.RootElement.GetProperty("source_cohort");
+        check(cohort.GetArrayLength()==5&&retained is {Count:2}&&backend.Plan.InitialNpcSlots==7,
+            "full original4905 cohort retains five source slots after the original root pair");
+        for(var i=0;i<5;i++){
+            var d=backend.Plan.InitialNpcSpawns[2+i];var s=cohort[i];
+            check(d.SpawnerId==4905&&d.SpawnerType==3712&&d.TemplateId==7648&&d.Member==s.GetProperty("member_index").GetByte()&&
+                d.Part==s.GetProperty("part_index").GetByte()&&d.Table==s.GetProperty("table_index").GetUInt16()&&d.GroupType==0&&d.GroupId==0&&d.GroupMember==0&&
+                d.X==s.GetProperty("x").GetSingle()&&d.Y==s.GetProperty("y").GetSingle()&&d.Z==s.GetProperty("z").GetSingle()&&
+                d.Heading==s.GetProperty("heading").GetSingle()&&d.Scale==s.GetProperty("scale").GetSingle(),
+                "each cohort slot keeps its complete original descriptor; no source-name alias");
+        }
+        var result=new Dictionary<string,object?>{["schema"]="original-ground-roaming-population-v1",["passed"]=false,
+            ["simultaneous_original_NPCs"]=5,["original_self_area_cohort"]=true,["primary_life"]=primary.Life,
+            ["extra_combat_or_return_claimed"]=false,["manual_NPC_pose_HP_target_or_skill"]=false,
+            ["source_cohort"]=cohort.Clone(),["source_definition_SHA256"]="eb1cb02b7365ca008536241e657a1e6bae42bb1dd67556bb1dae2bea34cd4904",
+            ["source_placements_SHA256"]="e6e215a9347ecaa7aefc0e4ffe070d33f4bc21c99a08e12be4ebc1168364a9bf",
+            ["source_descriptors"]=Enumerable.Range(0,5).Select(_=>new{owner_zone_id=179,spawner_id=4905,template_id=7648,model_id=219,level=3,scale=.6f}).ToArray(),
+            ["retained_original_full_lives"]=retained!.Select(b=>b.Life).ToArray(),["owner_tickets"]=backend.ZoneHosts.Select(h=>h.Owner.Ticket).ToArray()};
+        var births=new List<GoZoneBackendHostBirth>{primary};var samples=new List<object>();var hp=new Dictionary<uint,int>();
+        var positions=new Dictionary<uint,HashSet<Vector3>>();var phasePositions=new Dictionary<(string,uint),HashSet<Vector3>>();var clock=Stopwatch.StartNew();
+        void Save(){result["samples"]=samples;result["seconds"]=clock.Elapsed.TotalSeconds;File.WriteAllText(Path.Combine(output,"original-population.json"),JsonSerializer.Serialize(result,Json));}
+        void Sample(string phase,IReadOnlyList<GoZoneBackendHostBirth> active){WorldMutationGate.Run(world,()=>{
+            check(samples.Count<3000&&backend.Registry.PlayerSessionCount==0,"bounded original cohort sample has no Character workload");
+            foreach(var birth in active){
+                check(backend.Owner.TryGetNpc(birth.ObjId,out var npc,out var life)&&life==birth.Life&&npc.TemplateId==7648&&npc.ModelId==219&&npc.Level==3&&npc.Scale==.6f&&
+                    ReferenceEquals(world.GetBaseUnit(birth.ObjId),npc)&&ReferenceEquals(npc.ParentWorld,world)&&npc.Transform.ZoneId==179&&
+                    GoSceneSoloRoamingTemplateGuard.Matches(npc)&&GoSceneSoloRoamingTemplateGuard.HasQualifiedEmptyMainhandSource(npc)&&
+                    GoSceneSoloRoamingTemplateGuard.TryGetQualifiedBasicRange(npc,out var band)&&band.Min==0&&band.Max==3&&
+                    npc.Hp>0&&!npc.IsInBattle&&npc.CurrentTarget==null&&npc.CurrentAggroTarget==null&&npc.AggroTable.IsEmpty,
+                    "every original same-spawner life remains independently indexed with original idle/combat metadata");
+                if(!hp.TryGetValue(birth.ObjId,out var oldHP))hp[birth.ObjId]=oldHP=npc.Hp;check(oldHP==npc.Hp,"cohort has no unprovoked damage");
+                var p=npc.Transform.World.Position;var point=new Vector3(p.X,p.Y,p.Z);
+                if(!positions.TryGetValue(birth.ObjId,out var all))positions[birth.ObjId]=all=[];all.Add(point);
+                if(!phasePositions.TryGetValue((phase,birth.ObjId),out var points))phasePositions[(phase,birth.ObjId)]=points=[];points.Add(point);
+                samples.Add(new{phase,utc=DateTime.UtcNow,seconds=clock.Elapsed.TotalSeconds,birth.ObjId,birth.Life,position=new[]{p.X,p.Y,p.Z},npc.Hp,npc.Level,npc.TemplateId,npc.ModelId,npc.Scale});
+            }
+        });}
+        async Task Window(string phase,string marker,IReadOnlyList<GoZoneBackendHostBirth> active){
+            mark?.Invoke(marker);var timer=Stopwatch.StartNew();
+            do{Sample(phase,active);Save();check(timer.Elapsed<TimeSpan.FromSeconds(60),"all active original lives move within bounded source-only observation window");await Task.Delay(200,token).ConfigureAwait(false);}
+            while(timer.Elapsed<TimeSpan.FromSeconds(10)||active.Any(b=>phasePositions[(phase,b.ObjId)].Count<4));
+        }
+        try{
+            await Window("one-original-idle","metrics-original-population-one-idle",births).ConfigureAwait(false);
+            var start=view.Events.Length;
+            for(var i=1;i<5;i++){
+                var birth=await backend.RequestInitialNpcAsync(2+i,token).ConfigureAwait(false);
+                check(birth==await backend.RequestInitialNpcAsync(2+i,token).ConfigureAwait(false)&&births.All(b=>b.ObjId!=birth.ObjId&&b.Life!=birth.Life),
+                    "each original cohort slot creates one distinct idempotent full life");
+                var s=cohort[i];
+                WorldMutationGate.Run(world,()=>{
+                    check(backend.Owner.TryGetNpc(birth.ObjId,out var npc,out var life)&&life==birth.Life,"cohort anchor resolves exact current life");
+                    var p=npc.Transform.World.Position;var home=new Vector3(14336+s.GetProperty("x").GetSingle(),13312+s.GetProperty("y").GetSingle(),s.GetProperty("z").GetSingle());
+                    check(Vector3.Distance(new(p.X,p.Y,p.Z),home)<=6,"each extra starts near its own original sampler anchor");
+                    check(backend.Owner.TryGetNpc(primary.ObjId,out var first,out _)&&ReferenceEquals(first.Template,npc.Template),"all original lives share their immutable template");
+                });births.Add(birth);
+            }
+            result["extra_lives"]=births.Skip(1).Select(b=>b.Life).ToArray();Save();
+            WorldMutationGate.Run(world,()=>check(backend.Owner.Summary.Births==7&&backend.Owner.Summary.Live==7,"all five original area lives coexist with the retained root pair"));
+            await Window("five-original-idle","metrics-original-population-five-idle",births).ConfigureAwait(false);
+            var areaEvents=new List<object>();var moveACKs=new List<object>();
+            foreach(var birth in births){
+                var events=view.Events.Skip(start).Where(e=>e.TryGetProperty("scene",out var scene)&&Probe.SameCanonicalGoRef(scene.GetProperty("NPC"),birth.ActorRef)&&
+                    scene.TryGetProperty("roaming",out var roaming)&&roaming.TryGetProperty("self_area_destination_decision",out _)).Select(e=>e.GetProperty("scene").Clone()).ToArray();
+                check(events.Length>0&&events.All(e=>e.GetProperty("roaming").GetProperty("self_area_name").GetString()=="4905")&&
+                    events.Any(e=>e.GetProperty("roaming").GetProperty("self_area_destination_decision").GetByte()==2),"every full life queries the shared original area");
+                areaEvents.Add(new{birth.Life,events});
+                var moves=view.Events.Skip(start).Where(e=>e.TryGetProperty("action_ack",out var a)&&a.ValueKind==JsonValueKind.Object&&MatchesObservedNpcActionLife(a,birth))
+                    .Select(e=>e.GetProperty("action_ack").Clone()).Where(a=>a.GetProperty("Kind").GetUInt16()==1&&a.GetProperty("Status").GetUInt16()==1).ToArray();
+                check(moves.Length>=3,"every source life has independently acknowledged World movement");moveACKs.Add(new{birth.Life,events=moves});
+            }
+            result["self_area_events_by_life"]=areaEvents;result["cohort_World_move_ACKs"]=moveACKs;
+            var retirements=new List<object>();
+            foreach(var extra in births.Skip(1).Reverse()){
+                Task? pending=null;WorldMutationGate.Run(world,()=>{
+                    check(backend.Owner.TryGetNpc(extra.ObjId,out var npc,out var life)&&life==extra.Life&&npc.AggroTable.IsEmpty&&npc.CurrentTarget==null,"individual cohort retirement names one idle current life");
+                    pending=backend.Owner.RetireNpcAsync(backend.Owner.Ticket,npc,extra.Life);
+                });
+                await (pending??throw new InvalidOperationException("missing cohort retirement")).WaitAsync(token).ConfigureAwait(false);await backend.Owner.DrainAsync().WaitAsync(token).ConfigureAwait(false);
+                var receipt=await backend.Worker.WaitForEventAsync("actor",0,token,e=>e.GetProperty("owner_zone_id").GetUInt32()==179&&e.GetProperty("actor_epoch").GetUInt64()==extra.Life.Assignment.Epoch&&
+                    e.TryGetProperty("actor",out var a)&&a.TryGetProperty("HasReceipt",out var h)&&h.GetBoolean()&&a.GetProperty("Receipt").GetProperty("Operation").GetUInt16()==4&&
+                    a.GetProperty("Receipt").GetProperty("Status").GetUInt16()==1&&a.GetProperty("Receipt").GetProperty("ID").GetUInt32()==extra.ObjId&&a.GetProperty("Receipt").GetProperty("Token").GetUInt64()==extra.Life.Token&&
+                    GoActorDigest.Read(a.GetProperty("Receipt").GetProperty("SnapshotSHA256").EnumerateArray().Select(x=>x.GetByte()).ToArray())==extra.Life.SnapshotSha256).ConfigureAwait(false);
+                WorldMutationGate.Run(world,()=>{
+                    check(!backend.Owner.TryGetNpc(extra.ObjId,out _,out _)&&world.GetBaseUnit(extra.ObjId)==null&&!backend.Directory.TryGetLive(extra.Life.Assignment.Endpoint,extra.ObjId,out _),"only the retired cohort life leaves World and directory");
+                    foreach(var survivor in births.TakeWhile(b=>b!=extra).Concat(retained!))check(backend.Owner.TryGetNpc(survivor.ObjId,out var npc,out var life)&&life==survivor.Life&&ReferenceEquals(world.GetBaseUnit(survivor.ObjId),npc),"individual retirement preserves all earlier and retained full lives");
+                });retirements.Add(new{extra.Life,Receipt=receipt.Clone()});
+            }
+            result["extra_RETIRE_ACKs"]=retirements;result["extra_retirement_joined"]=true;
+            WorldMutationGate.Run(world,()=>check(backend.Owner.Summary.Births==3&&backend.Owner.Summary.Live==3&&!backend.Worker.HasExited,"cohort withdrawal leaves primary and original root pair live"));
+            await Window("one-after-extra-retirement","metrics-original-population-one-after-extra",new[]{primary}).ConfigureAwait(false);
+            mark?.Invoke("other-roaming-after-population-idle");result["distinct_World_positions"]=positions.ToDictionary(x=>x.Key,x=>x.Value.Count);
+            result["distinct_World_positions_by_phase"]=phasePositions.GroupBy(x=>x.Key.Item1).ToDictionary(g=>g.Key,g=>g.ToDictionary(x=>x.Key.Item2,x=>x.Value.Count));result["passed"]=true;Save();return result;
+        }catch{result["last_owner"]=backend.Owner.Summary;Save();throw;}
+    }
+
     static async Task<Dictionary<string, object?>> ObserveOriginalSoloPopulationAsync(string output, GoZoneBackendHost backend,
         WorldInstance world, GoZoneBackendHostBirth primary, HostedWorkerView view, CancellationToken token,
         Action<bool, string> check, Action<string>? mark, bool aggressiveMixed = false, IReadOnlyList<GoZoneBackendHostBirth>? retained = null)
     {
+        if(SelfAreaSoloPopulationCount==5)
+            return await ObserveOriginalSelfAreaCohortAsync(output,backend,world,primary,view,token,check,mark,retained).ConfigureAwait(false);
         using var input = JsonDocument.Parse(File.ReadAllBytes(aggressiveMixed?"/solo-roaming-route.json":"/solo-population-inputs.json"));
         using var route = JsonDocument.Parse(File.ReadAllBytes(aggressiveMixed?"/solo-roaming-route.json":"/solo-population-route.json"));
         var source = aggressiveMixed?input.RootElement.GetProperty("MixedNeighbor").GetProperty("Spawn"):input.RootElement.GetProperty("spawn");

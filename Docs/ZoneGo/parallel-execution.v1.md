@@ -2051,3 +2051,48 @@ Sigue ampliar el runner/Tool/analizador existentes al lote original de cinco,
 manteniendo las cinco vidas/retiradas y una sola área, validar World y medir.
 No se selecciona este perfil en Zones de jugadores. La última imagen funcional
 World permanece185hasta la aceptación de esa integración; objetivo y20tareas activos.
+
+
+## Incremento187 — cinco vidas originales del área4905 en World
+
+El runner y Tool existentes ejecutaron el lote completo de cinco nacimientos
+originales7648/4905/type3712 (tablas24,25,23,12,21), compartiendo definición,
+plantilla y área autenticadas, conservando identidad, ancla y estado por vida.
+Se observaron387muestras de World: las cinco vidas se movieron; cada una emitió
+consultas del área4905 y ACKs de movimiento propios. Las cuatro retiradas
+individuales conservaron al superviviente y al par original del owner179.
+Después, el superviviente completó Damage y Basic originales, retorno de115pasos
+(9,879688m recorridos), EOF y guardado SQL. Ambos owners cerraron con Live/Pending0,
+worker exit0, World dispuesto y fuera del índice; se conservaron los12elementos de
+vivienda originales. SDK/MySQL privados eliminados sin errores.
+
+Ventanas seleccionadas1→5→1; durante la central coexistieron8NPC totales entre179
+y142. PSS mediana Go53,355/53,383/53,432MiB; CPU ponderada1,545/1,373/1,325% de
+un núcleo. C# registró2183,226/2155,729/2153,643MiB PSS. Latencia mediana de ACK
+por vida en la ventana central0,281–0,340ms; p99 observado0,420–2,022ms, con sólo
+3muestras del principal. Son observaciones breves del worker completo; el muestreo
+serial conserva los conteos transitorios de frontera. Datos/capacidad ya estaban
+configurados antes de las ventanas: no se deduce coste marginal ni ahorro Native.
+ZG-008 y el baseline funcionalmente equivalente siguen pendientes.
+
+El preflight detectó MaxOwners4 insuficiente para el roster real7 antes de
+arrancar World/MySQL. El runner dimensiona ahora ese límite con sus descriptores.
+La corrección pasó el preflight original; hubo una sola ejecución completa World,
+277,460s (build61s, startup112,555s, desde ApplicationStarted hasta señal de parada
+92,535s, cierre1,247s). No se promete porcentaje de aceleración. La relectura de185
+conservó exactamente costes y latencias anteriores; pasaron57tests Python afectados.
+Se reutilizaron la geometría186 y el proofGo principal467; el perfil extra pasó467
+con las mismas518fuentes y ELF. Imagen Linux sin privilegios increment187:
+`sha256:b05f89120edadb8f34c69756b0f33bc0ac1c09758e2fa4b014f3257d0a30eca4`.
+Sus secciones ELF asignadas coinciden salvo notas de build; smoke correcto.
+
+Evidencia: detection-consumer-frontier/area-world-cohort-187/{functional-acceptance.v1.json,
+functional-cost.v1.json,execution-phases.v1.json,image-validation.v1.json} y
+world-capture-schedule-probe/run-20261211T124449826087Z/proof.json.
+Sigue calificar con el sampler/lectores actuales el siguiente lote original4904,
+en la celda014014 ya admitida, antes de integrarlo o acreditar más actores;
+comprobar las entradas de navegación058058/059058 y cada ancla original con la
+geometría186, sin repetir investigación Native ni inventar rutas. Principal solo;
+auxiliar puntual únicamente ante bloqueo independiente justificado. Se mantienen
+el objetivo completo, las20tareas, los59cambios ajenos, CI deshabilitado y el control
+del usuario sobre Zones de jugadores. No se despliega este perfil en ellas.

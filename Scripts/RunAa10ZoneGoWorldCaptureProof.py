@@ -511,7 +511,7 @@ def summarize_runtime_metrics(run, rows, summary, app, artifact_prefix="runtime-
         # Character-start becomes a transition into the explicit population
         # windows. Require every real idle window AND the later canonical case.
         hold = population.get('schema') in ('original-hold-population-v1','original-hold-no-posture-population-v1','original-hold-mixed-population-v1','original-hold-multi-owner-population-v1','original-hold-priest-population-v1','original-multi-ai-population-v1')
-        middle = {2:'two',3:'three',4:'four',5:'five',6:'six',9:'nine',10:'ten',12:'twelve',14:'fourteen'}.get(population['simultaneous_original_NPCs'],str(population['simultaneous_original_NPCs'])) if hold else 'two'
+        middle = {2:'two',3:'three',4:'four',5:'five',6:'six',9:'nine',10:'ten',12:'twelve',14:'fourteen'}.get(population['simultaneous_original_NPCs'],str(population['simultaneous_original_NPCs'])) if hold or population.get('original_self_area_cohort') else 'two'
         required_phases = ('before-World.Program.Main', 'metrics-idle-before-Character',
             'metrics-original-population-one-idle', 'metrics-original-population-'+middle+'-idle',
             'metrics-original-population-one-after-extra', 'hold-position-after-population-idle' if hold else 'other-roaming-after-population-idle',
@@ -662,8 +662,10 @@ def validate_solo_population_pair(primary, extra):
         assert primary['files'] == extra['files'] and primary['static_spec'] == extra['static_spec']
         assert primary['path_block'] == extra['path_block'] and primary['terrain_cell'] == extra['terrain_cell']
         for source in (primary,extra):
-            cohort=source['source_cohort'];assert len(cohort)==2
-            assert same_spawn_descriptor(cohort[0],primary['spawn']) and same_spawn_descriptor(cohort[1],extra['spawn'])
+            cohort=source['source_cohort'];assert len(cohort) in (2,5)
+            assert len(cohort)==len(primary['source_cohort'])
+            assert all(same_spawn_descriptor(a,b) for a,b in zip(cohort,primary['source_cohort']))
+            assert same_spawn_descriptor(cohort[0],primary['spawn']) and same_spawn_descriptor(cohort[-1],extra['spawn'])
         return True
     if a==(179,7648,26613):
         assert b==(179,3475,134225) and primary['spawn']['spawner_type']==8503 and extra['spawn']['spawner_type']==3372
@@ -1794,8 +1796,9 @@ def main():
             navigation.pop('additional_blocks',None)
             if solo_population:
                 extra = solo_population['input']['spawn']
-                other['capacity'] = 3
-                other['expected_npc_spawns'].append(extra)
+                cohort=solo_inputs['source_cohort'] if solo_population.get('area_cohort') else [solo_inputs['spawn'],extra]
+                other['capacity'] = len(cohort)+1
+                other['expected_npc_spawns'].extend(cohort[1:])
                 home = solo_population['witness']['Idle']
                 if solo_population.get('area_cohort'):
                     # Both original slots use this one authenticated source
@@ -1830,6 +1833,8 @@ def main():
                 assert len(existing['expected_npc_spawns'])==2 and not any(p['spawner_id']==ground_spawner for p in existing['expected_npc_spawns'])
                 existing['capacity'] += len(other['expected_npc_spawns'])
                 existing['expected_npc_spawns'].extend(other['expected_npc_spawns'])
+                runtime['world_threat_facts_limits']['max_owners'] = max(
+                    runtime['world_threat_facts_limits']['max_owners'], len(existing['expected_npc_spawns']))
                 existing.setdefault('spawn_scenes',[]).append(dict(spawner_id=ground_spawner,scene=other_scene))
                 existing['spawn_scenes'].extend(other.get('spawn_scenes',[]))
             else:
@@ -2748,7 +2753,8 @@ cat /out/application-bootstrap/run.log
                     proof['original_population'] = population
                     proof['population_fixture_lua_seed'] = args.population_lua_seed
                     proof['population_native_RNG_replay_claimed'] = False
-                    proof['original_population_accepted'] = bool(population.get('passed') and population.get('simultaneous_original_NPCs') == 2 and population.get('extra_retirement_joined'))
+                    expected_population=len(solo_inputs.get('source_cohort',[])) if solo_inputs and solo_inputs.get('source_cohort') else 2
+                    proof['original_population_accepted'] = bool(population.get('passed') and population.get('simultaneous_original_NPCs') == expected_population and population.get('extra_retirement_joined'))
                     proof['passed'] = bool(proof['passed'] and proof['original_population_accepted'])
                 canonical_session_count_valid = len(canonical_sessions) == expected_sessions
                 proof['canonical_session_count_valid'] = canonical_session_count_valid

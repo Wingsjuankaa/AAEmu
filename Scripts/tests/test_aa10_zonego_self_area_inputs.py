@@ -70,6 +70,16 @@ class SelfAreaInputsTests(unittest.TestCase):
     def test_two_distinct_original_descriptors_can_share_source_spawner(self):
         self.assertTrue(validate_solo_population_pair(*self.population()))
 
+    def test_complete_five_birth_cohort_preserves_primary_and_last_source(self):
+        primary,extra=self.population()
+        cohort=[dict(primary['spawn'],table_index=i) for i in [24,25,23,12,21]]
+        primary['source_cohort']=copy.deepcopy(cohort);extra['source_cohort']=copy.deepcopy(cohort)
+        self.assertTrue(validate_solo_population_pair(primary,extra))
+        for change in [lambda e:e['source_cohort'].pop(2),lambda e:e['source_cohort'][2].update(table_index=25),
+                       lambda e:e['spawn'].update(table_index=12)]:
+            bad=copy.deepcopy(extra);change(bad)
+            with self.assertRaises((AssertionError,KeyError)):validate_solo_population_pair(primary,bad)
+
     def test_missing_or_changed_source_cohort_cannot_borrow_area_permission(self):
         for mutate in [lambda e:e.pop('source_cohort'),lambda e:e['source_cohort'].reverse(),
                        lambda e:e['source_cohort'].append(copy.deepcopy(e['spawn'])),

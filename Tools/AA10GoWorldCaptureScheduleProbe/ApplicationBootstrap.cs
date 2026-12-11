@@ -201,7 +201,7 @@ static partial class ApplicationBootstrap
             var births = new List<GoZoneBackendHostBirth> { birth };
             if (multiGuard)
             {
-                check(backend.Plan.InitialNpcSlots == (GroundSoloRoamingEnabled?(SoloPopulationEnabled?4:3):2) && backend.Plan.InitialNpcSpawns.Count == (GroundSoloRoamingEnabled?(SoloPopulationEnabled?4:3):2),
+                check(backend.Plan.InitialNpcSlots == (GroundSoloRoamingEnabled?GroundSoloInitialSlots:2) && backend.Plan.InitialNpcSpawns.Count == (GroundSoloRoamingEnabled?GroundSoloInitialSlots:2),
                     "multi-guard consumes exactly two original descriptors in the same production host");
                 var secondTask = backend.RequestInitialNpcAsync(1, startup.Token);
                 var duplicateTask = backend.RequestInitialNpcAsync(1, startup.Token);
@@ -233,7 +233,7 @@ static partial class ApplicationBootstrap
             GoZoneBackendHostBirth? roamingBirth = null;
             if (roaming3497)
             {
-                var initialSlots=focusScenario is "hold-position" or "hold-lifecycle"?OriginalHoldInitialSlots():GroundSoloRoamingEnabled?(SoloPopulationEnabled?4:3):2;
+                var initialSlots=focusScenario is "hold-position" or "hold-lifecycle"?OriginalHoldInitialSlots():GroundSoloRoamingEnabled?GroundSoloInitialSlots:2;
                 check(backend.Plan.InitialNpcSlots == initialSlots && backend.Plan.InitialNpcSpawns.Count == initialSlots,
                     "original3497 shares the179 owner with its guard and optional distinct original3484 slot");
                 var second = await backend.RequestInitialNpcAsync(1, startup.Token).ConfigureAwait(false);
@@ -1416,8 +1416,8 @@ static partial class ApplicationBootstrap
         if(SelfAreaSoloPopulationEnabled)
         {
             var cohort=plans.Single(p=>p.Mapping.SpatialZoneId==179);
-            check(cohort.InitialNpcSpawns.Count(s=>s.SpawnerId==4905)==2 &&
-                !cohort.IsDeathRespawnSlot(2)&&!cohort.IsDeathRespawnSlot(3),
+            check(cohort.InitialNpcSpawns.Count(s=>s.SpawnerId==4905)==SelfAreaSoloPopulationCount &&
+                Enumerable.Range(2,SelfAreaSoloPopulationCount).All(i=>!cohort.IsDeathRespawnSlot(i)),
                 "one authenticated source binding preserves both original cohort slots without death rights");
             foreach(var name in new[]{"self_area_absent","self_area_wrong_placements","self_area_wrong_idle_source","self_area_wrong_origin","self_area_respawn","self_area_duplicate_binding"})
             {

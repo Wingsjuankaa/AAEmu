@@ -359,7 +359,8 @@ def ground_population_owners(population):
 def validate_ground_population(population):
     """Exact original ground lives, distinct from the retained root roster."""
     assert population['schema']=='original-ground-roaming-population-v1'
-    assert population['passed'] and population['simultaneous_original_NPCs']==2 and population['extra_retirement_joined']
+    count=population['simultaneous_original_NPCs']
+    assert population['passed'] and count in (2,5) and population['extra_retirement_joined']
     assert population['manual_NPC_pose_HP_target_or_skill'] is False and population['extra_combat_or_return_claimed'] is False
     assert population['source_definition_SHA256']=='eb1cb02b7365ca008536241e657a1e6bae42bb1dd67556bb1dae2bea34cd4904'
     profiles=[dict(owner_zone_id=179,spawner_id=26613,template_id=7648,model_id=219,level=3,scale=struct.unpack('<f',struct.pack('<f',.6))[0]),
@@ -367,27 +368,29 @@ def validate_ground_population(population):
     area=population.get('original_self_area_cohort',False);assert type(area) is bool
     if area:
         assert population['source_placements_SHA256']=='e6e215a9347ecaa7aefc0e4ffe070d33f4bc21c99a08e12be4ebc1168364a9bf'
-        profiles=[dict(profiles[0],spawner_id=4905),dict(profiles[0],spawner_id=4905)]
-        cohort=population['source_cohort'];assert len(cohort)==2 and [s['table_index'] for s in cohort]==[24,21]
+        profiles=[dict(profiles[0],spawner_id=4905) for _ in range(count)]
+        cohort=population['source_cohort'];assert len(cohort)==count and [s['table_index'] for s in cohort]==([24,21] if count==2 else [24,25,23,12,21])
         for s in cohort:
             assert (s['spawner_id'],s['spawner_type'],s['template_id'])==(4905,3712,7648)
             assert all(type(s[k]) is int and s[k]==0 for k in ('member_index','part_index','group_type','group_id','group_member_index'))
             assert all(type(s[k]) in (int,float) and math.isfinite(s[k]) for k in ('x','y','z','heading','scale'))
             assert struct.pack('<f',s['scale'])==struct.pack('<f',.6)
-    descriptors=population['source_descriptors'];assert len(descriptors)==2
+    else:assert count==2
+    descriptors=population['source_descriptors'];assert len(descriptors)==count
     for got,want in zip(descriptors,profiles):
         assert set(got)==set(want)
         assert all(struct.pack('<f',got[k])==struct.pack('<f',v) if k=='scale' else type(got[k]) is int and got[k]==v for k,v in want.items())
-    lives=[population['primary_life'],population['extra_life']]
-    identities=[json.dumps(l,sort_keys=True) for l in lives];assert len(set(identities))==2
-    by_identity=dict(zip(identities,profiles));phases={'one-original-idle':{identities[0]},'two-original-idle':set(identities),'one-after-extra-retirement':{identities[0]}}
+    lives=[population['primary_life'],*population['extra_lives']] if count==5 else [population['primary_life'],population['extra_life']]
+    identities=[json.dumps(l,sort_keys=True) for l in lives];assert len(identities)==len(set(identities))==count
+    middle='five' if count==5 else 'two'
+    by_identity=dict(zip(identities,profiles));phases={'one-original-idle':{identities[0]},middle+'-original-idle':set(identities),'one-after-extra-retirement':{identities[0]}}
     retained=population['retained_original_full_lives'];assert len(retained)==2
-    all_lives=lives+retained;assert len({json.dumps(l,sort_keys=True) for l in all_lives})==4 and len({l['ObjId'] for l in all_lives})==4
+    all_lives=lives+retained;assert len({json.dumps(l,sort_keys=True) for l in all_lives})==count+2 and len({l['ObjId'] for l in all_lives})==count+2
     for life in all_lives:
         endpoint=life['Assignment']['Endpoint'];assert endpoint==dict(ZoneId=179,InstanceId=0) and life['Kind']==1 and life['Token']>0
         assert life['Assignment']==lives[0]['Assignment'] and any(life['SnapshotSha256'].values())
     if area:
-        records=population['self_area_events_by_life'];assert len(records)==2
+        records=population['self_area_events_by_life'];assert len(records)==count
         for record,life in zip(records,lives):
             assert record['Life']==life and record['events']
             refs=[];decisions=[]
@@ -408,12 +411,19 @@ def validate_ground_population(population):
         point=row['position'];assert len(point)==3 and all(type(v) in (int,float) and math.isfinite(v) for v in point)
         positions.setdefault(key,set()).add(tuple(point));at=stamp(row['utc']);old=times.setdefault((phase,key),[]);assert not old or at>old[-1];old.append(at)
     assert set(times)=={(phase,key) for phase,keys in phases.items() for key in keys} and min(map(len,times.values()))>=2
-    assert min(map(len,positions.values()))>=4 and len(population['distinct_World_positions'])==2 and min(population['distinct_World_positions'].values())>=4
-    event=population['extra_RETIRE_ACK'];receipt=event['actor']['Receipt'];extra=lives[1]
-    assert event['owner_zone_id']==179 and event['actor_epoch']==extra['Assignment']['Epoch']
-    assert receipt['Operation']==4 and receipt['Status']==1 and receipt['ID']==extra['ObjId'] and receipt['Token']==extra['Token']
-    assert bytes(receipt['SnapshotSHA256'])==struct.pack('<4Q',*(extra['SnapshotSha256'][k] for k in 'ABCD'))
-    return {'metrics-original-population-one-idle':1,'metrics-original-population-two-idle':2,'metrics-original-population-one-after-extra':1}
+    assert min(map(len,positions.values()))>=4 and len(population['distinct_World_positions'])==count and min(population['distinct_World_positions'].values())>=4
+    if count==5:
+        records=population['extra_RETIRE_ACKs'];assert len(records)==count-1
+        by_life={json.dumps(r['Life'],sort_keys=True):r['Receipt'] for r in records}
+        assert len(by_life)==count-1 and set(by_life)==set(identities[1:])
+        receipts=[by_life[k] for k in identities[1:]]
+    else:receipts=[population['extra_RETIRE_ACK']]
+    for extra,event in zip(lives[1:],receipts):
+        receipt=event['actor']['Receipt']
+        assert event['owner_zone_id']==179 and event['actor_epoch']==extra['Assignment']['Epoch']
+        assert receipt['Operation']==4 and receipt['Status']==1 and receipt['ID']==extra['ObjId'] and receipt['Token']==extra['Token']
+        assert bytes(receipt['SnapshotSHA256'])==struct.pack('<4Q',*(extra['SnapshotSha256'][k] for k in 'ABCD'))
+    return {'metrics-original-population-one-idle':1,'metrics-original-population-'+middle+'-idle':count,'metrics-original-population-one-after-extra':1}
 
 
 def summarize_population(path):
@@ -537,12 +547,16 @@ def population_action_latency(events, population, phase_windows):
     ground=population.get("schema")=="original-ground-roaming-population-v1"
     if ground:validate_ground_population(population)
     tracked_population=multi_ai or ground
-    lives = dict(zip(("roaming1598","roaming1599"),population["roaming_lives"])) if multi_ai else {"primary": population["primary_life"], "extra": population["extra_life"]}
+    cohort=ground and population['simultaneous_original_NPCs']==5
+    lives = dict(zip(("roaming1598","roaming1599"),population["roaming_lives"])) if multi_ai else (dict(primary=population['primary_life'],**{'extra'+str(i+1):l for i,l in enumerate(population['extra_lives'])}) if cohort else {"primary": population["primary_life"], "extra": population["extra_life"]})
     identities = {world_key(life): role for role, life in lives.items()}
-    assert len(identities) == 2
+    assert len(identities) == (5 if cohort else 2)
     sample_phases = {"metrics-original-population-one-idle": ("one-original-idle", ["primary"]),
                      "metrics-original-population-two-idle": ("two-original-idle", ["primary", "extra"]),
                      "metrics-original-population-one-after-extra": ("one-after-extra-retirement", ["primary"])}
+    if cohort:
+        sample_phases.pop('metrics-original-population-two-idle')
+        sample_phases['metrics-original-population-five-idle']=('five-original-idle',list(lives))
     if multi_ai:
         middle=str(population["simultaneous_original_NPCs"]) if population.get("defined_fist3_descriptors") is not None else "fourteen"
         sample_phases={"metrics-original-population-"+middle+"-idle":(middle+"-original-idle",list(lives))}

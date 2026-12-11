@@ -630,6 +630,75 @@ class SelfAreaPopulationTests(unittest.TestCase):
             with self.assertRaises((AssertionError,KeyError)):validate_ground_population(p)
 
 
+class FiveSelfAreaPopulationTests(unittest.TestCase):
+    def fixture(self):
+        p,events,windows=SelfAreaPopulationTests().fixture()
+        p['simultaneous_original_NPCs']=5
+        original_extra=p.pop('extra_life')
+        p['extra_lives']=[original_extra]
+        for i in range(3):
+            life=copy.deepcopy(original_extra);life.update(ObjId=280+i,Token=10+i,SnapshotSha256=dict.fromkeys('ABCD',10+i))
+            p['extra_lives'].append(life)
+        lives=[p['primary_life'],*p['extra_lives']]
+        p['source_descriptors']=[copy.deepcopy(p['source_descriptors'][0]) for _ in lives]
+        proto=p['source_cohort'][0]
+        p['source_cohort']=[dict(proto,table_index=i,x=float(i)) for i in [24,25,23,12,21]]
+        middle='metrics-original-population-five-idle'
+        windows[middle]=windows.pop('metrics-original-population-two-idle')
+        for row in p['samples']:
+            if row['phase']=='two-original-idle':row['phase']='five-original-idle'
+        extra_rows=[r for r in p['samples'] if r['Life']==original_extra]
+        for life in lives[2:]:
+            for row in extra_rows:
+                r=copy.deepcopy(row);r.update(ObjId=life['ObjId'],Life=copy.deepcopy(life));p['samples'].append(r)
+        p['samples'].sort(key=lambda r:r['utc'])
+        p['distinct_World_positions']={str(l['ObjId']):6 for l in lives}
+        p['self_area_events_by_life']=[]
+        for life in lives:
+            ref=dict(ID=life['ObjId'],Epoch=7,WorldToken=life['Token'],ZoneID=179,InstanceID=0,Kind=1,Generation=life['Token'],LocalSession=1)
+            p['self_area_events_by_life'].append(dict(Life=copy.deepcopy(life),events=[dict(NPC=ref,roaming=dict(self_area_name='4905',self_area_destination_decision=2))]))
+        old=p.pop('extra_RETIRE_ACK');p['extra_RETIRE_ACKs']=[]
+        for life in reversed(lives[1:]):
+            receipt=copy.deepcopy(old)
+            receipt['actor']['Receipt'].update(ID=life['ObjId'],Token=life['Token'],SnapshotSHA256=list(struct.pack('<4Q',*(life['SnapshotSha256'][k] for k in 'ABCD'))))
+            p['extra_RETIRE_ACKs'].append(dict(Life=copy.deepcopy(life),Receipt=receipt))
+        summaries=[e for e in events if e.get('summary')]
+        summaries[0]['summary']['Actors']['NPCs']=7
+        extra_events=[e for e in events if e.get('action_ack',{}).get('Life',{}).get('ID')==original_extra['ObjId']]
+        for index,life in enumerate(lives[2:]):
+            for j,event in enumerate(extra_events):
+                e=copy.deepcopy(event);e['action_ack']['Life'].update(ID=life['ObjId'],Token=life['Token'],SnapshotSHA256=list(struct.pack('<4Q',*(life['SnapshotSha256'][k] for k in 'ABCD'))))
+                sequence=100+index*10+j;e['action_ack'].update(Sequence=sequence,RequestSHA256=[sequence]*32);events.append(e)
+        return p,events,windows
+
+    def test_all_five_full_lives_share_data_with_individual_receipts_and_clocks(self):
+        p,events,windows=self.fixture()
+        self.assertEqual(list(validate_ground_population(p).values()),[1,5,1])
+        result=population_action_latency(events,p,windows)
+        middle='metrics-original-population-five-idle'
+        self.assertEqual(set(result['windows'][middle]['by_life']),{'primary','extra1','extra2','extra3','extra4'})
+        self.assertTrue(all(v['samples']==2 for v in result['windows'][middle]['by_life'].values()))
+        self.assertEqual(result['observed_worker_NPC_counts_by_window'][middle][0]['total_NPCs'],8)
+
+    def test_collapsed_missing_stale_or_forged_life_evidence_rejected(self):
+        for mutate in [lambda p:p['extra_lives'].__setitem__(1,copy.deepcopy(p['extra_lives'][0])),
+                       lambda p:p['extra_lives'].pop(),lambda p:p['source_cohort'][2].update(table_index=25),
+                       lambda p:p['extra_RETIRE_ACKs'].pop(),lambda p:p['extra_RETIRE_ACKs'][0]['Receipt']['actor']['Receipt'].update(Token=999),
+                       lambda p:p['extra_RETIRE_ACKs'][0].update(Life=copy.deepcopy(p['extra_lives'][0])),
+                       lambda p:p['self_area_events_by_life'][3]['events'][0]['NPC'].update(WorldToken=999),
+                       lambda p:p['self_area_events_by_life'].pop(),lambda p:p['samples'][-1].update(ModelId=312)]:
+            p,_,_=self.fixture();mutate(p)
+            with self.assertRaises((AssertionError,KeyError)):validate_ground_population(p)
+
+    def test_missing_or_stale_fifth_actor_ack_cannot_be_hidden_by_shared_spawner(self):
+        p,events,windows=self.fixture();last=p['extra_lives'][-1]['ObjId']
+        events=[e for e in events if e.get('action_ack',{}).get('Life',{}).get('ID')!=last]
+        with self.assertRaises(AssertionError):population_action_latency(events,p,windows)
+        p,events,windows=self.fixture()
+        next(e for e in events if e.get('action_ack',{}).get('Life',{}).get('ID')==last)['action_ack']['Life']['Token']=999
+        with self.assertRaises(AssertionError):population_action_latency(events,p,windows)
+
+
 class OriginalGroundPopulationPairTests(unittest.TestCase):
     def fixture(self):
         sha='eb1cb02b7365ca008536241e657a1e6bae42bb1dd67556bb1dae2bea34cd4904'
