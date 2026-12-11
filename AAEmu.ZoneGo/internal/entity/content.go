@@ -26,6 +26,7 @@ type Content struct {
 	soloRoamingUnarmed      *SharedSoloRoamingSourceLab       // Separate original empty-mainhand definitions, not actors.
 	soloRoamingAggressive   *SharedSoloRoamingSourceLab       // Separate original aggressive armed definitions, not actors.
 	soloRoamingGround       *SharedSoloRoamingSourceLab       // Independent source-qualified ground bodies.
+	selfRoamingAreas        *sharedSelfRoamingAreasLab        // One immutable original scene and reusable area views; no actor state.
 	soloRoamingArmed        *SharedSoloRoamingSourceLab       // Separate immutable armed subset; never aliases the full idle cohort.
 	soloRoaming             *SharedSoloRoamingSourceLab       // One immutable definition per shared catalog.
 	soloRoamingAssets       map[NavigationAsset]bool          // Preflight identities, never per-actor state.

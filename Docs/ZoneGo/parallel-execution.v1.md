@@ -1887,3 +1887,50 @@ existentes. Exigir negativos de salida de área, clearance, vidas/revisiones y e
 recorrido World pertinente antes de ampliar población o medir. No habilitar áreas
 nombradas, grupos, paths o equivalencia Native por este componente. Imagen181 sigue
 como última aceptación funcional; el objetivo completo y las20tareas permanecen.
+
+### Incremento184: primer nacimiento original con roaming por área integrado
+
+Se acepta el primer nacimiento seed1 de4905/type3712, oso7648, triángulo24,
+escala0.6, en179/014014/059058. Content autentica el .g179 original y reutiliza
+el sampler existente para verificar el descriptor completo. Una escena y sus
+vértices inmutables se comparten; el área sólo retiene frontera, marco y bbox,
+sin actor/vida/revisión ni copia de puntos. La consulta World no asigna memoria.
+
+El worker consulta el destino original antes de planificar. Un destino exterior
+conocido mantiene la espera sorteada y no emite ruta, Move o Stop inventados;
+una frontera ausente o ajena en el perfil explícito da error. Se conserva la
+aritmética XY f32 de la rama nativa sin índice y el marco World179. No se exige
+que cada punto de la ruta quede dentro del polígono: el consumidor original
+consulta el destino. Las rutas siguen pasando por navegación y separación física.
+
+Go pasó463 pruebas focales, sin omisiones; la imagen ejecutó su suite/build del
+módulo. Los38tests Python afectados pasaron. El preflight con Character3 pasó
+sin World/MySQL. El focal World other-roaming pasó en232.408s:111muestras,
+24posiciones World distintas,4ciclos observados y10eventos de consulta4905.
+Se probaron Damage original, selección World, Basic, retorno de25pasos/2.189m,
+EOF/SQL y retirada de la vida exacta, preservando las dos vidas originales root.
+El negativo de salida se prueba en el controlador Go antes de ruta, no mediante
+una posición forzada en World. No se acreditan los escenarios omitidos.
+
+Ambos owners cerraron Live/Pending0; worker exit0, listeners cerrados, World
+dispuesto y fuera del índice. Su campo units conserva12entradas del objeto
+dispuesto: no se presenta como units0. SDK/MySQL privados fueron eliminados.
+Una primera ejecución pasó la aplicación1188, pero perdió el recolector host
+antes de emitir proof.json. Se recuperaron SQL/logs, se eliminó su MySQL propio
+y se repitió el mismo focal hasta obtener el cierre completo. No se fabricó una
+aceptación del runner interrumpido ni se alteraron fuentes durante ejecuciones.
+
+Imagen rootless65532 increment184, sha256:bd76470b34ee676a61a1df6393fbd30ed16572d216e7231416ae4c4d96398630.
+Sus518entradas de módulo coinciden con el proof; las secciones ELF asignadas
+coinciden salvo las dos notas de build y no hay intérprete dinámico. Smoke pasó.
+Queda publicada para laboratorio; no se operaron Zones de jugadores. Se preservan
+los59cambios ajenos y CI deshabilitado. El padre exacto no cambia.
+
+Evidencia: detection-consumer-frontier/area-roaming-184/{functional-acceptance.v1.json,
+go-proof-self-area/proof-latest.json,image-validation.v1.json}; World
+world-capture-schedule-probe/run-20261211T111512876922Z/proof.json.
+La ampliación real es un actor y una referencia por área; no una plantilla nueva
+ni los102nacimientos compatibles del catálogo. Se mantiene sin aceptar registro
+retail, rama acelerada, replay RNG, equivalencia Native y ahorro global/ZG-008.
+Sigue ampliar nacimientos originales compatibles en estas mismas celdas y medir
+con el runner/analizador existentes. Objetivo completo y20tareas siguen activos.

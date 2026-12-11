@@ -12,7 +12,9 @@ import (
 // actions remain in the existing Owner/World, with the same full-life fencing.
 type runtimeSceneRoamingRun struct {
 	runtimeSceneAttackRun
-	acquisition *runtimeSceneAggressiveAcquisition
+	acquisition  *runtimeSceneAggressiveAcquisition
+	areaName     string
+	areaDecision uint8 // 0 unqueried, 1 outside, 2 inside. No unknown/default admission.
 
 	streams                                         *runtimeRoamingStreams
 	pipe                                            entity.OriginalRoamingPipeLab
@@ -22,6 +24,8 @@ type runtimeSceneRoamingRun struct {
 	idleHome, idleRotation                          [3]float32
 }
 type RuntimeSceneRoamingEvent struct {
+	AreaName                          string     `json:"self_area_name,omitempty"`
+	AreaDecision                      uint8      `json:"self_area_destination_decision,omitempty"`
 	Cycle                             uint64     `json:"cycle"`
 	Reference                         [3]float32 `json:"reference"`
 	PreWaitBounds, MovementWaitBounds [2]float32
@@ -35,7 +39,7 @@ func (r *runtimeSceneRoamingRun) event() *RuntimeSceneRoamingEvent {
 		return nil
 	}
 	column, _ := entity.OriginalAISpeedColumnLab(r.runGoal.Urgency)
-	return &RuntimeSceneRoamingEvent{Cycle: r.cycle, Reference: r.reference, PreWaitBounds: r.pipe.PreWaitBounds,
+	return &RuntimeSceneRoamingEvent{AreaName: r.areaName, AreaDecision: r.areaDecision, Cycle: r.cycle, Reference: r.reference, PreWaitBounds: r.pipe.PreWaitBounds,
 		MovementWaitBounds: r.pipe.MovementWaitBounds, IdleSkillGoalResult: 3, RunUrgency: r.runGoal.Urgency, SpeedColumn: column}
 }
 func (s *runtimeSceneRun) beginRoamingCycle() error {
@@ -63,6 +67,7 @@ func (s *runtimeSceneRun) beginRoamingCycle() error {
 	}
 	s.clearRouteState()
 	r.reference, r.pipe = reference, pipe
+	r.areaName, r.areaDecision = "", 0
 	r.runGoal, r.runGoalKnown = runGoal, true
 	r.cycle++
 	r.active, r.stopped, r.stopToCycle, r.moving = true, false, false, false
@@ -173,6 +178,9 @@ func (s *runtimeSceneRun) stepRoamingObservation(o *runtimeowner.Owner, t runtim
 			return result(wire.Frame{}, false, e)
 		}
 		s.phase = "roaming_move"
+		if e := s.admitRoamingAreaDestination(); e != nil {
+			return result(wire.Frame{}, false, e)
+		}
 	}
 	if s.phase != "roaming_move" && s.phase != "roaming_wait_end" {
 		return result(wire.Frame{}, false, fmt.Errorf("unsupported roaming goal phase %s", s.phase))
@@ -219,4 +227,36 @@ func (s *runtimeSceneRun) stepRoamingObservation(o *runtimeowner.Owner, t runtim
 	// already sampled timeout. Stop on the current pose, then wait out that goal.
 	f, sent, e = s.requestRoamingStop(o, t, obs, m, now, false)
 	return result(f, sent, e)
+}
+
+// The original approach consumer checks the destination, not every route point.
+// Outside is a known no-route result: preserve the already sampled movement wait
+// without inventing a Move/Stop or a straight-line alternative. Unknown is error.
+func (s *runtimeSceneRun) admitRoamingAreaDestination() error {
+	if s == nil || s.roaming == nil || s.env == nil {
+		return fmt.Errorf("prepared roaming scene required")
+	}
+	b := s.env.roamingAreas[s.spawn.SpawnerID]
+	if b == nil {
+		if s.env.config != nil && s.env.config.Roaming != nil && s.env.config.Roaming.SelfArea != nil {
+			return fmt.Errorf("configured self-area binding missing")
+		}
+		return nil
+	}
+	if b.SpawnerID() != s.spawn.SpawnerID {
+		return fmt.Errorf("self-area belongs to another original spawner")
+	}
+	inside, e := b.ContainsWorld(s.roaming.reference)
+	if e != nil {
+		return e
+	}
+	s.roaming.areaName = b.Name()
+	s.roaming.areaDecision = 2
+	if !inside {
+		s.roaming.areaDecision = 1
+		s.clearRouteState()
+		s.roaming.stopped = true
+		s.phase = "roaming_wait_end"
+	}
+	return nil
 }

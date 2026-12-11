@@ -221,15 +221,16 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 		t.Fatal(err)
 	}
 	var input struct {
-		Schema             string                            `json:"schema"`
-		Owner              int32                             `json:"owner_zone_id"`
-		Origin             [2]float32                        `json:"zone_origin"`
-		Block              [2]int                            `json:"path_block"`
-		Cell               [2]int                            `json:"terrain_cell"`
-		Spawn              entity.Spawn                      `json:"spawn"`
-		StaticSpec         geometry.StaticSceneSpecLab       `json:"static_spec"`
-		Files              map[string]entity.NavigationAsset `json:"files"`
-		PopulationIdleOnly bool                              `json:"population_idle_only"`
+		Schema                string                            `json:"schema"`
+		Owner                 int32                             `json:"owner_zone_id"`
+		Origin                [2]float32                        `json:"zone_origin"`
+		Block                 [2]int                            `json:"path_block"`
+		Cell                  [2]int                            `json:"terrain_cell"`
+		Spawn                 entity.Spawn                      `json:"spawn"`
+		StaticSpec            geometry.StaticSceneSpecLab       `json:"static_spec"`
+		Files                 map[string]entity.NavigationAsset `json:"files"`
+		PopulationIdleOnly    bool                              `json:"population_idle_only"`
+		OriginalSelfAreaBirth bool                              `json:"original_self_area_birth"`
 	}
 	if err = json.Unmarshal(data, &input); err != nil {
 		t.Fatal(err)
@@ -237,7 +238,12 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 	protectedSource := input.Owner == 178 && input.Spawn.TemplateID == 3626 && input.Spawn.SpawnerID == 4643 && input.Spawn.SpawnerType == 3523 && input.Origin == [2]float32{14336, 13312} && input.Block == [2]int{59, 53} && input.Cell == [2]int{14, 13}
 	monsterSource := input.Owner == 149 && input.Spawn.TemplateID == 1599 && (input.Spawn.SpawnerID == 36555 || input.Spawn.SpawnerID == 36552) && input.Spawn.SpawnerType == 1575 && input.Origin == [2]float32{11264, 9216} && input.Block == [2]int{50, 45} && input.Cell == [2]int{12, 11}
 	unarmedSource := input.Owner == 133 && input.Spawn.TemplateID == 551 && input.Spawn.SpawnerID == 15386 && input.Spawn.SpawnerType == 530 && input.Origin == [2]float32{10240, 10240} && input.Block == [2]int{42, 48} && input.Cell == [2]int{10, 12}
-	groundSource := input.Owner == 179 && input.Spawn == (entity.Spawn{SpawnerID: 26613, SpawnerType: 8503, TemplateID: 7648, X: 919.065, Y: 1579.15, Z: 144.64, Scale: .6}) && input.Origin == [2]float32{14336, 13312} && input.Block == [2]int{59, 58} && input.Cell == [2]int{14, 14} && input.Files["definition"].SHA256 == entity.SharedGroundSoloRoamingSourceSHA256Lab
+	groundPointSource := input.Owner == 179 && input.Spawn == (entity.Spawn{SpawnerID: 26613, SpawnerType: 8503, TemplateID: 7648, X: 919.065, Y: 1579.15, Z: 144.64, Scale: .6}) && input.Origin == [2]float32{14336, 13312} && input.Block == [2]int{59, 58} && input.Cell == [2]int{14, 14} && input.Files["definition"].SHA256 == entity.SharedGroundSoloRoamingSourceSHA256Lab
+	groundAreaSource := input.OriginalSelfAreaBirth && input.Owner == 179 && input.Spawn.SpawnerID == 4905 && input.Spawn.SpawnerType == 3712 && input.Spawn.TemplateID == 7648 && input.Origin == ([2]float32{14336, 13312}) && input.Block == ([2]int{59, 58}) && input.Cell == ([2]int{14, 14}) && input.Files["definition"].SHA256 == entity.SharedGroundSoloRoamingSourceSHA256Lab
+	groundSource := groundPointSource || groundAreaSource
+	if input.OriginalSelfAreaBirth != groundAreaSource {
+		t.Fatal("explicit original self-area scope required")
+	}
 	groundBoarSource := input.Owner == 179 && input.Spawn == (entity.Spawn{SpawnerID: 134225, SpawnerType: 3372, TemplateID: 3475, X: 1296.18, Y: 1805.8, Z: 127.74, Scale: 1}) && input.Origin == [2]float32{14336, 13312} && input.Block == [2]int{61, 59} && input.Cell == [2]int{15, 14} && input.Files["definition"].SHA256 == entity.SharedGroundSoloRoamingSourceSHA256Lab
 	if input.Schema != "source-qualified-solo-roaming-scene-v1" || !(protectedSource || monsterSource || unarmedSource || groundSource || groundBoarSource) {
 		t.Fatal("different original source identity")
@@ -251,7 +257,7 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 			t.Fatal("original placement source required", err)
 		}
 		p, exists := original.Find(input.Spawn.SpawnerID)
-		if !exists || p.SpawnerType != input.Spawn.SpawnerType || p.Area || p.PointCount != 1 || p.TriangleCount != 0 || p.PathCount != 0 || p.HasRoamingArea || input.Spawn.Member != 0 || input.Spawn.Part != 0 || input.Spawn.Table != 0 {
+		if !groundAreaSource && (!exists || p.SpawnerType != input.Spawn.SpawnerType || p.Area || p.PointCount != 1 || p.TriangleCount != 0 || p.PathCount != 0 || p.HasRoamingArea || input.Spawn.Member != 0 || input.Spawn.Part != 0 || input.Spawn.Table != 0) {
 			t.Fatal("ordinary original singleton point required")
 		}
 		sourceRow, _ := original.FindRow(input.Spawn.SpawnerID)
@@ -259,7 +265,7 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 			t.Fatal("authored combat area requires its own contract")
 		}
 		point, exists := original.Point(int(p.PointStart))
-		if !exists || point.Position != (placement.Vec3{X: input.Spawn.X, Y: input.Spawn.Y, Z: input.Spawn.Z}) || point.Heading != input.Spawn.Heading {
+		if !groundAreaSource && (!exists || point.Position != (placement.Vec3{X: input.Spawn.X, Y: input.Spawn.Y, Z: input.Spawn.Z}) || point.Heading != input.Spawn.Heading) {
 			t.Fatal("configured descriptor differs from actual original parser point")
 		}
 	}
@@ -282,6 +288,9 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 	if entity.IsSharedSoloRoamingFistSourceSHA256Lab(input.Files["definition"].SHA256) {
 		sceneConfig.Policy = runtimeReactiveRoaming3497Policy
 		sceneConfig.BasicSkillID, sceneConfig.BasicMaxRange = 2, 3
+	}
+	if groundAreaSource {
+		sceneConfig.Roaming.SelfArea = &RuntimeSelfRoamingAreaConfig{Placements: input.Files["placements"], ZoneOrigin: input.Origin}
 	}
 	config := &RuntimeConfig{Profile: ZoneSceneProfile, Scene: sceneConfig, Zones: []RuntimeAssignment{{RuntimeMapping: RuntimeMapping{ZoneID: input.Owner, SpatialZoneID: uint32(input.Owner)}, Capacity: 2, Spawns: []entity.Spawn{input.Spawn}}}}
 	if err = prepareRuntimeSceneGroup(config, content); err != nil {
@@ -317,8 +326,39 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 		}
 		drawCases = [][2]float64{{.5, .25}, {.75, .25}, {.9, .1}}
 	}
+	var selfArea *entity.SelfRoamingWorldAreaLab
+	var outsideAreaWitness any
+	if groundAreaSource {
+		selfArea = config.sceneEnvironment.roamingAreas[input.Spawn.SpawnerID]
+		if selfArea == nil {
+			t.Fatal("original self-area was not prepared")
+		}
+		// Known outside source-box control, never an alternative NPC draw.
+		negative := [3]float32{input.Origin[0] + 2048, input.Origin[1] + 2048, idle[2]}
+		gate := &runtimeSceneRun{env: config.sceneEnvironment, spawn: input.Spawn, phase: "roaming_move", roaming: &runtimeSceneRoamingRun{reference: negative}}
+		if e := gate.admitRoamingAreaDestination(); e != nil || gate.roaming.areaDecision != 1 || gate.route != nil || gate.phase != "roaming_wait_end" {
+			t.Fatal("original area outside target got a route", e)
+		}
+		outsideAreaWitness = map[string]any{"Reference": negative, "Decision": gate.roaming.areaDecision, "NoRoute": gate.route == nil, "NativeRegistrationAccepted": false}
+	}
 	var reports []any
+	positiveAreaRoutes := 0
 	for _, draws := range drawCases {
+		if selfArea != nil {
+			ref, e := planner.OriginalGroundRoamingReferenceLab(idle, [2]float64{1, 6}, draws)
+			if e != nil {
+				t.Fatal(e)
+			}
+			inside, e := selfArea.ContainsWorld(ref)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if !inside {
+				reports = append(reports, map[string]any{"Draws": draws, "Reference": ref, "AreaDestinationDecision": 1, "NoRoute": true})
+				continue
+			}
+			positiveAreaRoutes++
+		}
 		candidate, e := planner.PlanOriginalGroundRoamingLab(request, idle, [2]float64{1, 6}, draws)
 		if e != nil {
 			diagnostic := request
@@ -352,6 +392,9 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 			points = append(points, point)
 		}
 		reports = append(reports, map[string]any{"Draws": draws, "Reference": candidate.Reference, "Evidence": evidence, "Points": points, "BidirectionalStaticSeparation": true})
+	}
+	if selfArea != nil && positiveAreaRoutes == 0 {
+		t.Fatal("original area has no admitted probe route")
 	}
 	if input.PopulationIdleOnly {
 		// A population idle-source qualification does not need a Character
@@ -430,6 +473,9 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 		pullPoints = append(pullPoints, point)
 	}
 	witness := map[string]any{"schema": "shared-solo-original-roaming-ground-routes-v1", "Spawn": input.Spawn, "OwnerZoneID": input.Owner, "Idle": idle, "ZoneOrigin": input.Origin, "PathBlock": input.Block, "TerrainCell": input.Cell, "StaticSceneSHA": input.Files["static"].SHA256, "SourcePolicy": sceneConfig.Policy, "DefinitionSHA": input.Files["definition"].SHA256, "PlayerReturnPull": map[string]any{"Points": pullPoints, "Evidence": pull.Evidence(), "BidirectionalStaticSeparation": true, "Purpose": "canonical Player input only; no NPC pose or native RNG replay", "SourceNativeNodeID": pullSourceNode}, "Reports": reports, "ObservedActorsOrWorldEncounter": false, "NativeRNGReplay": false, "GameplayReady": false}
+	if groundAreaSource {
+		witness["SelfArea"] = map[string]any{"Name": selfArea.Name(), "PositiveRoutes": positiveAreaRoutes, "OutsideNegative": outsideAreaWitness, "BorrowedOriginalVertices": true, "NativeRegistrationAccepted": false}
+	}
 	if path := os.Getenv("ZONEGO_SOLO_ROAMING_RESULT"); path != "" {
 		b, e := json.Marshal(witness)
 		if e != nil {

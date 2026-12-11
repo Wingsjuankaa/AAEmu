@@ -16,11 +16,25 @@ var ErrRoamingPolygonFallback = errors.New("unsupported archived roaming polygon
 // Finite inputs and 3..10000 vertices are additional laboratory restrictions;
 // native MXCSR and execution parity have not been observed.
 func ContainsArchivedRoamingPolygonFallbackIEEE(vertices []Vec3, point Vec3, bounds *Bounds) (bool, error) {
-	if len(vertices) < 3 || len(vertices) > MaxAreaRecordPoints || !finiteVector(point) {
+	return ContainsArchivedRoamingPolygonViewIEEE(len(vertices), point, bounds, func(i int) (Vec3, error) {
+		return vertices[i], nil
+	})
+}
+
+// ContainsArchivedRoamingPolygonViewIEEE uses the same validated arithmetic on
+// an immutable source span. The accessor may apply its declared f32 World frame;
+// no transient vertex buffer or per-actor copy is needed. Accessor failures are
+// unknown/error, never an outside or admitted result.
+func ContainsArchivedRoamingPolygonViewIEEE(count int, point Vec3, bounds *Bounds, vertex func(int) (Vec3, error)) (bool, error) {
+	if count < 3 || count > MaxAreaRecordPoints || vertex == nil || !finiteVector(point) {
 		return false, ErrRoamingPolygonFallback
 	}
-	for _, vertex := range vertices {
-		if !finiteVector(vertex) {
+	for i := 0; i < count; i++ {
+		v, err := vertex(i)
+		if err != nil {
+			return false, err
+		}
+		if !finiteVector(v) {
 			return false, ErrAreaQueryNonfinite
 		}
 	}
@@ -29,7 +43,5 @@ func ContainsArchivedRoamingPolygonFallbackIEEE(vertices []Vec3, point Vec3, bou
 		bounds.Min.X > bounds.Max.X || bounds.Min.Y > bounds.Max.Y) {
 		return false, ErrRoamingPolygonFallback
 	}
-	return containsArchivedPolygonXYIEEE(len(vertices), point, bounds, func(i int) (Vec3, error) {
-		return vertices[i], nil
-	})
+	return containsArchivedPolygonXYIEEE(count, point, bounds, vertex)
 }

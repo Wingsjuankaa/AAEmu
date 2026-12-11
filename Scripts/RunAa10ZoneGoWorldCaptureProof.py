@@ -29,6 +29,35 @@ def same_spawn_descriptor(actual, expected):
                if key in floats else actual[key] == expected[key] for key in actual)
 
 
+def validate_solo_self_area_source(inputs):
+    area = inputs.get('original_self_area_birth', False)
+    assert type(area) is bool
+    ground = (inputs['owner_zone_id'], inputs['spawn']['template_id']) == (179, 7648)
+    assert not area or ground, 'self area is qualified only for the original4905 representative'
+    if ground:
+        spawn = inputs['spawn']
+        assert (spawn['spawner_id'], spawn['spawner_type']) == ((4905, 3712) if area else (26613, 8503))
+        assert inputs['files']['definition']['sha256'] == 'eb1cb02b7365ca008536241e657a1e6bae42bb1dd67556bb1dae2bea34cd4904'
+        if area:
+            assert inputs['files']['placements']['sha256'] == 'e6e215a9347ecaa7aefc0e4ffe070d33f4bc21c99a08e12be4ebc1168364a9bf'
+            assert inputs['zone_origin'] == [14336, 13312] and inputs['path_block'] == [59, 58] and inputs['terrain_cell'] == [14, 14]
+    return area
+
+
+def validate_solo_self_area_witness(inputs, witness):
+    if not validate_solo_self_area_source(inputs):
+        assert 'SelfArea' not in witness
+        return
+    area = witness['SelfArea']
+    assert area['Name'] == '4905' and area['BorrowedOriginalVertices'] is True and area['NativeRegistrationAccepted'] is False
+    reports = witness['Reports']
+    positives = [r for r in reports if r.get('BidirectionalStaticSeparation') is True]
+    assert len(positives) == area['PositiveRoutes'] and len(positives) > 0
+    assert all(r.get('NoRoute') is True and not r.get('Points') for r in reports if r not in positives)
+    negative = area['OutsideNegative']
+    assert negative['Decision'] == 1 and negative['NoRoute'] is True and negative['NativeRegistrationAccepted'] is False
+
+
 sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parents[1]
 ROOT = REPO.parents[1]
@@ -1041,9 +1070,8 @@ def main():
         assert solo_inputs['schema'] == ('source-qualified-aggressive-solo-roaming-scene-v1' if aggressive_solo else 'source-qualified-solo-roaming-scene-v1')
         assert not solo_inputs.get('population_idle_only', False), 'idle-only population source cannot replace a canonical encounter/return witness'
         assert (solo_inputs['owner_zone_id'], solo_inputs['spawn']['template_id']) in (((149,1598),) if aggressive_solo else ((178,3626),(149,1599),(133,551),(179,7648)))
+        validate_solo_self_area_source(solo_inputs)
         if (solo_inputs['owner_zone_id'],solo_inputs['spawn']['template_id']) == (179,7648):
-            assert (solo_inputs['spawn']['spawner_id'],solo_inputs['spawn']['spawner_type']) == (26613,8503)
-            assert solo_inputs['files']['definition']['sha256'] == 'eb1cb02b7365ca008536241e657a1e6bae42bb1dd67556bb1dae2bea34cd4904'
             assert not args.aggressive_roaming_neighbor
         assert set(solo_inputs['files']) in ({'definition','static','net','vertices','terrain'}, {'definition','static','net','vertices','terrain','placements'})
         for name, record in solo_inputs['files'].items():
@@ -1236,6 +1264,7 @@ def main():
         assert same_spawn_descriptor(solo_route['Spawn'], solo_inputs['spawn']) and solo_route['OwnerZoneID'] == solo_inputs['owner_zone_id']
         assert solo_route['StaticSceneSHA'] == solo_inputs['files']['static']['sha256']
         assert len(solo_route['Reports']) == (25 if aggressive_solo else 3) and not solo_route['ObservedActorsOrWorldEncounter']
+        validate_solo_self_area_witness(solo_inputs, solo_route)
         if aggressive_solo:
             assert record.get('acquisition_family') == 'aggressive-near' and solo_route['schema'] == 'source1598-original-roaming-ground-routes-v1'
             assert solo_route['accepted'] == 25 and solo_route['OriginalPlacementVerified'] and solo_route['PlayerPursuit']['BidirectionalStaticSeparation'] and solo_route['PlayerPursuit']['DirectConservativeEnclosureOverlap']
@@ -1740,6 +1769,8 @@ def main():
                 static_source=dict(path='/solo-static',sha256=solo_inputs['files']['static']['sha256']),
                 static_spec=solo_inputs['static_spec'],
                 roaming=dict(idle_source=dict(path='/solo-definition',sha256=solo_inputs['files']['definition']['sha256']),lua_seed=args.population_lua_seed if solo_population else 1,cry_seed=1))
+            if solo_inputs.get('original_self_area_birth'):
+                other_scene['roaming']['self_area'] = dict(placements=dict(path='/solo-placements',sha256=solo_inputs['files']['placements']['sha256']),zone_origin=solo_inputs['zone_origin'])
             navigation = other_scene['navigation']
             navigation.update(netmission=dict(path='/solo-net',sha256=solo_inputs['files']['net']['sha256']),
                 vertices=dict(path='/solo-vertices',sha256=solo_inputs['files']['vertices']['sha256']),
@@ -1775,12 +1806,13 @@ def main():
                 other['spawn_scenes'] = [dict(spawner_id=extra['spawner_id'],scene=neighbor_scene)]
             existing = next((z for z in runtime['zones'] if z['owner_zone_id']==solo_inputs['owner_zone_id']),None)
             if existing is not None:
-                assert (solo_inputs['owner_zone_id'],solo_inputs['spawn']['template_id'],solo_inputs['spawn']['spawner_id']) == (179,7648,26613)
+                ground_spawner = 4905 if solo_inputs.get('original_self_area_birth') else 26613
+                assert (solo_inputs['owner_zone_id'],solo_inputs['spawn']['template_id'],solo_inputs['spawn']['spawner_id']) == (179,7648,ground_spawner)
                 assert (not solo_population or solo_population.get('ground')) and not args.aggressive_roaming_neighbor
-                assert len(existing['expected_npc_spawns'])==2 and not any(p['spawner_id']==26613 for p in existing['expected_npc_spawns'])
+                assert len(existing['expected_npc_spawns'])==2 and not any(p['spawner_id']==ground_spawner for p in existing['expected_npc_spawns'])
                 existing['capacity'] += len(other['expected_npc_spawns'])
                 existing['expected_npc_spawns'].extend(other['expected_npc_spawns'])
-                existing.setdefault('spawn_scenes',[]).append(dict(spawner_id=26613,scene=other_scene))
+                existing.setdefault('spawn_scenes',[]).append(dict(spawner_id=ground_spawner,scene=other_scene))
                 existing['spawn_scenes'].extend(other.get('spawn_scenes',[]))
             else:
                 other['scene'] = other_scene

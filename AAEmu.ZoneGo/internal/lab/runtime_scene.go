@@ -42,6 +42,7 @@ type RuntimeSceneProjectionLab struct {
 	Spec   geometry.StaticMeshProjectionSpecLab `json:"spec"`
 }
 type runtimeSceneEnvironment struct {
+	roamingAreas    map[uint32]*entity.SelfRoamingWorldAreaLab // Immutable source/frame only, shared across lives.
 	config          *RuntimeSceneConfig
 	scene           *geometry.CompiledStaticSceneLab
 	populationRules map[uint32]*spawn.Rules // Immutable values by original spawner type, shared by owners.
@@ -217,6 +218,11 @@ func prepareRuntimeSceneGroupCached(c *RuntimeConfig, content *entity.Content, c
 		}
 	}
 
+	selfAreas, err := prepareRuntimeSelfRoamingAreas(s, c.Zones, content)
+	if err != nil {
+		return err
+	}
+
 	for _, z := range c.Zones {
 		if len(z.Spawns) < 1 || len(z.Spawns) >= z.Capacity || z.Capacity > 128 {
 			return fmt.Errorf("scene requires bounded guard slots and Player capacity")
@@ -267,7 +273,7 @@ func prepareRuntimeSceneGroupCached(c *RuntimeConfig, content *entity.Content, c
 		return err
 	}
 
-	c.sceneEnvironment = &runtimeSceneEnvironment{config: s, scene: static, populationRules: populationRules, staticRaySource: staticRaySource}
+	c.sceneEnvironment = &runtimeSceneEnvironment{config: s, scene: static, populationRules: populationRules, staticRaySource: staticRaySource, roamingAreas: selfAreas}
 	return nil
 }
 

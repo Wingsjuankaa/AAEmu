@@ -59,9 +59,10 @@ func reactiveRoaming3497(c *RuntimeSceneConfig) bool {
 const runtimeRoaming3497IdleSourceSHA = "ec96f6a9de823b866b734c980ef410f0299b2e7ad53d3ad019956ea0b0d0b581"
 
 type RuntimeSceneRoamingConfig struct {
-	IdleSource entity.NavigationAsset `json:"idle_source"`
-	LuaSeed    *uint32                `json:"lua_seed"`
-	CrySeed    *uint32                `json:"cry_seed"`
+	SelfArea   *RuntimeSelfRoamingAreaConfig `json:"self_area,omitempty"`
+	IdleSource entity.NavigationAsset        `json:"idle_source"`
+	LuaSeed    *uint32                       `json:"lua_seed"`
+	CrySeed    *uint32                       `json:"cry_seed"`
 }
 
 // Explicit seeds preserve producer arithmetic and order. They are not an
@@ -155,4 +156,35 @@ func prepareRuntimeRoaming3497(c *RuntimeSceneConfig, zones []RuntimeAssignment,
 		}
 	}
 	return nil
+}
+
+// Explicit portable self-area source. Absence preserves the accepted point-only
+// profiles; it does not resolve an authored reference to an empty/default shape.
+type RuntimeSelfRoamingAreaConfig struct {
+	Placements entity.NavigationAsset `json:"placements"`
+	ZoneOrigin [2]float32             `json:"zone_origin"`
+}
+
+func prepareRuntimeSelfRoamingAreas(c *RuntimeSceneConfig, zones []RuntimeAssignment, content *entity.Content) (map[uint32]*entity.SelfRoamingWorldAreaLab, error) {
+	if c.Roaming == nil || c.Roaming.SelfArea == nil {
+		return nil, nil
+	}
+	r := c.Roaming
+	if r.IdleSource.SHA256 != entity.SharedGroundSoloRoamingSourceSHA256Lab || !reactiveRoaming3497(c) || c.DeathRespawn {
+		return nil, fmt.Errorf("explicit original ground self-area profile required")
+	}
+	areas := make(map[uint32]*entity.SelfRoamingWorldAreaLab)
+	for _, z := range zones {
+		if z.ZoneID != 179 {
+			return nil, fmt.Errorf("self-area source belongs to original owner179")
+		}
+		for _, s := range z.Spawns {
+			b, e := content.PrepareSelfRoamingAreaLab(r.SelfArea.Placements, s, r.SelfArea.ZoneOrigin)
+			if e != nil {
+				return nil, e
+			}
+			areas[s.SpawnerID] = b
+		}
+	}
+	return areas, nil
 }

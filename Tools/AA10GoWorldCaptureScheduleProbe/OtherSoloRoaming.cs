@@ -28,8 +28,11 @@ static partial class ApplicationBootstrap
         get {
             if (!OtherSoloRoamingEnabled || !File.Exists("/solo-roaming-inputs.json")) return false;
             using var d=JsonDocument.Parse(File.ReadAllBytes("/solo-roaming-inputs.json"));var r=d.RootElement;var s=r.GetProperty("spawn");
+            var area=r.TryGetProperty("original_self_area_birth",out var flag)&&flag.GetBoolean();
             return r.GetProperty("owner_zone_id").GetUInt32()==179 && s.GetProperty("template_id").GetUInt32()==7648 &&
-                s.GetProperty("spawner_id").GetUInt32()==26613 && s.GetProperty("spawner_type").GetUInt32()==8503 &&
+                (area ? s.GetProperty("spawner_id").GetUInt32()==4905 && s.GetProperty("spawner_type").GetUInt32()==3712 &&
+                    r.GetProperty("files").GetProperty("placements").GetProperty("sha256").GetString()=="e6e215a9347ecaa7aefc0e4ffe070d33f4bc21c99a08e12be4ebc1168364a9bf"
+                    : s.GetProperty("spawner_id").GetUInt32()==26613 && s.GetProperty("spawner_type").GetUInt32()==8503) &&
                 r.GetProperty("files").GetProperty("definition").GetProperty("sha256").GetString()=="eb1cb02b7365ca008536241e657a1e6bae42bb1dd67556bb1dae2bea34cd4904";
         }
     }
@@ -78,7 +81,8 @@ static partial class ApplicationBootstrap
         var slot = groundSource?2:0;
         var descriptor = backend.Plan.InitialNpcSpawns[slot];
         check(descriptor.SpawnerId == source.GetProperty("spawner_id").GetUInt32() && descriptor.SpawnerType == source.GetProperty("spawner_type").GetUInt32() && descriptor.TemplateId == templateId &&
-            descriptor.Member == 0 && descriptor.Part == 0 && descriptor.Table == 0 && descriptor.GroupType == 0 && descriptor.GroupId == 0 && descriptor.GroupMember == 0 &&
+            descriptor.Member == source.GetProperty("member_index").GetUInt32() && descriptor.Part == source.GetProperty("part_index").GetUInt32() &&
+            descriptor.Table == source.GetProperty("table_index").GetUInt32() && descriptor.GroupType == 0 && descriptor.GroupId == 0 && descriptor.GroupMember == 0 &&
             descriptor.X == source.GetProperty("x").GetSingle() && descriptor.Y == source.GetProperty("y").GetSingle() &&
             descriptor.Z == source.GetProperty("z").GetSingle() && descriptor.Heading == source.GetProperty("heading").GetSingle() && descriptor.Scale == source.GetProperty("scale").GetSingle(),
             "productive host retains all original point/member/group/scale coordinates");
@@ -228,6 +232,16 @@ static partial class ApplicationBootstrap
             check(cycles.Length >= 2 && applied.Length >= 3 && actions.All(a => a.GetProperty("Kind").GetUInt16() == 1) &&
                 phases.All(s => s.GetProperty("roaming").GetProperty("idle_skill_goal_result").GetByte() == 3),
                 "same other NPC life completes repeated original idle cycles and real Move ACKs without target or Basic actions");
+            if (GroundSoloRoamingEnabled && backend.Plan.InitialNpcSpawns.Any(s => s.SpawnerId == 4905))
+            {
+                var decisions = phases.Select(s => s.GetProperty("roaming")).Where(r => r.TryGetProperty("self_area_destination_decision", out _)).ToArray();
+                check(decisions.Length > 0 && decisions.All(r => r.GetProperty("self_area_name").GetString() == "4905" &&
+                        r.GetProperty("self_area_destination_decision").GetByte() is 1 or 2) &&
+                    decisions.Any(r => r.GetProperty("self_area_destination_decision").GetByte() == 2),
+                    "current original4905 World life moves only after its worker queried the original shared self-area destination");
+                result["self_area_destination_events"] = decisions;
+                result["Native_area_registration_accepted"] = false;
+            }
             check(steps.Length >= 3 && steps.All(d => d <= maximumObservedSpeed * .05f + .005f) && steps.Any(d => d > .01f),
                 "other original World Move ACK positions obey the observed speed/cadence step budget");
             var h4 = await backend.Worker.WaitForEventAsync("actor", 0, token, e => e.GetProperty("owner_zone_id").GetUInt32() == ownerId &&
