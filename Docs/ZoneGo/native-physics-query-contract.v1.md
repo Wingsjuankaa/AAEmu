@@ -255,3 +255,44 @@ condición que invoca el barrido y reintento original antes de World4904.
 Las máscaras8/13 de ocupación conservan su valor literal: no se atribuye todavía
 una clase por analogía. No se elimina el primer punto ni se sustituye el hit3D
 por un AABB. Última integración World187; actores nuevos0, ZG-008 pendiente.
+
+## Incremento194: clase de brush, ocupación y reintento físico
+
+La cadena original ya está cerrada para una instalación fresca exitosa:
+30111970 llama World+b0 con kind1; el slot351f0ba8 lleva a350966c0, que delega
++a8→35082f00. La primera entrada de su tabla35083800 apunta a35082f47 y llama
+CPhysicalEntity35071d30. Éste escribe class0 en+47.35080a00 copia sus tres bits
+bajos al registro espacial;35084680 prueba `mask & (1 << (classByte &7))`.
+El nuevo helper numérico conserva sólo ese predicado, con los demás gates visibles.
+Así, el brush fresco entra en5/13/10107 y queda fuera de8. Kind1 no es class1;
+el bit8 especial de World+620 vale100h, distinto de la máscara literal8.
+No se observa ni certifica el estado final de una entidad Native viva.
+
+OriginalSpawnOccupancyQueryLab prepara39347670 con el offset del collider,
+delta cero, máscara8 cuando la lectura de CVar es no cero,13 cuando es cero y
+requireAny3. Su consumidor físico exige resultado conocido y suma exactamente
+f32+1 sólo cuando el resultado es positivo. No usa esa distancia como altura,
+ni reutiliza+500 del barrido de área. No decide los prechecks de actores ni la
+admisión final. Las dos lecturas de CVar —ocupación y posterior condición de
+área— siguen siendo puntos distintos; no se inventa su valor actual.
+
+39347a00 sólo consulta ocupación si byte158 del spawner y field4e0 del parámetro
+recibido son cero. Tras aceptación, una nueva lectura CVar no cero y kind1
+activan3933f340.39348a40 valida antes de emitir. Si falla,39348af0 fija1000ms y
+no incrementa los contadores de población/miembro/triángulo; el siguiente intento
+vuelve a elegir. El bucle previo de varios puntos comprueba separación y no
+sustituye ese reintento de física.
+
+La regresión real193 ahora enlaza el consumidor de ocupación con sus dos
+resultados físicos explícitamente condicionales, el contacto original1498,
+el rechazo de altura y Controller.RetryShort existente: nada reservado, trabajo
+retenido, no listo a999ms y nuevo token al mismo trabajo a1000ms. No ejecuta
+World ni elige un punto alternativo. Pasaron los tres focales, vet y build/tests
+del módulo en Docker con fuentes congeladas. La imagen194 es de fuente;
+última integración World187, actores nuevos0, Native comparable/ZG-008 pendientes.
+
+Evidencia: detection-consumer-frontier/spawn-selection-retry-194/
+{native-selection-retry-contract.v1.json,source-spawn-selection-report.v1.json,image/image-manifest.json}.
+Siguiente trabajo: conectar la validación de candidatos al sampler antes de
+Rearm, cerrar los prechecks de actores/condiciones con sus fuentes y conservar
+consumo RNG y contadores al rechazar, antes de ampliar4904 en World.

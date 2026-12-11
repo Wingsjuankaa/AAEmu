@@ -99,6 +99,52 @@ func TestOriginalAreaSpawnSweepKeepsOriginalLiftAndThresholdLab(t *testing.T) {
 	}
 }
 
+func TestOriginalSpawnOccupancyPhysicalStageKeepsOffsetMaskAndOneMetreLab(t *testing.T) {
+	shape, err := spawnCapsuleTestModels(t).ActorSpawnCapsuleLab(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, read := range []int32{0, 1, -1, 7} {
+		q, err := NewOriginalSpawnOccupancyQueryLab([3]float32{1, 2, 100}, shape, read)
+		mask := uint32(8)
+		if read == 0 {
+			mask = 13
+		}
+		if err != nil || q.Center != ([3]float32{1, 2, float32(100 + shape.CenterOffsetZ)}) || q.Direction != ([3]float32{}) || q.EntityMask != mask || q.PartFlags != 3 {
+			t.Fatal("occupancy uses helper offset and its own zero sweep/mask", q, err)
+		}
+		for _, value := range []float32{0, math.Float32frombits(0x80000000), -1, math.SmallestNonzeroFloat32, .25, 500} {
+			position, err := q.ApplyPhysicalResult(true, value)
+			z := float32(100)
+			if value > 0 {
+				z = 101
+			}
+			if err != nil || position != ([3]float32{1, 2, z}) {
+				t.Fatal("positive result adds exactly one, not penetration distance", read, value, position, err)
+			}
+		}
+		if _, err := q.ApplyPhysicalResult(false, 0); err == nil {
+			t.Fatal("unknown occupancy physics became a known result")
+		}
+		for _, value := range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
+			if _, err := q.ApplyPhysicalResult(true, value); err == nil {
+				t.Fatal("nonfinite occupancy result", value)
+			}
+		}
+		q.Direction[2] = -500
+		if _, err := q.ApplyPhysicalResult(true, 0); err == nil {
+			t.Fatal("area sweep substituted for occupancy")
+		}
+	}
+	shape.CenterOffsetZ = float32(math.Inf(1))
+	if _, err := NewOriginalSpawnOccupancyQueryLab([3]float32{1, 2, 100}, shape, 1); err == nil {
+		t.Fatal("nonfinite collider offset")
+	}
+	if _, err := (OriginalSpawnOccupancyQueryLab{}).ApplyPhysicalResult(true, 0); err == nil {
+		t.Fatal("unprepared physical query")
+	}
+}
+
 func TestOriginalActorSpawnCapsuleRetailSourceLab(t *testing.T) {
 	basePath, motionPath := os.Getenv("ZONEGO_GUARD_CATALOG"), os.Getenv("ZONEGO_MOVEMENT_CATALOG")
 	if basePath == "" || motionPath == "" {

@@ -144,3 +144,46 @@ func (q OriginalAreaSpawnSweepLab) ApplySourceResult(known bool, distance float3
 	}
 	return position, true, nil
 }
+
+// OriginalSpawnOccupancyQueryLab prepares only39347670's final physical query.
+// The preceding nearby-actor limit and pair tests remain the caller's separate
+// responsibility. A physical result alone never admits a spawn or proves Clear.
+type OriginalSpawnOccupancyQueryLab struct {
+	Candidate, Center, Direction [3]float32
+	Capsule                      OriginalSpawnCapsuleLab
+	CollisionCheckRead           int32
+	EntityMask, PartFlags        uint32
+}
+
+func NewOriginalSpawnOccupancyQueryLab(candidate [3]float32, capsule OriginalSpawnCapsuleLab, collisionCheckRead int32) (OriginalSpawnOccupancyQueryLab, error) {
+	// Reuse the established capsule/finite-position validation, preserving this
+	// consumer's own collider offset rather than the area's replacement+500.
+	if _, err := NewOriginalAreaSpawnSweepLab(candidate, capsule); err != nil {
+		return OriginalSpawnOccupancyQueryLab{}, err
+	}
+	center := candidate
+	center[2] = float32(candidate[2] + capsule.CenterOffsetZ)
+	if math.IsNaN(float64(capsule.CenterOffsetZ)) || math.IsInf(float64(capsule.CenterOffsetZ), 0) || math.IsNaN(float64(center[2])) || math.IsInf(float64(center[2]), 0) {
+		return OriginalSpawnOccupancyQueryLab{}, fmt.Errorf("finite original occupancy center required")
+	}
+	mask := uint32(8)
+	if collisionCheckRead == 0 {
+		mask = 13
+	}
+	return OriginalSpawnOccupancyQueryLab{Candidate: candidate, Center: center, Capsule: capsule, CollisionCheckRead: collisionCheckRead, EntityMask: mask, PartFlags: 3}, nil
+}
+
+// ApplyPhysicalResult preserves the strict positive test and single f32+1 of
+// 39347670. It does not implement the earlier actor checks, the later area
+// sweep, ValidateSpawn, packet emission or population reservation.
+func (q OriginalSpawnOccupancyQueryLab) ApplyPhysicalResult(known bool, result float32) ([3]float32, error) {
+	expected, err := NewOriginalSpawnOccupancyQueryLab(q.Candidate, q.Capsule, q.CollisionCheckRead)
+	if err != nil || q != expected || !known || math.IsNaN(float64(result)) || math.IsInf(float64(result), 0) {
+		return [3]float32{}, fmt.Errorf("unaltered occupancy query and known finite physical result required")
+	}
+	position := q.Candidate
+	if result > 0 {
+		position[2] = float32(position[2] + 1)
+	}
+	return position, nil
+}

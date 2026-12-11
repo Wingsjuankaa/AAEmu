@@ -13,6 +13,7 @@ import (
 
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/catalog"
 	"github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/geometry"
+	spawnclock "github.com/Wingsjuankaa/AAEmu/AAEmu.ZoneGo/internal/spawn"
 )
 
 func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
@@ -265,10 +266,25 @@ func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
 			}
 		}
 		for _, increment := range []float32{0, 1} {
-			candidate := [3]float32{float32(spawn.X + cohort.Origin[0]), float32(spawn.Y + cohort.Origin[1]), float32(groundZ + increment)}
+			groundCandidate := [3]float32{float32(spawn.X + cohort.Origin[0]), float32(spawn.Y + cohort.Origin[1]), groundZ}
+			occupancy, err := NewOriginalSpawnOccupancyQueryLab(groundCandidate, shape, 1)
+			if err != nil || occupancy.Center[2] != float32(groundZ+shape.CenterOffsetZ) || occupancy.EntityMask != 8 {
+				t.Fatal("original occupancy preparation", occupancy, err)
+			}
+			// Both explicit physical-result branches, not an observed World answer.
+			candidate, err := occupancy.ApplyPhysicalResult(true, increment)
+			if err != nil || candidate[2] != float32(groundZ+increment) {
+				t.Fatal("original conditional occupancy effect", candidate, err)
+			}
 			request, err := NewOriginalAreaSpawnSweepLab(candidate, shape)
 			if err != nil {
 				t.Fatal(err)
+			}
+			// Explicit successful fresh kind1 installation: constructor class0,
+			// registration's low3 class bits and the ordinary enumerator test.
+			// This says nothing about an observed Native entity or other gates.
+			if !geometry.PrimitiveSpatialClassBitMatchesLab(request.EntityMask, 0) || geometry.PrimitiveSpatialClassBitMatchesLab(occupancy.EntityMask, 0) {
+				t.Fatal("fresh brush must enter area mask5 and be absent from occupancy mask8")
 			}
 			retained := float64(1e10)
 			leafHits, selected, rejectedFF := 0, 0, 0
@@ -338,6 +354,35 @@ func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
 				if rise < float32(2.89-increment) || rise > float32(2.91-increment) {
 					t.Fatal("original rock obstruction height", increment, rise)
 				}
+				//39348a40 validates BEFORE emitting.39348af0's failure schedules
+				//1000ms; it is distinct from the earlier intra-call spacing loop.
+				controller, err := spawnclock.NewController(spawnclock.Rules{Min: 0, Max: 1})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := controller.Activate(0, 1000); err != nil {
+					t.Fatal(err)
+				}
+				attempt, ready, err := controller.Begin(0, true)
+				if err != nil || !ready {
+					t.Fatal("initial source preparation", ready, err)
+				}
+				if err := controller.Finish(attempt, spawnclock.RetryShort); err != nil {
+					t.Fatal(err)
+				}
+				if state := controller.State(); state.Reserved != 0 || state.Queued != 1 || state.InFlight || state.RetryMS != 1000 {
+					t.Fatal("physical rejection reserved a population unit", state)
+				}
+				if _, ready, err := controller.Begin(999, true); err != nil || ready {
+					t.Fatal("physical rejection retried synchronously", ready, err)
+				}
+				retry, ready, err := controller.Begin(1000, true)
+				if err != nil || !ready || retry.Key != attempt.Key || retry.Token <= attempt.Token {
+					t.Fatal("delayed attempt must retain job with a fresh attempt token", retry, err)
+				}
+				if err := controller.Finish(retry, spawnclock.RetryShort); err != nil {
+					t.Fatal(err)
+				}
 			} else if increment == 0 {
 				if closest == nil || closest["triangle"] != 1118 || !admissible || proposed[2] <= candidate[2] || proposed[2] >= float32(candidate[2]+1) {
 					t.Fatal("original lower rock must produce a sub-metre conditional adjustment", closest, admissible, proposed)
@@ -348,7 +393,7 @@ func TestOriginalSpawnCapsuleRetailRockPairSourceLab(t *testing.T) {
 			reports = append(reports, map[string]any{"row": record.Row, "frame": frame, "fresh_part_flags_conditional": projectedFlags, "source_fresh_requireAny3_matches_all_checked_branches": true, "column_lengths_match": pose.ColumnLengthsMatch, "occupancy_increment_conditional": increment, "candidate": candidate, "leaf_hits": leafHits, "selected_updates": selected, "rejected_material_FF": rejectedFF, "closest": closest, "height_rule_if_this_contact_is_eligible": admissible, "proposed_if_eligible": proposed, "no_contact_does_not_prove_World_Clear": true})
 		}
 	}
-	report := map[string]any{"schema": "original4904-rock-numeric-pair-proof-v1", "template": 7648, "actor_model": 77, "capsule": shape, "source_height": height, "ground_candidate_Z": groundZ, "terrain_frame_explicit_logical_cell": [2]int{0, 1}, "Native_terrain_registration_accepted": false, "records": reports, "all4_source_pose_families_equal_Go_frames": true, "geometry_shared_one_CGF_one_blob": true, "source_material_and_cell_joins_verified": true, "fresh_part_projection_matches_requireAny3": true, "current_part_flags_known": false, "entity_selection_known": false, "occupancy_branch_observed": false, "Native_CVar_value_observed": false, "Native_World_query_accepted": false, "World_actors_created": 0}
+	report := map[string]any{"schema": "original4904-rock-numeric-pair-proof-v1", "template": 7648, "actor_model": 77, "capsule": shape, "source_height": height, "ground_candidate_Z": groundZ, "terrain_frame_explicit_logical_cell": [2]int{0, 1}, "Native_terrain_registration_accepted": false, "records": reports, "all4_source_pose_families_equal_Go_frames": true, "geometry_shared_one_CGF_one_blob": true, "source_material_and_cell_joins_verified": true, "fresh_class0_area_mask5_matches": true, "fresh_class0_occupancy_mask8_matches": false, "source_physical_occupancy_consumer_used": true, "source_rejection_existing_1000ms_controller_verified": true, "fresh_part_projection_matches_requireAny3": true, "current_part_flags_known": false, "entity_selection_known": false, "occupancy_branch_observed": false, "Native_CVar_value_observed": false, "Native_World_query_accepted": false, "World_actors_created": 0}
 	body, err := json.Marshal(report)
 	if err != nil {
 		t.Fatal(err)

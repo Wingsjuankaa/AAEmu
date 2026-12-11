@@ -2308,3 +2308,28 @@ y limpieza existentes. El contacto de fuente no acredita una consulta World.
 y20tareas completas pendientes. Un principal, sin auxiliar; CI deshabilitado,
 59cambios ajenos preservados y Zones de jugadores bajo control del usuario.
 Evidencia: detection-consumer-frontier/area-rock-spawn-contact-193/.
+
+## Incremento194 — selección física y rechazo sin reservar población
+
+La consulta acotada de la factory y el corpus anterior cerraron la clase0 del
+brush fresco y su selección por máscara5. Se portó el consumidor físico de
+ocupación39347670 conservando offset, delta cero, lectura explícita de CVar,
+máscaras8/13 y suma condicional de1m. La regresión193 usa ahora ese consumidor
+y verifica que el rechazo geométrico de1498 conserva el trabajo sin reservar
+población y sólo permite otro intento con token nuevo tras1000ms.
+La espera de física es distinta del bucle interno de separación entre NPCs.
+
+Pasaron tres focales, vet y build/tests del módulo en Docker. Se reutilizaron
+índice Physics de sólo lectura, planificador, loaders, runner y fuentes reales;
+no se abrió otro harness ni se rehicieron los contratos geométricos193.
+El verificador requirió corregir mounts de DLL explícitos al preparar la lectura
+Linux; no se reinició ninguna aplicación ni la consulta nativa terminada.
+Detalle en [el contrato](native-physics-query-contract.v1.md#incremento194-clase-de-brush-ocupación-y-reintento-físico).
+
+Siguiente: enlazar la validación antes de Rearm con el sampler actual, conservar
+RNG/contadores tras rechazo y cerrar sus prechecks de actores/condiciones.
+No está conectada aún esa validación al anuncio de una nueva cohorte World.
+Último comportamiento integrado187;194 es componente fuente, actores nuevos0,
+Native comparable/ZG-008 y20tareas completas pendientes. Un principal/sin
+auxiliar; CI deshabilitado,59cambios ajenos y control de Zones conservados.
+Evidencia: detection-consumer-frontier/spawn-selection-retry-194/.
