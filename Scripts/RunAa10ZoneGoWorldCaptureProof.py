@@ -476,8 +476,8 @@ def summarize_runtime_metrics(run, rows, summary, app, artifact_prefix="runtime-
     if population:
         # Character-start becomes a transition into the explicit population
         # windows. Require every real idle window AND the later canonical case.
-        hold = population.get('schema') in ('original-hold-population-v1','original-hold-no-posture-population-v1','original-hold-mixed-population-v1','original-hold-multi-owner-population-v1','original-hold-priest-population-v1')
-        middle = {2:'two',3:'three',4:'four',5:'five',6:'six',9:'nine',10:'ten',12:'twelve'}[population['simultaneous_original_NPCs']] if hold else 'two'
+        hold = population.get('schema') in ('original-hold-population-v1','original-hold-no-posture-population-v1','original-hold-mixed-population-v1','original-hold-multi-owner-population-v1','original-hold-priest-population-v1','original-multi-ai-population-v1')
+        middle = {2:'two',3:'three',4:'four',5:'five',6:'six',9:'nine',10:'ten',12:'twelve',14:'fourteen'}[population['simultaneous_original_NPCs']] if hold else 'two'
         required_phases = ('before-World.Program.Main', 'metrics-idle-before-Character',
             'metrics-original-population-one-idle', 'metrics-original-population-'+middle+'-idle',
             'metrics-original-population-one-after-extra', 'hold-position-after-population-idle' if hold else 'other-roaming-after-population-idle',
@@ -686,11 +686,12 @@ def main():
     parser.add_argument('--application-bootstrap-only', action='store_true')
     parser.add_argument('--go-runtime-diagnostics', action='store_true', help='opt-in file-only worker heap/CPU diagnostics; profiling changes measured overhead')
     args = parser.parse_args()
+    multi_ai_population = args.aggressive_roaming_neighbor and args.focus_scenario=='hold-position'
     hold_population_sources = args.focus_scenario=='hold-position' or (args.focus_scenario=='hold-lifecycle' and bool(args.hold_crossarm_inputs))
     assert bool(args.roaming3497_inputs) == bool(args.roaming3497_sha256)
     assert bool(args.solo_roaming_inputs) == bool(args.solo_roaming_sha256)
     assert bool(args.hold_position_inputs) == bool(args.hold_position_sha256)
-    assert not args.hold_position_inputs or (args.focus_scenario in ('hold-position', 'hold-lifecycle') and args.roaming3497_inputs and args.two_zones and args.application_bootstrap_only and not args.solo_roaming_inputs)
+    assert not args.hold_position_inputs or (args.focus_scenario in ('hold-position', 'hold-lifecycle') and args.roaming3497_inputs and args.two_zones and args.application_bootstrap_only and (not args.solo_roaming_inputs or multi_ai_population))
     assert args.focus_scenario not in ('hold-position', 'hold-lifecycle') or args.hold_position_inputs
     assert bool(args.hold_no_posture_inputs) == bool(args.hold_no_posture_sha256)
     assert not args.hold_no_posture_inputs or (hold_population_sources and args.hold_position_inputs)
@@ -705,7 +706,8 @@ def main():
     assert args.focus_scenario != 'roaming-lifecycle' or args.roaming_death_respawn
     assert args.focus_scenario != 'other-roaming' or args.solo_roaming_inputs
     assert args.focus_scenario != 'aggressive-roaming' or args.solo_roaming_inputs
-    assert not args.aggressive_roaming_neighbor or args.focus_scenario == 'aggressive-roaming'
+    assert not args.aggressive_roaming_neighbor or args.focus_scenario in ('aggressive-roaming','hold-position')
+    assert not multi_ai_population or (args.solo_roaming_inputs and args.hold_position_inputs and args.hold_no_posture_inputs and args.hold_armed_no_posture_inputs and args.hold_priest_inputs and args.hold_crossarm_inputs)
     assert not (args.focus_scenario and args.roaming_death_respawn and args.focus_scenario != 'roaming-lifecycle')
     assert not args.preflight_only or (args.application_bootstrap_only and not args.go_runtime_diagnostics and not args.level_read_control)
     assert args.character_level is None or (args.focus_scenario and 1 <= args.character_level <= 255)
@@ -1007,7 +1009,7 @@ def main():
         assert H(sp.read_bytes()) == args.solo_roaming_sha256
         private_inputs[str(sp)] = args.solo_roaming_sha256
         solo_inputs = read(sp)
-        aggressive_solo = args.focus_scenario == 'aggressive-roaming'
+        aggressive_solo = args.focus_scenario == 'aggressive-roaming' or multi_ai_population
         assert solo_inputs['schema'] == ('source-qualified-aggressive-solo-roaming-scene-v1' if aggressive_solo else 'source-qualified-solo-roaming-scene-v1')
         assert not solo_inputs.get('population_idle_only', False), 'idle-only population source cannot replace a canonical encounter/return witness'
         assert (solo_inputs['owner_zone_id'], solo_inputs['spawn']['template_id']) in (((149,1598),) if aggressive_solo else ((178,3626),(149,1599),(133,551)))
@@ -1163,6 +1165,8 @@ def main():
         assert not armed_population_route['ObservedActorsOrWorldEncounter'] and not armed_population_route['GameplayReady']
         private_inputs[str(source)]=record['SHA256']
         guard_mounts+=['--mount',f'type=bind,source={source},target=/hold-armed-no-posture-population-route.json,readonly']
+    if multi_ai_population:
+        assert hold_population and armed_population_route and priest_population_route and crossarm_population_route, 'combined population requires the full accepted12 hold source roster'
     solo_route = None
     if solo_inputs:
         record = worker['solo_roaming_result']
@@ -2523,8 +2527,8 @@ cat /out/application-bootstrap/run.log
                                 population = canonical.get('original_population') or {}
                                 mixed = bool(hold_population and no_posture_inputs)
                                 combined = bool(mixed and armed_hold_inputs)
-                                expected_schema = 'original-hold-priest-population-v1' if priest_inputs else 'original-hold-multi-owner-population-v1' if combined else 'original-hold-mixed-population-v1' if mixed else 'original-hold-population-v1' if hold_population else 'original-hold-no-posture-population-v1'
-                                expected_count = (12 if armed_population_route else 10 if crossarm_population_route else 9 if priest_population_route else 6) if priest_inputs else 5 if combined else 4 if mixed else 3 if hold_population else 2
+                                expected_schema = 'original-multi-ai-population-v1' if multi_ai_population else 'original-hold-priest-population-v1' if priest_inputs else 'original-hold-multi-owner-population-v1' if combined else 'original-hold-mixed-population-v1' if mixed else 'original-hold-population-v1' if hold_population else 'original-hold-no-posture-population-v1'
+                                expected_count = 14 if multi_ai_population else (12 if armed_population_route else 10 if crossarm_population_route else 9 if priest_population_route else 6) if priest_inputs else 5 if combined else 4 if mixed else 3 if hold_population else 2
                                 accepted = bool(population.get('passed') and population.get('schema') == expected_schema and
                                     population.get('simultaneous_original_NPCs') == expected_count and population.get('extra_retirement_joined') and
                                     len(population.get('extra_lives') or []) == expected_count-1 and len(population.get('extra_RETIRE_ACKs') or []) == expected_count-1 and
@@ -2536,10 +2540,15 @@ cat /out/application-bootstrap/run.log
                                 if hold_population: proof['hold_population_accepted'] = accepted
                                 if mixed: proof['hold_mixed_population_accepted'] = accepted
                                 if combined:
-                                    accepted = bool(accepted and population.get('owner_zone_ids')==[179,142] and len(population.get('absent_default_posture_lives') or [])==(4 if armed_population_route else 2))
+                                    accepted = bool(accepted and population.get('owner_zone_ids')==([179,142,149] if multi_ai_population else [179,142]) and len(population.get('absent_default_posture_lives') or [])==(4 if armed_population_route else 2))
                                     proof['hold_armed_no_posture_population_accepted'] = accepted
                                     if priest_inputs: proof['hold_priest_population_accepted'] = accepted
                                     proof['hold_mixed_population_accepted'] = accepted
+                                if multi_ai_population:
+                                    accepted=bool(accepted and population.get('hold_original_NPCs')==12 and population.get('roaming_original_NPCs')==2 and
+                                        len(population.get('roaming_lives') or [])==2 and population.get('roaming_posture_action_ACKs')==[] and
+                                        min((population.get('distinct_roaming_World_positions') or {'missing':0}).values())>=4)
+                                    proof['multi_ai_population_accepted']=accepted
                                 focused_accepted = focused_accepted and accepted
                         if crossarm_inputs:
                             cross=canonical.get('crossarm_character') or {};cc=cross.get('entry_control') or {};rc=cc.get('reactive_combat') or {}

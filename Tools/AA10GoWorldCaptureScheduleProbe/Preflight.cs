@@ -103,6 +103,11 @@ static partial class ApplicationBootstrap
                 if(focus=="hold-lifecycle"&&!armedNone)check(Enumerable.Range(0,primary.InitialNpcSlots).All(i=>primary.IsDeathRespawnSlot(i)==(i==2)),
                     "AI15 lifecycle enables population only for its exact original3484 slot");
             }
+            if(focus=="hold-position"&&File.Exists("/solo-roaming-inputs.json")){
+                check(plans.Single(p=>p.Mapping.SpatialZoneId==179).InitialNpcSlots==10&&plans.Single(p=>p.Mapping.SpatialZoneId==142).InitialNpcSlots==6&&
+                    plans.Single(p=>p.Mapping.SpatialZoneId==149).InitialNpcSlots==2,
+                    "combined14 source population retains the exact18 configured slots across179/142/149; no live actors claimed");
+            }
             var rows=new List<object>();
             foreach(var source in go.GetProperty("sources").EnumerateArray())
             {
@@ -123,6 +128,9 @@ static partial class ApplicationBootstrap
                         rows.Add(new{owner,spawner,template,character_session_planned=false,metadata=ReadPreflightMetadata(template,owner,
                             source.GetProperty("basic_skill_id").GetUInt32(),source.GetProperty("basic_max_range").GetSingle(),check)});
                     if((File.Exists("/hold-no-posture-route.json")&&template==3597)||(combinedHold&&template==10584)||(File.Exists("/hold-priest-route.json")&&template==502))
+                        rows.Add(new{owner,spawner,template,character_session_planned=false,metadata=ReadPreflightMetadata(template,owner,
+                            source.GetProperty("basic_skill_id").GetUInt32(),source.GetProperty("basic_max_range").GetSingle(),check)});
+                    if(File.Exists("/solo-roaming-inputs.json")&&owner==149&&template is 1598 or 1599)
                         rows.Add(new{owner,spawner,template,character_session_planned=false,metadata=ReadPreflightMetadata(template,owner,
                             source.GetProperty("basic_skill_id").GetUInt32(),source.GetProperty("basic_max_range").GetSingle(),check)});
                     continue;

@@ -192,11 +192,22 @@ static partial class ApplicationBootstrap
         var crossarmExtra=File.Exists("/hold-crossarm-population-route.json");
         var armedPopulation=File.Exists("/hold-armed-no-posture-population-route.json");
         var holdCount=rootHoldCount+(armedExtra?1:0)+(crossarmExtra?1:0)+(armedPopulation?2:0);
+        var mixedAi=File.Exists("/solo-roaming-inputs.json");
+        if(mixedAi){
+            using var inputs=JsonDocument.Parse(File.ReadAllBytes("/solo-roaming-inputs.json"));
+            using var proof=JsonDocument.Parse(File.ReadAllBytes("/solo-roaming-route.json"));
+            check(holdCount==12&&inputs.RootElement.GetProperty("schema").GetString()=="source-qualified-aggressive-solo-roaming-scene-v1"&&
+                proof.RootElement.GetProperty("MixedNeighbor").GetProperty("SharedImmutableStatic").GetBoolean()&&backend.ForZone(149).Plan.InitialNpcSlots==2,
+                "combined population reuses exactly the accepted12 hold and original149pair sources");
+        }
+        var totalCount=holdCount+(mixedAi?2:0);
+        var roamingLives=new List<GoZoneBackendHostBirth>();var roamingPositions=new Dictionary<uint,HashSet<Vector3>>();
         GoZoneBackendHost Host(GoZoneBackendHostBirth birth)=>backend.ForZone((uint)birth.Life.Assignment.Endpoint.ZoneId);
         check(backend.Plan.Mapping.SpatialZoneId==179&&backend.Plan.InitialNpcSlots==rootHoldCount+2,"original hold sources share the179 owner");
-        var result=new Dictionary<string,object?>{["schema"]=priest?"original-hold-priest-population-v1":armedExtra?"original-hold-multi-owner-population-v1":noPosture&&definedPopulation?"original-hold-mixed-population-v1":noPosture?"original-hold-no-posture-population-v1":"original-hold-population-v1",["passed"]=false,
-            ["simultaneous_original_NPCs"]=holdCount,["owner_zone_ids"]=armedExtra?new[]{179,142}:new[]{179},["primary_life"]=primary.Life,["extra_combat_or_return_claimed"]=false,
+        var result=new Dictionary<string,object?>{["schema"]=mixedAi?"original-multi-ai-population-v1":priest?"original-hold-priest-population-v1":armedExtra?"original-hold-multi-owner-population-v1":noPosture&&definedPopulation?"original-hold-mixed-population-v1":noPosture?"original-hold-no-posture-population-v1":"original-hold-population-v1",["passed"]=false,
+            ["simultaneous_original_NPCs"]=totalCount,["owner_zone_ids"]=mixedAi?new[]{179,142,149}:armedExtra?new[]{179,142}:new[]{179},["primary_life"]=primary.Life,["extra_combat_or_return_claimed"]=false,
             ["manual_NPC_pose_HP_target_or_skill"]=false};
+        if(mixedAi){result["hold_original_NPCs"]=holdCount;result["roaming_original_NPCs"]=2;}
         var samples=new List<object>();var initial=new Dictionary<uint,(Vector3 Position,Vector3 Rotation,int HP)>();
         var clock=Stopwatch.StartNew();
         void Save(){result["samples"]=samples;result["seconds"]=clock.Elapsed.TotalSeconds;
@@ -204,13 +215,16 @@ static partial class ApplicationBootstrap
         bool Idle(GoZoneBackendHostBirth birth){var idle=false;WorldMutationGate.Run(world,()=>{
             check(Host(birth).Owner.TryGetNpc(birth.ObjId,out var npc,out var life)&&life==birth.Life&&
                 ReferenceEquals(world.GetBaseUnit(birth.ObjId),npc)&&ReferenceEquals(npc.ParentWorld,world)&&
-                npc.Transform.ZoneId==birth.Life.Assignment.Endpoint.ZoneId&&GoSceneHoldPositionTemplateGuard.Matches(npc),"each original hold life retains source, equipment and World identity");
+                npc.Transform.ZoneId==birth.Life.Assignment.Endpoint.ZoneId&&
+                (mixedAi&&birth.Life.Assignment.Endpoint.ZoneId==149?
+                    npc.TemplateId==1598&&npc.Level==28&&GoSceneAggressiveRoamingTemplateGuard.Matches(npc)||
+                    npc.TemplateId==1599&&npc.Level==29&&GoSceneSoloRoamingTemplateGuard.Matches(npc)&&GoSceneSoloRoamingTemplateGuard.HasExplicitBasic4Weapon(npc):GoSceneHoldPositionTemplateGuard.Matches(npc)),"each original hold life retains source, equipment and World identity");
             // Game initializes its private marker true even for None. It is
             // not serialized for None and is neither set nor compared to Go.
-            idle=npc.Hp>0&&(npc.TemplateId is 3597 or 10584?npc.AnimActionId==0&&npc.ModelPostureType==ModelPostureType.None:npc.GameDefaultPostureActiveLab)&&
+            idle=npc.Hp>0&&((mixedAi&&birth.Life.Assignment.Endpoint.ZoneId==149)||npc.TemplateId is 3597 or 10584?npc.AnimActionId==0&&npc.ModelPostureType==ModelPostureType.None:npc.GameDefaultPostureActiveLab)&&
                 !npc.IsInBattle&&npc.CurrentTarget==null&&npc.CurrentAggroTarget==null&&npc.AggroTable.IsEmpty;
         });return idle&&view.Events.Any(e=>e.TryGetProperty("scene",out var s)&&s.ValueKind==JsonValueKind.Object&&
-            Probe.SameCanonicalGoRef(s.GetProperty("NPC"),birth.ActorRef)&&s.GetProperty("phase").GetString()=="hold_wait");}
+            Probe.SameCanonicalGoRef(s.GetProperty("NPC"),birth.ActorRef)&&(mixedAi&&birth.Life.Assignment.Endpoint.ZoneId==149?s.TryGetProperty("roaming",out _):s.GetProperty("phase").GetString()=="hold_wait"));}
         async Task Ready(GoZoneBackendHostBirth birth){var wait=Stopwatch.StartNew();while(!Idle(birth)){
             check(wait.Elapsed<TimeSpan.FromSeconds(20)&&!backend.Worker.HasExited,"source hold posture reaches World without a pose setter");
             await Task.Delay(50,token).ConfigureAwait(false);}}
@@ -220,10 +234,12 @@ static partial class ApplicationBootstrap
                 Host(birth).Owner.TryGetNpc(birth.ObjId,out var npc,out _);var p=npc.Transform.World.Position;var r=npc.Transform.World.Rotation;
                 var position=new Vector3(p.X,p.Y,p.Z);var rotation=new Vector3(r.X,r.Y,r.Z);
                 if(!initial.TryGetValue(birth.ObjId,out var first))initial[birth.ObjId]=first=(position,rotation,npc.Hp);
-                check(position==first.Position&&rotation==first.Rotation&&npc.Hp==first.HP,"unprovoked hold life preserves its own home/direction/HP");
+                var roaming=mixedAi&&birth.Life.Assignment.Endpoint.ZoneId==149;
+                check(npc.Hp==first.HP&&(roaming||position==first.Position&&rotation==first.Rotation),"unprovoked original life preserves HP and hold actors keep home/direction");
+                if(roaming){if(!roamingPositions.TryGetValue(birth.ObjId,out var points))roamingPositions[birth.ObjId]=points=[];points.Add(position);}
                 var posture=new PacketStream();Unit.ModelPosture(posture,npc,npc.AnimActionId,npc.GameDefaultPostureActiveLab);
                 var full=new PacketStream();new SCUnitStatePacket(npc).Write(full);
-                samples.Add(new{phase,utc=DateTime.UtcNow,seconds=clock.Elapsed.TotalSeconds,birth.ObjId,birth.Life,npc.TemplateId,npc.Level,npc.Hp,
+                samples.Add(new{ai_family=roaming?"roaming":"hold_position",phase,utc=DateTime.UtcNow,seconds=clock.Elapsed.TotalSeconds,birth.ObjId,birth.Life,npc.TemplateId,npc.Level,npc.Hp,
                     npc.AnimActionId,npc.ModelPostureType,npc.GameDefaultPostureActiveLab,position=new[]{p.X,p.Y,p.Z},rotation=new[]{r.X,r.Y,r.Z},
                     posture_body_hex=Convert.ToHexString(posture.GetBytes()).ToLowerInvariant(),full_state_hex=Convert.ToHexString(full.GetBytes()).ToLowerInvariant()});
             }});}
@@ -241,6 +257,7 @@ static partial class ApplicationBootstrap
         if(armedExtra)descriptors.Add((142u,1,66016u,10584u));
         if(crossarmExtra)descriptors.Add((142u,3,32641u,7669u));
         if(armedPopulation)descriptors.AddRange([(142u,4,66020u,10584u),(142u,5,66018u,10584u)]);
+        if(mixedAi)descriptors.AddRange([(149u,0,36554u,1598u),(149u,1,36555u,1599u)]);
         foreach(var expected in descriptors){
             var owner=backend.ForZone(expected.Owner);
             var descriptor=owner.Plan.InitialNpcSpawns[expected.Slot];
@@ -248,12 +265,21 @@ static partial class ApplicationBootstrap
             var birth=await owner.RequestInitialNpcAsync(expected.Slot,token).ConfigureAwait(false);
             check(birth==await owner.RequestInitialNpcAsync(expected.Slot,token).ConfigureAwait(false)&&birth.ObjId!=primary.ObjId&&
                 extras.All(b=>b.ObjId!=birth.ObjId&&b.Life!=birth.Life),"original hold birth is idempotent and independent of other lives");
-            extras.Add(birth);if(expected.Template is 3597 or 10584)absent.Add(birth);await Ready(birth).ConfigureAwait(false);
+            extras.Add(birth);if(expected.Owner==149)roamingLives.Add(birth);if(expected.Template is 3597 or 10584)absent.Add(birth);await Ready(birth).ConfigureAwait(false);
         }
         result["extra_lives"]=extras.Select(b=>b.Life).ToArray();Save();
         result["source_descriptors"]=descriptors.Select(x=>new{owner_zone_id=x.Owner,slot=x.Slot,spawner_id=x.Spawner,template_id=x.Template}).ToArray();
-        var middle=holdCount==12?"twelve":holdCount==10?"ten":holdCount==9?"nine":holdCount==6?"six":holdCount==5?"five":holdCount==4?"four":holdCount==3?"three":"two";
+        var middle=totalCount==14?"fourteen":holdCount==12?"twelve":holdCount==10?"ten":holdCount==9?"nine":holdCount==6?"six":holdCount==5?"five":holdCount==4?"four":holdCount==3?"three":"two";
         await Window(middle+"-original-idle","metrics-original-population-"+middle+"-idle",new[]{primary}.Concat(extras).ToArray()).ConfigureAwait(false);
+        if(mixedAi){
+            check(roamingLives.Count==2&&roamingPositions.Count==2&&roamingPositions.Values.All(p=>p.Count>=4),"both roaming originals change actual World poses inside the combined population");
+            var actions=view.Events.Skip(eventStart).Where(e=>e.TryGetProperty("action_ack",out var a)&&a.ValueKind==JsonValueKind.Object).Select(e=>e.GetProperty("action_ack")).ToArray();
+            foreach(var roaming in roamingLives)check(actions.Count(a=>MatchesObservedNpcActionLife(a,roaming)&&a.GetProperty("Kind").GetUInt16()==1&&a.GetProperty("Status").GetUInt16()==1)>=3,"each roaming life has actual applied World movement ACKs");
+            var postures=actions.Where(a=>roamingLives.Any(b=>MatchesObservedNpcActionLife(a,b))&&a.GetProperty("Kind").GetUInt16()==(ushort)GoZoneActionKind.DefaultPosture).ToArray();
+            check(postures.Length==0,"roaming originals manufacture no default-posture action");
+            result["roaming_lives"]=roamingLives.Select(b=>b.Life).ToArray();result["roaming_posture_action_ACKs"]=postures;
+            result["distinct_roaming_World_positions"]=roamingPositions.ToDictionary(p=>p.Key,p=>p.Value.Count);
+        }
         var receipts=new List<JsonElement>();
         foreach(var extra in extras){var owner=Host(extra);Task? retirement=null;WorldMutationGate.Run(world,()=>{
             check(owner.Owner.TryGetNpc(extra.ObjId,out var npc,out var life)&&life==extra.Life&&Idle(extra),"retirement names only the current original idle hold life");

@@ -1317,3 +1317,61 @@ CI solicitado deshabilitado y Zones de jugadores preservados; ningún auxiliar.
 Evidencia privada: ai-skill-lists-173/functional-acceptance.v1.json y
 population-cost.v1.json. Siguiente ampliación debe reunir población original ya
 calificada y evitar otra sucesión de micropruebas por cada NPC individual.
+
+### Incremento174: catorce originales y tres owners en el mismo worker
+
+Se reunieron los12 originales hold ya aceptados y la pareja1491598/1599 del173
+en el mismo recorrido de población. Son14 vidas seleccionadas de9 plantillas,
+no14 plantillas nuevas. Ninguna celda, asset, consulta Native ni harness nuevos.
+Go/simulación no cambiaron:448 pruebas con todas las fuentes relevantes producen
+el ELF idéntico al173 y sus501 entradas son iguales a la imagen173. Se reutiliza
+esa imagen rootless ya verificada; no se atribuye un nuevo build o smoke.
+
+El Tool comprueba por rol: los12 hold mantienen postura/ausencia original,
+home/dirección/HP; los2 roaming conservan fuente/HP/vida y cambian posiciones
+mediante moves World realmente aceptados. La admisión exige el roster completo,
+preflight valida18 slots configurados sin acreditar actores vivos. El analizador
+conserva identidad completa y retiradas exactas, rechaza cambios de rol, postura,
+HP, owner, snapshot y vida, y mide latencia únicamente de los2 roamers activos.
+No inventa carga de movimiento para los hold quietos.35 Python pasan; la prueba
+positiva de14 fue rechazada antes de ampliar el validador.62 C# se reutilizan con
+inputs relevantes idénticos; sólo Tool/runner/analizador y sus controles cambiaron.
+
+Preflight run-20261211T052502607811Z pasó en63,24s. La primera aplicación real
+run-20261211T052618080981Z pasó en291,43s:14 seleccionados simultáneos,13 retiros
+exactos,4 None de hold/body0000 sin ACK fabricado,17 y19 posiciones World de los
+roamers y ningún ACK de postura para ellos. Después pasaron los combates/retornos
+originales3484 y7669/32643, ambos EOF/SQL y retiradas. Capturas cerradas/dispuestas
+sin timeout, owners/sesiones vacíos, World/worker0, cleanup vacío. Los extras no
+heredan aceptación de combate o lifecycle.
+
+El análisis actual del mismo transcript distingue población seleccionada del
+total del worker. El1598 de149 ya estaba activo en la primera ventana por el
+arranque existente: sus ventanas reales no son4/17/4 ni una comparación causal.
+Los resúmenes de owner y relojes de ACK validados dan5/17/4, sin transición de
+nacimiento/retirada dentro de las ventanas seleccionadas:
+
+| Seleccionados | NPC Go totales observados | Go PSS mediana (MiB) | CPU (% de un núcleo) | Game/World/Tool PSS mediana (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 inicial | 5 | 70.03 | 1.71 | 2149.04 |
+| 14 | 17 | 76.09 | 2.13 | 2191.18 |
+| 1 tras retirar extras | 4 | 80.16 | 1.34 | 1992.61 |
+
+Siete/siete/ocho muestras de proceso. Fuentes precargadas, ventanas cortas y GC
+natural; no coste causal por NPC, prueba de fuga, RAM por zona ni extrapolación
+al mundo. No se fuerza GC. Durante la ventana mixta se midieron44 moves del1598
+y47 del1599: medianas petición→ACK validado0,314/0,160ms y p99 4,827/0,836ms.
+Esos tails pequeños describen sólo ese recorrido, sin SLA ni latencia de cliente.
+
+El analizador aceptó los datos directamente. Después se añadió la distinción
+seleccionados/totales a su diagnóstico existente y se volvió a leer la misma
+captura: ventanas numéricas idénticas, sin reejecutar World ni reclasificar el
+informe. También revalidó los informes originales de12 y de la pareja149 con
+ventanas numéricas idénticas. Evidencia: ai-skill-lists-174/functional-acceptance.v1.json,
+population-cost.v2.json y reused-production-validation.v1.json.
+
+Se conservan20 tareas/objetivo completo, ZG-008/Native equivalente pendientes,
+59 cambios ajenos, CI solicitado deshabilitado y control de Zones de jugadores.
+Un principal, ningún auxiliar. La siguiente ampliación debe atacar los gates de
+capacidad/fuente que aún dejan datos compatibles fuera de la simulación; evitar
+otra sucesión de pruebas de un solo NPC o atribuir que estos14 cubren todo el mundo.

@@ -374,5 +374,80 @@ class HoldTwelvePopulationEvidenceTests(unittest.TestCase):
             with self.assertRaises((AssertionError,KeyError)):validate_hold_population(p)
 
 
+
+class MultiAiPopulationEvidenceTests(unittest.TestCase):
+    # Synthetic verifier boundaries only; acceptance comes from the actual World run.
+    def fixture(self):
+        p=HoldTwelvePopulationEvidenceTests().fixture()
+        p.update(schema="original-multi-ai-population-v1",simultaneous_original_NPCs=14,owner_zone_ids=[179,142,149],
+            hold_original_NPCs=12,roaming_original_NPCs=2,roaming_lives=[],roaming_posture_action_ACKs=[])
+        for row in p['samples']:
+            if row['phase']=='twelve-original-idle':row['phase']='fourteen-original-idle'
+            row['ai_family']='hold_position'
+        for index,(template,level,spawner) in enumerate(((1598,28,36554),(1599,29,36555))):
+            life=copy.deepcopy(p['primary_life']);life.update(ObjId=320+index,Token=1+index)
+            life['Assignment'].update(Epoch=9,ConnectionSerial=3)
+            life['Assignment']['Endpoint']['ZoneId']=149
+            p['extra_lives'].append(life);p['roaming_lives'].append(life)
+            for tick in range(4):
+                p['samples'].append(dict(phase='fourteen-original-idle',utc=(dt.datetime(2026,12,10,tzinfo=dt.timezone.utc)+dt.timedelta(seconds=tick+1)).isoformat(),
+                    ObjId=life['ObjId'],Life=life,TemplateId=template,Level=level,Hp=100,AnimActionId=0,ModelPostureType=0,
+                    GameDefaultPostureActiveLab=True,ai_family='roaming',position=[50+index+tick*.1,0,0],rotation=[0,0,tick*.01],posture_body_hex='0000',full_state_hex='0203'))
+            receipt=copy.deepcopy(p['extra_RETIRE_ACKs'][0]);receipt.update(owner_zone_id=149,actor_epoch=9)
+            receipt['actor']['Receipt'].update(ID=life['ObjId'],Token=life['Token'],SnapshotSHA256=list(struct.pack('<4Q',*(life['SnapshotSha256'][k] for k in 'ABCD'))))
+            p['extra_RETIRE_ACKs'].append(receipt)
+            p['source_descriptors'].append(dict(owner_zone_id=149,slot=index,spawner_id=spawner,template_id=template))
+        return p
+
+    def test_fourteen_lives_keep_hold_pose_and_allow_original_roaming_motion(self):
+        self.assertEqual(list(validate_hold_population(self.fixture()).values()),[1,14,1])
+
+    def test_roaming_cannot_lend_identity_role_posture_or_owner_to_hold(self):
+        for mutate in (
+            lambda p:p['samples'][-1].update(ai_family='hold_position'),
+            lambda p:p['samples'][-1].update(posture_body_hex='04003200000001'),
+            lambda p:p['samples'][-1].update(Life=copy.deepcopy(p['primary_life'])),
+            lambda p:p['source_descriptors'][-1].update(spawner_id=36552),
+            lambda p:p['extra_RETIRE_ACKs'][-1].update(owner_zone_id=142),
+            lambda p:p['roaming_lives'].pop(),
+            lambda p:p.update(roaming_posture_action_ACKs=[{'Status':2}]),
+            lambda p:p.update(owner_zone_ids=[179,142]),
+            lambda p:p['samples'][1].update(position=[999,0,0]),
+            lambda p:p['samples'][-1].update(Hp=99),
+        ):
+            p=self.fixture();mutate(p)
+            with self.assertRaises((AssertionError,KeyError)):validate_hold_population(p)
+
+
+class MultiAiPopulationLatencyTests(unittest.TestCase):
+    def fixture(self):
+        population=MultiAiPopulationEvidenceTests().fixture()
+        helper=PopulationActionLatencyTests();helper.setUp()
+        helper.lives=dict(zip(('primary','extra'),population['roaming_lives']))
+        events=[helper.event(role,seconds,index+1) for index,(role,seconds) in enumerate(
+            [('primary',2),('primary',3),('extra',2),('extra',3)])]
+        for event in events:
+            event['actor_epoch']=9;event['action_ack']['Ticket']['ActorEpoch']=9
+        events=[dict(owner_zone_id=zone,actor_instance_id=0,actor_epoch=epoch,summary=dict(Actors=dict(Epoch=epoch,NPCs=count)))
+            for zone,epoch,count in [(179,7,10),(142,8,5),(149,9,2)]]+events
+        windows={'metrics-original-population-fourteen-idle':dict(UTC_begin=helper.utc(0),UTC_end=helper.utc(10))}
+        return population,events,windows
+
+    def test_only_roaming_moves_in_fourteen_population_are_timed(self):
+        population,events,windows=self.fixture()
+        result=population_action_latency(events,population,windows)
+        self.assertEqual(set(result['windows']),{'metrics-original-population-fourteen-idle'})
+        lives=result['windows']['metrics-original-population-fourteen-idle']['by_life']
+        self.assertEqual(set(lives),{'roaming1598','roaming1599'})
+        self.assertTrue(all(v['samples']==2 for v in lives.values()))
+        counts=result['observed_worker_NPC_counts_by_window']['metrics-original-population-fourteen-idle']
+        self.assertEqual(counts,[dict(owner_NPC_counts={179:10,142:5,149:2},total_NPCs=17,validated_ACK_clock_snapshots=4)])
+
+    def test_wrong_roaming_life_or_missing_active_samples_rejected(self):
+        population,events,windows=self.fixture();events[3]['action_ack']['Life']['Token']=999
+        with self.assertRaises(AssertionError):population_action_latency(events,population,windows)
+        population,events,windows=self.fixture();events.pop()
+        with self.assertRaises(AssertionError):population_action_latency(events,population,windows)
+
 if __name__ == "__main__":
     unittest.main()
