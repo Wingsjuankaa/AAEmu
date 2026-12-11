@@ -1186,3 +1186,36 @@ a los extras. Evidencia privada: ai-skill-lists-170. Permanecen20 tareas, objeti
 completo, ZG-008/Native equivalente y otras familias/mecánicas pendientes. Se
 conservan59 cambios ajenos, CI solicitado deshabilitado y control de Zones de
 jugadores. Un principal, ningún auxiliar ni nuevo harness en este incremento.
+
+### Incremento171: fuente agresiva y representante en geometría existente
+
+La familia original es AI13/roaming; la referencia anterior a AI2 en continuidad
+era incorrecta. El compilador existente separa ahora aggression=true y arma
+original min0/max4:24 definiciones, sin parámetros ni NpSkills, con provenance
+SQLite/Lua conservada. La definición Go tiene identidad y caché independientes;
+los perfiles pasivos rechazan expresamente esta fuente. No concede adquisición,
+combate ni actores vivos. Pasaron34 Python, los focales fuente/geometría y
+go test ./..., vet y build en Linux, con fuentes estables durante su ejecución.
+
+El candidato3486/1735 tiene AIPath166 y no cumple el perfil sin ruta original;
+su rechazo previo a World se conserva. La búsqueda inicial142/179 fue demasiado
+estrecha:133 y149 también tenían geometría aceptada. El lector productivo encontró
+1598/36554/type1574, owner149, sin paths/grupo/área, en012011/050045 ya calificados.
+Sus25 consultas explícitas de roaming pasan sobre la fuente física vigente.
+La colocación36553 del mismo NPC conserva un negativo:0 rutas aceptadas y21
+rechazos adicionales respecto de navegación sin estáticos, por la envolvente
+conservadora del silo. Esto no demuestra que Native no pueda caminar allí.
+No se extrajo otra celda para1598 ni se eliminó geometría para aceptar36554.
+
+La adquisición anterior de013014 para3486 queda como evidencia privada sin
+aceptación runtime. Incluye la consulta puntual del helper301ce5e0, índice RO
+existente, sin DLL ejecutada ni copia completa. No se amplía su investigación.
+Un auxiliar entregó sólo el contrato nativo de adquisición y quedó inactivo.
+
+Siguiente bloqueo: conectar la rama cercana Direct+1 antes de Damage, con niveles
+actuales del par, al roaming y sus comprobaciones World/Basic/turn/retirada.
+La rama nativa cercana no exige cono/ray: no inventar ese rechazo. Reutilizar
+combate/retorno/lifecycle y el runner actuales; no declarar nueva escena aceptada
+hasta demostrarla en World. La última aceptación funcional sigue siendo170.
+Siguen20 tareas, objetivo completo, ZG-008/Native equivalente,59 cambios ajenos,
+CI solicitado deshabilitado y Zones de jugadores bajo control del usuario.

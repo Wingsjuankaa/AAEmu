@@ -293,6 +293,38 @@ class SharedSoloRoamingSourceTests(unittest.TestCase):
             with self.assertRaises(ValueError):compiler.compile_solo_roaming_cohort(source,output)
             self.assertEqual(output.read_bytes(),b"keep")
 
+class AggressiveSoloRoamingSourceTests(unittest.TestCase):
+    def test_original_aggression_and_skill_ownership_keep_cohorts_disjoint(self):
+        row = SharedSoloRoamingSourceTests().row
+        rows = [{**row(3486), "aggression": "t"}, row(3497), {**row(3700), "aggression": "t"}]
+        aggressive = compiler._solo_roaming_document(rows, [], {3700}, aggressive=True)
+        passive = compiler._solo_roaming_document(rows, [], {3700})
+        self.assertEqual([r["template_id"] for r in aggressive["templates"]], [3486])
+        self.assertEqual([r["template_id"] for r in passive["templates"]], [3497])
+        self.assertIs(aggressive["templates"][0]["aggressive"], True)
+        self.assertEqual(aggressive["templates"][0]["source_row_sha256"], compiler._row_sha(rows[0]))
+        self.assertEqual(aggressive["provenance"]["excluded_nonempty_skill_owners"], [3700])
+
+    def test_aggression_does_not_default_unknown_flags_or_parameters(self):
+        row = {**SharedSoloRoamingSourceTests().row(3486), "aggression": "t"}
+        for change in ({"aggression": None}, {"aggression": True}, {"npc_ai_param_id": 1},
+                       {"npc_ai_client_param_id": None}, {"base_skill_delay": -0.0}, {"activate_ai_always": "t"}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compiler._solo_roaming_document([{**row, **change}], [], set(), aggressive=True)
+        with self.assertRaises(ValueError):
+            compiler._solo_roaming_document([row], [], set(), aggressive=1)
+
+    def test_unsupported_aggressive_combat_band_cannot_replace_prior_artifact(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "not-read.sqlite3"
+            output = Path(directory) / "source.json"
+            output.write_bytes(b"preserved")
+            for options in ({}, {"unarmed_basic3": True}, {"armed_basic4": True, "unarmed_basic3": True}):
+                with self.subTest(options=options), self.assertRaises(ValueError):
+                    compiler.compile_solo_roaming_cohort(source, output, aggressive=True, **options)
+            self.assertEqual(output.read_bytes(), b"preserved")
+
+
 class ArmedSoloRoamingSourceTests(unittest.TestCase):
     def fixture(self):
         original = SharedSoloRoamingSourceTests()

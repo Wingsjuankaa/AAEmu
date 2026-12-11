@@ -24,14 +24,21 @@ const SharedSoloRoamingArmedSourceSHA256Lab = "44516415214cdf31078c62fa7ab2563e4
 // or armed membership and cannot grant current World combat permission.
 const SharedSoloRoamingUnarmedSourceSHA256Lab = "967342a7c2d6b335409be4ef0d6126376f558d7ee0c2d58be06fe912a95d42d9"
 
+// Separately compiled original aggression=true/mainhand min0 max4 cohort.
+// Membership alone grants no live acquisition or World action permission.
+const SharedAggressiveSoloRoamingSourceSHA256Lab = "d915b86be94b0d34044e4e584e6ed23b1ac5df3c26756e3e9ab39f70137b5d0e"
+
 func IsSharedSoloRoamingSourceSHA256Lab(sha string) bool {
-	return sha == SharedSoloRoamingSourceSHA256Lab || sha == SharedSoloRoamingArmedSourceSHA256Lab || sha == SharedSoloRoamingUnarmedSourceSHA256Lab
+	return sha == SharedSoloRoamingSourceSHA256Lab || sha == SharedSoloRoamingArmedSourceSHA256Lab || sha == SharedSoloRoamingUnarmedSourceSHA256Lab || sha == SharedAggressiveSoloRoamingSourceSHA256Lab
 }
 
 type SharedSoloRoamingSourceLab struct {
 	ids           []uint32
 	basicMaxRange float32
+	aggressive    bool
 }
+
+func (s *SharedSoloRoamingSourceLab) Aggressive() bool { return s != nil && s.aggressive }
 
 // BasicMaxRange is zero for idle-only membership; only a pinned, separately
 // joined original combat subset carries a band. It is shared per definition.
@@ -96,6 +103,9 @@ func decodeSoloRoamingSourceLab(data []byte, scope string) (*SharedSoloRoamingSo
 	// Caller/provenance are covered by the exact admitted artifact hash at load.
 	// No decoder can grant a spawn, geometry, target or World skill by itself.
 	s := &SharedSoloRoamingSourceLab{ids: make([]uint32, len(d.Templates))}
+	if scope == "aa10-shared-aggressive-solo-roaming-model10-basic4-v1" {
+		s.basicMaxRange, s.aggressive = 4, true
+	}
 	if scope == "aa10-shared-solo-roaming-model10-basic4-v1" {
 		s.basicMaxRange = 4
 	}
@@ -104,7 +114,7 @@ func decodeSoloRoamingSourceLab(data []byte, scope string) (*SharedSoloRoamingSo
 	}
 	for i, row := range d.Templates {
 		if row.ID == 0 || i > 0 && row.ID <= s.ids[i-1] || row.Model != 10 || row.AI != 13 || row.Base != 2 ||
-			row.Param == nil || *row.Param != 0 || row.Aggressive == nil || *row.Aggressive || row.Strafe == nil || !*row.Strafe ||
+			row.Param == nil || *row.Param != 0 || row.Aggressive == nil || *row.Aggressive != s.aggressive || row.Strafe == nil || !*row.Strafe ||
 			row.DelayBits == nil || *row.DelayBits != 0 || row.Always == nil || *row.Always || row.ClientParam == nil || *row.ClientParam != 0 || len(row.RowSHA) != 64 {
 			return nil, fmt.Errorf("incomplete or unsupported original roaming template")
 		}
@@ -128,6 +138,10 @@ func (c *Content) LoadSharedSoloRoamingSourceLab(input NavigationAsset) (*Shared
 	if input.SHA256 == SharedSoloRoamingUnarmedSourceSHA256Lab {
 		target = &c.soloRoamingUnarmed
 		scope = "aa10-shared-solo-roaming-model10-basic3-v1"
+	}
+	if input.SHA256 == SharedAggressiveSoloRoamingSourceSHA256Lab {
+		target = &c.soloRoamingAggressive
+		scope = "aa10-shared-aggressive-solo-roaming-model10-basic4-v1"
 	}
 	if c.soloRoamingAssets[input] {
 		return *target, nil
@@ -166,7 +180,7 @@ func (c *Content) ValidateSharedSoloRoamingSpawnLab(s Spawn, source *SharedSoloR
 			return fmt.Errorf("roaming source field %s changed", name)
 		}
 	}
-	for name, want := range map[string]bool{"aggression": false, "base_skill_strafe": true, "activate_ai_always": false} {
+	for name, want := range map[string]bool{"aggression": source.aggressive, "base_skill_strafe": true, "activate_ai_always": false} {
 		got, err := sourceBool(c.npcs, row, name)
 		if err != nil || got != want {
 			return fmt.Errorf("roaming source flag %s changed", name)

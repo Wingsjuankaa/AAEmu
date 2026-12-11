@@ -466,7 +466,9 @@ SOLO_FIELDS = ("id", "model_id", "ai_file_id", "npc_ai_param_id", "base_skill_id
 SOLO_QUERY = "SELECT " + ",".join(SOLO_FIELDS) + " FROM npcs ORDER BY id"
 
 
-def _solo_roaming_document(npcs: list[dict], parameters: list[dict], skill_owners: set[int]) -> dict:
+def _solo_roaming_document(npcs: list[dict], parameters: list[dict], skill_owners: set[int], *, aggressive=False) -> dict:
+    if type(aggressive) is not bool:
+        raise ValueError("Explicit original aggression branch required")
     if parameters:
         raise ValueError("Parameter zero must be absent in the authoritative source")
     templates = []
@@ -478,7 +480,7 @@ def _solo_roaming_document(npcs: list[dict], parameters: list[dict], skill_owner
         previous = row["id"]
         if not (all(type(row[k]) is int for k in ("model_id", "ai_file_id", "npc_ai_param_id", "base_skill_id", "npc_ai_client_param_id")) and
                 row["model_id"] == 10 and row["ai_file_id"] == 13 and row["npc_ai_param_id"] == 0 and
-                row["base_skill_id"] == 2 and row["aggression"] == "f" and row["base_skill_strafe"] == "t" and
+                row["base_skill_id"] == 2 and row["aggression"] == ("t" if aggressive else "f") and row["base_skill_strafe"] == "t" and
                 type(row["base_skill_delay"]) in (int, float) and row["base_skill_delay"] == 0 and struct.pack("<f", row["base_skill_delay"]) == bytes(4) and
                 row["activate_ai_always"] == "f" and row["npc_ai_client_param_id"] == 0):
             continue
@@ -486,7 +488,7 @@ def _solo_roaming_document(npcs: list[dict], parameters: list[dict], skill_owner
             excluded.append(row["id"])
             continue
         templates.append({"template_id": row["id"], "model_id": 10, "ai_file_id": 13, "ai_param_id": 0,
-                          "base_skill_id": 2, "aggressive": False, "base_skill_strafe": True,
+                          "base_skill_id": 2, "aggressive": aggressive, "base_skill_strafe": True,
                           "base_skill_delay_bits": 0, "activate_ai_always": False, "ai_client_param_id": 0,
                           "source_row_sha256": _row_sha(row)})
     if not templates or len(templates) > 256:
@@ -593,7 +595,9 @@ def _unarmed_solo_roaming_document(document: dict, skill: dict, weapon_rows: lis
     return result
 
 
-def compile_solo_roaming_cohort(source: Path, output: Path, *, armed_basic4=False, unarmed_basic3=False) -> dict:
+def compile_solo_roaming_cohort(source: Path, output: Path, *, armed_basic4=False, unarmed_basic3=False, aggressive=False) -> dict:
+    if aggressive and (not armed_basic4 or unarmed_basic3):
+        raise ValueError("Aggressive source currently requires the original armed Basic4 join")
     if armed_basic4 and unarmed_basic3:
         raise ValueError("Select one original combat source band")
     source = source.resolve(strict=True)
@@ -609,7 +613,7 @@ def compile_solo_roaming_cohort(source: Path, output: Path, *, armed_basic4=Fals
         npcs = [dict(row) for row in connection.execute(SOLO_QUERY)]
         parameters = [dict(row) for row in connection.execute(PARAM_QUERY, (0,))]
         owners = {row[0] for row in connection.execute("SELECT DISTINCT owner_id FROM np_skills ORDER BY owner_id")}
-        document = _solo_roaming_document(npcs, parameters, owners)
+        document = _solo_roaming_document(npcs, parameters, owners, aggressive=aggressive)
         if armed_basic4 or unarmed_basic3:
             skill = dict(connection.execute(ARMED_BASIC4_SKILL_QUERY).fetchone() or {})
             ids = [row["template_id"] for row in document["templates"]]
@@ -617,6 +621,9 @@ def compile_solo_roaming_cohort(source: Path, output: Path, *, armed_basic4=Fals
             weapon_rows = [dict(row) for row in connection.execute(query, ids)]
             document = (_armed_solo_roaming_document(document, skill, weapon_rows) if armed_basic4 else
                 _unarmed_solo_roaming_document(document, skill, weapon_rows, dict(connection.execute(FIST_BASIC3_QUERY).fetchone() or {})))
+        if aggressive:
+            document["scope"] = "aa10-shared-aggressive-solo-roaming-model10-basic4-v1"
+            document["meaning"] = "Original aggressive armed roaming definitions only; no live target, route, World permission or gameplay acceptance by membership"
     after = source.stat()
     if (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
         raise ValueError("Original source changed during read-only cohort compilation")
@@ -977,7 +984,7 @@ def main() -> int:
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--npc-id", type=int)
-    parser.add_argument("--profile", choices=("ai27-sequence-v1", "roaming3497-idle-v1", "solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1", "hold-position3484-v1", "hold-position-basic4-v1", "hold-position-basic4-priest-v1", "hold-position-basic4-crossarm-v1", "hold-position-no-posture3597-v1", "hold-position-no-posture10584-v1"), default="ai27-sequence-v1")
+    parser.add_argument("--profile", choices=("ai27-sequence-v1", "roaming3497-idle-v1", "solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1", "aggressive-solo-roaming-basic4-v1", "hold-position3484-v1", "hold-position-basic4-v1", "hold-position-basic4-priest-v1", "hold-position-basic4-crossarm-v1", "hold-position-no-posture3597-v1", "hold-position-no-posture10584-v1"), default="ai27-sequence-v1")
     args = parser.parse_args()
     try:
         if args.profile in ("hold-position-no-posture3597-v1","hold-position-no-posture10584-v1"):
@@ -997,11 +1004,12 @@ def main() -> int:
             document = compile_hold_basic4_source(args.source, args.output)
         elif args.profile == "hold-position3484-v1":
             document = compile_hold_position_source(args.source, args.output, 3484 if args.npc_id is None else args.npc_id)
-        elif args.profile in ("solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1"):
+        elif args.profile in ("solo-roaming-model10-v1", "solo-roaming-basic4-v1", "solo-roaming-basic3-v1", "aggressive-solo-roaming-basic4-v1"):
             if args.npc_id is not None:
                 raise ValueError("Shared cohort compilation does not select a single --npc-id")
-            document = compile_solo_roaming_cohort(args.source, args.output, armed_basic4=args.profile == "solo-roaming-basic4-v1",
-                unarmed_basic3=args.profile == "solo-roaming-basic3-v1")
+            document = compile_solo_roaming_cohort(args.source, args.output,
+                armed_basic4=args.profile in ("solo-roaming-basic4-v1", "aggressive-solo-roaming-basic4-v1"),
+                unarmed_basic3=args.profile == "solo-roaming-basic3-v1", aggressive=args.profile == "aggressive-solo-roaming-basic4-v1")
         else:
             compile_source = compile_roaming_idle if args.profile == "roaming3497-idle-v1" else compile_ai_skill_lists
             document = compile_source(args.source, args.output, 8172 if args.npc_id is None else args.npc_id)

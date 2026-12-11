@@ -41,6 +41,11 @@ func newRuntimeRoamingStreams(c *RuntimeSceneConfig) *runtimeRoamingStreams {
 }
 func prepareRuntimeRoaming3497(c *RuntimeSceneConfig, zones []RuntimeAssignment, content *entity.Content) error {
 	r := c.Roaming
+	// Source membership is separate from the still-unadmitted proactive scene.
+	// Never run an aggressive definition under the passive idle/reactive policies.
+	if r != nil && r.IdleSource.SHA256 == entity.SharedAggressiveSoloRoamingSourceSHA256Lab {
+		return fmt.Errorf("aggressive roaming requires separately qualified proactive acquisition")
+	}
 	sharedCombat := r != nil && (r.IdleSource.SHA256 == entity.SharedSoloRoamingArmedSourceSHA256Lab || r.IdleSource.SHA256 == entity.SharedSoloRoamingUnarmedSourceSHA256Lab)
 	basicRange := float32(4) // Existing exact original3497/armed compatibility.
 	if r != nil && r.IdleSource.SHA256 == entity.SharedSoloRoamingUnarmedSourceSHA256Lab {

@@ -1,0 +1,930 @@
+{
+  "additional_skills": [],
+  "caller_profile": {
+    "allow_base": false,
+    "blocking": true,
+    "flags": 4,
+    "operation": "useskill",
+    "pipe": "roaming_Base"
+  },
+  "idle_skills": [],
+  "meaning": "Original aggressive armed roaming definitions only; no live target, route, World permission or gameplay acceptance by membership",
+  "parameters": [],
+  "provenance": {
+    "armed_basic4": {
+      "equipment_query": "SELECT n.id AS template_id,n.equip_weapons_id,p.id AS pack_id,p.mainhand_id,w.id AS weapon_id,w.item_id,w.holdable_id,h.id AS resolved_holdable_id,h.min_range,h.max_range FROM npcs n LEFT JOIN equip_pack_weapons p ON p.id=n.equip_weapons_id AND n.equip_weapons_id>0 LEFT JOIN item_weapons w ON w.item_id=p.mainhand_id AND p.mainhand_id>0 LEFT JOIN holdables h ON h.id=w.holdable_id WHERE n.id IN ({ids}) ORDER BY n.id",
+      "equipment_query_parameters": [
+        147,
+        150,
+        154,
+        268,
+        270,
+        272,
+        273,
+        276,
+        285,
+        312,
+        454,
+        499,
+        714,
+        789,
+        1598,
+        2346,
+        2348,
+        2349,
+        2371,
+        2372,
+        3066,
+        3285,
+        3486,
+        3493,
+        4997,
+        5437,
+        5579,
+        5784,
+        5785,
+        5851,
+        6120,
+        6394,
+        6528,
+        7207,
+        7323,
+        7324,
+        7396,
+        7397,
+        7398,
+        7399,
+        7435,
+        7445,
+        7550,
+        7712,
+        7713,
+        7714,
+        7984,
+        8016,
+        8024,
+        8057,
+        8103,
+        9332,
+        9363,
+        9425,
+        9445,
+        10072,
+        10447,
+        10512,
+        10538,
+        10547,
+        19785
+      ],
+      "excluded_templates": [
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 147
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 150
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 154
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 268
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 270
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 272
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 273
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 285
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 312
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 2346
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 2348
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 2349
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 2371
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 2372
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 3066
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 3285
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 4997
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 5784
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 5785
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 5851
+        },
+        {
+          "reason": "no_original_weapon_pack",
+          "template_id": 6120
+        },
+        {
+          "reason": "no_original_weapon_pack",
+          "template_id": 6394
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 7207
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 7323
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 7324
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 7396
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 7397
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 7398
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 7399
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 7435
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 7445
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 7712
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 7713
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 7714
+        },
+        {
+          "reason": "explicit_empty_original_mainhand",
+          "template_id": 8057
+        },
+        {
+          "reason": "no_original_weapon_pack",
+          "template_id": 10512
+        },
+        {
+          "reason": "no_original_weapon_pack",
+          "template_id": 19785
+        }
+      ],
+      "rule": "Original explicit mainhand Weapon/holdable min0 max4 only; no fist fallback. Current World equipment/range, original damage credit, authority, geometry and faction remain independent gates.",
+      "skill": {
+        "id": 2,
+        "max_range": 25,
+        "min_range": 0,
+        "weapon_slot_for_range_id": 15
+      },
+      "skill_query": "SELECT id,min_range,max_range,weapon_slot_for_range_id FROM skills WHERE id=2",
+      "source_rows": [
+        {
+          "equip_weapons_id": 1,
+          "holdable_id": 16,
+          "item_id": 5311,
+          "mainhand_id": 5311,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 1,
+          "resolved_holdable_id": 16,
+          "template_id": 276,
+          "weapon_id": 729
+        },
+        {
+          "equip_weapons_id": 33,
+          "holdable_id": 2,
+          "item_id": 2674,
+          "mainhand_id": 2674,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 33,
+          "resolved_holdable_id": 2,
+          "template_id": 454,
+          "weapon_id": 410
+        },
+        {
+          "equip_weapons_id": 33,
+          "holdable_id": 2,
+          "item_id": 2674,
+          "mainhand_id": 2674,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 33,
+          "resolved_holdable_id": 2,
+          "template_id": 499,
+          "weapon_id": 410
+        },
+        {
+          "equip_weapons_id": 134,
+          "holdable_id": 15,
+          "item_id": 14035,
+          "mainhand_id": 14035,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 134,
+          "resolved_holdable_id": 15,
+          "template_id": 714,
+          "weapon_id": 1774
+        },
+        {
+          "equip_weapons_id": 26,
+          "holdable_id": 3,
+          "item_id": 13863,
+          "mainhand_id": 13863,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 26,
+          "resolved_holdable_id": 3,
+          "template_id": 789,
+          "weapon_id": 1738
+        },
+        {
+          "equip_weapons_id": 136,
+          "holdable_id": 5,
+          "item_id": 8143,
+          "mainhand_id": 8143,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 136,
+          "resolved_holdable_id": 5,
+          "template_id": 1598,
+          "weapon_id": 1655
+        },
+        {
+          "equip_weapons_id": 28,
+          "holdable_id": 11,
+          "item_id": 17956,
+          "mainhand_id": 17956,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 28,
+          "resolved_holdable_id": 11,
+          "template_id": 3486,
+          "weapon_id": 2511
+        },
+        {
+          "equip_weapons_id": 39,
+          "holdable_id": 9,
+          "item_id": 1830,
+          "mainhand_id": 1830,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 39,
+          "resolved_holdable_id": 9,
+          "template_id": 3493,
+          "weapon_id": 388
+        },
+        {
+          "equip_weapons_id": 33,
+          "holdable_id": 2,
+          "item_id": 2674,
+          "mainhand_id": 2674,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 33,
+          "resolved_holdable_id": 2,
+          "template_id": 5437,
+          "weapon_id": 410
+        },
+        {
+          "equip_weapons_id": 40,
+          "holdable_id": 9,
+          "item_id": 1830,
+          "mainhand_id": 1830,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 40,
+          "resolved_holdable_id": 9,
+          "template_id": 5579,
+          "weapon_id": 388
+        },
+        {
+          "equip_weapons_id": 146,
+          "holdable_id": 9,
+          "item_id": 14638,
+          "mainhand_id": 14638,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 146,
+          "resolved_holdable_id": 9,
+          "template_id": 6528,
+          "weapon_id": 1812
+        },
+        {
+          "equip_weapons_id": 40,
+          "holdable_id": 9,
+          "item_id": 1830,
+          "mainhand_id": 1830,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 40,
+          "resolved_holdable_id": 9,
+          "template_id": 7550,
+          "weapon_id": 388
+        },
+        {
+          "equip_weapons_id": 402,
+          "holdable_id": 2,
+          "item_id": 25024,
+          "mainhand_id": 25024,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 402,
+          "resolved_holdable_id": 2,
+          "template_id": 7984,
+          "weapon_id": 4135
+        },
+        {
+          "equip_weapons_id": 29,
+          "holdable_id": 11,
+          "item_id": 14038,
+          "mainhand_id": 14038,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 29,
+          "resolved_holdable_id": 11,
+          "template_id": 8016,
+          "weapon_id": 1777
+        },
+        {
+          "equip_weapons_id": 65,
+          "holdable_id": 15,
+          "item_id": 2680,
+          "mainhand_id": 2680,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 65,
+          "resolved_holdable_id": 15,
+          "template_id": 8024,
+          "weapon_id": 413
+        },
+        {
+          "equip_weapons_id": 136,
+          "holdable_id": 5,
+          "item_id": 8143,
+          "mainhand_id": 8143,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 136,
+          "resolved_holdable_id": 5,
+          "template_id": 8103,
+          "weapon_id": 1655
+        },
+        {
+          "equip_weapons_id": 136,
+          "holdable_id": 5,
+          "item_id": 8143,
+          "mainhand_id": 8143,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 136,
+          "resolved_holdable_id": 5,
+          "template_id": 9332,
+          "weapon_id": 1655
+        },
+        {
+          "equip_weapons_id": 141,
+          "holdable_id": 16,
+          "item_id": 14034,
+          "mainhand_id": 14034,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 141,
+          "resolved_holdable_id": 16,
+          "template_id": 9363,
+          "weapon_id": 1773
+        },
+        {
+          "equip_weapons_id": 132,
+          "holdable_id": 10,
+          "item_id": 14037,
+          "mainhand_id": 14037,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 132,
+          "resolved_holdable_id": 10,
+          "template_id": 9425,
+          "weapon_id": 1776
+        },
+        {
+          "equip_weapons_id": 26,
+          "holdable_id": 3,
+          "item_id": 13863,
+          "mainhand_id": 13863,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 26,
+          "resolved_holdable_id": 3,
+          "template_id": 9445,
+          "weapon_id": 1738
+        },
+        {
+          "equip_weapons_id": 132,
+          "holdable_id": 10,
+          "item_id": 14037,
+          "mainhand_id": 14037,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 132,
+          "resolved_holdable_id": 10,
+          "template_id": 10072,
+          "weapon_id": 1776
+        },
+        {
+          "equip_weapons_id": 33,
+          "holdable_id": 2,
+          "item_id": 2674,
+          "mainhand_id": 2674,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 33,
+          "resolved_holdable_id": 2,
+          "template_id": 10447,
+          "weapon_id": 410
+        },
+        {
+          "equip_weapons_id": 33,
+          "holdable_id": 2,
+          "item_id": 2674,
+          "mainhand_id": 2674,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 33,
+          "resolved_holdable_id": 2,
+          "template_id": 10538,
+          "weapon_id": 410
+        },
+        {
+          "equip_weapons_id": 42,
+          "holdable_id": 2,
+          "item_id": 2674,
+          "mainhand_id": 2674,
+          "max_range": 4,
+          "min_range": 0,
+          "pack_id": 42,
+          "resolved_holdable_id": 2,
+          "template_id": 10547,
+          "weapon_id": 410
+        }
+      ]
+    },
+    "behavior_lua_sha256": "99c9f290036d0456278c35d6811996949ad850921b03030bb2a2a066dae89fa6",
+    "character_lua_sha256": "f4ebd6f15ee1c1004dc489b051a1ff3ea14e4e1e0440ccfd4d77e685bea049e9",
+    "decoder_sha256": "e2af448c9a6d93f440f4deffb0ab9d0d254d208b165af40cafeafb14a4075f4e",
+    "decoder_source_normalization": "utf8-lf",
+    "excluded_nonempty_skill_owners": [
+      477,
+      538,
+      540,
+      671,
+      698,
+      701,
+      704,
+      707,
+      710,
+      713,
+      724,
+      726,
+      747,
+      749,
+      793,
+      799,
+      802,
+      841,
+      842,
+      1490,
+      1550,
+      1586,
+      1597,
+      1897,
+      1903,
+      2343,
+      2367,
+      2368,
+      2373,
+      2380,
+      2646,
+      3124,
+      3178,
+      4980,
+      5078,
+      5127,
+      5158,
+      5159,
+      5277,
+      7005,
+      7016,
+      7017,
+      7036,
+      7593,
+      7695,
+      7696,
+      7793,
+      8017,
+      8530,
+      8800,
+      10137,
+      10511,
+      10524,
+      10526,
+      10527,
+      13677,
+      13938,
+      18635,
+      19928,
+      19984,
+      20063,
+      20131
+    ],
+    "native_idle_table_producer_rva": "0x265e50",
+    "native_server_sha256": "8936ce897d7610d2d4e0a27be9cc97708930c33e4cb910c03d17f23088a4891a",
+    "native_set_skill_list_rva": "0x354860",
+    "npc_query": "SELECT id,model_id,ai_file_id,npc_ai_param_id,base_skill_id,aggression,base_skill_strafe,base_skill_delay,activate_ai_always,npc_ai_client_param_id FROM npcs ORDER BY id",
+    "parameter_query": "SELECT id,ai_param FROM npc_ai_params WHERE id=?",
+    "parameter_query_parameters": [
+      0
+    ],
+    "pipe_lua_sha256": "b589c94281edcdce77dbd6057f7d5f7d019878ed40e50c79c9cdcd65b6be908f",
+    "skill_owner_query": "SELECT DISTINCT owner_id FROM np_skills ORDER BY owner_id",
+    "source_role": "authoritative_full_r575",
+    "source_sqlite_bytes": 552178688,
+    "source_sqlite_sha256": "87531f4bf066904b4b82d0324c6a9c741de38df4fbf9fc95d0ba211287e3702f"
+  },
+  "roaming_distances": [
+    1,
+    6
+  ],
+  "schema_version": 1,
+  "scope": "aa10-shared-aggressive-solo-roaming-model10-basic4-v1",
+  "templates": [
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "8a696545dff6083251ffdcc67dff400e4a9ce93fac07bdb11e8d4300bfac0ad7",
+      "template_id": 276
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "106155d5c26af99a26fa8c8c39d464b061689e56aef26879579ba3780df5a1ed",
+      "template_id": 454
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "5a47377b6739065e2bf8ce23aab651e2d8b860d146818c42a170f542fbc29640",
+      "template_id": 499
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "aced036651771b6492bca947b886eba498db946f3d5e252d5abc71dc0db4a1c3",
+      "template_id": 714
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "f821effca150862520092074135679b6e29cbee674636058e8a1d70a728ac68d",
+      "template_id": 789
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "4d5b7de2f874749e5f1c0a748a19c15e2dff1947cbd2c5b9497ba3667c37771d",
+      "template_id": 1598
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "80af947ac4a6166bec39e3f7e105d5f0e0aef6aa4dbf2a37f139789b263fa41e",
+      "template_id": 3486
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "b20ad17ae265f6920cbc907e2975d5334452c1914720e31194cd5df59473e0f3",
+      "template_id": 3493
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "4f03eb0ac92eb4d5f81b2e1d72fe1fbef2f79698c1f0673e7f7d26734473d7de",
+      "template_id": 5437
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "e23bd92a4120c6b5112ec983fa5fc07e6ad835248c10cd5950a96845952a11e8",
+      "template_id": 5579
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "2d9ebe84ca9428e28e9a81af23660cc9955469ff66fdaf70271897f0091a94ba",
+      "template_id": 6528
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "bfb57595b5dc22f6f48550017a0dfb63a63e0134bc3fb3cd94038eb9c77ea27b",
+      "template_id": 7550
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "5492554016651719a94d880fbb98edd278af3550b328e1465e19cdbebc792815",
+      "template_id": 7984
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "19345935b02de1e91c9db1f85c76b47d9a9a5d482e80a5196a23b40997182adb",
+      "template_id": 8016
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "9c6791cf34340f5f25c120b2bb4e87c63b52d6f4a75df215848c74d612736094",
+      "template_id": 8024
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "45133ebdd89576af2027fa064c88d753bdd1b525f85828f0fa0d3a40c33418b5",
+      "template_id": 8103
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "04700f553f62961b3da2098569b4ef28c91796ef55fe2a26e1cce30882a6cc01",
+      "template_id": 9332
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "a00202c1d0b2b7e982b450fa4bd445ebe29e638889a34783f52ea8c59aab115b",
+      "template_id": 9363
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "9367e41f2a162e890e5f08cc0f292a1b29ca987e7a10c09a01a4e842a3b3139c",
+      "template_id": 9425
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "5e64cf7f63fd7fa0c19c77543bcb019c1ce60f9fa954d1113b8a3e071ccf33eb",
+      "template_id": 9445
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "41c4d8a0087ee10816daa48741777edbdca53c1168558a0d56c084747c86397f",
+      "template_id": 10072
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "fe28a99701adae4bd1e02c422cec0d9107fe349126c22e9ffe96605db3ddfb4d",
+      "template_id": 10447
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "03dd4e8b79fbd5d31c30e1d2573af07c35b326a7efe012bdcba57519944c9e3a",
+      "template_id": 10538
+    },
+    {
+      "activate_ai_always": false,
+      "aggressive": true,
+      "ai_client_param_id": 0,
+      "ai_file_id": 13,
+      "ai_param_id": 0,
+      "base_skill_delay_bits": 0,
+      "base_skill_id": 2,
+      "base_skill_strafe": true,
+      "model_id": 10,
+      "source_row_sha256": "abb0b7a1d98e079380a4492d952faf3dc29ae9c0da7dd2c824e05e01fc461cbe",
+      "template_id": 10547
+    }
+  ]
+}

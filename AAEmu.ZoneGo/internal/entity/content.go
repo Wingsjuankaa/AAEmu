@@ -22,6 +22,7 @@ type Content struct {
 	holdNoPostureBySHA      map[string]*SharedHoldPositionSourceLab
 	holdNoPostureAssets     map[NavigationAsset]bool
 	soloRoamingUnarmed      *SharedSoloRoamingSourceLab       // Separate original empty-mainhand definitions, not actors.
+	soloRoamingAggressive   *SharedSoloRoamingSourceLab       // Separate original aggressive armed definitions, not actors.
 	soloRoamingArmed        *SharedSoloRoamingSourceLab       // Separate immutable armed subset; never aliases the full idle cohort.
 	soloRoaming             *SharedSoloRoamingSourceLab       // One immutable definition per shared catalog.
 	soloRoamingAssets       map[NavigationAsset]bool          // Preflight identities, never per-actor state.

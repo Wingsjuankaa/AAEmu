@@ -18,6 +18,37 @@ func sharedRoamingFixture(t *testing.T) []byte {
 	return b
 }
 
+func TestAggressiveRoamingSourceCannotAliasPassiveDefinitionLab(t *testing.T) {
+	c := &Content{}
+	aggressive, err := c.LoadSharedSoloRoamingSourceLab(NavigationAsset{Path: "testdata/aggressive-solo-roaming-basic4-source.v1.json", SHA256: SharedAggressiveSoloRoamingSourceSHA256Lab})
+	if err != nil || !aggressive.Aggressive() || aggressive.TemplateCount() != 24 || !aggressive.Contains(3486) || aggressive.Contains(3497) || aggressive.BasicMaxRange() != 4 {
+		t.Fatal("original aggressive armed source", aggressive, err)
+	}
+	passive, err := c.LoadSharedSoloRoamingSourceLab(NavigationAsset{Path: "testdata/solo-roaming-model10-source.v1.json", SHA256: SharedSoloRoamingSourceSHA256Lab})
+	if err != nil || passive == aggressive || passive.Aggressive() || passive.Contains(3486) || !passive.Contains(3497) {
+		t.Fatal("aggressive definition aliased passive idle", err)
+	}
+	raw, err := os.ReadFile("testdata/aggressive-solo-roaming-basic4-source.v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := decodeSharedSoloRoamingSourceLab(raw); err == nil {
+		t.Fatal("aggressive source admitted as passive")
+	}
+	var document map[string]any
+	if err := json.Unmarshal(raw, &document); err != nil {
+		t.Fatal(err)
+	}
+	document["templates"].([]any)[0].(map[string]any)["aggressive"] = false
+	changed, err := json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := decodeSoloRoamingSourceLab(changed, "aa10-shared-aggressive-solo-roaming-model10-basic4-v1"); err == nil {
+		t.Fatal("passive flag admitted in aggressive cohort")
+	}
+}
+
 func TestSharedSoloRoamingDefinitionRequiresExplicitOriginalFieldsLab(t *testing.T) {
 	original := sharedRoamingFixture(t)
 	source, e := decodeSharedSoloRoamingSourceLab(original)
