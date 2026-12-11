@@ -350,6 +350,9 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 		if selfArea == nil {
 			t.Fatal("original self-area was not prepared")
 		}
+		if scene.SeparateSegmentForQueryLab(scene.Identity(), geometry.Vec2{X: idle[0], Y: idle[1]}, geometry.Vec2{X: idle[0], Y: idle[1]}, radius, geometry.StaticMotionEntityMaskLab) != geometry.StaticEnclosuresSeparatedLab {
+			t.Fatal("original self-area birth lacks qualified initial static clearance")
+		}
 		// Known outside source-box control, never an alternative NPC draw.
 		negative := [3]float32{input.Origin[0] + 2048, input.Origin[1] + 2048, idle[2]}
 		gate := &runtimeSceneRun{env: config.sceneEnvironment, spawn: input.Spawn, phase: "roaming_move", roaming: &runtimeSceneRoamingRun{reference: negative}}
@@ -374,13 +377,39 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 				reports = append(reports, map[string]any{"Draws": draws, "Reference": ref, "AreaDestinationDecision": 1, "NoRoute": true})
 				continue
 			}
-			positiveAreaRoutes++
 		}
 		candidate, e := planner.PlanOriginalGroundRoamingLab(request, idle, [2]float64{1, 6}, draws)
 		if e != nil {
 			diagnostic := request
 			diagnostic.StaticScene = nil
 			unfiltered, navigationOnlyError := planner.PlanOriginalGroundRoamingLab(diagnostic, idle, [2]float64{1, 6}, draws)
+			if selfArea != nil && navigationOnlyError == nil && unfiltered.Route != nil {
+				var blocked []int
+				known := true
+				for i := 1; i < unfiltered.Route.PointCount(); i++ {
+					a, ea := unfiltered.Route.Point(i - 1)
+					b, eb := unfiltered.Route.Point(i)
+					if ea != nil || eb != nil {
+						known = false
+						break
+					}
+					forward := scene.SeparateSegmentForQueryLab(scene.Identity(), geometry.Vec2{X: a[0], Y: a[1]}, geometry.Vec2{X: b[0], Y: b[1]}, radius, geometry.StaticMotionEntityMaskLab)
+					reverse := scene.SeparateSegmentForQueryLab(scene.Identity(), geometry.Vec2{X: b[0], Y: b[1]}, geometry.Vec2{X: a[0], Y: a[1]}, radius, geometry.StaticMotionEntityMaskLab)
+					if forward == geometry.StaticSeparationUnknownLab || reverse != forward {
+						known = false
+						break
+					}
+					if forward == geometry.StaticEnclosureOverlapLab {
+						blocked = append(blocked, i)
+					}
+				}
+				if known && len(blocked) > 0 {
+					// Original approach may fail against a real obstacle. Keep
+					// that exact draw as a negative, never substitute a route.
+					reports = append(reports, map[string]any{"Draws": draws, "Reference": unfiltered.Reference, "NoRoute": true, "QualifiedStaticOverlap": true, "BlockingSegmentIndices": blocked})
+					continue
+				}
+			}
 			if unfiltered.Route != nil && unfiltered.Route.PointCount() <= 64 {
 				for i := 0; i < unfiltered.Route.PointCount(); i++ {
 					point, _ := unfiltered.Route.Point(i)
@@ -388,6 +417,9 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 				}
 			}
 			t.Fatalf("other original template draw%v: %v; diagnostic without static (not acceptance): %v", draws, e, navigationOnlyError)
+		}
+		if selfArea != nil {
+			positiveAreaRoutes++
 		}
 		evidence := candidate.Route.Evidence()
 		if evidence.Agent.ModelID != model || evidence.Agent.ActorModelID != actor || evidence.Agent.Radius != radius {

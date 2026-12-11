@@ -109,13 +109,14 @@ func (s *CompiledStaticSceneLab) ContainsSourcePartLab(row, physical, node, mesh
 }
 
 type staticSceneDocumentLab struct {
-	PartSelectionProfile string `json:"part_selection_profile"`
-	AuxiliaryCGFSHA256   string `json:"auxiliary_cgf_SHA256"`
-	Schema               string `json:"schema"`
-	SourceRows           int    `json:"source_records"`
-	QueryEntityMask      uint32 `json:"query_entity_mask"`
-	ActivationProfile    string `json:"activation_profile"`
-	Records              []struct {
+	PartSelectionProfile         string `json:"part_selection_profile"`
+	AuxiliaryCGFSHA256           string `json:"auxiliary_cgf_SHA256"`
+	AdditionalAuxiliaryCGFSHA256 string `json:"additional_auxiliary_cgf_SHA256"`
+	Schema                       string `json:"schema"`
+	SourceRows                   int    `json:"source_records"`
+	QueryEntityMask              uint32 `json:"query_entity_mask"`
+	ActivationProfile            string `json:"activation_profile"`
+	Records                      []struct {
 		Row                   uint32  `json:"record_row"`
 		Kind                  int     `json:"kind"`
 		Key                   string  `json:"key"`
@@ -176,13 +177,19 @@ func LoadCompiledStaticSceneWithProjectionsLab(path string, spec StaticSceneSpec
 	}
 	legacy := document.Schema == "aa10-cell015014-route-static-enclosure-admission-v1"
 	motionV3 := document.Schema == "aa10-compiled-static-motion-enclosure-v3"
-	motion := document.Schema == "aa10-compiled-static-motion-enclosure-v2" || motionV3
-	if motionV3 {
-		if spec.PartSelectionProfile != StaticMotionAuxiliaryProfileLab || document.PartSelectionProfile != spec.PartSelectionProfile ||
-			document.AuxiliaryCGFSHA256 != StaticMotionAuxiliaryCGFSHA256Lab {
+	motionV4 := document.Schema == "aa10-compiled-static-motion-enclosure-v4"
+	motionAuxiliary := motionV3 || motionV4
+	motion := document.Schema == "aa10-compiled-static-motion-enclosure-v2" || motionAuxiliary
+	if motionAuxiliary {
+		expectedProfile, additionalSHA := StaticMotionAuxiliaryProfileLab, ""
+		if motionV4 {
+			expectedProfile, additionalSHA = StaticMotionTreeAuxiliaryProfileLab, StaticMotionBigFirAuxiliaryCGFSHA256Lab
+		}
+		if spec.PartSelectionProfile != expectedProfile || document.PartSelectionProfile != spec.PartSelectionProfile ||
+			document.AuxiliaryCGFSHA256 != StaticMotionAuxiliaryCGFSHA256Lab || document.AdditionalAuxiliaryCGFSHA256 != additionalSHA {
 			return nil, fmt.Errorf("unqualified static auxiliary query profile")
 		}
-	} else if spec.PartSelectionProfile != "" || document.PartSelectionProfile != "" || document.AuxiliaryCGFSHA256 != "" {
+	} else if spec.PartSelectionProfile != "" || document.PartSelectionProfile != "" || document.AuxiliaryCGFSHA256 != "" || document.AdditionalAuxiliaryCGFSHA256 != "" {
 		return nil, fmt.Errorf("legacy source cannot opt into auxiliary query selection")
 	}
 	if (!legacy && !motion) ||
@@ -207,6 +214,7 @@ func LoadCompiledStaticSceneWithProjectionsLab(path string, spec StaticSceneSpec
 	rows := make(map[uint32]bool, spec.Records)
 	bindings := make(map[[5]uint32]bool, spec.Parts)
 	excludedParts := 0
+	excludedBigFirParts := 0
 	indexedFaces := 0
 	for index, row := range document.Records {
 		if rows[row.Row] || row.Key == "" || len(row.Key) > 1024 ||
@@ -279,15 +287,18 @@ func LoadCompiledStaticSceneWithProjectionsLab(path string, spec StaticSceneSpec
 			}
 			excluded := false
 			if part.NativeFlags != nil {
-				if !motionV3 {
+				if !motionAuxiliary {
 					return nil, fmt.Errorf("native auxiliary flags require their explicit source profile")
 				}
 				var err error
-				excluded, err = staticMotionAuxiliaryExcludedLab(row.Kind, row.Key, part.Physical, part.Node, part.Mesh, part.Slot, part.NativeFlags)
+				excluded, err = staticMotionAuxiliaryExcludedForProfileLab(document.PartSelectionProfile, row.Kind, row.Key, part.Physical, part.Node, part.Mesh, part.Slot, part.NativeFlags)
 				if err != nil {
 					return nil, err
 				}
 				excludedParts++
+				if excluded && row.Key == "game/objects/env/05_nature/04_subpol/sub_tree_bigfir01.cgf" {
+					excludedBigFirParts++
+				}
 			}
 			indexed, err := staticIndexedBoxesLab(part.Indexed, lo, hi)
 			indexedFaces += len(indexed)
@@ -298,7 +309,7 @@ func LoadCompiledStaticSceneWithProjectionsLab(path string, spec StaticSceneSpec
 				physical: part.Physical, node: part.Node, mesh: part.Mesh, slot: part.Slot, queryExcluded: excluded, indexed: indexed})
 		}
 	}
-	if motionV3 && excludedParts == 0 {
+	if motionAuxiliary && excludedParts == 0 || motionV4 && excludedBigFirParts == 0 {
 		return nil, fmt.Errorf("auxiliary profile contains no qualified part")
 	}
 	if len(scene.parts) != spec.Parts {

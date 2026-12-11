@@ -109,7 +109,7 @@ func prepareRuntimeRoaming3497(c *RuntimeSceneConfig, zones []RuntimeAssignment,
 		(r.IdleSource.SHA256 != runtimeRoaming3497IdleSourceSHA && !entity.IsSharedSoloRoamingSourceSHA256Lab(r.IdleSource.SHA256)) ||
 		(!combat && (c.BasicSkillID != 0 || c.BasicMaxRange != 0) ||
 			combat && (c.BasicSkillID != 2 || c.BasicMaxRange != basicRange)) || (c.DeathRespawn && !reactiveRoaming3497(c)) || c.FreshStaticPart137 != nil || len(c.MeshProjections) != 0 ||
-		(c.StaticSpec.PartSelectionProfile != geometry.StaticMotionAuxiliaryProfileLab && !sharedWithoutAuxiliary) {
+		(!geometry.IsStaticMotionAuxiliaryProfileLab(c.StaticSpec.PartSelectionProfile) && !sharedWithoutAuxiliary) {
 		return fmt.Errorf("explicit original roaming source, seeds and qualified ground query profile required")
 	}
 	var shared *entity.SharedSoloRoamingSourceLab

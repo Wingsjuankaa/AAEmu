@@ -140,6 +140,10 @@ AUX_PROFILE = "aa10-fresh-treefir-aux1-ray2-pwi3-v1"
 AUX_CGF_SHA = "e7fa5bc9132dce208719b83751b945ec9cc930c582328c9f23766af119375f14"
 AUX_KEY = "game/objects/env/05_nature/04_subpol/sub_tree_fir02.cgf"
 AUX_FLAGS = [0x8000, 0x200000, 0x202000, 0x300000, 0x302000]
+BIGFIR_PROFILE = "aa10-fresh-bigfir-aux-pwi3-ray2-v1"
+TREE_AUX_PROFILE = "aa10-fresh-treefir-bigfir-aux-pwi3-ray2-v1"
+BIGFIR_CGF_SHA = "b3878f9f3c950e07fbd1fa7c044ec5e58d05a7524ec00605c0e2a97bfc5211be"
+BIGFIR_KEY = "game/objects/env/05_nature/04_subpol/sub_tree_bigfir01.cgf"
 
 
 def apply_auxiliary_query_profile(source, qualification):
@@ -170,6 +174,33 @@ def apply_auxiliary_query_profile(source, qualification):
     return count
 
 
+def apply_bigfir_auxiliary_query_profile(source, qualification):
+    if (source['schema']!='aa10-compiled-static-motion-enclosure-v3' or source.get('part_selection_profile')!=AUX_PROFILE
+            or source.get('auxiliary_cgf_SHA256')!=AUX_CGF_SHA
+            or qualification['schema']!=BIGFIR_PROFILE or qualification['key']!=BIGFIR_KEY
+            or qualification['source_cgf_SHA256']!=BIGFIR_CGF_SHA or qualification['binding']!=[56,58,57,1]
+            or qualification['native_auxiliary_add_geometry_flags']!=[0x8000]
+            or qualification['top_binding']!=[35,37,36,1]
+            or qualification['top_native_auxiliary_add_geometry_flags']!=[0x8000,0x200000,0x202000,0x300000,0x302000,0x304000,0x306000]
+            or qualification['AddGeometry']!={'primary_offset':0x44,'stored_mask':0xfffdffff,'optional_or':0x400000}
+            or qualification['PWI']!={'requireAll':0,'requireAny':3} or qualification['RWI']!={'requireAll':2,'requireAny':0xfdff}):
+        raise ValueError('qualified bigfir56 native query profile differs')
+    count=0
+    for row in source['records']:
+        if row.get('kind')==2 and row.get('key')==BIGFIR_KEY:
+            for part in row['parts']:
+                if [part['physical_id'],part['node_id'],part['mesh_id'],part['slot']]==[56,58,57,1]:
+                    part['native_auxiliary_add_geometry_flags']=[0x8000];count+=1
+                elif [part['physical_id'],part['node_id'],part['mesh_id'],part['slot']]==[35,37,36,1]:
+                    if 'indexed_triangles' in part:raise ValueError('query-excluded bigfir35 retains raw bounds, not an indexed query refinement')
+                    part['native_auxiliary_add_geometry_flags']=list(qualification['top_native_auxiliary_add_geometry_flags'])
+    if not count:raise ValueError('qualified bigfir56 binding absent from complete source')
+    source.update(schema='aa10-compiled-static-motion-enclosure-v4',part_selection_profile=TREE_AUX_PROFILE,
+                  additional_auxiliary_cgf_SHA256=BIGFIR_CGF_SHA)
+    source['scope']+=' Exact bigfir56 picking and35 top auxiliary fresh1001 flags cannot satisfy PWI0/3 or RWI2/fdff; raw parts/bounds retained,34 and other parts remain obstacles.'
+    return count
+
+
 def apply_indexed_triangle_enclosures(source, refinement):
     """Install a complete, independently projected source mesh, never selected faces.
 
@@ -189,6 +220,11 @@ def apply_indexed_triangle_enclosures(source, refinement):
              "deee583a215c941df7b46f6824624e27b6685300fd1827af03e079d844bdb6d0", 2907, 168, 2),
     }
     old = profiles.get(refinement.get("cell_SHA256"))
+    if (refinement.get("cell_SHA256")=="fc43db6c0058f3d6010342ebff4ca110887dff4dc037ebae291c132297856d90"
+            and len(refinement.get("records",[]))==3):
+        # Same original oak mesh, independently projected through each measured
+        # vegetation instance. Preserve the accepted single1649 profile too.
+        old=((1649,1657,1658),*old[1:])
     # Independently measured014013 ship parts: keep every part/LOD and all mapped
     # source triangles, rather than treating unused vertex extrema as a wall.
     if refinement.get("cell_SHA256")=="13ba1e2736fd39a8b002f747fa44affd902cc1cf54510f13ba95685a6363678b":
@@ -199,6 +235,13 @@ def apply_indexed_triangle_enclosures(source, refinement):
             (181,236,238,237,0):(key,"7210c7aa8c556d5539aa90a2cc78e30c5f7cacf30424efd6102cc34e7501c91d",12961,68,1)}
     else:
         profile=None if old is None else {(row,*old[1]):old[2:] for row in old[0]}
+        if (refinement.get('cell_SHA256')=='fc43db6c0058f3d6010342ebff4ca110887dff4dc037ebae291c132297856d90'
+                and len(refinement.get('records',[])) in (4,5)):
+            oak=profiles[refinement['cell_SHA256']]
+            profile={(row,*oak[1]):oak[2:] for row in (1649,1657,1658)}
+            key='game/objects/env/05_nature/04_subpol/sub_tree_bigfir01.cgf'
+            profile[(1681,34,37,36,0)]=(key,'77c58de6d904e9f7902e57ca3b79bdadaba5e1476a2fd1f1dee3c780c8c20505',1437,80,2)
+            if len(refinement['records'])==5:profile[(1681,35,37,36,1)]=(key,'e1054a668d5e24a55d26fcc7ef6a63654892439c454c510d1b95b5a659fdb176',1469,24,2)
     if (refinement.get("schema")!="source-indexed-part-triangle-enclosures-v1" or profile is None
             or refinement.get("cell_SHA256")!=source.get("source_cell_SHA256")
             or refinement.get("source_bounds_SHA256")!=source.get("source_enclosures_SHA256")
@@ -290,6 +333,8 @@ def main():
         parser.add_argument("--" + name + "-sha256")
     parser.add_argument("--auxiliary-query-qualification", type=Path)
     parser.add_argument("--auxiliary-query-qualification-sha256")
+    parser.add_argument("--bigfir-auxiliary-query-qualification", type=Path)
+    parser.add_argument("--bigfir-auxiliary-query-qualification-sha256")
     parser.add_argument("--indexed-part-enclosures", type=Path)
     parser.add_argument("--indexed-part-enclosures-sha256")
     parser.add_argument("--archived-source", type=Path)
@@ -298,7 +343,7 @@ def main():
     parser.add_argument("--radius", type=float, required=True)
     args = parser.parse_args()
     if args.archived_source is not None:
-        if not args.archived_source_sha256 or any(getattr(args,key) is not None for key in ("placements", "placements_sha256", "bounds", "bounds_sha256", "native_qualification", "native_qualification_sha256", "indexed_part_enclosures", "indexed_part_enclosures_sha256", "auxiliary_query_qualification", "auxiliary_query_qualification_sha256")):
+        if not args.archived_source_sha256 or any(getattr(args,key) is not None for key in ("placements", "placements_sha256", "bounds", "bounds_sha256", "native_qualification", "native_qualification_sha256", "indexed_part_enclosures", "indexed_part_enclosures_sha256", "auxiliary_query_qualification", "auxiliary_query_qualification_sha256", "bigfir_auxiliary_query_qualification", "bigfir_auxiliary_query_qualification_sha256")):
             parser.error("Archive budget uses only its declared original source, radius and output")
         if args.output.resolve() == args.archived_source.resolve():
             raise ValueError("output must preserve original archived source")
@@ -331,6 +376,13 @@ def main():
         auxiliary = read_declared(args.auxiliary_query_qualification, args.auxiliary_query_qualification_sha256)
         apply_auxiliary_query_profile(result, auxiliary)
         result["auxiliary_query_qualification_SHA256"] = args.auxiliary_query_qualification_sha256
+    if bool(args.bigfir_auxiliary_query_qualification)!=bool(args.bigfir_auxiliary_query_qualification_sha256):
+        raise ValueError('bigfir query qualification requires its exact SHA')
+    if args.bigfir_auxiliary_query_qualification:
+        if args.output.resolve()==args.bigfir_auxiliary_query_qualification.resolve():raise ValueError('output must preserve bigfir qualification')
+        bigfir=read_declared(args.bigfir_auxiliary_query_qualification,args.bigfir_auxiliary_query_qualification_sha256)
+        apply_bigfir_auxiliary_query_profile(result,bigfir)
+        result['bigfir_auxiliary_query_qualification_SHA256']=args.bigfir_auxiliary_query_qualification_sha256
     result["native_qualification_SHA256"] = args.native_qualification_sha256
     write_compiled_source(args.output, result)
 

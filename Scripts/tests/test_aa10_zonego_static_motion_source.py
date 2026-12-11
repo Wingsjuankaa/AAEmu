@@ -168,6 +168,29 @@ class StaticMotionSource(unittest.TestCase):
             self.assertEqual(result, before)
 
 
+class BigFirAuxiliaryQualification(unittest.TestCase):
+    def fixture(self):
+        old=StaticMotionSource();p,b,n,q=old.auxiliary_inputs();result=old.compile(p,b,n);source.apply_auxiliary_query_profile(result,q)
+        result['records'].append(dict(record_row=99,kind=2,key=source.BIGFIR_KEY,parts=[
+            dict(physical_id=34,node_id=37,mesh_id=36,slot=0),dict(physical_id=35,node_id=37,mesh_id=36,slot=1),dict(physical_id=56,node_id=58,mesh_id=57,slot=1)]))
+        q=dict(schema=source.BIGFIR_PROFILE,key=source.BIGFIR_KEY,source_cgf_SHA256=source.BIGFIR_CGF_SHA,binding=[56,58,57,1],native_auxiliary_add_geometry_flags=[0x8000],top_binding=[35,37,36,1],top_native_auxiliary_add_geometry_flags=[0x8000,0x200000,0x202000,0x300000,0x302000,0x304000,0x306000],AddGeometry={'primary_offset':68,'stored_mask':0xfffdffff,'optional_or':0x400000},PWI={'requireAll':0,'requireAny':3},RWI={'requireAll':2,'requireAny':0xfdff})
+        return result,q
+
+    def test_exact_bigfir_helper_is_tagged_without_erasing_other_parts(self):
+        result,q=self.fixture();raw=copy.deepcopy(result['records']);self.assertEqual(source.apply_bigfir_auxiliary_query_profile(result,q),1)
+        self.assertEqual(result['schema'],'aa10-compiled-static-motion-enclosure-v4');self.assertEqual(result['part_selection_profile'],source.TREE_AUX_PROFILE)
+        result['records'][-1]['parts'][-1].pop('native_auxiliary_add_geometry_flags');result['records'][-1]['parts'][1].pop('native_auxiliary_add_geometry_flags');self.assertEqual(result['records'],raw)
+
+    def test_other_part_flags_query_or_source_cannot_borrow_permission(self):
+        for mutate in [lambda q:q.update(binding=[35,37,36,1]),lambda q:q.update(source_cgf_SHA256='0'*64),
+                       lambda q:q.update(native_auxiliary_add_geometry_flags=[2]),lambda q:q['PWI'].update(requireAny=0),
+                       lambda q:q['RWI'].update(requireAll=0),lambda q:q['AddGeometry'].update(optional_or=0),lambda q:q.update(key='other'),
+                       lambda q:q.update(top_binding=[34,37,36,0]),lambda q:q['top_native_auxiliary_add_geometry_flags'].pop()]:
+            result,q=self.fixture();before=copy.deepcopy(result);mutate(q)
+            with self.assertRaises(ValueError):source.apply_bigfir_auxiliary_query_profile(result,q)
+            self.assertEqual(result,before)
+
+
 class IndexedPartQualification(unittest.TestCase):
     def fixture(self):
         cell = "0275451b7b4f1f36aefa30c98bc7267c2eccd8eade3f4d52e000cb553fd2df38"
@@ -246,6 +269,28 @@ class IndexedPartQualification(unittest.TestCase):
             with self.assertRaises(ValueError): source.apply_indexed_triangle_enclosures(data, bad)
         row["kind"] = 1
         with self.assertRaises(ValueError): source.apply_indexed_triangle_enclosures(data, proof)
+
+    def test_three_original_oak_instances_require_their_complete_distinct_bindings(self):
+        data,proof=self.fixture()
+        data['source_cell_SHA256']=proof['cell_SHA256']='fc43db6c0058f3d6010342ebff4ca110887dff4dc037ebae291c132297856d90'
+        base=copy.deepcopy(data['records'][1592]);record=copy.deepcopy(proof['records'][0])
+        record.update(source_vertices=2907,source_triangles=168,blob_SHA256='deee583a215c941df7b46f6824624e27b6685300fd1827af03e079d844bdb6d0')
+        record['triangles']=[copy.deepcopy(record['triangles'][0]) for _ in range(168)]
+        for i,t in enumerate(record['triangles']):t['face']=i
+        data['records']=[None]*1659;proof['records']=[]
+        for row_id in [1649,1657,1658]:
+            row=copy.deepcopy(base);row.update(record_row=row_id,kind=2,key='game/objects/env/05_nature/03_temp/temp_tree_oak02.cgf')
+            row['parts'][0].update(physical_id=24,node_id=26,mesh_id=25)
+            data['records'][row_id]=row
+            item=copy.deepcopy(record);item.update(record_row=row_id,binding=[row_id,24,26,25,0]);proof['records'].append(item)
+        original=copy.deepcopy(data)
+        self.assertEqual(source.apply_indexed_triangle_enclosures(data,proof),3)
+        for row_id in [1649,1657,1658]:self.assertEqual(data['records'][row_id]['parts'][0]['indexed_triangles']['count'],168)
+        for mutate in [lambda p:p['records'].pop(),lambda p:p['records'][1].update(record_row=1649,binding=[1649,24,26,25,0]),
+                       lambda p:p['records'][2].update(record_row=1659,binding=[1659,24,26,25,0]),
+                       lambda p:p['records'][1].update(blob_SHA256='0'*64),lambda p:p['records'][1]['triangles'].pop()]:
+            bad=copy.deepcopy(proof);mutate(bad)
+            with self.assertRaises(ValueError):source.apply_indexed_triangle_enclosures(copy.deepcopy(original),bad)
 
 
 class GalleonIndexedPartQualification(unittest.TestCase):

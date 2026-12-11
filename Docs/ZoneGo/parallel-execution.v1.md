@@ -1998,3 +1998,56 @@ ya existe la misma malla de roble24/26/25/0 para la instancia1649,168triángulos
 verificar las transformaciones de las nuevas instancias. El abeto requiere su
 clausura concreta de piezas/flags o geometría. No abrir otro harness ni volver
 al registro Native de áreas. ZG-008, equivalencia Native y las20tareas continúan.
+
+### Incremento186: cierre físico de los cinco nacimientos originales4905
+
+Se reutiliza el derivador158 y su aritmética RNE para las instancias de roble
+1649/1657/1658: misma CGF temp_tree_oak02, binding24/26/25/0,168triángulos mapeados
+y cuatro familias de pose por instancia. También se derivaron completos los
+80triángulos de bigfir34 y24de35 en1681, sin quitar materiales, normales o caras.
+La fuente de consultas usa las tres instancias de roble y34;35conserva su pieza
+y envolvente original y la derivación completa queda en evidencia separada.
+
+Un único auxiliar puntual comprobó56 y quedó inactivo: CGFcompleta SHA b3878f9f,
+MD5y21spans originales, diez exports verificados contraPE, cero consultas nativas
+nuevas. Node58/Mesh57/slot1 produce1001; el StatObj picking+188 evita el auxglobal,
+pero no entra en el set de ya tratados y el compound300442f0 lo registra8000.
+Se conserva la comprobación de polaridad de ese set; no es una lista de inclusión.
+35055ff0 guarda8000/408000; ambos fallan PWI0/3 y RWI2/fdff. No se reconstruye ni
+se reemplaza el cilindro ni se declara geometría ausente en otras consultas.
+
+El principal cerró por separado35: Mesh36/Node37/slot1 registra1001 por30047f40,
+distinto del1000/34. El compound sobrescribe sus flags con8000; el auxglobal de
+30103dc0 usa la unión conservadora200000/202000/300000/302000/304000/306000.
+Con máscarafffdffff y ORopcional400000 todos quedan fuera de los dos filtros.
+Se conserva34como obstáculo y las piezas45/65sin nuevas exclusiones. No se usa
+el nombre de árbol, el número de slot aislado ni el éxito de una ruta como prueba.
+
+El perfil adicional v4 declara las dos CGFexactas y ambos bindings bigfir con
+sus flags originales. V2/V3 conservan su comportamiento. Los negativos prueban
+que no se pueden trasladar flags a34, otraCGF, binding, perfil o consulta, y que
+los datos físicos originales siguen presentes. El compilador admite únicamente
+los conjuntos medidos de uno/tres/cuatro/cinco refinamientos de estas instancias.
+
+Los cinco nacimientos pasan preparación compartida y clearance inicial. Sus
+tres draws explícitos producen3/3/3/2/3rutas físicas positivas. El otro draw del
+ordinal3 está realmente bloqueado y se conserva como NoRoute, sin Points ni
+movimiento de reemplazo; sólo se admite ese negativo cuando la navegación sin
+estáticos pasa y los segmentos tienen solapamiento estático conocido, nunca
+Unknown. Se sigue exigiendo al menos una ruta positiva y posición inicial libre.
+No se resamplean nacimientos ni se alteran posiciones, geometría original o semillas.
+
+Pasaron20tests Python del compilador,329principales de geometría y699subcasos;
+56pruebas opcionales de assets no provisionados se omitieron explícitamente.
+El proofGo integrado pasó467checks sin omisiones, conservando los perfiles y
+escenas anteriores y calificando el nuevo origen. Son pruebas de fuente/query;
+todavía no prueban cinco actores simultáneos en World ni un ahorro Native.
+
+Evidencia: detection-consumer-frontier/area-physics-186/{source-geometry-closure.v1.json,
+bigfir-query-findings.v1.json,bigfir35-query-closure.v1.json,
+indexed-query-parts.v1.json,static-motion-area-cohort.v2.json,
+full-geometry-result.v1.json,go-proof-primary/proof-latest.json}.
+Sigue ampliar el runner/Tool/analizador existentes al lote original de cinco,
+manteniendo las cinco vidas/retiradas y una sola área, validar World y medir.
+No se selecciona este perfil en Zones de jugadores. La última imagen funcional
+World permanece185hasta la aceptación de esa integración; objetivo y20tareas activos.
