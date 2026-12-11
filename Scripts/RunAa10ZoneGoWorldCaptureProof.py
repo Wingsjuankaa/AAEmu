@@ -17,7 +17,7 @@ import sys
 import tarfile
 import time
 import threading
-from RunAa10ZoneGoAutonomyProof import load_hold_defined_fist3_inputs
+from RunAa10ZoneGoAutonomyProof import load_hold_defined_fist3_inputs, hold_defined_fist_descriptors
 
 def same_spawn_descriptor(actual, expected):
     # These descriptor fields are float32 on both producer and wire. Compare
@@ -1176,15 +1176,21 @@ def main():
     if args.hold_defined_fist3_inputs:
         defined_hold, defined_certificate, defined_sources, defined_assets, _ = load_hold_defined_fist3_inputs(args.hold_defined_fist3_inputs, args.hold_defined_fist3_sha256)
         assert worker['hold_defined_fist3_sources'] == {str(p):h for p,h in defined_sources.items()}
-        record = worker['hold_defined_fist3_result']
-        witness_path = binary_directory / record['file']
-        assert record['file'] == 'hold-defined-fist3.json' and not record['actual_actor_encounter'] and H(witness_path.read_bytes()) == record['SHA256']
-        witness = read(witness_path)
-        qualified_ids = {s['spawner_id'] for g in defined_certificate['Groups'] for s in g['Spawns']}
-        assert qualified_ids == {row['SpawnerID'] for row in witness['Candidates'] if row['HomeSeparated'] and any(p['Passed'] for p in row['Routes'])}
-        assert witness['ActorsSimulated'] == 0 and not witness['WorldEncounter'] and not witness['GameplayReady']
+        qualified_points=set()
+        cases=[('geometry_inputs','hold_defined_fist3_result','hold-defined-fist3.json')]
+        if 'geometry133_inputs' in defined_hold['files']:
+            cases.append(('geometry133_inputs','hold_defined_fist3_133_result','hold-defined-fist3-133.json'))
         private_inputs.update({str(p):h for p,h in defined_sources.items()})
-        private_inputs[str(witness_path)] = record['SHA256']
+        for input_key,result_key,name in cases:
+            record=worker[result_key];witness_path=binary_directory/record['file']
+            assert record['file']==name and not record['actual_actor_encounter'] and H(witness_path.read_bytes())==record['SHA256']
+            witness=read(witness_path);source_input=read(Path(defined_hold['files'][input_key]['path']))
+            qualified_points.update((source_input['Placements']['sha256'],row['SpawnerID']) for row in witness['Candidates']
+                if row['HomeSeparated'] and any(p['Passed'] for p in row['Routes']))
+            assert witness['ActorsSimulated']==0 and not witness['WorldEncounter'] and not witness['GameplayReady']
+            private_inputs[str(witness_path)]=record['SHA256']
+        expected_points={(g.get('PlacementsSHA',defined_certificate.get('PlacementsSHA')),s['spawner_id']) for g in defined_certificate['Groups'] for s in g['Spawns']}
+        assert expected_points==qualified_points
         helper = REPO/'Scripts/RunAa10ZoneGoAutonomyProof.py'
         private_inputs[str(helper)] = H(helper.read_bytes())
         for digest, source in defined_assets.items():
@@ -1731,22 +1737,29 @@ def main():
             other['scene'] = other_scene
             runtime['zones'].append(other)
         if defined_hold:
-            assignment = runtime['zones'][0]
             def defined_ref(digest):
                 assert digest in defined_assets
                 return dict(path='/hold-defined-fist3/'+digest,sha256=digest)
             f32 = lambda x: struct.unpack('<f',struct.pack('<f',x))[0]
             for group in defined_certificate['Groups']:
+                owner=group.get('OwnerZoneID',179);origin=group.get('ZoneOrigin',[14336,13312])
+                assignment=next((z for z in runtime['zones'] if z['owner_zone_id']==owner),None)
+                if assignment is None:
+                    assignment=dict(owner_zone_id=owner,normal_instance_id=0,actor_instance_id=0,runtime_world_id=0,
+                        transform_instance_id=0,spatial_zone_id=owner,world_spawn_route_instance_id=0,capacity=1,expected_npc_spawns=[])
+                    runtime['zones'].append(assignment)
                 scene = dict(policy='world-hold-defined-fist3-lab-v1',basic_skill_id=2,basic_max_range=3,max_route_distance=100,
                     static_source=defined_ref(group['StaticSpec']['SHA256']),static_spec=group['StaticSpec'],
-                    hold_position=dict(definition=defined_ref(defined_certificate['DefinitionSHA']),placements=defined_ref(defined_certificate['PlacementsSHA']),
+                    hold_position=dict(definition=defined_ref(defined_certificate['DefinitionSHA']),
+                        placements=defined_ref(group.get('PlacementsSHA',defined_certificate.get('PlacementsSHA'))),
                         qualification=defined_ref(defined_hold['files']['qualification']['sha256'])),
                     navigation=dict(netmission=defined_ref(group['NetSHA']),vertices=defined_ref(group['VerticesSHA']),
                         terrain=defined_ref(group['TerrainSHA']),models=defined_ref(group['ModelsSHA']),
                         path_block=group['Block'],terrain_cell=group['Cell'],
-                        goals=[dict(spawner_id=s['spawner_id'],X=f32(14336+f32(s['x'])),Y=f32(13312+f32(s['y']))) for s in group['Spawns']]))
+                        goals=[dict(spawner_id=s['spawner_id'],X=f32(origin[0]+f32(s['x'])),Y=f32(origin[1]+f32(s['y']))) for s in group['Spawns']]))
                 assignment['expected_npc_spawns'].extend(group['Spawns'])
-                assignment['spawn_scenes'].extend(dict(spawner_id=s['spawner_id'],scene=scene) for s in group['Spawns'])
+                if 'scene' not in assignment: assignment['scene']=scene
+                else: assignment.setdefault('spawn_scenes',[]).extend(dict(spawner_id=s['spawner_id'],scene=scene) for s in group['Spawns'])
                 assignment['capacity'] += len(group['Spawns'])
             runtime['world_threat_facts_limits']['max_owners'] = max(32,runtime['world_threat_facts_limits']['max_owners'])
         boot_inputs = run / 'application-inputs'
@@ -1957,7 +1970,7 @@ def main():
         manifest['World_mutation_exclusion'] = 'Actual cold factory MainWorld0 shared by CS Decode, original region tick and Go dispatch; one real World/owner, no new crossWorld claim.'
         manifest['actual_factory_Main0_scene'] = True
         manifest['planned_World_count'] = 1
-        manifest['planned_owner_count'] = 3 if solo_inputs else 2 if args.two_zones else 1
+        manifest['planned_owner_count'] = len(runtime['zones']) if args.application_bootstrap else 3 if solo_inputs else 2 if args.two_zones else 1
         manifest['planned_second_scene_enabled'] = second_motion is not None
         manifest['planned_backend_composition'] = 'GoZoneBackendHost owns process, private listeners, registry, player factory and periodic capture; Program/GameService compile only'
     manifest['selected_mode'] = args.mode
@@ -2584,7 +2597,7 @@ cat /out/application-bootstrap/run.log
                                 if hold_population: proof['hold_population_accepted'] = accepted
                                 if mixed: proof['hold_mixed_population_accepted'] = accepted
                                 if combined:
-                                    accepted = bool(accepted and population.get('owner_zone_ids')==([179,142,149] if multi_ai_population else [179,142]) and len(population.get('absent_default_posture_lives') or [])==(4 if armed_population_route else 2))
+                                    accepted = bool(accepted and population.get('owner_zone_ids')==([179,142,149]+list(dict.fromkeys(g.get('OwnerZoneID',179) for g in defined_certificate['Groups'] if g.get('OwnerZoneID',179) not in [179,142,149])) if multi_ai_population and defined_hold else [179,142,149] if multi_ai_population else [179,142]) and len(population.get('absent_default_posture_lives') or [])==(4 if armed_population_route else 2))
                                     proof['hold_armed_no_posture_population_accepted'] = accepted
                                     if priest_inputs: proof['hold_priest_population_accepted'] = accepted
                                     proof['hold_mixed_population_accepted'] = accepted
@@ -2594,8 +2607,7 @@ cat /out/application-bootstrap/run.log
                                         min((population.get('distinct_roaming_World_positions') or {'missing':0}).values())>=4)
                                     proof['multi_ai_population_accepted']=accepted
                                     if defined_hold:
-                                        expected_descriptors = [dict(owner_zone_id=179,slot=10+i,spawner_id=s['spawner_id'],template_id=s['template_id'])
-                                            for i,s in enumerate([s for g in defined_certificate['Groups'] for s in g['Spawns']])]
+                                        expected_descriptors = hold_defined_fist_descriptors(defined_certificate)
                                         accepted = bool(accepted and population.get('defined_fist3_descriptors')==expected_descriptors)
                                         proof['hold_defined_fist3_population_accepted']=accepted
                                 focused_accepted = focused_accepted and accepted

@@ -2,6 +2,7 @@ package geometry
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"sort"
 )
@@ -57,15 +58,22 @@ func NewNavMesh(g *NetMission, v *Vertices) (*NavMesh, error) {
 // Exactly collapsed XY faces with three distinct valid references and their
 // links are excluded. Unknown types, invalid references, nearly degenerate or
 // ambiguous topology still fail.
-type TriangleProfile struct{ TriangleNodes, ExcludedType4Nodes, DirectedLinks, ExcludedLinks, ExcludedInvalidCenters, ExcludedCollapsedXYTriangles int }
+type TriangleProfile struct {
+	TriangleNodes, ExcludedType4Nodes, DirectedLinks, ExcludedLinks, ExcludedInvalidCenters, ExcludedCollapsedXYTriangles int
+	Rejection                                                                                                             string `json:",omitempty"` // Bounded source context on failure only; no topology is repaired.
+}
 
 func NewTriangleProfile(g *NetMission, v *Vertices) (*NavMesh, TriangleProfile, error) {
 	return newNavMesh(g, v, true)
 }
 func newNavMesh(g *NetMission, v *Vertices, mixed bool) (*NavMesh, TriangleProfile, error) {
 	var report TriangleProfile
-	if g == nil || v == nil || g.NodeCount() == 0 || g.NodeCount() > 262144 {
+	reject := func(reason string) (*NavMesh, TriangleProfile, error) {
+		report.Rejection = reason
 		return nil, report, ErrGeometry
+	}
+	if g == nil || v == nil || g.NodeCount() == 0 || g.NodeCount() > 262144 {
+		return reject("missing or out-of-budget graph/vertices")
 	}
 	m := &NavMesh{graph: g, vertices: v, offsets: make([]uint32, g.NodeCount()+1)}
 	edges := make([]meshEdge, 0, g.NodeCount()*3)
@@ -76,18 +84,18 @@ func newNavMesh(g *NetMission, v *Vertices, mixed bool) (*NavMesh, TriangleProfi
 			continue
 		}
 		if n.Type != 2 {
-			return nil, report, ErrGeometry
+			return reject(fmt.Sprintf("unsupported node type%d at row%d id%d", n.Type, row, n.ID))
 		} // Observed triangle topology profile, not a guessed enum name.
 		for _, ref := range n.Obstacles {
 			if ref < 0 || int(ref) >= v.Count() {
-				return nil, report, ErrGeometry
+				return reject(fmt.Sprintf("invalid vertex reference%d at node row%d id%d", ref, row, n.ID))
 			}
 		}
 		p := m.triangle(row)
 		area := math.Abs(cross(p[0], p[1], p[2]))
 		if area < 1e-8 {
 			if !mixed || area != 0 || n.Obstacles[0] == n.Obstacles[1] || n.Obstacles[0] == n.Obstacles[2] || n.Obstacles[1] == n.Obstacles[2] {
-				return nil, report, ErrGeometry
+				return reject(fmt.Sprintf("degenerate XY face at node row%d id%d refs%v area%g", row, n.ID, n.Obstacles, area))
 			}
 			// No source point is moved or filled. Adjacent retained triangles
 			// keep their unpaired edge as a boundary; links to this row cannot
@@ -98,7 +106,7 @@ func newNavMesh(g *NetMission, v *Vertices, mixed bool) (*NavMesh, TriangleProfi
 		}
 		if !inside(xy(n.Pos), p[0], p[1], p[2]) {
 			if !mixed {
-				return nil, report, ErrGeometry
+				return reject(fmt.Sprintf("representative outside face at node row%d id%d", row, n.ID))
 			}
 			m.excludeTriangle(row)
 			report.ExcludedInvalidCenters++
@@ -120,11 +128,15 @@ func newNavMesh(g *NetMission, v *Vertices, mixed bool) (*NavMesh, TriangleProfi
 			end++
 		}
 		if end-at > 2 {
-			return nil, report, ErrGeometry
+			return reject(fmt.Sprintf("nonmanifold edge%d/%d with%d source faces", edges[at].low, edges[at].high, end-at))
 		}
-		if end-at == 2 {
+		if end-at == 2 && !m.triangleExcluded(int(edges[at].row)) && !m.triangleExcluded(int(edges[at+1].row)) {
 			// Adjacent triangles must lie on opposite sides of their shared edge.
-			// This also rejects duplicate faces with different node IDs.
+			// This also rejects duplicate traversable faces with different IDs.
+			// A face already excluded for an invalid center cannot create an
+			// adjacency: its original edges remain barriers below and every link
+			// touching it stays excluded. Do not reject another retained face
+			// merely because the excluded source footprint lies on the same side.
 			a, _ := v.Vertex(int(edges[at].low))
 			b, _ := v.Vertex(int(edges[at].high))
 			var side [2]float64
@@ -138,7 +150,7 @@ func newNavMesh(g *NetMission, v *Vertices, mixed bool) (*NavMesh, TriangleProfi
 				}
 			}
 			if side[0]*side[1] >= 0 {
-				return nil, report, ErrGeometry
+				return reject(fmt.Sprintf("shared edge%d/%d has same-side XY faces at rows%d/%d excluded%v/%v", edges[at].low, edges[at].high, edges[at].row, edges[at+1].row, m.triangleExcluded(int(edges[at].row)), m.triangleExcluded(int(edges[at+1].row))))
 			}
 		}
 		// Excluded centers retain their original edges as barriers; topology
@@ -159,7 +171,7 @@ func newNavMesh(g *NetMission, v *Vertices, mixed bool) (*NavMesh, TriangleProfi
 			continue
 		}
 		if src == dst || link.StartIndex > 2 || link.EndIndex > 2 || link.StartIndex == link.EndIndex {
-			return nil, report, ErrGeometry
+			return reject(fmt.Sprintf("unsupported portal indices at link row%d source%d target%d indices%d/%d", row, link.Source, link.Target, link.StartIndex, link.EndIndex))
 		}
 		a, b := s.Obstacles[link.StartIndex], s.Obstacles[link.EndIndex]
 		shared := 0
@@ -176,7 +188,7 @@ func newNavMesh(g *NetMission, v *Vertices, mixed bool) (*NavMesh, TriangleProfi
 			foundB = foundB || tid == b
 		}
 		if shared != 2 || !foundA || !foundB {
-			return nil, report, ErrGeometry
+			return reject(fmt.Sprintf("portal vertex mismatch at link row%d source%d target%d shared%d", row, link.Source, link.Target, shared))
 		}
 		m.offsets[src+1]++
 		report.DirectedLinks++
@@ -199,7 +211,7 @@ func newNavMesh(g *NetMission, v *Vertices, mixed bool) (*NavMesh, TriangleProfi
 		next[src]++
 	}
 	if report.TriangleNodes == 0 {
-		return nil, report, ErrGeometry
+		return reject("no supported triangle nodes")
 	}
 	return m, report, nil
 }

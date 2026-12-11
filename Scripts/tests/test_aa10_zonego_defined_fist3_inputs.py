@@ -76,6 +76,29 @@ class DefinedFist3InputTests(unittest.TestCase):
         self.files["unknown"] = self.record(path)
         with self.assertRaises(AssertionError): self.load()
 
+    def multi_owner_source(self):
+        repo=Path(__file__).resolve().parents[2]
+        path=Path(self.files["qualification"]["path"])
+        path.write_bytes((repo/"AAEmu.ZoneGo/internal/lab/testdata/hold-defined-fist3-qualification.v2.json").read_bytes())
+        self.files["qualification"]=self.record(path)
+        self.files["geometry133_inputs"]=self.files["geometry_inputs"].copy()
+
+    def test_multi_owner_qualification_keeps_independent_original_slots(self):
+        self.multi_owner_source()
+        _,cert,_,_,_=self.load()
+        descriptors=runner.hold_defined_fist_descriptors(cert)
+        self.assertEqual([(d["owner_zone_id"],d["slot"]) for d in descriptors],[(179,10),(179,11),(179,12),(133,0),(133,1)])
+        self.assertEqual([(d["template_id"],d["spawner_id"]) for d in descriptors[-2:]],[(5121,583),(647,628)])
+
+    def test_multi_owner_source_requires_its_geometry_case(self):
+        self.multi_owner_source()
+        del self.files["geometry133_inputs"]
+        with self.assertRaises(AssertionError):self.load()
+
+    def test_legacy_qualification_cannot_lend_membership_to_another_case(self):
+        self.files["geometry133_inputs"]=self.files["geometry_inputs"].copy()
+        with self.assertRaises(AssertionError):self.load()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,7 +14,16 @@ import (
 // Uses the production navigation/physical readers, without admitting an AI,
 // moving a World actor or crediting idle-only population as combat coverage.
 func TestOriginalHoldDefinedFist3GeometrySourceLab(t *testing.T) {
-	path := os.Getenv("ZONEGO_HOLD_DEFINED_FIST3_INPUTS")
+	checkOriginalHoldDefinedFistGeometryLab(t, "ZONEGO_HOLD_DEFINED_FIST3_INPUTS", "ZONEGO_HOLD_DEFINED_FIST3_RESULT", 8, [2]float32{14336, 13312})
+}
+
+func TestOriginalHoldDefinedFist3Geometry133SourceLab(t *testing.T) {
+	checkOriginalHoldDefinedFistGeometryLab(t, "ZONEGO_HOLD_DEFINED_FIST3_133_INPUTS", "ZONEGO_HOLD_DEFINED_FIST3_133_RESULT", 4, [2]float32{10240, 10240})
+}
+
+func checkOriginalHoldDefinedFistGeometryLab(t *testing.T, inputEnv, resultEnv string, count int, origin [2]float32) {
+	t.Helper()
+	path := os.Getenv(inputEnv)
 	if path == "" {
 		t.Skip("explicit original source geometry inputs required")
 	}
@@ -31,8 +40,8 @@ func TestOriginalHoldDefinedFist3GeometrySourceLab(t *testing.T) {
 			Scene RuntimeSceneConfig
 		}
 	}
-	if err = strictRuntimeJSON(data, 256<<10, &input); err != nil || len(input.Candidates) != 8 {
-		t.Fatal("eight original source points", err)
+	if err = strictRuntimeJSON(data, 256<<10, &input); err != nil || len(input.Candidates) != count {
+		t.Fatal("expected original source point count", err)
 	}
 	cat, err := catalog.Load(input.Catalog.Path, input.Catalog.SHA256)
 	if err != nil {
@@ -60,6 +69,10 @@ func TestOriginalHoldDefinedFist3GeometrySourceLab(t *testing.T) {
 		if !ok || p.SpawnerType != s.SpawnerType || p.Area || p.PointCount != 1 || p.TriangleCount != 0 || p.PathCount != 0 || p.HasRoamingArea {
 			t.Fatal("authored original point required", s.SpawnerID)
 		}
+		index, _ := authored.FindRow(s.SpawnerID)
+		if _, present := authored.CombatArea(index); present {
+			t.Fatal("authored combat area requires another qualified contract", s.SpawnerID)
+		}
 		point, ok := authored.Point(int(p.PointStart))
 		if !ok || point.Position.X != s.X || point.Position.Y != s.Y || point.Position.Z != s.Z || point.Heading != s.Heading {
 			t.Fatal("altered authored point", s.SpawnerID)
@@ -80,7 +93,7 @@ func TestOriginalHoldDefinedFist3GeometrySourceLab(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		home := [3]float32{14336 + s.X, 13312 + s.Y, s.Z}
+		home := [3]float32{origin[0] + s.X, origin[1] + s.Y, s.Z}
 		xy := geometry.Vec2{X: home[0], Y: home[1]}
 		separation := static.SeparateSegmentForQueryLab(static.Identity(), xy, xy, agent.Radius, geometry.StaticMotionEntityMaskLab)
 		result := map[string]any{"SpawnerID": s.SpawnerID, "TemplateID": s.TemplateID, "Home": home, "Agent": agent, "StaticSpec": row.Scene.StaticSpec, "Navigation": m.Navigation.Evidence(), "HomeSeparation": separation, "HomeSeparated": separation == geometry.StaticEnclosuresSeparatedLab}
@@ -99,7 +112,7 @@ func TestOriginalHoldDefinedFist3GeometrySourceLab(t *testing.T) {
 		result["Routes"] = attempts
 		results = append(results, result)
 	}
-	if out := os.Getenv("ZONEGO_HOLD_DEFINED_FIST3_RESULT"); out != "" {
+	if out := os.Getenv(resultEnv); out != "" {
 		b, e := json.Marshal(map[string]any{"Candidates": results, "ActorsSimulated": 0, "WorldEncounter": false, "GameplayReady": false})
 		if e != nil {
 			t.Fatal(e)
@@ -111,7 +124,16 @@ func TestOriginalHoldDefinedFist3GeometrySourceLab(t *testing.T) {
 }
 
 func TestOriginalHoldDefinedFist3AdmissionLab(t *testing.T) {
-	path := os.Getenv("ZONEGO_HOLD_DEFINED_FIST3_INPUTS")
+	checkOriginalHoldDefinedFistAdmissionLab(t, "ZONEGO_HOLD_DEFINED_FIST3_INPUTS", "testdata/hold-defined-fist3-qualification.v1.json", runtimeHoldDefinedFist3QualificationSHA, 179, 3)
+}
+
+func TestOriginalHoldDefinedFist3Admission133Lab(t *testing.T) {
+	checkOriginalHoldDefinedFistAdmissionLab(t, "ZONEGO_HOLD_DEFINED_FIST3_133_INPUTS", "testdata/hold-defined-fist3-qualification.v2.json", runtimeHoldDefinedFist3MultiOwnerQualificationSHA, 133, 2)
+}
+
+func checkOriginalHoldDefinedFistAdmissionLab(t *testing.T, inputEnv, qualificationPath, qualificationSHA string, owner int32, expected int) {
+	t.Helper()
+	path := os.Getenv(inputEnv)
 	if path == "" {
 		t.Skip("explicit original source geometry inputs required")
 	}
@@ -144,8 +166,11 @@ func TestOriginalHoldDefinedFist3AdmissionLab(t *testing.T) {
 		s := row.Scene
 		s.Policy = runtimeHoldDefinedFist3Policy
 		s.BasicMaxRange = 3
-		s.HoldPosition.Qualification = &entity.NavigationAsset{Path: "testdata/hold-defined-fist3-qualification.v1.json", SHA256: runtimeHoldDefinedFist3QualificationSHA}
-		config := RuntimeConfig{Profile: ZoneSceneProfile, Scene: &s, Zones: []RuntimeAssignment{{RuntimeMapping: RuntimeMapping{ZoneID: 179}, Capacity: 4, Spawns: []entity.Spawn{row.Spawn}}}}
+		if s.HoldPosition == nil {
+			s.HoldPosition = &RuntimeSceneHoldPositionConfig{Definition: entity.NavigationAsset{Path: "../entity/testdata/hold-position-defined-fist3-source.v1.json", SHA256: entity.SharedHoldDefinedFist3SourceSHA256Lab}, Placements: input.Placements}
+		}
+		s.HoldPosition.Qualification = &entity.NavigationAsset{Path: qualificationPath, SHA256: qualificationSHA}
+		config := RuntimeConfig{Profile: ZoneSceneProfile, Scene: &s, Zones: []RuntimeAssignment{{RuntimeMapping: RuntimeMapping{ZoneID: owner}, Capacity: 4, Spawns: []entity.Spawn{row.Spawn}}}}
 		e := prepareRuntimeSceneGroup(&config, content)
 		// The production certificate itself, rather than a second template switch,
 		// identifies which original point/physical source pairs were qualified.
@@ -198,7 +223,7 @@ func TestOriginalHoldDefinedFist3AdmissionLab(t *testing.T) {
 			}
 		}
 	}
-	if accepted != 3 {
+	if accepted != expected {
 		t.Fatal("exact source geometry qualification count", accepted)
 	}
 }

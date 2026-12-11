@@ -1535,3 +1535,61 @@ ya calificadas, con un bloqueo y prueba concretos. Los cinco negativos de176
 siguen rechazados. No abrir celda/harness ni otra optimización sin necesidad
 medida. Se mantienen20tareas, Native equivalente pendiente,59ajenos y Zones
 bajo control del usuario; principal continuo, ningún auxiliar.
+
+
+## Incremento 178: dos posturas originales en un cuarto owner existente
+
+Se reutiliza el combate sin arma de551 ya aceptado en151; no se vuelve a
+acreditar como capacidad nueva. En la celda010012/owner133 existente,5121/583
+(acción72) y647/628 (acción26) conservan fuente, nivel, equipo positivamente
+vacío, postura/talk y facción protegida originales. Se aceptan únicamente
+reposo, HP/home/dirección, postura e identidad/retirada.485/15329 y646/93984
+siguen rechazados por geometría, junto con los cinco negativos179 anteriores.
+
+Se extrajeron sólo885964bytes del par BAI043048 original, sin otra celda ni
+copia del cliente. Un centro de triángulo ya excluido compartía arista con una
+cara válida en el mismo lado XY; el perfil conservador rechazaba todo el bloque.
+Ahora comprueba lados opuestos entre caras retenidas. La cara excluida conserva
+sus tres aristas como barreras y todos sus enlaces excluidos: no se repara,
+rellena ni vuelve transitable. Siguen rechazados caras retenidas superpuestas,
+nonmanifold, índices/tipos desconocidos y degeneraciones no admitidas. Una
+prueba independiente comprueba barreras y rutas positivas/negativas. Los14
+witnesses geométricos previos permanecen idénticos. El perfil043048 conserva
+3213triángulos,670nodos tipo4 excluidos y31centros excluidos; no acredita
+paridad global con Native.
+
+El certificado v2 fija cinco posiciones en179/133 con owner/origen/fuentes
+por grupo, sin switches por NPC. El compilador332 y guard World compartidos
+se reutilizan. Runner, Tool y analizador existentes admiten cuatro owners;
+ninguna pertenencia al catálogo concede posición, combate o respawn. La
+comprobación previa pasó23slots/4owners sin World/MySQL. La primera integración
+alcanzó las18retiradas pero falló al llegar al límite fijo900muestras del Tool;
+World/worker cerraron0 y cleanup[]. Se corrigió sólo el observador: límite
+64*(población+2) para las tres ventanas10s/200ms y rechazo separado de sesiones
+Character. No se eliminan muestras ni se relajan predicados de juego.
+
+run-20261211T081101755198Z pasó completo en298.983s:19NPCs originales de14
+plantillas,17hold y2roaming, en179/142/149/133.929muestras y18RETIRE_ACK por vida;
+cuatro None sin acciones falsas, combate/regreso/postura de3484/7669, dos EOF/SQL,
+World0/worker0 y cuatro owners vacíos/cerrados, cleanup[]. Los22NPCs efectivos
+del worker en la ventana central se distinguen de los19seleccionados; los
+conteos efectivos de las tres ventanas fueron6/22/4.
+
+Pasaron459Go y48Python, más71CSharp reutilizados con producción/tests intactos;
+el Tool actual compiló y ejecutó el recorrido. Imagen rootless65532:65532
+35f8effe4308e461b813962acc23b37254bb9bb8f90ef8578c90a5d9c598758d,
+510inputs iguales al proof y secciones ELF funcionales idénticas. No se repitió
+Go/imagen tras corregir únicamente el Tool. PSS mediana Go90.51/90.56/90.57MiB,
+CPU1.71/2.56/1.69%de un núcleo; CSharp2130.89/2127.06/2171.35MiB.
+Los roamers tuvieron67/22ACKs: medianas0.310/0.163ms, p9910.271/0.960ms.
+Es población distinta de177: no atribuir diferencia causal, ahorro por NPC,
+paridad Native, ausencia de fugas ni escala del mundo completo. ZG-008 pendiente.
+
+Evidencia privada: ai-skill-lists-178/functional-acceptance.v1.json,
+population-cost.v1.json, original-four133-geometry-result.v2.json,
+legacy-geometry-byte-comparison.v1.json e image-validation.v1.json. Siguiente
+bloqueo: contrato de roaming terrestre no humano (modelo/actor/equipo/rango)
+y representante original en geometría ya admitida; consultar primero censo y
+lectores actuales. No asumir vuelo terrestre para abeja ni inventar puño para
+pack0. Un principal, sin auxiliar ni harness nuevo; objetivo completo y20tareas,
+59cambios ajenos, CI solicitado deshabilitado y Zones de jugadores preservados.

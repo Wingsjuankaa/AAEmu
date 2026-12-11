@@ -12,15 +12,17 @@ using AAEmu.World.Models;
 
 static partial class ApplicationBootstrap
 {
-    private static int OriginalHoldInitialSlots() => 3+(File.Exists("/hold-population-route.json")?2:0)+(File.Exists("/hold-no-posture-route.json")?1:0)+OriginalHoldPriestSpawners().Length+OriginalHoldDefinedFistSpawns().Length;
+    private static int OriginalHoldInitialSlots() => 3+(File.Exists("/hold-population-route.json")?2:0)+(File.Exists("/hold-no-posture-route.json")?1:0)+OriginalHoldPriestSpawners().Length+OriginalHoldDefinedFistSpawns().Count(s=>s.Owner==179);
 
-    private static (uint Spawner,uint Template)[] OriginalHoldDefinedFistSpawns()
+    private static (uint Owner,uint Spawner,uint Template)[] OriginalHoldDefinedFistSpawns()
     {
         const string path="/hold-defined-fist3-qualification.json";
         if(!File.Exists(path))return [];
         using var document=JsonDocument.Parse(File.ReadAllBytes(path));
-        return document.RootElement.GetProperty("Groups").EnumerateArray().SelectMany(g=>g.GetProperty("Spawns").EnumerateArray())
-            .Select(s=>(s.GetProperty("spawner_id").GetUInt32(),s.GetProperty("template_id").GetUInt32())).ToArray();
+        return document.RootElement.GetProperty("Groups").EnumerateArray().SelectMany(g=>{
+            var owner=g.TryGetProperty("OwnerZoneID",out var value)?value.GetUInt32():179u;
+            return g.GetProperty("Spawns").EnumerateArray().Select(s=>(owner,s.GetProperty("spawner_id").GetUInt32(),s.GetProperty("template_id").GetUInt32()));
+        }).ToArray();
     }
 
     private static uint[] OriginalHoldPriestSpawners()
@@ -85,7 +87,7 @@ static partial class ApplicationBootstrap
                 var noPosture=File.Exists("/hold-no-posture-route.json");
                 var priest=File.Exists("/hold-priest-route.json");
                 var slots=OriginalHoldInitialSlots();
-                var definedFist=OriginalHoldDefinedFistSpawns();
+                var definedFist=OriginalHoldDefinedFistSpawns().Where(s=>s.Owner==179).ToArray();
                 for(var i=0;i<definedFist.Length;i++){
                     var descriptor=primary.InitialNpcSpawns[slots-definedFist.Length+i];
                     check(descriptor.SpawnerId==definedFist[i].Spawner&&descriptor.TemplateId==definedFist[i].Template,
@@ -119,9 +121,14 @@ static partial class ApplicationBootstrap
                     "AI15 lifecycle enables population only for its exact original3484 slot");
             }
             if(focus=="hold-position"&&File.Exists("/solo-roaming-inputs.json")){
-                check(plans.Single(p=>p.Mapping.SpatialZoneId==179).InitialNpcSlots==10+OriginalHoldDefinedFistSpawns().Length&&plans.Single(p=>p.Mapping.SpatialZoneId==142).InitialNpcSlots==6&&
+                check(plans.Single(p=>p.Mapping.SpatialZoneId==179).InitialNpcSlots==10+OriginalHoldDefinedFistSpawns().Count(s=>s.Owner==179)&&plans.Single(p=>p.Mapping.SpatialZoneId==142).InitialNpcSlots==6&&
                     plans.Single(p=>p.Mapping.SpatialZoneId==149).InitialNpcSlots==2,
                     "combined population retains its exact configured slots across179/142/149; no live actors claimed");
+            }
+            foreach(var group in OriginalHoldDefinedFistSpawns().Where(s=>s.Owner!=179).GroupBy(s=>s.Owner)){
+                var plan=plans.Single(p=>p.Mapping.SpatialZoneId==group.Key);var descriptors=group.ToArray();
+                check(plan.InitialNpcSlots==descriptors.Length&&plan.InitialNpcSpawns.Count==descriptors.Length,"extra original owner has only its qualified point slots");
+                for(var i=0;i<descriptors.Length;i++)check(plan.InitialNpcSpawns[i].SpawnerId==descriptors[i].Spawner&&plan.InitialNpcSpawns[i].TemplateId==descriptors[i].Template&&!plan.IsDeathRespawnSlot(i),"extra owner source identity and lifecycle remain exact");
             }
             var rows=new List<object>();
             foreach(var source in go.GetProperty("sources").EnumerateArray())
@@ -129,7 +136,7 @@ static partial class ApplicationBootstrap
                 var template=source.GetProperty("template_id").GetUInt32();
                 var owner=source.GetProperty("owner_zone_id").GetUInt32();
                 var spawner=source.GetProperty("spawner_id").GetUInt32();
-                if(OriginalHoldDefinedFistSpawns().Any(s=>s.Spawner==spawner&&s.Template==template))
+                if(OriginalHoldDefinedFistSpawns().Any(s=>s.Owner==owner&&s.Spawner==spawner&&s.Template==template))
                     rows.Add(new{owner,spawner,template,character_session_planned=false,metadata=ReadPreflightMetadata(template,owner,
                         source.GetProperty("basic_skill_id").GetUInt32(),source.GetProperty("basic_max_range").GetSingle(),check)});
                 check(plans.Any(p=>p.Mapping.SpatialZoneId==owner&&p.InitialNpcSpawns.Any(s=>s.SpawnerId==spawner&&s.TemplateId==template)),

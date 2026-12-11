@@ -7,9 +7,60 @@ import (
 	"errors"
 	"math"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 )
+
+func TestExcludedCenterKeepsOverlappingSourceEdgesAsBarriers(t *testing.T) {
+	// Both source faces lie on the same side of0/2. Only the first has an
+	// invalid representative. This is not permission to repair or route it.
+	b, v := meshBytes([]Vec2{{0, 0}, {10, 0}, {10, 10}, {5, 1}}, [][3]int32{{0, 1, 2}, {0, 2, 3}})
+	g, err := parseNetMission(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	verts, err := parseVertices(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m, report, e := NewTriangleProfile(g, verts); m != nil || e != ErrGeometry || !strings.Contains(report.Rejection, "same-side") {
+		t.Fatal("overlapping usable faces admitted", report, e)
+	}
+	binary.LittleEndian.PutUint32(b[32+28:], math.Float32bits(-5))
+	binary.LittleEndian.PutUint32(b[32+32:], math.Float32bits(-5))
+	g, err = parseNetMission(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, e := NewNavMesh(g, verts); e != ErrGeometry {
+		t.Fatal("strict profile changed", e)
+	}
+	m, report, err := NewTriangleProfile(g, verts)
+	if err != nil || report.TriangleNodes != 1 || report.ExcludedInvalidCenters != 1 || report.DirectedLinks != 0 || report.ExcludedLinks != 2 || !m.triangleExcluded(0) || m.triangleExcluded(1) {
+		t.Fatal("excluded face became traversable", report, err)
+	}
+	for _, edge := range [][2]uint32{{0, 1}, {1, 2}, {0, 2}} {
+		found := false
+		for _, boundary := range m.boundary {
+			if boundary == edge {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatal("original excluded face edge removed", edge)
+		}
+	}
+	if _, e := m.Route(Vec2{3, 2}, Vec2{4, 3}, RoutePolicy{.1, 2}); e != nil {
+		t.Fatal("independently valid remaining face blocked", e)
+	}
+	if _, e := m.Route(Vec2{8, 2}, Vec2{4, 3}, RoutePolicy{.1, 2}); e != ErrNoRoute {
+		t.Fatal("entered excluded-only source area", e)
+	}
+	if _, e := m.Route(Vec2{3, 2}, Vec2{3, 4}, RoutePolicy{.1, 2}); e != ErrNoRoute {
+		t.Fatal("crossed retained shared-edge barrier", e)
+	}
+}
 
 // Fixtures describe geometry independently of the query implementation.
 func meshBytes(points []Vec2, faces [][3]int32) ([]byte, []byte) {

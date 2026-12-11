@@ -56,29 +56,43 @@ def load_hold_defined_fist3_inputs(path, expected):
     by_sha = {}
     for record in document["files"].values():
         p = Path(record["path"]).resolve()
-        limit = 5039255 if record["sha256"] == "ad8e9c4483a7817c51452b6e4b5a83a91451aa4a42845cc66de61418b5f61d61" else 2 << 20
+        limit = {"ad8e9c4483a7817c51452b6e4b5a83a91451aa4a42845cc66de61418b5f61d61":5039255,"50e705b998e09505b314a944c2fa298eb811df55c5cb02a8521665da447f2f9a":3<<20}.get(record["sha256"],2<<20)
         assert p.is_relative_to(ROOT) and p.stat().st_size <= limit and sha(p) == record["sha256"]
         sources[p] = record["sha256"]
         by_sha[record["sha256"]] = dict(path=str(p), sha256=record["sha256"])
     assert document["files"]["definition"]["sha256"] == "c390083e34743fcdc4b92bce7cb4a100321351745d178b0c15053bb522984267"
-    assert document["files"]["qualification"]["sha256"] == "f4a045cde39d36190033e59c420abe5d8a10fc1ee0aabbf6ec1a4cac24465c27"
+    qualification_sha=document["files"]["qualification"]["sha256"]
+    assert qualification_sha in ("f4a045cde39d36190033e59c420abe5d8a10fc1ee0aabbf6ec1a4cac24465c27","fe0105ddb0100b6b168cf44b399d0c7150557fb499e41b6397311829b8c6333b")
+    assert (qualification_sha=="fe0105ddb0100b6b168cf44b399d0c7150557fb499e41b6397311829b8c6333b")==("geometry133_inputs" in document["files"])
     certificate = json.loads(Path(document["files"]["qualification"]["path"]).read_text(encoding="utf-8"))
     assert certificate["DefinitionSHA"] == document["files"]["definition"]["sha256"]
     geometry = json.loads(Path(document["files"]["geometry_inputs"]["path"]).read_text(encoding="utf-8"))
-    catalog_sha = "3eec314ea7ada8265fc44b37a0c2d7e662b7ff28cd8857195174305bb00147b7"
-    def mapped(value):
-        if isinstance(value, dict):
-            if set(value) == {"path", "sha256"}:
-                digest = value["sha256"]
-                if digest == catalog_sha:
-                    return dict(path="/inputs/guard-catalog.zgpack", sha256=digest)
-                assert digest in by_sha
-                return dict(path="/hold-defined-fist3/" + digest, sha256=digest)
-            return {k: mapped(v) for k, v in value.items()}
-        if isinstance(value, list): return [mapped(v) for v in value]
-        return value
-    geometry = mapped(geometry)
+    geometry = map_hold_defined_fist3_geometry(geometry,by_sha)
     return document, certificate, sources, by_sha, geometry
+
+
+def map_hold_defined_fist3_geometry(value,by_sha):
+    if isinstance(value,dict):
+        if set(value)=={"path","sha256"}:
+            digest=value["sha256"]
+            if digest=="3eec314ea7ada8265fc44b37a0c2d7e662b7ff28cd8857195174305bb00147b7":
+                return dict(path="/inputs/guard-catalog.zgpack",sha256=digest)
+            assert digest in by_sha
+            return dict(path="/hold-defined-fist3/"+digest,sha256=digest)
+        return {k:map_hold_defined_fist3_geometry(v,by_sha) for k,v in value.items()}
+    if isinstance(value,list):return [map_hold_defined_fist3_geometry(v,by_sha) for v in value]
+    return value
+
+
+def hold_defined_fist_descriptors(certificate):
+    next_slot={179:10}
+    result=[]
+    for group in certificate["Groups"]:
+        owner=group.get("OwnerZoneID",179)
+        for spawn in group["Spawns"]:
+            slot=next_slot.get(owner,0);next_slot[owner]=slot+1
+            result.append(dict(owner_zone_id=owner,slot=slot,spawner_id=spawn["spawner_id"],template_id=spawn["template_id"]))
+    return result
 
 
 def main():
@@ -117,10 +131,13 @@ def main():
     assert len(base) == 40 and all(c in "0123456789abcdef" for c in base)
     assert freeze["base_head"] == base and sha(FACT_VECTOR) == FACT_SHA and sha(RNE_VECTOR) == RNE_SHA
     overlays = freeze["source_hashes"]
-    defined_sources, defined_geometry, defined_by_sha = {}, None, {}
+    defined_sources, defined_geometry, defined_by_sha, defined_geometry133 = {}, None, {}, None
     assert bool(args.hold_defined_fist3_inputs) == bool(args.hold_defined_fist3_sha256)
     if args.hold_defined_fist3_inputs:
-        _, _, defined_sources, defined_by_sha, defined_geometry = load_hold_defined_fist3_inputs(args.hold_defined_fist3_inputs, args.hold_defined_fist3_sha256)
+        defined_document, _, defined_sources, defined_by_sha, defined_geometry = load_hold_defined_fist3_inputs(args.hold_defined_fist3_inputs, args.hold_defined_fist3_sha256)
+        if "geometry133_inputs" in defined_document["files"]:
+            extra=Path(defined_document["files"]["geometry133_inputs"]["path"])
+            defined_geometry133=map_hold_defined_fist3_geometry(json.loads(extra.read_text(encoding="utf-8")),defined_by_sha)
     second_sources = {}
     assert bool(args.second_zone_assets) == bool(args.second_zone_static) == bool(args.second_zone_static_sha256)
     assert args.second_zone_part_selection_profile in ("", "aa10-fresh-treefir-aux1-ray2-pwi3-v1")
@@ -318,8 +335,10 @@ sha256sum /out/zoneworker
 """
     geometry_scene_tests = "AAEmu.ZoneGo/internal/geometry/static_scene_lab.go" in manifest["source_sha256"]
     if geometry_scene_tests:
-        shell = shell.replace("go vet ./...", "go test ./internal/geometry -run '^Test(StaticAuxiliaryQuery|CompiledStaticScene|CompiledStaticMotion|SharedQuery|QueryReuses|IndexedQueue|WorkspaceAllocation|IndependentQueries|StaticMeshProjection|MixedProfile|RejectUnsupportedTopology|RouteGoesAroundHoleWithoutCrossingItsBoundary)' -count=1 -v\ngo vet ./...")
+        shell = shell.replace("go vet ./...", "go test ./internal/geometry -run '^Test(StaticAuxiliaryQuery|CompiledStaticScene|CompiledStaticMotion|SharedQuery|QueryReuses|IndexedQueue|WorkspaceAllocation|IndependentQueries|StaticMeshProjection|MixedProfile|ExcludedCenterKeepsOverlappingSourceEdgesAsBarriers|RejectUnsupportedTopology|RouteGoesAroundHoleWithoutCrossingItsBoundary)' -count=1 -v\ngo vet ./...")
     skipped_source_tests = []
+    if defined_geometry133 is None:
+        skipped_source_tests.extend(("TestOriginalHoldDefinedFist3Geometry133SourceLab","TestOriginalHoldDefinedFist3Admission133Lab"))
     if defined_geometry is None:
         skipped_source_tests.extend(("TestOriginalHoldDefinedFist3GeometrySourceLab", "TestOriginalHoldDefinedFist3AdmissionLab"))
     if not (armed_hold_inputs and armed_hold_inputs.get("additional_placements")):
@@ -461,6 +480,11 @@ sha256sum /out/zoneworker
         mounts = ["--mount", f"type=bind,source={run}/hold-defined-fist3-inputs.json,target=/inputs/hold-defined-fist3-inputs.json,readonly",
             "-e", "ZONEGO_HOLD_DEFINED_FIST3_INPUTS=/inputs/hold-defined-fist3-inputs.json",
             "-e", "ZONEGO_HOLD_DEFINED_FIST3_RESULT=/out/hold-defined-fist3.json"]
+        if defined_geometry133 is not None:
+            save(run/"hold-defined-fist3-133-inputs.json",defined_geometry133)
+            mounts += ["--mount",f"type=bind,source={run}/hold-defined-fist3-133-inputs.json,target=/inputs/hold-defined-fist3-133-inputs.json,readonly",
+                "-e","ZONEGO_HOLD_DEFINED_FIST3_133_INPUTS=/inputs/hold-defined-fist3-133-inputs.json",
+                "-e","ZONEGO_HOLD_DEFINED_FIST3_133_RESULT=/out/hold-defined-fist3-133.json"]
         for digest, record in defined_by_sha.items():
             mounts += ["--mount", f"type=bind,source={record['path']},target=/hold-defined-fist3/{digest},readonly"]
         command[at:at] = mounts
@@ -608,6 +632,7 @@ sha256sum /out/zoneworker
     assert isinstance(base,str) and base==manifest["source_commit"]==freeze["base_head"], "proof base must remain the exact compiled commit"
     proof = dict(source137_corridor_result=corridor_result, source142_corridor_result=second_corridor_result,
         hold_defined_fist3_sources={str(p):h for p,h in defined_sources.items()},
+        hold_defined_fist3_133_result=dict(file="hold-defined-fist3-133.json",SHA256=sha(run/"hold-defined-fist3-133.json"),actual_actor_encounter=False) if defined_geometry133 is not None and result.returncode==0 else None,
         hold_defined_fist3_result=dict(file="hold-defined-fist3.json",SHA256=sha(run/"hold-defined-fist3.json"),actual_actor_encounter=False) if defined_geometry is not None and result.returncode==0 else None,
         hold_crossarm_population_result=crossarm_population_result,hold_crossarm_result=crossarm_result,hold_crossarm_sources={str(p):h for p,h in crossarm_sources.items()},
         hold_priest_population_result=priest_population_result,hold_priest_result=priest_result,hold_priest_sources={str(p):h for p,h in priest_sources.items()},

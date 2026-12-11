@@ -1423,7 +1423,7 @@ static partial class ApplicationBootstrap
     {
         using var stop=CancellationTokenSource.CreateLinkedTokenSource(ct);var token=stop.Token;
         using var setup=JsonDocument.Parse(File.ReadAllBytes("/guard-second-zone.json"));var data=setup.RootElement;
-        check(data.GetProperty("zone_key").GetUInt32()==142 && data.GetProperty("World").GetUInt32()==0 && root.ZoneHosts.Count==(OtherSoloRoamingEnabled?3:2),
+        check(data.GetProperty("zone_key").GetUInt32()==142 && data.GetProperty("World").GetUInt32()==0 && root.ZoneHosts.Count==(OtherSoloRoamingEnabled?3:2)+OriginalHoldDefinedFistSpawns().Select(s=>s.Owner).Where(owner=>owner is not (179 or 142 or 149)).Distinct().Count(),
             "composition retains original Main0 spatial179/142 and the explicitly selected owner count");
         var other=root.ForZone(142);
         check(ReferenceEquals(root.ForZone(179),root) && !ReferenceEquals(other,root) &&

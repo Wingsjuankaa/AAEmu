@@ -138,7 +138,7 @@ func prepareNavigationBlock(net, vertices NavigationAsset, block [2]int) (naviga
 	}
 	mesh, coverage, err := geometry.NewTriangleProfile(g, v)
 	if err != nil {
-		return navigationBlock{}, fmt.Errorf("triangle profile: %w", err)
+		return navigationBlock{}, fmt.Errorf("triangle profile: %w (%s)", err, coverage.Rejection)
 	}
 	netCanonical, err := g.CanonicalSHA256()
 	if err != nil {

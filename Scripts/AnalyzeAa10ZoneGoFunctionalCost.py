@@ -8,6 +8,7 @@ import json
 import math
 import statistics
 import struct
+from RunAa10ZoneGoAutonomyProof import hold_defined_fist_descriptors
 
 H = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
 
@@ -226,22 +227,27 @@ def validate_hold_population(population):
     if population.get("defined_fist3_descriptors") is not None:
         repo=Path(__file__).resolve().parents[1]
         source=repo/"AAEmu.ZoneGo/internal/entity/testdata/hold-position-defined-fist3-source.v1.json"
-        cert=repo/"AAEmu.ZoneGo/internal/lab/testdata/hold-defined-fist3-qualification.v1.json"
-        assert H(source)=="c390083e34743fcdc4b92bce7cb4a100321351745d178b0c15053bb522984267" and H(cert)=="f4a045cde39d36190033e59c420abe5d8a10fc1ee0aabbf6ec1a4cac24465c27"
+        qualification_sha=population.get("defined_fist3_qualification_SHA256","f4a045cde39d36190033e59c420abe5d8a10fc1ee0aabbf6ec1a4cac24465c27")
+        certificates={"f4a045cde39d36190033e59c420abe5d8a10fc1ee0aabbf6ec1a4cac24465c27":"v1","fe0105ddb0100b6b168cf44b399d0c7150557fb499e41b6397311829b8c6333b":"v2"}
+        assert qualification_sha in certificates
+        cert=repo/("AAEmu.ZoneGo/internal/lab/testdata/hold-defined-fist3-qualification."+certificates[qualification_sha]+".json")
+        assert H(source)=="c390083e34743fcdc4b92bce7cb4a100321351745d178b0c15053bb522984267" and H(cert)==qualification_sha
         definitions={r["template_id"]:r for r in json.loads(source.read_text(encoding="utf-8"))["templates"]}
-        for group in json.loads(cert.read_text(encoding="utf-8"))["Groups"]:
+        certificate=json.loads(cert.read_text(encoding="utf-8"))
+        defined_descriptors=hold_defined_fist_descriptors(certificate)
+        for group in certificate["Groups"]:
             for spawn in group["Spawns"]:
                 row=definitions[spawn["template_id"]]
-                defined_descriptors.append(dict(owner_zone_id=179,slot=10+len(defined_descriptors),spawner_id=spawn["spawner_id"],template_id=spawn["template_id"]))
                 defined_profiles.append((row["template_id"],row["level"],row["default_anim_action_id"]))
         assert multi_ai and population["defined_fist3_descriptors"]==defined_descriptors
     additional_defined=len(defined_profiles)
     priest=multi_ai or population["schema"]=="original-hold-priest-population-v1"
     multi = priest or population["schema"] == "original-hold-multi-owner-population-v1"
+    owner_ids=list(dict.fromkeys(([179,142,149] if multi_ai else [179,142] if multi else [179])+[d["owner_zone_id"] for d in defined_descriptors]))
     def key(life):
         assignment = life["Assignment"]; endpoint = assignment["Endpoint"]
         digest = struct.pack("<4Q", *(life["SnapshotSha256"][k] for k in "ABCD"))
-        assert endpoint["ZoneId"] in ((179,142,149) if multi_ai else (179,142) if multi else (179,)) and assignment["Epoch"] > 0 and life["Kind"] == 1 and life["Token"] > 0 and any(digest)
+        assert endpoint["ZoneId"] in owner_ids and assignment["Epoch"] > 0 and life["Kind"] == 1 and life["Token"] > 0 and any(digest)
         identity = (endpoint["ZoneId"], endpoint["InstanceId"], assignment["Epoch"], life["ObjId"], life["Kind"], life["Token"], digest)
         if multi:
             assert assignment["Profile"] == 5 and all(type(assignment[k]) is int and assignment[k]>0 for k in ("Directory","ConnectionSerial"))
@@ -262,24 +268,25 @@ def validate_hold_population(population):
     assert len(identities) == len(set(identities)) == count
     phases = {"one-original-idle": identities[:1], middle+"-original-idle": identities,
               "one-after-extra-retirement": identities[:1]}
+    legacy_count=14 if multi_ai else count
     profiles = [(3484,5,75), (3529,7,69), (7651,1,70)]
     if mixed: profiles.append((3597,50,0))
     elif no_posture: profiles = [(3484,5,75),(3597,50,0)]
     if multi:
-        if priest:profiles.extend([(502,50,213)]*(4 if count in (9,10,12,14,17) else 1))
+        if priest:profiles.extend([(502,50,213)]*(4 if legacy_count in (9,10,12,14,17) else 1))
         profiles.append((10584,7,0))
-        if count in (10,12,14,17):profiles.append((7669,7,50))
-        if count in (12,14,17):profiles.extend([(10584,7,0)]*2)
-        assert population["owner_zone_ids"] == ([179,142,149] if multi_ai else [179,142])
-        assert [identity[0] for identity in identities] == [179]*(8 if count in (10,12,14,17) else count-1)+([142]*4 if count in (12,14,17) else [142]*2 if count==10 else [142])+([179]*additional_defined)+([149]*2 if multi_ai else [])
-        assert {key(life) for life in population["absent_default_posture_lives"]} == ({identities[3],identities[8],identities[10],identities[11]} if count in (12,14,17) else {identities[3],identities[8] if count==10 else identities[-1]})
-    if count in (9,10,12,14,17):
+        if legacy_count in (10,12,14,17):profiles.append((7669,7,50))
+        if legacy_count in (12,14,17):profiles.extend([(10584,7,0)]*2)
+        assert population["owner_zone_ids"] == owner_ids
+        assert [identity[0] for identity in identities] == [179]*(8 if legacy_count in (10,12,14,17) else legacy_count-1)+([142]*4 if legacy_count in (12,14,17) else [142]*2 if legacy_count==10 else [142])+([d["owner_zone_id"] for d in defined_descriptors])+([149]*2 if multi_ai else [])
+        assert {key(life) for life in population["absent_default_posture_lives"]} == ({identities[3],identities[8],identities[10],identities[11]} if legacy_count in (12,14,17) else {identities[3],identities[8] if legacy_count==10 else identities[-1]})
+    if legacy_count in (9,10,12,14,17):
         descriptors=[
             dict(owner_zone_id=179,slot=3,spawner_id=15755,template_id=3529),
             dict(owner_zone_id=179,slot=4,spawner_id=15821,template_id=7651),
             dict(owner_zone_id=179,slot=5,spawner_id=4859,template_id=3597),
             *[dict(owner_zone_id=179,slot=6+i,spawner_id=spawner,template_id=502) for i,spawner in enumerate((4846,41199,41198,167879))],
-            dict(owner_zone_id=142,slot=1,spawner_id=66016,template_id=10584)]+([dict(owner_zone_id=142,slot=3,spawner_id=32641,template_id=7669)] if count in (10,12,14,17) else [])+([dict(owner_zone_id=142,slot=4,spawner_id=66020,template_id=10584),dict(owner_zone_id=142,slot=5,spawner_id=66018,template_id=10584)] if count in (12,14,17) else [])
+            dict(owner_zone_id=142,slot=1,spawner_id=66016,template_id=10584)]+([dict(owner_zone_id=142,slot=3,spawner_id=32641,template_id=7669)] if legacy_count in (10,12,14,17) else [])+([dict(owner_zone_id=142,slot=4,spawner_id=66020,template_id=10584),dict(owner_zone_id=142,slot=5,spawner_id=66018,template_id=10584)] if legacy_count in (12,14,17) else [])
         descriptors += defined_descriptors
         if multi_ai:
             descriptors += [dict(owner_zone_id=149,slot=0,spawner_id=36554,template_id=1598),dict(owner_zone_id=149,slot=1,spawner_id=36555,template_id=1599)]
@@ -399,6 +406,7 @@ def summarize_population(path):
                 "metrics-original-population-twelve-idle":"twelve-original-idle",
                 "metrics-original-population-fourteen-idle":"fourteen-original-idle",
                 "metrics-original-population-17-idle":"17-original-idle",
+                "metrics-original-population-19-idle":"19-original-idle",
                 "metrics-original-population-two-idle":"two-original-idle",
                 "metrics-original-population-one-after-extra":"one-after-extra-retirement"}[phase]
             per_life = {}
@@ -452,7 +460,7 @@ def population_action_latency(events, population, phase_windows):
                      "metrics-original-population-two-idle": ("two-original-idle", ["primary", "extra"]),
                      "metrics-original-population-one-after-extra": ("one-after-extra-retirement", ["primary"])}
     if multi_ai:
-        middle="17" if population.get("defined_fist3_descriptors") is not None else "fourteen"
+        middle=str(population["simultaneous_original_NPCs"]) if population.get("defined_fist3_descriptors") is not None else "fourteen"
         sample_phases={"metrics-original-population-"+middle+"-idle":(middle+"-original-idle",list(lives))}
     windows = {}; output = {}
     for phase, (sample_phase, roles) in sample_phases.items():
@@ -550,7 +558,7 @@ def population_action_latency(events, population, phase_windows):
     return {"schema": "original-population-action-latency-v1", "windows": output,
             "observed_worker_NPC_counts_by_window":{phase:[dict(owner_NPC_counts=dict(values),total_NPCs=sum(v for _,v in values),validated_ACK_clock_snapshots=count) for values,count in snapshots.items()] for phase,snapshots in population_counts.items()} if multi_ai else None,
             "population_count_scope":"Sequential exact owner/instance/epoch summaries at validated ACK clocks inside accepted steady windows; selected sample counts do not include every configured actor.",
-            "active_workload_scope": "Only the two149 roaming lives during the14-original mixed population window; stationary hold actors produce no movement workload." if multi_ai else "Original149 roaming lives in one/two/one windows.",
+            "active_workload_scope": "Only the two149 roaming lives during the accepted mixed population window; stationary hold actors produce no movement workload." if multi_ai else "Original149 roaming lives in one/two/one windows.",
             "matched_nonreplayed_ACKs_all_owners": timed, "replayed_ACKs_not_counted": replayed,
             "outside_selected_population_moves": excluded,
             "scope": "Owner request creation to matched validated ACK; includes planning/write/World/network/Go queue. Not isolated network RTT or client rendering.",

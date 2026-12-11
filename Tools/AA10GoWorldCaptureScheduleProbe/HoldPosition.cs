@@ -192,7 +192,7 @@ static partial class ApplicationBootstrap
         var definedFist=OriginalHoldDefinedFistSpawns();
         var crossarmExtra=File.Exists("/hold-crossarm-population-route.json");
         var armedPopulation=File.Exists("/hold-armed-no-posture-population-route.json");
-        var holdCount=rootHoldCount+(armedExtra?1:0)+(crossarmExtra?1:0)+(armedPopulation?2:0);
+        var holdCount=rootHoldCount+(armedExtra?1:0)+(crossarmExtra?1:0)+(armedPopulation?2:0)+definedFist.Count(s=>s.Owner!=179);
         var mixedAi=File.Exists("/solo-roaming-inputs.json");
         if(mixedAi){
             using var inputs=JsonDocument.Parse(File.ReadAllBytes("/solo-roaming-inputs.json"));
@@ -206,9 +206,12 @@ static partial class ApplicationBootstrap
         GoZoneBackendHost Host(GoZoneBackendHostBirth birth)=>backend.ForZone((uint)birth.Life.Assignment.Endpoint.ZoneId);
         check(backend.Plan.Mapping.SpatialZoneId==179&&backend.Plan.InitialNpcSlots==rootHoldCount+2,"original hold sources share the179 owner");
         var result=new Dictionary<string,object?>{["schema"]=mixedAi?"original-multi-ai-population-v1":priest?"original-hold-priest-population-v1":armedExtra?"original-hold-multi-owner-population-v1":noPosture&&definedPopulation?"original-hold-mixed-population-v1":noPosture?"original-hold-no-posture-population-v1":"original-hold-population-v1",["passed"]=false,
-            ["simultaneous_original_NPCs"]=totalCount,["owner_zone_ids"]=mixedAi?new[]{179,142,149}:armedExtra?new[]{179,142}:new[]{179},["primary_life"]=primary.Life,["extra_combat_or_return_claimed"]=false,
+            ["simultaneous_original_NPCs"]=totalCount,["owner_zone_ids"]=(mixedAi?new[]{179,142,149}:armedExtra?new[]{179,142}:new[]{179}).Concat(definedFist.Select(s=>(int)s.Owner)).Distinct().ToArray(),["primary_life"]=primary.Life,["extra_combat_or_return_claimed"]=false,
             ["manual_NPC_pose_HP_target_or_skill"]=false};
         if(mixedAi){result["hold_original_NPCs"]=holdCount;result["roaming_original_NPCs"]=2;}
+        // Three10s windows sampled every200ms: one actor, the full population, one actor.
+        // Bound by population, retaining headroom above50 samples per actor/window.
+        var sampleLimit=checked(64*(totalCount+2));
         var samples=new List<object>();var initial=new Dictionary<uint,(Vector3 Position,Vector3 Rotation,int HP)>();
         var clock=Stopwatch.StartNew();
         void Save(){result["samples"]=samples;result["seconds"]=clock.Elapsed.TotalSeconds;
@@ -230,7 +233,8 @@ static partial class ApplicationBootstrap
             check(wait.Elapsed<TimeSpan.FromSeconds(20)&&!backend.Worker.HasExited,"source hold posture reaches World without a pose setter");
             await Task.Delay(50,token).ConfigureAwait(false);}}
         void Sample(string phase,params GoZoneBackendHostBirth[] births){WorldMutationGate.Run(world,()=>{
-            check(samples.Count<900&&backend.Registry.PlayerSessionCount==0,"hold population window is bounded and has no Character workload");
+            check(samples.Count+births.Length<=sampleLimit,"hold population samples stay within the population-derived bound");
+            check(backend.Registry.PlayerSessionCount==0,"hold population window has no Character workload");
             foreach(var birth in births){check(Idle(birth),"each measured hold actor remains idle with no target or aggro");
                 Host(birth).Owner.TryGetNpc(birth.ObjId,out var npc,out _);var p=npc.Transform.World.Position;var r=npc.Transform.World.Rotation;
                 var position=new Vector3(p.X,p.Y,p.Z);var rotation=new Vector3(r.X,r.Y,r.Z);
@@ -258,9 +262,14 @@ static partial class ApplicationBootstrap
         if(armedExtra)descriptors.Add((142u,1,66016u,10584u));
         if(crossarmExtra)descriptors.Add((142u,3,32641u,7669u));
         if(armedPopulation)descriptors.AddRange([(142u,4,66020u,10584u),(142u,5,66018u,10584u)]);
-        var definedDescriptors=definedFist.Select((s,i)=>(Owner:179u,Slot:OriginalHoldInitialSlots()-definedFist.Length+i,Spawner:s.Spawner,Template:s.Template)).ToArray();
+        var nextDefinedSlot=new Dictionary<uint,int>{{179,OriginalHoldInitialSlots()-definedFist.Count(s=>s.Owner==179)}};
+        var definedDescriptors=definedFist.Select(s=>{
+            var slot=nextDefinedSlot.GetValueOrDefault(s.Owner);nextDefinedSlot[s.Owner]=slot+1;
+            return(Owner:s.Owner,Slot:slot,Spawner:s.Spawner,Template:s.Template);
+        }).ToArray();
         descriptors.AddRange(definedDescriptors);
         if(definedDescriptors.Length>0)result["defined_fist3_descriptors"]=definedDescriptors.Select(x=>new{owner_zone_id=x.Owner,slot=x.Slot,spawner_id=x.Spawner,template_id=x.Template}).ToArray();
+        if(definedDescriptors.Length>0)result["defined_fist3_qualification_SHA256"]=Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes("/hold-defined-fist3-qualification.json")));
         if(mixedAi)descriptors.AddRange([(149u,0,36554u,1598u),(149u,1,36555u,1599u)]);
         foreach(var expected in descriptors){
             var owner=backend.ForZone(expected.Owner);
