@@ -1831,3 +1831,59 @@ identificar explícitamente el asset ausente antes de integrar un representante;
 conservar como alternativa los3paths originales ya identificados. Sin nuevo
 harness, celda, auxiliar, cambios de CI ni operaciones sobre Zones de jugadores.
 El objetivo completo y las20tareas siguen vigentes; ZG-008/ahorro Native pendiente.
+
+
+## Incremento 183: frontera compartida desde la triangulación original
+
+Se adopta una preparación portátil Go para el caso explícito de autorreferencia
+numérica: un spawner de área cuyo roamingArea es exactamente su propio ID. No se
+imita ni se declara resuelto el registro interno retail. Se preservan el nombre,
+los puntos originales y la obligación de consultar pertenencia antes de aceptar
+un destino. Referencias nombradas/ajenas/ausentes y otros contratos siguen fuera.
+Esta decisión interna reutiliza la fuente original y permite avanzar sin copiar
+la arquitectura de registro del motor; todavía no habilita un perfil de runtime.
+
+NewSelfRoamingBoundaryLab prueba que el contorno ordenado y la triangulación de
+nacimiento originales son la misma región plana: vértices únicos, triángulos no
+degenerados, aristas exteriores una vez, interiores dos veces en sentidos opuestos
+y ausencia de cruces o solapamientos. Rechaza paths, combat-area, aliases numéricos,
+referencias incompletas y triangulaciones incompatibles. El máximo256vértices es
+una restricción explícita del laboratorio. La consistencia se calcula en float64
+sobre valores fuente f32; no es la aritmética de consulta/collision nativa.
+
+El resultado retiene solamente la escena inmutable y el descriptor del spawner:
+no duplica puntos/triángulos ni retiene actor, vida, revisión o workspace de ruta.
+Vertex devuelve una copia de valor, con cero asignaciones por acceso. El caché de
+runtime y el marco World aún deben integrarse; no se atribuye ahorro medido.
+
+Pasaron10tests principales y sus negativos en Linux/Docker, sin omisiones, y el
+worker compila. El parser productivo verificó el .g179 original SHAe6e215a9 y sus
+329placements/571triángulos/23paths. Las50áreas pasaron el criterio de identidad
+de frontera. El plan inicial existente contiene102nacimientos terrestres en ellas:
+33osos7648,54zorros3492 y15jabalíes3475. Es cobertura de datos, no actores creados.
+No se repitieron los recorridos aceptados181/178 ni se levantó World/MySQL.
+
+La investigación confirmó CreateNavigationShape/RVA76288 tipo7 hacia el contenedor
+Npc Roaming Area, pero no su registro original por spawner. La vtable CAISystem
+311dda00 procede del constructor/destructor; la entrada correcta es178. La búsqueda
+por cadenas contiguas de punteros había cruzado otra tabla: los candidatos1d8 se
+invalidan. No seguir los callees de material/subobjeto ni ResetJoints como si fueran
+productores de áreas. El callback3933d680 ordena spawners; no registra geometría.
+Se conservan la evidencia positiva y estas exclusiones en el frontier existente.
+
+Se extrajeron y leyeron estáticamente spawning/follow_path/run_command_set y
+x2ai_command_set, incluidos sus ALB Bin64, con el lector124 y EOF exacto, sin
+ ejecutarlos. Los tres paths originales existen en npc.xml, pero sus coordenadas
+locales/Pos no prueban su colocación global: no se anclan al NPC por suposición.
+El heading de área ya estaba cerrado y el sampler convierte grados a radianes;
+no requiere otra investigación.
+
+Evidencia: detection-consumer-frontier/area-roaming-183/{source-frontier.v1.json,
+original-self-boundaries.v1.json,original-ground-area-spawns.v1.json,
+component-validation.v1.json}. Siguiente paso: integrar configuración explícita
+para la frontera compartida y probar un nacimiento original de4905 (primer
+resultado del plan seed1, tri24) en014014/059058, con la geometría/radio1.32 ya
+existentes. Exigir negativos de salida de área, clearance, vidas/revisiones y el
+recorrido World pertinente antes de ampliar población o medir. No habilitar áreas
+nombradas, grupos, paths o equivalencia Native por este componente. Imagen181 sigue
+como última aceptación funcional; el objetivo completo y las20tareas permanecen.
