@@ -2284,3 +2284,27 @@ condicionalZ y reintento original antes de ampliar la cohorte4904 en World.
 No ignorar el primer nacimiento, elegir otro punto ni usar el AABB2D como hit3D.
 Se conservan la última integración187, las20tareas, Native comparable/ZG-008
 pendientes, CI deshabilitado,59cambios ajenos y control de Zones de jugadores.
+
+## Incremento193 — regresión de spawn sobre rocas originales
+
+Cerrado el vínculo celda014014→1497/1498→modelo64/material49→CGF→stream físico
+compartido. Las cuatro familias de transformación coinciden exactamente por
+roca. Los materiales originales y la proyección fresca de flags conservan
+requireAny3 en las ramas comprobadas. El focal ya exige que1498 rechace el
+primer nacimiento4904 tanto sin ajuste previo como con+1m;1497 admite sólo el
+ajuste inferior a1m de su rama baja. Véase [el detalle físico](native-physics-query-contract.v1.md#incremento193-contacto-de-spawn-con-las-dos-rocas-originales).
+
+Focal con fuentes reales, pruebas de entity/geometría y vet pasaron en Docker.
+Se reutilizaron los533inputs aceptados192 sin cambios y su imagen: sólo se
+agrega una regresión. Extracción adicional de materiales:17705B de payload,
+sin copiar paquetes ni abrir otro harness/índice. Una lectura inicial del log
+falló por imprimir bytes opacos como texto; se corrigió la lectura acotada del
+nombre respetando prefix4 y terminador. No falló el escenario ni hubo World/MySQL.
+
+Siguiente bloqueo: selección/admisión de entidad con máscara5, ocupación/CVar,
+condición del barrido y reintento original; después integrar4904 con la autoridad
+y limpieza existentes. El contacto de fuente no acredita una consulta World.
+Último comportamiento integrado187; nueva población0, comparación Native/ZG-008
+y20tareas completas pendientes. Un principal, sin auxiliar; CI deshabilitado,
+59cambios ajenos preservados y Zones de jugadores bajo control del usuario.
+Evidencia: detection-consumer-frontier/area-rock-spawn-contact-193/.

@@ -216,3 +216,42 @@ vínculo de frame/CGF, selección de entidades y flags de pieza para máscara5,
 materiales, condiciones de ocupación/CVar y cierre completo de la consulta.
 Los ejes fuera del perfil se rechazan. La imagen192 es sólo fuente de laboratorio;
 última integración/medición World válida187, actores nuevos0 y ZG-008 pendiente.
+
+## Incremento193: contacto de spawn con las dos rocas originales
+
+El focal `TestOriginalSpawnCapsuleRetailRockPairSourceLab` enlaza la celda014014
+completa, sus registros1497/1498, tabla de modelo64/material49, CGF y único stream
+físico Node34/Mesh33/chunk32/slot0:686vértices y1182triángulos compartidos.
+Las cuatro familias de pose consideradas coinciden exactamente, bit a bit, con
+el frameGo de cada roca. No se seleccionó un promedio ni una variante arbitraria.
+La cápsula de7648 procede del catálogo Actor77/stance1626; la altura conserva el
+perfil explícito189 y las sumas f32 separadas. La instalación global del terreno
+Native permanece pendiente.
+
+El MTL original b22a6a122d88d47217f438a989ccfb69f0b9cefe9dc270671c16c903f73ff503
+contiene tres entradas `mat_rock`; su XML de surfaces es el ya aceptado.
+Los lectores existentes verifican TypeFlags0/PhysicsFlags3, efectos de mesh0 y
+BreakableIndex−1. La proyección fresca de flags, en ambas ramas de breakage y
+con Model400 despejado/puesto, conserva requireAny3. Es una proyección fuente
+condicional; no una observación de los flags actuales de una entidad Native.
+
+| Registro | Ajuste previo condicional | Viaje final f32 | Consumidor de altura si el contacto es elegible |
+|---|---:|---:|---|
+|1497|0m|499.20328|Ajusta menos de1m|
+|1497|1m|Sin contacto en esta roca|No demuestra Clear de World|
+|1498|0m|497.09985|Rechaza; subida aproximada2.90m|
+|1498|1m|498.09985|Rechaza; subida aproximada1.90m|
+
+La regresión exige estos resultados, identidad de fuente y unión real de frames;
+no acepta sólo imprimir contactos. Se reutilizan preparación, leaf, reducción y
+consumidor192 sin cambiar producción. Pasaron el focal con fuentes reales, las
+pruebas de entity/geometría y vet de entity en Docker. Los533inputs previos de
+build coinciden; no se reconstruyó una imagen de producción sin cambios.
+Evidencia: detection-consumer-frontier/area-rock-spawn-contact-193/
+{real-rock-pair-report.v4.json,source-reuse-validation.v1.json,component-acceptance.v1.json}.
+
+Faltan selección/admisión de entidades para máscara5, ocupación/CVar, la
+condición que invoca el barrido y reintento original antes de World4904.
+Las máscaras8/13 de ocupación conservan su valor literal: no se atribuye todavía
+una clase por analogía. No se elimina el primer punto ni se sustituye el hit3D
+por un AABB. Última integración World187; actores nuevos0, ZG-008 pendiente.
