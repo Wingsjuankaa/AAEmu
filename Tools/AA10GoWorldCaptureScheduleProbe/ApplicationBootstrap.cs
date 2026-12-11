@@ -201,7 +201,7 @@ static partial class ApplicationBootstrap
             var births = new List<GoZoneBackendHostBirth> { birth };
             if (multiGuard)
             {
-                check(backend.Plan.InitialNpcSlots == (GroundSoloRoamingEnabled?3:2) && backend.Plan.InitialNpcSpawns.Count == (GroundSoloRoamingEnabled?3:2),
+                check(backend.Plan.InitialNpcSlots == (GroundSoloRoamingEnabled?(SoloPopulationEnabled?4:3):2) && backend.Plan.InitialNpcSpawns.Count == (GroundSoloRoamingEnabled?(SoloPopulationEnabled?4:3):2),
                     "multi-guard consumes exactly two original descriptors in the same production host");
                 var secondTask = backend.RequestInitialNpcAsync(1, startup.Token);
                 var duplicateTask = backend.RequestInitialNpcAsync(1, startup.Token);
@@ -233,7 +233,7 @@ static partial class ApplicationBootstrap
             GoZoneBackendHostBirth? roamingBirth = null;
             if (roaming3497)
             {
-                var initialSlots=focusScenario is "hold-position" or "hold-lifecycle"?OriginalHoldInitialSlots():GroundSoloRoamingEnabled?3:2;
+                var initialSlots=focusScenario is "hold-position" or "hold-lifecycle"?OriginalHoldInitialSlots():GroundSoloRoamingEnabled?(SoloPopulationEnabled?4:3):2;
                 check(backend.Plan.InitialNpcSlots == initialSlots && backend.Plan.InitialNpcSpawns.Count == initialSlots,
                     "original3497 shares the179 owner with its guard and optional distinct original3484 slot");
                 var second = await backend.RequestInitialNpcAsync(1, startup.Token).ConfigureAwait(false);

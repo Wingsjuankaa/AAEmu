@@ -142,6 +142,9 @@ static partial class ApplicationBootstrap
                 check(plans.Any(p=>p.Mapping.SpatialZoneId==owner&&p.InitialNpcSpawns.Any(s=>s.SpawnerId==spawner&&s.TemplateId==template)),
                     "Go-prepared source identifies an exact original host descriptor");
                 if((focus is "roaming-lifecycle" or "reactive-roaming" or "aggro-two-players") && template!=3497)continue;
+                if(focus=="other-roaming"&&GroundSoloRoamingEnabled&&template==3475&&File.Exists("/solo-population-inputs.json")){
+                    rows.Add(new{owner,spawner,template,character_session_planned=false,metadata=ReadPreflightMetadata(template,owner,
+                        source.GetProperty("basic_skill_id").GetUInt32(),source.GetProperty("basic_max_range").GetSingle(),check)});continue;}
                 if(focus=="other-roaming"&&template is not (1599 or 3626 or 551 or 7648))continue;
                 if(focus=="aggressive-roaming"&&template!=1598)continue;
                 if(crossarmLifecycle&&template!=7669){
@@ -222,7 +225,7 @@ static partial class ApplicationBootstrap
                 var mainhand=Convert.ToUInt32(row["mainhand_id"]);
                 if(basic!=0 && mainhand==0)
                 {
-                    check((template is 551 or 3597 || template==7648 && GroundSoloRoamingEnabled || OriginalHoldDefinedFistSpawns().Any(s=>s.Template==template)) &&
+                    check((template is 551 or 3597 || (template==7648 || template==3475 && File.Exists("/solo-population-inputs.json")) && GroundSoloRoamingEnabled || OriginalHoldDefinedFistSpawns().Any(s=>s.Template==template)) &&
                         profileRange==3 && row.IsDBNull(4) && row.IsDBNull(5),
                         "only source-qualified original explicit empty mainhand uses the Basic3 source band");
                     emptyMainhand=true;

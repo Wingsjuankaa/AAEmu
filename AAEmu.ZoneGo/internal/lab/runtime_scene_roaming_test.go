@@ -270,3 +270,35 @@ func TestSharedSoloRoamingPreflightDoesNotGrantReactiveCombatLab(t *testing.T) {
 		t.Fatal("armed source admitted original unarmed template")
 	}
 }
+
+func TestGroundRoamingArchiveCannotBorrowFreshOrUnknownPhysicsLab(t *testing.T) {
+	original := func() *RuntimeSceneConfig {
+		return &RuntimeSceneConfig{
+			Roaming:      &RuntimeSceneRoamingConfig{IdleSource: entity.NavigationAsset{SHA256: entity.SharedGroundSoloRoamingSourceSHA256Lab}},
+			StaticSource: entity.NavigationAsset{SHA256: "e7b9583ae2bc384950eaf7c3c8e886bb4ec2b3bd49f7651b2b00ba26cb567435"},
+			StaticSpec:   geometry.StaticSceneSpecLab{SHA256: "e7b9583ae2bc384950eaf7c3c8e886bb4ec2b3bd49f7651b2b00ba26cb567435", Records: 580, Parts: 1024, WorldMin: geometry.Vec2{X: 15360, Y: 14336}, WorldMax: geometry.Vec2{X: 16384, Y: 15360}}}
+	}
+	if !qualifiedGroundArchivedPhysics(original()) {
+		t.Fatal("exact retained archive rejected")
+	}
+	for _, change := range []func(*RuntimeSceneConfig){
+		func(c *RuntimeSceneConfig) {
+			c.StaticSource.SHA256 = "ded65d17dd3b0a7ecbdf5a87be9b0540078fdafc77bceaf09e7ed7e68f6fb04b"
+		},
+		func(c *RuntimeSceneConfig) { c.StaticSpec.SHA256 = "unknown" }, func(c *RuntimeSceneConfig) { c.StaticSpec.Parts-- },
+		func(c *RuntimeSceneConfig) { c.StaticSpec.Records-- }, func(c *RuntimeSceneConfig) { c.StaticSpec.WorldMax.X++ },
+		func(c *RuntimeSceneConfig) { c.StaticSpec.QueryEntityMask = geometry.StaticMotionEntityMaskLab },
+		func(c *RuntimeSceneConfig) {
+			c.StaticSpec.PartSelectionProfile = geometry.StaticMotionAuxiliaryProfileLab
+		},
+		func(c *RuntimeSceneConfig) {
+			c.Roaming.IdleSource.SHA256 = entity.SharedSoloRoamingUnarmedSourceSHA256Lab
+		},
+	} {
+		c := original()
+		change(c)
+		if qualifiedGroundArchivedPhysics(c) {
+			t.Fatal("another source/query profile borrowed archive admission")
+		}
+	}
+}

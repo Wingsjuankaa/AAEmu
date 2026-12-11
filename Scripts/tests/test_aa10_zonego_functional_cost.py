@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from AnalyzeAa10ZoneGoFunctionalCost import population_action_latency, validate_hold_population
+from AnalyzeAa10ZoneGoFunctionalCost import population_action_latency, validate_hold_population, validate_ground_population
 
 
 class PopulationActionLatencyTests(unittest.TestCase):
@@ -540,6 +540,81 @@ class MultiAiPopulationLatencyTests(unittest.TestCase):
         with self.assertRaises(AssertionError):population_action_latency(events,population,windows)
         population,events,windows=self.fixture();events.pop()
         with self.assertRaises(AssertionError):population_action_latency(events,population,windows)
+
+
+class GroundPopulationTests(unittest.TestCase):
+    def fixture(self):
+        base=PopulationActionLatencyTests();base.setUp();p=base.population
+        for l in base.lives.values():l['Assignment']['Endpoint']['ZoneId']=179;l['Assignment'].update(Directory=1,ConnectionSerial=1,Profile=5)
+        for e in base.events:e['owner_zone_id']=179;e['action_ack']['Ticket']['ZoneID']=179
+        retained=[]
+        for i in (3,4):
+            l=copy.deepcopy(base.lives['primary']);l.update(ObjId=270+i,Token=i,SnapshotSha256=dict.fromkeys('ABCD',i));retained.append(l)
+        p.update(schema='original-ground-roaming-population-v1',passed=True,simultaneous_original_NPCs=2,extra_retirement_joined=True,
+            manual_NPC_pose_HP_target_or_skill=False,extra_combat_or_return_claimed=False,
+            source_definition_SHA256='eb1cb02b7365ca008536241e657a1e6bae42bb1dd67556bb1dae2bea34cd4904',
+            source_descriptors=[dict(owner_zone_id=179,spawner_id=26613,template_id=7648,model_id=219,level=3,scale=.6),dict(owner_zone_id=179,spawner_id=134225,template_id=3475,model_id=312,level=2,scale=1)],
+            retained_original_full_lives=retained,owner_tickets=[dict(ZoneID=179,ActorInstanceID=0,ActorEpoch=7),dict(ZoneID=142,ActorInstanceID=0,ActorEpoch=9)],
+            distinct_World_positions={'271':6,'272':4})
+        for row in list(p['samples']):
+            if row['Life']['ObjId']==272 and row['phase']=='two-original-idle':
+                extra=copy.deepcopy(row);extra['utc']=base.utc(16 if row['utc']==base.utc(10.2) else 17);p['samples'].append(extra)
+        p['owner_tickets']=[]
+        for zone,epoch,serial in [(179,7,1),(142,9,2)]:
+            assignment=dict(Directory=1,ConnectionSerial=serial,Profile=5,Endpoint=dict(ZoneId=zone,InstanceId=0),Epoch=epoch)
+            p['owner_tickets'].append(dict(Key=dict(OwnerZoneId=zone,JoinInstanceId=0),Generation=serial,ControlSerial=serial,NormalSessionId=serial,
+                ActorAssignment=assignment,Mapping=dict(OwnerZoneId=zone,JoinInstanceId=0,RuntimeWorldId=0,TransformInstanceId=0,SpatialZoneId=zone,WorldSpawnRouteInstanceId=0),
+                Activation=dict(owner_zone_id=zone,normal_instance_id=0,actor_instance_id=0,runtime_world_id=0,transform_instance_id=0,spatial_zone_id=zone,world_spawn_route_instance_id=0,normal_session_id=serial,generation=serial,control_serial=serial,actor_epoch=epoch,command='activate')))
+        p['samples'].sort(key=lambda r:r['utc'])
+        for i,row in enumerate(p['samples']):
+            profile=p['source_descriptors'][0 if row['ObjId']==271 else 1]
+            row.update(TemplateId=profile['template_id'],ModelId=profile['model_id'],Level=profile['level'],Scale=profile['scale'],Hp=100,position=[i,0,0])
+        l=base.lives['extra'];p['extra_RETIRE_ACK']={'owner_zone_id':179,'actor_epoch':7,'actor':{'Receipt':dict(Operation=4,Status=1,ID=l['ObjId'],Token=l['Token'],SnapshotSHA256=list(struct.pack('<4Q',*(l['SnapshotSha256'][k] for k in 'ABCD'))))}}
+        summaries=[dict(owner_zone_id=179,actor_instance_id=0,actor_epoch=7,summary={'Actors':dict(Epoch=7,NPCs=4)}),dict(owner_zone_id=142,actor_instance_id=0,actor_epoch=9,summary={'Actors':dict(Epoch=9,NPCs=1)})]
+        return p,summaries+base.events,base.windows
+
+    def test_exact_original_ground_models_and_retained_lives(self):
+        p,events,windows=self.fixture();self.assertEqual(list(validate_ground_population(p).values()),[1,2,1])
+        report=population_action_latency(events,p,windows)
+        self.assertEqual(report['observed_worker_NPC_counts_by_window']['metrics-original-population-two-idle'][0]['total_NPCs'],5)
+        self.assertEqual(set(report['windows']),set(windows))
+
+    def test_changed_source_models_body_full_lives_or_receipts_are_rejected(self):
+        for mutate in [lambda p:p.update(source_definition_SHA256='0'*64),lambda p:p['source_descriptors'][1].update(model_id=219),
+            lambda p:p['samples'][-1].update(ModelId=10),lambda p:p['samples'][-1].update(Scale=1),
+            lambda p:p['retained_original_full_lives'].pop(),lambda p:p['extra_RETIRE_ACK']['actor']['Receipt'].update(Token=3),
+            lambda p:p['owner_tickets'][1]['ActorAssignment']['Endpoint'].update(ZoneId=149),lambda p:p['samples'][0].update(Hp=99)]:
+            p,_,_=self.fixture();mutate(p)
+            with self.assertRaises((AssertionError,KeyError)):validate_ground_population(p)
+
+    def test_known_background_is_excluded_but_stale_selected_life_is_rejected(self):
+        p,events,windows=self.fixture();e=copy.deepcopy(next(e for e in events if e.get('action_ack')));background=p['retained_original_full_lives'][0]
+        e['action_ack']['Life'].update(ID=background['ObjId'],Token=background['Token'],SnapshotSHA256=list(struct.pack('<4Q',*(background['SnapshotSha256'][k] for k in 'ABCD'))))
+        e['action_ack']['Sequence']=999
+        report=population_action_latency(events+[e],p,windows);self.assertGreater(report['outside_selected_population_moves'],0)
+        bad=copy.deepcopy(e);bad['action_ack']['Life']['ID']=p['primary_life']['ObjId']
+        with self.assertRaises(AssertionError):population_action_latency(events+[bad],p,windows)
+
+
+
+class OriginalGroundPopulationPairTests(unittest.TestCase):
+    def fixture(self):
+        sha='eb1cb02b7365ca008536241e657a1e6bae42bb1dd67556bb1dae2bea34cd4904'
+        primary=dict(schema='source-qualified-solo-roaming-scene-v1',owner_zone_id=179,zone_origin=[14336,13312],path_block=[59,58],terrain_cell=[14,14],spawn=dict(template_id=7648,spawner_id=26613,spawner_type=8503),files={'definition':dict(path='same',sha256=sha),'placements':dict(path='original',sha256='placement')})
+        extra=copy.deepcopy(primary);extra.update(population_idle_only=True,path_block=[61,59],terrain_cell=[15,14],spawn=dict(template_id=3475,spawner_id=134225,spawner_type=3372));sha='e7b9583ae2bc384950eaf7c3c8e886bb4ec2b3bd49f7651b2b00ba26cb567435';extra['files']['static']=dict(path='same-archive',sha256=sha);extra['static_spec']=dict(SHA256=sha,Records=580,Parts=1024,WorldMin=dict(X=15360,Y=14336),WorldMax=dict(X=16384,Y=15360),QueryEntityMask=0)
+        return primary,extra
+
+    def test_two_original_models_keep_their_distinct_qualified_physics(self):
+        from RunAa10ZoneGoWorldCaptureProof import validate_solo_population_pair
+        self.assertTrue(validate_solo_population_pair(*self.fixture()))
+        a,b=self.fixture();b['static_spec'].pop('QueryEntityMask');self.assertTrue(validate_solo_population_pair(a,b))
+
+    def test_borrowed_source_geometry_or_another_descriptor_is_rejected(self):
+        from RunAa10ZoneGoWorldCaptureProof import validate_solo_population_pair
+        for mutate in [lambda b:b['spawn'].update(spawner_id=134224),lambda b:b.update(owner_zone_id=149),lambda b:b['static_spec'].update(QueryEntityMask=0x10107),lambda b:b['static_spec'].update(Parts=1023),lambda b:b['files']['definition'].update(sha256='wrong'),lambda b:b.update(path_block=[59,58])]:
+            a,b=self.fixture();mutate(b)
+            with self.assertRaises(AssertionError):validate_solo_population_pair(a,b)
+
 
 if __name__ == "__main__":
     unittest.main()

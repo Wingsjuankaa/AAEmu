@@ -617,6 +617,29 @@ def hold_lifecycle_defeats_accepted(canonical, template_id=3484):
     return True
 
 
+def validate_solo_population_pair(primary, extra):
+    """Only original, separately qualified source pairs; no actor permission."""
+    assert extra['schema'] == primary['schema'] and extra.get('population_idle_only') is True
+    assert extra['zone_origin'] == primary['zone_origin']
+    a=(primary['owner_zone_id'],primary['spawn']['template_id'],primary['spawn']['spawner_id'])
+    b=(extra['owner_zone_id'],extra['spawn']['template_id'],extra['spawn']['spawner_id'])
+    if a==(179,7648,26613):
+        assert b==(179,3475,134225) and primary['spawn']['spawner_type']==8503 and extra['spawn']['spawner_type']==3372
+        assert primary['zone_origin']==[14336,13312] and primary['path_block']==[59,58] and primary['terrain_cell']==[14,14]
+        assert extra['path_block']==[61,59] and extra['terrain_cell']==[15,14]
+        assert primary['files']['definition']==extra['files']['definition'] and extra['files']['definition']['sha256']=='eb1cb02b7365ca008536241e657a1e6bae42bb1dd67556bb1dae2bea34cd4904'
+        assert primary['files']['placements']==extra['files']['placements']
+        spec=extra['static_spec'];sha='e7b9583ae2bc384950eaf7c3c8e886bb4ec2b3bd49f7651b2b00ba26cb567435'
+        assert spec['SHA256']==extra['files']['static']['sha256']==sha and spec['Records']==580 and spec['Parts']==1024
+        assert spec['WorldMin']==dict(X=15360,Y=14336) and spec['WorldMax']==dict(X=16384,Y=15360)
+        assert spec.get('QueryEntityMask',0)==0 and spec.get('PartSelectionProfile','')=='' # Go omits zero only for this exact pinned legacy source.
+        return True
+    assert a==(149,1599,36555) and b==(149,1599,36552)
+    assert extra['files']==primary['files'] and extra['static_spec']==primary['static_spec']
+    assert extra['path_block']==primary['path_block'] and extra['terrain_cell']==primary['terrain_cell']
+    return False
+
+
 def main():
     method_before = H(Path(__file__).read_bytes())
     parser = argparse.ArgumentParser()
@@ -1021,7 +1044,7 @@ def main():
         if (solo_inputs['owner_zone_id'],solo_inputs['spawn']['template_id']) == (179,7648):
             assert (solo_inputs['spawn']['spawner_id'],solo_inputs['spawn']['spawner_type']) == (26613,8503)
             assert solo_inputs['files']['definition']['sha256'] == 'eb1cb02b7365ca008536241e657a1e6bae42bb1dd67556bb1dae2bea34cd4904'
-            assert not args.solo_population_inputs and not args.aggressive_roaming_neighbor
+            assert not args.aggressive_roaming_neighbor
         assert set(solo_inputs['files']) in ({'definition','static','net','vertices','terrain'}, {'definition','static','net','vertices','terrain','placements'})
         for name, record in solo_inputs['files'].items():
             source = Path(record['path']).resolve()
@@ -1247,11 +1270,7 @@ def main():
         assert pop_path.stat().st_size <= 128 << 10 and proof_path.stat().st_size <= 512 << 10
         assert H(pop_path.read_bytes()) == args.solo_population_sha256
         pop = read(pop_path); population_proof = read(proof_path)
-        assert solo_inputs['owner_zone_id'] == 149 and solo_inputs['spawn']['spawner_id'] == 36555
-        assert pop['schema'] == solo_inputs['schema'] and pop.get('population_idle_only') is True
-        assert pop['owner_zone_id'] == 149 and pop['spawn']['spawner_id'] == 36552 and pop['spawn']['template_id'] == 1599
-        assert pop['files'] == solo_inputs['files'] and pop['static_spec'] == solo_inputs['static_spec']
-        assert pop['zone_origin'] == solo_inputs['zone_origin'] and pop['path_block'] == solo_inputs['path_block'] and pop['terrain_cell'] == solo_inputs['terrain_cell']
+        ground_population = validate_solo_population_pair(solo_inputs,pop)
         assert population_proof['succeeded'] and (args.go_published_snapshot or population_proof['source_base_commit'] == BASE)
         assert population_proof['source_sha256'] == worker['source_sha256'] and population_proof['CLI_ELF_SHA256'] == worker['CLI_ELF_SHA256']
         assert population_proof['solo_roaming_sources'][str(pop_path)] == args.solo_population_sha256
@@ -1263,9 +1282,15 @@ def main():
         assert H(witness_path.read_bytes()) == record['SHA256']
         witness = read(witness_path)
         assert witness['PopulationIdleOnly'] and witness['OriginalPlacementVerified'] and witness['PlayerReturnPull'] is None
-        assert same_spawn_descriptor(witness['Spawn'], pop['spawn']) and witness['OwnerZoneID'] == 149 and len(witness['Reports']) == 3
+        assert same_spawn_descriptor(witness['Spawn'], pop['spawn']) and witness['OwnerZoneID'] == pop['owner_zone_id'] and len(witness['Reports']) == 3
         assert witness['StaticSceneSHA'] == pop['files']['static']['sha256'] and not witness['ObservedActorsOrWorldEncounter']
-        solo_population = dict(input=pop, witness=witness)
+        solo_population = dict(input=pop, witness=witness,ground=ground_population)
+        if ground_population:
+            for key,record in pop['files'].items():
+                path=Path(record['path']).resolve()
+                assert path.is_relative_to(ROOT/('zones/retail-zone-server-r575' if key=='placements' else 'artifacts/zonego'))
+                assert path.stat().st_size <= (3<<20 if key=='static' else 2<<20) and H(path.read_bytes())==record['sha256']
+                guard_mounts += ['--mount',f'type=bind,source={path},target=/solo-population-{key},readonly']
         for path in (pop_path, proof_path, witness_path): private_inputs[str(path)] = H(path.read_bytes())
         private_inputs.update(population_proof['solo_roaming_sources'])
         guard_mounts += ['--mount',f'type=bind,source={witness_path},target=/solo-population-route.json,readonly']
@@ -1727,7 +1752,17 @@ def main():
                 other['capacity'] = 3
                 other['expected_npc_spawns'].append(extra)
                 home = solo_population['witness']['Idle']
-                navigation['goals'].append(dict(spawner_id=extra['spawner_id'],X=home[0],Y=home[1]))
+                if solo_population.get('ground'):
+                    pop=solo_population['input'];extra_scene=json.loads(json.dumps(other_scene))
+                    extra_scene['static_source']=dict(path='/solo-population-static',sha256=pop['files']['static']['sha256'])
+                    extra_scene['static_spec']=pop['static_spec']
+                    extra_scene['navigation'].update(netmission=dict(path='/solo-population-net',sha256=pop['files']['net']['sha256']),
+                        vertices=dict(path='/solo-population-vertices',sha256=pop['files']['vertices']['sha256']),
+                        terrain=dict(path='/solo-population-terrain',sha256=pop['files']['terrain']['sha256']),
+                        path_block=pop['path_block'],terrain_cell=pop['terrain_cell'],goals=[dict(spawner_id=extra['spawner_id'],X=home[0],Y=home[1])])
+                    other['spawn_scenes']=[dict(spawner_id=extra['spawner_id'],scene=extra_scene)]
+                else:
+                    navigation['goals'].append(dict(spawner_id=extra['spawner_id'],X=home[0],Y=home[1]))
             if args.aggressive_roaming_neighbor:
                 neighbor = solo_route['MixedNeighbor']; extra = neighbor['Spawn']
                 other['capacity'] = 3
@@ -1741,11 +1776,12 @@ def main():
             existing = next((z for z in runtime['zones'] if z['owner_zone_id']==solo_inputs['owner_zone_id']),None)
             if existing is not None:
                 assert (solo_inputs['owner_zone_id'],solo_inputs['spawn']['template_id'],solo_inputs['spawn']['spawner_id']) == (179,7648,26613)
-                assert not solo_population and not args.aggressive_roaming_neighbor
+                assert (not solo_population or solo_population.get('ground')) and not args.aggressive_roaming_neighbor
                 assert len(existing['expected_npc_spawns'])==2 and not any(p['spawner_id']==26613 for p in existing['expected_npc_spawns'])
-                existing['capacity'] += 1
-                existing['expected_npc_spawns'].append(solo_inputs['spawn'])
+                existing['capacity'] += len(other['expected_npc_spawns'])
+                existing['expected_npc_spawns'].extend(other['expected_npc_spawns'])
                 existing.setdefault('spawn_scenes',[]).append(dict(spawner_id=26613,scene=other_scene))
+                existing['spawn_scenes'].extend(other.get('spawn_scenes',[]))
             else:
                 other['scene'] = other_scene
                 runtime['zones'].append(other)
@@ -1784,7 +1820,7 @@ def main():
             guard_mounts += ['--mount',f'type=bind,source={boot_inputs}/solo-roaming-inputs.json,target=/solo-roaming-inputs.json,readonly']
         if solo_population:
             mapped = json.loads(json.dumps(solo_population['input']))
-            for name,record in mapped['files'].items(): record['path'] = '/solo-' + name
+            for name,record in mapped['files'].items(): record['path'] = ('/solo-population-' if solo_population.get('ground') else '/solo-') + name
             save(boot_inputs/'solo-population-inputs.json',mapped)
             guard_mounts += ['--mount',f'type=bind,source={boot_inputs}/solo-population-inputs.json,target=/solo-population-inputs.json,readonly']
         save(boot_inputs / 'runtime.json', runtime)
@@ -2109,6 +2145,8 @@ cat /out/application-bootstrap/run.log
                 environment += 'AAEMU_ZONEGO_CHARACTER_LEVEL=' + str(args.character_level) + ' '
             if solo_inputs:
                 environment += 'AAEMU_ZONEGO_OTHER_SOLO_ROAMING=1 '
+            if solo_population:
+                environment += 'AAEMU_ZONEGO_SOLO_POPULATION=1 '
             bootstrap_shell = ('mkdir -p /out/preflight\n' + environment +
                 'dotnet /tmp/probe/AA10GoWorldCaptureScheduleProbe.dll /zoneworker /out/preflight preflight > /out/preflight/run.log 2>&1\n'
                 'cat /out/preflight/run.log\n')

@@ -340,6 +340,61 @@ def validate_hold_population(population):
             "metrics-original-population-one-after-extra":1}
 
 
+def ground_population_owners(population):
+    """Use the actual host ticket schema, including its private assignment."""
+    tickets=population['owner_tickets'];assert len(tickets)==2
+    owners=set()
+    for t in tickets:
+        a=t['ActorAssignment'];endpoint=a['Endpoint'];zone=endpoint['ZoneId'];epoch=a['Epoch']
+        assert zone in (179,142) and endpoint['InstanceId']==0 and epoch>0 and a['Profile']==5 and a['Directory']>0 and a['ConnectionSerial']>0
+        assert t['Key']==dict(OwnerZoneId=zone,JoinInstanceId=0) and t['Generation']>0 and t['ControlSerial']>0 and t['NormalSessionId']>0
+        mapping=t['Mapping'];assert mapping==dict(OwnerZoneId=zone,JoinInstanceId=0,RuntimeWorldId=0,TransformInstanceId=0,SpatialZoneId=zone,WorldSpawnRouteInstanceId=0)
+        activation=t['Activation'];assert activation==dict(owner_zone_id=zone,normal_instance_id=0,actor_instance_id=0,runtime_world_id=0,transform_instance_id=0,spatial_zone_id=zone,world_spawn_route_instance_id=0,normal_session_id=t['NormalSessionId'],generation=t['Generation'],control_serial=t['ControlSerial'],actor_epoch=epoch,command='activate')
+        if zone==179:assert a==population['primary_life']['Assignment']
+        owners.add((zone,0,epoch))
+    assert len(owners)==2 and {o[0] for o in owners}=={179,142}
+    return owners
+
+
+def validate_ground_population(population):
+    """Exact original bear/boar lives, distinct from the retained root roster."""
+    assert population['schema']=='original-ground-roaming-population-v1'
+    assert population['passed'] and population['simultaneous_original_NPCs']==2 and population['extra_retirement_joined']
+    assert population['manual_NPC_pose_HP_target_or_skill'] is False and population['extra_combat_or_return_claimed'] is False
+    assert population['source_definition_SHA256']=='eb1cb02b7365ca008536241e657a1e6bae42bb1dd67556bb1dae2bea34cd4904'
+    profiles=[dict(owner_zone_id=179,spawner_id=26613,template_id=7648,model_id=219,level=3,scale=struct.unpack('<f',struct.pack('<f',.6))[0]),
+              dict(owner_zone_id=179,spawner_id=134225,template_id=3475,model_id=312,level=2,scale=1)]
+    descriptors=population['source_descriptors'];assert len(descriptors)==2
+    for got,want in zip(descriptors,profiles):
+        assert set(got)==set(want)
+        assert all(struct.pack('<f',got[k])==struct.pack('<f',v) if k=='scale' else type(got[k]) is int and got[k]==v for k,v in want.items())
+    lives=[population['primary_life'],population['extra_life']]
+    identities=[json.dumps(l,sort_keys=True) for l in lives];assert len(set(identities))==2
+    by_identity=dict(zip(identities,profiles));phases={'one-original-idle':{identities[0]},'two-original-idle':set(identities),'one-after-extra-retirement':{identities[0]}}
+    retained=population['retained_original_full_lives'];assert len(retained)==2
+    all_lives=lives+retained;assert len({json.dumps(l,sort_keys=True) for l in all_lives})==4 and len({l['ObjId'] for l in all_lives})==4
+    for life in all_lives:
+        endpoint=life['Assignment']['Endpoint'];assert endpoint==dict(ZoneId=179,InstanceId=0) and life['Kind']==1 and life['Token']>0
+        assert life['Assignment']==lives[0]['Assignment'] and any(life['SnapshotSha256'].values())
+    ground_population_owners(population)
+    times={};hp={};positions={}
+    for row in population['samples']:
+        key=json.dumps(row['Life'],sort_keys=True);phase=row['phase'];assert phase in phases and key in phases[phase]
+        assert row['ObjId']==row['Life']['ObjId'];profile=by_identity[key]
+        assert (row['TemplateId'],row['ModelId'],row['Level'])==(profile['template_id'],profile['model_id'],profile['level'])
+        assert struct.pack('<f',row['Scale'])==struct.pack('<f',profile['scale'])
+        assert type(row['Hp']) is int and row['Hp']>0 and hp.setdefault(key,row['Hp'])==row['Hp']
+        point=row['position'];assert len(point)==3 and all(type(v) in (int,float) and math.isfinite(v) for v in point)
+        positions.setdefault(key,set()).add(tuple(point));at=stamp(row['utc']);old=times.setdefault((phase,key),[]);assert not old or at>old[-1];old.append(at)
+    assert set(times)=={(phase,key) for phase,keys in phases.items() for key in keys} and min(map(len,times.values()))>=2
+    assert min(map(len,positions.values()))>=4 and len(population['distinct_World_positions'])==2 and min(population['distinct_World_positions'].values())>=4
+    event=population['extra_RETIRE_ACK'];receipt=event['actor']['Receipt'];extra=lives[1]
+    assert event['owner_zone_id']==179 and event['actor_epoch']==extra['Assignment']['Epoch']
+    assert receipt['Operation']==4 and receipt['Status']==1 and receipt['ID']==extra['ObjId'] and receipt['Token']==extra['Token']
+    assert bytes(receipt['SnapshotSHA256'])==struct.pack('<4Q',*(extra['SnapshotSha256'][k] for k in 'ABCD'))
+    return {'metrics-original-population-one-idle':1,'metrics-original-population-two-idle':2,'metrics-original-population-one-after-extra':1}
+
+
 def summarize_population(path):
     proof = json.loads((path / "proof.json").read_text(encoding="utf-8"))
     app = json.loads((path / "application-bootstrap/application-bootstrap.json").read_text(encoding="utf-8"))
@@ -384,6 +439,8 @@ def summarize_population(path):
     assert proof["passed"] or reclassified
     if hold:
         counts = validate_hold_population(population)
+    elif population.get("schema")=="original-ground-roaming-population-v1":
+        counts=validate_ground_population(population)
     else:
         assert population["passed"] and population["simultaneous_original_NPCs"] == 2 and population["extra_retirement_joined"]
         assert population["manual_NPC_pose_HP_target_or_skill"] is False and population["extra_combat_or_return_claimed"] is False
@@ -453,6 +510,9 @@ def population_action_latency(events, population, phase_windows):
                 life["Token"], struct.pack("<4Q", *(digest[k] for k in "ABCD")).hex())
 
     multi_ai=population.get("schema")=="original-multi-ai-population-v1"
+    ground=population.get("schema")=="original-ground-roaming-population-v1"
+    if ground:validate_ground_population(population)
+    tracked_population=multi_ai or ground
     lives = dict(zip(("roaming1598","roaming1599"),population["roaming_lives"])) if multi_ai else {"primary": population["primary_life"], "extra": population["extra_life"]}
     identities = {world_key(life): role for role, life in lives.items()}
     assert len(identities) == 2
@@ -487,10 +547,11 @@ def population_action_latency(events, population, phase_windows):
     # existing sequential summaries to validated ACK clocks in steady windows.
     owners = {(life["Assignment"]["Endpoint"]["ZoneId"],life["Assignment"]["Endpoint"]["InstanceId"],life["Assignment"]["Epoch"]) for life in
         ([population["primary_life"],*population["extra_lives"]] if multi_ai else [])}
-    owner_counts = {}; population_counts = {phase:{} for phase in phase_windows} if multi_ai else {}
+    if ground:owners=ground_population_owners(population)
+    owner_counts = {}; population_counts = {phase:{} for phase in phase_windows} if tracked_population else {}
     for event in events:
         actors=(event.get("summary") or {}).get("Actors")
-        if multi_ai and actors is not None:
+        if tracked_population and actors is not None:
             source=(event["owner_zone_id"],event["actor_instance_id"],event["actor_epoch"])
             assert actors["Epoch"]==source[2] and type(actors["NPCs"]) is int and actors["NPCs"]>=0
             if source in owners:owner_counts[source]=actors["NPCs"]
@@ -521,18 +582,22 @@ def population_action_latency(events, population, phase_windows):
         assert owner not in origins or abs(origin - origins[owner]) <= .000002, "owner clock origin changed"
         origins[owner] = origin
         timed += 1
-        if multi_ai and set(owner_counts)==owners:
+        if tracked_population and set(owner_counts)==owners:
             for phase, window in phase_windows.items():
                 if stamp(window["UTC_begin"])<=begin<=end<=stamp(window["UTC_end"]):
                     snapshot=tuple(sorted((owner[0],count) for owner,count in owner_counts.items()))
                     population_counts[phase][snapshot]=population_counts[phase].get(snapshot,0)+1
         selected = [(p, roles) for p, (low, high, roles) in windows.items() if low <= begin <= end <= high]
         assert len(selected) <= 1
-        if not selected or ticket["ZoneID"] != 149:
+        if not selected or ticket["ZoneID"] != (179 if ground else 149):
             excluded += 1
             continue
         phase, roles = selected[0]
         identity = (*owner, life["ID"], life["Kind"], life["Token"], bytes(life["SnapshotSHA256"]).hex())
+        if ground and identity not in identities:
+            assert identity in {world_key(l) for l in population['retained_original_full_lives']}, "unknown/stale root life in selected ground window"
+            excluded += 1
+            continue
         assert identity in identities and identities[identity] in roles, "wrong population life in observed window"
         if ack["Kind"] != 1:
             excluded += 1
@@ -556,9 +621,9 @@ def population_action_latency(events, population, phase_windows):
             result["by_life"][role] = {"canonical_life": lives[role], "samples": len(values),
                 "nanoseconds": {k: distribution([row[k] for row in values]) for k in values[0]}}
     return {"schema": "original-population-action-latency-v1", "windows": output,
-            "observed_worker_NPC_counts_by_window":{phase:[dict(owner_NPC_counts=dict(values),total_NPCs=sum(v for _,v in values),validated_ACK_clock_snapshots=count) for values,count in snapshots.items()] for phase,snapshots in population_counts.items()} if multi_ai else None,
+            "observed_worker_NPC_counts_by_window":{phase:[dict(owner_NPC_counts=dict(values),total_NPCs=sum(v for _,v in values),validated_ACK_clock_snapshots=count) for values,count in snapshots.items()] for phase,snapshots in population_counts.items()} if tracked_population else None,
             "population_count_scope":"Sequential exact owner/instance/epoch summaries at validated ACK clocks inside accepted steady windows; selected sample counts do not include every configured actor.",
-            "active_workload_scope": "Only the two149 roaming lives during the accepted mixed population window; stationary hold actors produce no movement workload." if multi_ai else "Original149 roaming lives in one/two/one windows.",
+            "active_workload_scope": "Only the two149 roaming lives during the accepted mixed population window; stationary hold actors produce no movement workload." if multi_ai else "Selected original roaming lives in one/two/one windows; configured background lives are separate.",
             "matched_nonreplayed_ACKs_all_owners": timed, "replayed_ACKs_not_counted": replayed,
             "outside_selected_population_moves": excluded,
             "scope": "Owner request creation to matched validated ACK; includes planning/write/World/network/Go queue. Not isolated network RTT or client rendering.",

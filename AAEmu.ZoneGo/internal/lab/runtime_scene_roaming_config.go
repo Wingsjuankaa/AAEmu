@@ -77,6 +77,17 @@ func newRuntimeRoamingStreams(c *RuntimeSceneConfig) *runtimeRoamingStreams {
 	}
 	return &runtimeRoamingStreams{entity.NewOriginalLuaRoamingRandomLab(*c.Roaming.LuaSeed), entity.NewOriginalCryRandomLab(*c.Roaming.CrySeed)}
 }
+
+// Existing015014 archived geometry, retaining every listed part without class
+// exclusions. This exact budget artifact grants no other archive/fresh profile.
+func qualifiedGroundArchivedPhysics(c *RuntimeSceneConfig) bool {
+	const sourceSHA = "e7b9583ae2bc384950eaf7c3c8e886bb4ec2b3bd49f7651b2b00ba26cb567435"
+	return c != nil && c.Roaming != nil && c.Roaming.IdleSource.SHA256 == entity.SharedGroundSoloRoamingSourceSHA256Lab &&
+		c.StaticSource.SHA256 == sourceSHA && c.StaticSpec.SHA256 == sourceSHA &&
+		c.StaticSpec.Records == 580 && c.StaticSpec.Parts == 1024 && c.StaticSpec.QueryEntityMask == 0 && c.StaticSpec.PartSelectionProfile == "" &&
+		c.StaticSpec.WorldMin == (geometry.Vec2{X: 15360, Y: 14336}) && c.StaticSpec.WorldMax == (geometry.Vec2{X: 16384, Y: 15360})
+}
+
 func prepareRuntimeRoaming3497(c *RuntimeSceneConfig, zones []RuntimeAssignment, content *entity.Content) error {
 	r := c.Roaming
 	// Source membership cannot cross the passive/aggressive policy boundary.
@@ -92,7 +103,7 @@ func prepareRuntimeRoaming3497(c *RuntimeSceneConfig, zones []RuntimeAssignment,
 	// Strict v2 is valid without an unrelated fir binding. Shared reactive
 	// admission additionally requires the original source-joined weapon or explicit-empty-hand subset.
 	sharedWithoutAuxiliary := r != nil && entity.IsSharedSoloRoamingSourceSHA256Lab(r.IdleSource.SHA256) &&
-		(!combat || sharedCombat) && c.StaticSpec.PartSelectionProfile == "" && c.StaticSpec.QueryEntityMask == geometry.StaticMotionEntityMaskLab
+		(!combat || sharedCombat) && c.StaticSpec.PartSelectionProfile == "" && (c.StaticSpec.QueryEntityMask == geometry.StaticMotionEntityMaskLab || qualifiedGroundArchivedPhysics(c))
 	if r == nil || c.HoldPosition != nil || r.LuaSeed == nil || r.CrySeed == nil ||
 		(r.IdleSource.SHA256 != runtimeRoaming3497IdleSourceSHA && !entity.IsSharedSoloRoamingSourceSHA256Lab(r.IdleSource.SHA256)) ||
 		(!combat && (c.BasicSkillID != 0 || c.BasicMaxRange != 0) ||

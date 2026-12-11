@@ -238,13 +238,14 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 	monsterSource := input.Owner == 149 && input.Spawn.TemplateID == 1599 && (input.Spawn.SpawnerID == 36555 || input.Spawn.SpawnerID == 36552) && input.Spawn.SpawnerType == 1575 && input.Origin == [2]float32{11264, 9216} && input.Block == [2]int{50, 45} && input.Cell == [2]int{12, 11}
 	unarmedSource := input.Owner == 133 && input.Spawn.TemplateID == 551 && input.Spawn.SpawnerID == 15386 && input.Spawn.SpawnerType == 530 && input.Origin == [2]float32{10240, 10240} && input.Block == [2]int{42, 48} && input.Cell == [2]int{10, 12}
 	groundSource := input.Owner == 179 && input.Spawn == (entity.Spawn{SpawnerID: 26613, SpawnerType: 8503, TemplateID: 7648, X: 919.065, Y: 1579.15, Z: 144.64, Scale: .6}) && input.Origin == [2]float32{14336, 13312} && input.Block == [2]int{59, 58} && input.Cell == [2]int{14, 14} && input.Files["definition"].SHA256 == entity.SharedGroundSoloRoamingSourceSHA256Lab
-	if input.Schema != "source-qualified-solo-roaming-scene-v1" || !(protectedSource || monsterSource || unarmedSource || groundSource) {
+	groundBoarSource := input.Owner == 179 && input.Spawn == (entity.Spawn{SpawnerID: 134225, SpawnerType: 3372, TemplateID: 3475, X: 1296.18, Y: 1805.8, Z: 127.74, Scale: 1}) && input.Origin == [2]float32{14336, 13312} && input.Block == [2]int{61, 59} && input.Cell == [2]int{15, 14} && input.Files["definition"].SHA256 == entity.SharedGroundSoloRoamingSourceSHA256Lab
+	if input.Schema != "source-qualified-solo-roaming-scene-v1" || !(protectedSource || monsterSource || unarmedSource || groundSource || groundBoarSource) {
 		t.Fatal("different original source identity")
 	}
-	if input.PopulationIdleOnly && input.Spawn.SpawnerID != 36552 {
+	if input.PopulationIdleOnly && input.Spawn.SpawnerID != 36552 && !groundBoarSource {
 		t.Fatal("separately qualified original population source required")
 	}
-	if source, supplied := input.Files["placements"]; supplied || input.Spawn.SpawnerID == 36552 || groundSource {
+	if source, supplied := input.Files["placements"]; supplied || input.Spawn.SpawnerID == 36552 || groundSource || groundBoarSource {
 		original, err := placement.Load(source.Path, source.SHA256)
 		if err != nil {
 			t.Fatal("original placement source required", err)
@@ -294,6 +295,9 @@ func TestRuntimeSharedSoloRoamingOriginalOtherCellSourceLab(t *testing.T) {
 	model, actor, radius := uint32(10), uint32(1), float32(.55)
 	if groundSource {
 		model, actor, radius = 219, 77, float32(2.2)*input.Spawn.Scale
+	}
+	if groundBoarSource {
+		model, actor, radius = 312, 120, float32(1.1)*input.Spawn.Scale
 	}
 	request := entity.GroundRouteRequestLab{UnitID: 1, SpawnerID: input.Spawn.SpawnerID, TemplateID: input.Spawn.TemplateID, ModelID: model, Scale: input.Spawn.Scale, Stance: 1, WorldStart: idle, MaxDistance: 100, StaticScene: scene}
 

@@ -1709,3 +1709,72 @@ existentes. Conservar vidas originales del owner179 y distinguir seleccionados
 de NPCs base; no afirmar que los21actores de familias previas estén probados
 juntos. Las áreas/paths y equipo ausente siguen pendientes. Objetivo completo y
 20tareas vigentes, un principal/sin auxiliar,59ajenos/CI/Zones preservados.
+
+
+## Incremento 181: dos originales terrestres con escenas y cuerpos distintos
+
+Se compone el oso7648/26613 con jabalí3475/134225 en el MISMO owner179 y worker,
+mediante los bindings y el recorrido de población existentes. El oso conserva
+014014/059058, radio1.32/escala0.6/model219; el jabalí015014/061059, radio1.1/
+escala1/model312. Ambos conservan definición compartida eb1cb0, nivel/facción,
+pack130 positivamente vacío y fist0..3. No se fuerza la escena, tamaño o modelo
+de uno sobre otro. El jabalí sólo acredita reposo/movimiento/vida/retirada;
+el combate y regreso siguen probándose en el oso original.
+
+La admisión Go de archivo sin exclusiones se limita al certificado180 exacto
+e7b9583ae2bc384950eaf7c3c8e886bb4ec2b3bd49f7651b2b00ba26cb567435,
+580registros/1024partes/bounds015014. No convierte archive0 en fresh10107 ni
+permite que una definición humanoide o un certificado antiguo tome ese permiso.
+Pasaron negativos de fuente, perfil, bounds y conteos. Las tres referencias
+originales de roaming del jabalí pasan con el planner/lectores productivos;
+los cuatro solapamientos de180 se mantienen. Se reutiliza navegación/celdas.
+
+Runner y Tool conservan el caso149 anterior y añaden el par179 con fuentes
+físicas distintas autenticadas. Los dos NPCs previos del root se capturan por
+vida completa; el extra usa slot3 y se retira antes del encuentro del principal.
+El preflight diferencia Character3 contra oso3 del jabalí2 sin sesión planeada.
+El analizador valida descriptor/modelo/nivel/escala/HP/vida/RETIRE_ACK y todas
+las partes de los tickets reales Key/Mapping/Activation/ActorAssignment.
+Cuenta los NPCs de fondo sin atribuirles los ACKs de los seleccionados; una
+vida seleccionada obsoleta no se disfraza como fondo.
+
+run-20261211T094627650882Z pasó en276.885s:201muestras,68posiciones World distintas
+del oso y17del jabalí; ambos se mueven sin provocación y conservan HP. Dos vidas
+seleccionadas y retirada exacta del extra; el oso conserva Damage/World target/
+Basic/regreso de48pasos/4.104m y EOF/SQL originales. Se preservan las dos vidas
+previas y sus índices; World0/worker0/dos owners vacíos/cerrados, cleanup[].
+El preflight pasó5placements/2owners con0actores y sin World/MySQL. Un rechazo
+previo detectó el cero omitido por JSON Go para el archivo pinneado; un fallo
+de compilación detectó un reemplazo de slot en el observador. Se corrigieron
+antes del único arranque World, cuyo recorrido pasó a la primera. El primer
+análisis esperaba otro formato de ticket: se reparó al esquema real con
+negativos de asignación/vida y se releyó la captura, sin repetir World.
+
+461Go pasan en cada uno de los dos conjuntos de datos con EXACTAMENTE el mismo
+CLI y511inputs, más53Python afectados. Se reutilizan74CSharp de producción/
+tests intactos; el Tool actual compiló y ejecutó el recorrido. Imagen rootless
+65532:65532 59798bd7504bb45b12aeeea827f8b9589f909adbb9a1411147df803899b5e5f5:
+mismo contexto probado y secciones ELF funcionales, sin intérprete dinámico,
+smoke pasado. La imagen terminó antes de las ventanas; no hubo copias completas.
+
+| Seleccionados terrestres | Worker NPCs reales | Go PSS mediana MiB | Go CPU %un núcleo | Game/World/Tool PSS MiB |
+| --- | --- | --- | --- | --- |
+| 1 antes | 4 | 53.30 | 1.71 | 2177.22 |
+| 2 juntos | 5 | 53.33 | 1.68 | 2130.33 |
+| 1 tras retirar extra | 4 | 55.36 | 1.70 | 2130.65 |
+
+En la ventana conjunta, ACKs del oso39 y jabalí32: medianas0.300/0.176ms,
+p990.446/0.749ms. Incluye observador/colas/World, no RTT aislado ni SLA. Una
+sesión por revisión no da coste marginal por NPC ni diagnóstico de fuga.
+Esta carga NO es la población mixta19 de178: no comparar53.33 contra90.56 como
+ahorro causal ni afirmar21actores juntos. No hay ahorro Native/ZG-008 aceptado.
+
+Evidencia: ai-skill-lists-181/functional-acceptance.v1.json,
+population-cost.v1.json, dos go-proof-*/proof-latest.json e image-validation.v1.json.
+Siguiente bloqueo de cobertura: los112actores iniciales179 de estas tres
+plantillas dependen mayoritariamente de productores originales de área/path/
+roaming-area; consultar primero las implementaciones y corpus existentes para
+reutilizar lo cerrado y escoger un productor concreto en celdas admitidas.
+No omitir esas restricciones, repetir representantes ni abrir otro harness.
+Un principal/sin auxiliar;20tareas/objetivo completo y equipo ausente pendientes,
+59ajenos/CI y control de Zones de jugadores conservados.
